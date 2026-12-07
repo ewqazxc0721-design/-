@@ -2,7 +2,7 @@
 
 ## Generate The Liquid-Glass Functional Copy
 
-`index.html` is the source of truth. After changing shared HTML, CSS, or JavaScript, regenerate the functional copy:
+`index.html` owns the page shell, and `training-plan-view.js` owns the embedded plan view. After changing either, refresh the embedded script and regenerate the functional copy:
 
 ```powershell
 node .agents/scripts/generate-liquid-glass-functional.js

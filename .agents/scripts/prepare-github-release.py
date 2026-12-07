@@ -5,8 +5,8 @@ import json,hashlib
 root=Path(__file__).resolve().parents[2]
 base=json.loads((root/'.scratch/release-base-tree.json').read_text(encoding='utf-8'))
 remote={item['path']:item['sha'] for item in base['tree'] if item['type']=='blob'}
-files={'index.html','index-liquid-glass-functional.html','training-core.js','training-ui.js','training-enhancements.css','exercise-media.js','exercise-media.css','sw.js','训练动作库/actions.json','训练动作库/media-manifest.json'}
-for folder,patterns in {'.agents/scripts':['*.js','*.py'],'.agents/tests':['*.test.js'],'.agents/templates/remaining-media-review':['*.html','*.css','*.js']}.items():
+files={'index.html','index-liquid-glass-functional.html','training-plan-view.js','training-feature-shell.js','training-app.js','training-app.css','training-core.js','training-ui.js','training-enhancements.css','training-diagnostics.js','training-smoke.js','plan-editor-ui.js','plan-editor.css','exercise-media.js','exercise-media.css','sw.js','训练动作库/actions.json','训练动作库/media-manifest.json'}
+for folder,patterns in {'.agents/scripts':['*.js','*.py'],'.agents/tests':['*.js'],'.agents/templates/remaining-media-review':['*.html','*.css','*.js']}.items():
     for pattern in patterns:files.update(p.relative_to(root).as_posix() for p in (root/folder).glob(pattern))
 for batch in ('2026-11-10','2026-11-10-batch-2'):
     receipt=root/'media-review'/batch/'approval-receipt.json'

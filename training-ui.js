@@ -22,9 +22,10 @@
     }
     C.persistTransaction(localStorage,{[DAILY_LOGS_KEY]:logs,[PLAN_CHECKS_KEY]:checks,[PLAN_CHECK_META_KEY]:meta});
     appState.load();
-    queueAutoSync('训练组数更新');renderHistory();renderPlan({scrollDayDock:false,preserveDayDockScroll:true});updateSummary();refresh();
+    queueAutoSync('训练组数更新');renderHistory();renderPlan({scrollDayDock:false,preserveDayDockScroll:true});updateSummary();renderSessionCard();
   }
   function refresh(){renderPlanMap();renderStats();renderSessionCard();renderSavedEntries();}
+  function refreshHistory(){renderStats();renderSavedEntries();}
   function selectMuscle(key){
     selectedMuscle=key;
     document.querySelectorAll('.te-muscle-list button').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.muscle===key)));
@@ -80,15 +81,9 @@
     }
     root._teMap={data,planned:!planActual};
     root.innerHTML=`<div class="te-kicker">TRAINING BALANCE</div><div class="te-head"><h2>肌肉分布</h2><span class="te-note">${esc(date)}</span></div><div class="te-toolbar te-segment"><button data-te="plan-mode" data-value="plan" aria-pressed="${!planActual}">计划涉及</button><button data-te="plan-mode" data-value="actual" aria-pressed="${planActual}">实际完成</button></div>${mapHTML(data,!planActual)}`;
-    document.querySelectorAll('#planContainer .day-row').forEach(row=>{
-      if(row.querySelector('.te-record-open'))return;
-      const b=document.createElement('button');b.type='button';b.className='te-record-open';b.textContent='记录组数';b.dataset.te='open-plan';b.dataset.day=row.dataset.guideOpen;b.dataset.text=row.dataset.guideItem;
-      b.dataset.item=row.querySelector('[data-check]')?.dataset.check||'';
-      row.insertBefore(b,row.querySelector('.check-btn'));
-    });
   }
   function renderStats(){
-    const root=$('te-statistics');if(!root)return;
+    const root=$('te-statistics');if(!root||root.hidden||!$('history').classList.contains('active'))return;
     const period=C.range(rangeKind,new Date(),customFrom,customTo),data=C.stats(getDailyLogs(),lib(),period);
     const opts=[['week','本周'],['lastWeek','上周'],['month','本月'],['30','近30天'],['custom','自定义']];
     root.innerHTML=`<div class="te-kicker">YOUR TRAINING, IN NUMBERS</div><div class="te-head"><h2>训练统计</h2><button class="btn-outline" data-te="export-data">导出训练备份</button></div><div class="te-toolbar"><label>范围 <select id="te-range">${opts.map(([v,n])=>`<option value="${v}" ${rangeKind===v?'selected':''}>${n}</option>`).join('')}</select></label>${rangeKind==='custom'?`<label>起始 <input id="te-from" type="date" value="${esc(customFrom)}"></label><label>截止 <input id="te-to" type="date" value="${esc(customTo)}"></label>`:''}</div>${period.from&&period.to&&period.from>period.to?'<div class="te-warning">起始日期不能晚于截止日期。</div>':''}<div class="te-note">${esc(period.from||'请选择起始日期')} — ${esc(period.to||'请选择截止日期')}</div><div class="te-metrics">${[[data.trainingDays,'力量训练天'],[data.groups,'正式组'],[data.reps,'实际总次数'],[data.seconds,'计时动作秒数']].map(([n,t])=>`<div class="te-metric"><strong>${n}</strong><span>${t}</span></div>`).join('')}</div><div class="te-note">逐组明细 ${data.detail} 条 · 旧记录 ${data.legacy} 条 · 恢复活动 ${data.recoveryDays} 天。勾选完成会记录计划组数，并同步肌肉分布；次数、时长和重量仅统计已填写的数据。历史旧勾选不自动补记。${data.unknown?` ${data.unknown} 条记录待分类。`:''}</div>${data.conflicts?`<div class="te-warning">有 ${data.conflicts} 组存在同步冲突，已暂时排除统计。请在下方已保存记录中选择保留的版本。</div>`:''}<h3 style="margin-top:22px">训练日历</h3>${calendarHTML(data,period)}<div class="te-note">绿色：力量训练；蓝色边框：恢复活动；灰色：无记录。</div><h3 style="margin-top:24px">肌肉分布</h3>${mapHTML(data)}<h3 style="margin-top:24px">动作进步</h3>${trendHTML(data)}<div class="te-note">所有统计读取已保存事实；正在进行的会话仅在记录面板预览。</div>${localStorage.getItem('gain-training-v3-backup')?'<button class="btn-outline full" style="margin-top:12px" data-te="export-before">导出首次升级前备份</button>':''}`;
@@ -353,14 +348,10 @@
     const saved=document.createElement('div');saved.id='te-saved-entries';saved.className='card te te-history-details';history.append(saved);
     const toolbar=document.createElement('div');toolbar.className='te te-toolbar';toolbar.innerHTML=`<label>肌群 <select id="te-library-muscle"><option value="">全部</option>${Object.entries(C.REGIONS).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></label><label>器材 <select id="te-library-equipment"><option value="">全部</option>${Object.entries(equipmentNames).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></label><label>类型 <select id="te-library-type"><option value="">全部</option><option value="reps">次数</option><option value="time">计时</option><option value="recovery">恢复活动</option></select></label>`;$('exerciseLibrarySearch').parentElement.after(toolbar);
     const overlay=document.createElement('div');overlay.id='te-overlay';overlay.className='te te-overlay';overlay.hidden=true;overlay.innerHTML='<div class="te-sheet" role="dialog" aria-modal="true" aria-label="训练记录"><div class="te-sheet-head"></div><div class="te-sheet-body"></div><div class="te-sheet-foot"></div></div>';document.body.append(overlay);
-    renderPlanMap();refresh();
   }
-  const originalRenderPlan=renderPlan;renderPlan=function(...args){const result=originalRenderPlan(...args);renderPlanMap();return result;};
-  const originalRenderHistory=renderHistory;renderHistory=function(...args){const result=originalRenderHistory(...args);renderStats();renderSavedEntries();return result;};
   const originalSetSession=setTrainingSession;setTrainingSession=function(...args){const result=originalSetSession(...args);appState.load();renderSessionCard();return result;};
-  const originalFinish=finishTrainingSession;finishTrainingSession=finishWithSets;
-  const originalLibrary=renderExerciseLibrary;renderExerciseLibrary=function(...args){const result=originalLibrary(...args);refresh();return result;};
-  window.TrainingEnhancements={refresh,refreshPlan:renderPlanMap,filterLibrary,showGuide,guardIntent,openEditor,openPlan,openDetailedPlan,togglePlanCheck:toggleQuickPlanCheck,completeDay:completeQuickDay};
+  finishTrainingSession=finishWithSets;
+  window.TrainingEnhancements={refresh,refreshPlan:renderPlanMap,refreshHistory,refreshSession:renderSessionCard,filterLibrary,showGuide,guardIntent,openEditor,openPlan,openDetailedPlan,togglePlanCheck:toggleQuickPlanCheck,completeDay:completeQuickDay};
   document.addEventListener('input',event=>{
     try{if(event.target.matches('#te-overlay [data-field]'))updateRow(event.target);if(event.target.id==='te-picker-search')$('te-picker-action').innerHTML=pickerOptions(event.target.value);}catch(e){notify('草稿保存失败：'+e.message);}
   });
@@ -381,7 +372,7 @@
     try{
       const cmd=b.dataset.te;
       if(cmd==='flip'){back=!back;refresh();}if(cmd==='plan-mode'){planActual=b.dataset.value==='actual';renderPlanMap();}
-      if(cmd==='history-mode'){const on=b.dataset.value==='stats';$('te-statistics').hidden=!on;const parent=b.closest('.te-segment');parent.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));for(const child of $('history').children)if(child!==parent.closest('.card')&&child.id!=='te-statistics'&&child.id!=='te-saved-entries')child.hidden=on;}
+      if(cmd==='history-mode'){const on=b.dataset.value==='stats';$('te-statistics').hidden=!on;const parent=b.closest('.te-segment');parent.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));for(const child of $('history').children)if(child!==parent.closest('.card')&&child.id!=='te-statistics'&&child.id!=='te-saved-entries')child.hidden=on;if(on)renderStats();}
       if(cmd==='open-plan')openPlan(Number(b.dataset.day),b.dataset.text,b.dataset.item);
       if(cmd==='save-quick-groups')saveQuickGroups();
       if(cmd==='bound-action'){storeEditorDraft();const action=blockContext?.actions.find(a=>a.exerciseKey===b.dataset.key);if(action)openBoundPlanAction(action);}

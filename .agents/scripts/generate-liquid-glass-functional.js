@@ -7,6 +7,8 @@ const path = require("node:path");
 const ROOT = path.resolve(__dirname, "..", "..");
 const SOURCE_HTML = path.join(ROOT, "index.html");
 const TARGET_HTML = path.join(ROOT, "index-liquid-glass-functional.html");
+const PLAN_VIEW_JS = path.join(ROOT, "training-plan-view.js");
+const PLAN_VIEW_SLOT = /(<script data-training-plan-view>\n)[\s\S]*?(        <\/script>)/;
 
 const LIQUID_GLASS_FUNCTIONAL_PATCH = `  <style id="liquidGlassFunctionalUiPatch" data-liquid-glass-functional-ui>
     :root[data-liquid-glass-functional-ui]{
@@ -56,9 +58,16 @@ function buildFunctionalHtml(sourceHtml) {
 function main(argv = process.argv.slice(2)) {
   const checkOnly = argv.includes("--check");
   const sourceHtml = fs.readFileSync(SOURCE_HTML, "utf8");
-  const generated = buildFunctionalHtml(sourceHtml);
+  if (!PLAN_VIEW_SLOT.test(sourceHtml)) throw new Error("Missing plan-view script slot in index.html");
+  const planView = fs.readFileSync(PLAN_VIEW_JS, "utf8").trimEnd().replace(/<\/script/gi, "<\\/script");
+  const production = sourceHtml.replace(PLAN_VIEW_SLOT, (_, start, end) => `${start}${planView}\n${end}`);
+  const generated = buildFunctionalHtml(production);
 
   if (checkOnly) {
+    if (production !== sourceHtml) {
+      console.error("The embedded plan view in index.html is out of date.");
+      process.exitCode = 1;
+    }
     const current = fs.existsSync(TARGET_HTML) ? fs.readFileSync(TARGET_HTML, "utf8") : "";
     if (current !== generated) {
       console.error("index-liquid-glass-functional.html is out of date.");
@@ -68,6 +77,7 @@ function main(argv = process.argv.slice(2)) {
     return;
   }
 
+  if (production !== sourceHtml) fs.writeFileSync(SOURCE_HTML, production, "utf8");
   fs.writeFileSync(TARGET_HTML, generated, "utf8");
   console.log(`Generated ${path.relative(ROOT, TARGET_HTML)} from ${path.relative(ROOT, SOURCE_HTML)}`);
 }

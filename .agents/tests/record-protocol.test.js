@@ -1,3 +1,4 @@
+const { readAppBeforeDom } = require("./webapp-sources");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -5,7 +6,6 @@ const test = require("node:test");
 const vm = require("node:vm");
 
 const ROOT = path.resolve(__dirname, "..", "..");
-const INDEX_HTML = path.join(ROOT, "index.html");
 const WEEKLY_JSON_DIR = path.join(ROOT, fs.readdirSync(ROOT).find((name) => {
   const full = path.join(ROOT, name);
   return fs.statSync(full).isDirectory() && /json$/i.test(name);
@@ -191,12 +191,6 @@ function makeRecordProtocolInput(candidates, overrides = {}) {
 }
 
 function loadApp(localStorageValues = {}, options = {}) {
-  const html = fs.readFileSync(INDEX_HTML, "utf8");
-  const scriptStart = html.indexOf("const APP_VERSION");
-  const initStart = html.indexOf('document.querySelectorAll(".tab").forEach((btn) => {\n      btn.addEventListener("click"', scriptStart);
-  assert.notEqual(scriptStart, -1, "index.html should contain the main inline script");
-  assert.notEqual(initStart, -1, "test harness should stop before DOM boot code");
-
   const elements = new Map();
   const document = {
     body: createElement("body"),
@@ -274,7 +268,7 @@ function loadApp(localStorageValues = {}, options = {}) {
     Date: TestDate
   });
 
-  vm.runInContext(html.slice(scriptStart, initStart), context, { filename: "index.html" });
+  vm.runInContext(readAppBeforeDom(), context, { filename: "training-app.js" });
   vm.runInContext(`
     globalThis.__testApi = {
       normalizeRecordProtocol,

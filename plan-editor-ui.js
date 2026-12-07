@@ -13,13 +13,11 @@
     return /\d+\s*组/.test(text)?text.replace(/\d+\s*组/,`${n}组`):`${text.trim()} ${n}组`;
   }
   function groups(text){const m=String(text).match(/(\d+)\s*组/);return m?Number(m[1]):'';}
-  function preserveDraft(index){
-    if(!current)return false;
-    capture();drafts.set(current.index,current);
-    return current.index===index&&current.dirty;
-  }
   function load(){
+    if(!document.getElementById('weeklyScheduleBody')?.hidden)renderWeeklySchedule();
+    if($('planTemplateBody').classList.contains('collapsed'))return;
     const day=getPlanDays()[activePlanDay];if(!day)return;
+    if(current?.dirty&&current.index!==activePlanDay)drafts.set(current.index,current);
     const draft=drafts.get(activePlanDay);
     if(current?.index!==activePlanDay || (!current.dirty&&current.signature!==signature(day))){
       current=draft?.dirty?draft:{index:activePlanDay,signature:signature(day),day:day.day,focus:day.focus,protein:day.protein,scope:'week',dirty:false,rows:day.items.map((text,origin)=>({text,origin}))};
@@ -29,7 +27,6 @@
     $('planDayNameEdit').value=current.day||'';$('planFocusEdit').value=current.focus||'';$('planProteinEdit').value=current.protein||'';
     const daySelect=$('planEditDaySelect');
     if(daySelect){daySelect.innerHTML=getPlanDays().map((d,i)=>`<option value="${i}">${esc(d.day)} · ${esc(d.moduleName||d.focus||'训练计划')}</option>`).join('');daySelect.value=String(activePlanDay);daySelect.onchange=()=>setActivePlanDay(Number(daySelect.value));}
-    renderWeeklySchedule();
     render();
   }
   function render(){
@@ -77,7 +74,7 @@
     try{
       const saved=persistVisualPlanDay(current.index,day,current.scope,current.rows.map(r=>r.origin));
       const scope=current.scope;drafts.delete(current.index);current=null;
-      $('planItemsEdit').value=saved.items.join('\n');renderPlan();updateSummary();load();
+      $('planItemsEdit').value=saved.items.join('\n');renderPlan();updateSummary();
       $('pe-status').textContent=scope==='template'?'已保存本周当天，并更新后续周模板':'已保存，本周当天的动作和顺序持续生效';
     }catch(error){$('pe-status').textContent=`保存失败，修改仍保留：${error.message}`;}
   }
@@ -109,13 +106,10 @@
   }
   const weekly=document.createElement('div');weekly.className='card';weekly.id='weeklyScheduleCard';weekly.innerHTML='<div class="collapsible-card-head"><h2>本周训练顺序</h2><button type="button" class="btn-outline" id="weeklyScheduleCollapseBtn" aria-expanded="false" aria-controls="weeklyScheduleBody">展开</button></div><div id="weeklyScheduleBody" hidden><p class="help">按部位选择每天的训练模块。按住左侧手柄拖动，或用 ↑ ↓ 调换整天训练顺序；动作内容随模块移动，已完成记录保留在实际训练日期。</p><div id="weeklyScheduleList"></div><button type="button" class="btn-outline full" id="pe-original-modules">恢复原按部位训练安排</button></div>';
   document.querySelector('#plan>.card')?.before(weekly);
-  $('weeklyScheduleCollapseBtn').onclick=()=>{const open=$('weeklyScheduleBody').hidden;$('weeklyScheduleBody').hidden=!open;$('weeklyScheduleCollapseBtn').setAttribute('aria-expanded',String(open));$('weeklyScheduleCollapseBtn').textContent=open?'收起':'展开';};
+  $('weeklyScheduleCollapseBtn').onclick=()=>{const open=$('weeklyScheduleBody').hidden;$('weeklyScheduleBody').hidden=!open;$('weeklyScheduleCollapseBtn').setAttribute('aria-expanded',String(open));$('weeklyScheduleCollapseBtn').textContent=open?'收起':'展开';if(open)renderWeeklySchedule();};
   $('pe-original-modules').onclick=()=>{if(confirm('将本周编排恢复为胸、背、姿态恢复、腿与核心、肩、手臂与腹、完全休息。已记录的实际训练不会删除。'))finishWeeklyChange(()=>{const days=getPlanDays(),modules=getWeeklyTrainingModules(),ids=['chest_strength','back_strength','posture_recovery','legs_core','shoulder_focus','arms_core','full_rest'];applyWeeklyDayContents(days.map((d,i)=>{const m=modules.find(m=>m.id===ids[i]);return {...d,moduleId:m.id,moduleName:m.name,moduleType:m.type,focus:m.focus,items:m.items.slice(),protein:m.protein};}));});};
-  window.PlanEditor={preserveDraft,save,refresh:load};
+  window.PlanEditor={save,refresh:load};
   fields.forEach(id=>$(id)?.addEventListener('input',dirty));
-  const originalRender=renderPlan;renderPlan=function(...args){const result=originalRender(...args);load();return result;};
-  const originalLibrary=renderExerciseLibrary;renderExerciseLibrary=function(...args){const result=originalLibrary(...args);if(current&&$('pe-results'))renderLibrary();return result;};
   $('savePlanDayBtn').onclick=save;
   window.addEventListener('beforeunload',e=>{if([...drafts.values(),current].some(d=>d?.dirty)){e.preventDefault();e.returnValue='';}});
-  load();
 })();

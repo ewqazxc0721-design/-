@@ -1,13 +1,17 @@
-const CACHE_NAME = "gain-tracker-pwa-v34-compact-plan-editor-20261110";
+const CACHE_NAME = "gain-tracker-pwa-v35-startup";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CORE_ASSETS = [
   "./index.html",
+  "./index-liquid-glass-functional.html",
+  "./training-feature-shell.js?v=2",
+  "./training-app.js?v=2",
+  "./training-app.css?v=2",
   "./training-core.js?v=20261110-sets1",
-  "./training-ui.js?v=20261110-plan2",
-  "./exercise-media.js?v=20261110-media2",
+  "./training-ui.js?v=2",
+  "./exercise-media.js?v=2",
   "./exercise-media.css?v=20261110-media2",
   "./训练动作库/media-manifest.json",
-  "./plan-editor-ui.js?v=20261110-plan2",
+  "./plan-editor-ui.js?v=2",
   "./plan-editor.css?v=20261110-plan2",
   "./training-enhancements.css?v=20261110-sets1",
   "./训练动作库/muscle-regions.json",
@@ -43,6 +47,7 @@ self.addEventListener("activate", (event) => {
         if(!preservePrevious) await caches.delete(name);
         } catch(error) { /* Retain a cache that could not be inspected; optional media migration must not block activation. */ }
       }
+      await self.registration?.navigationPreload?.enable().catch(() => {});
       await self.clients.claim();
     })()
   );
@@ -99,8 +104,19 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Only this release's explicitly versioned scripts and styles are cache-first.
+  const versionedAsset = url.search && CORE_ASSETS.some(asset =>
+    asset.includes("?") && new URL(asset, self.location.href).href === url.href
+  );
   event.respondWith(
-    fetch(event.request)
+    (async () => {
+      if(versionedAsset){
+        const cache = await caches.open(CACHE_NAME);
+        const cached = await cache.match(event.request);
+        if(cached) return cached;
+      }
+      return (event.request.mode === "navigate" && await event.preloadResponse) || fetch(event.request);
+    })()
       .then((response) => {
         if (response && response.ok) {
           const cloned = response.clone();
