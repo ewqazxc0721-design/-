@@ -26,6 +26,7 @@ const {chromium}=require('../skills/gstack/node_modules/playwright');
   assert.equal(await page.locator('[data-sets="0"]').inputValue(),'9');await page.locator('#savePlanDayBtn').click();
   assert.equal(await page.evaluate(()=>getPlanDays()[4].items[0].includes('9组')&&getPlanDays()[0].items[0].includes('2组')),true);
   await page.reload({waitUntil:'networkidle'});await page.evaluate(()=>{syncToCloud=async()=>false;switchTab('plan',false);setActivePlanDay(4);});
+  await page.locator('#planTemplateCollapseBtn').click();
   assert.equal(await page.locator('[data-sets="0"]').inputValue(),'9');checks.push({name:`${ios?'iOS':'standard'}: pending draft survives switching and saves only selected day across reload`,passed:true});
   await page.evaluate(()=>setActivePlanDay(1));
   assert.equal(await page.locator('#planEditDaySelect').inputValue(),'1');

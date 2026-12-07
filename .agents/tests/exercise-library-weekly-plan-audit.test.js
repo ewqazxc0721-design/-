@@ -1,3 +1,4 @@
+const { readAppBeforeDom } = require("./webapp-sources");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -5,7 +6,6 @@ const test = require("node:test");
 const vm = require("node:vm");
 
 const ROOT = path.resolve(__dirname, "..", "..");
-const INDEX_HTML = path.join(ROOT, "index.html");
 const WEEKLY_JSON_DIR = path.join(ROOT, "每周训练json");
 
 const NON_EXERCISE_ITEMS = new Set(["多吃，多睡", "记录本周平均体重"]);
@@ -59,12 +59,6 @@ function getWeeklyPlanExerciseNames() {
 }
 
 function loadApp() {
-  const html = fs.readFileSync(INDEX_HTML, "utf8");
-  const scriptStart = html.indexOf("const APP_VERSION");
-  const initStart = html.indexOf('document.querySelectorAll(".tab").forEach((btn) => {\n      btn.addEventListener("click"', scriptStart);
-  assert.notEqual(scriptStart, -1);
-  assert.notEqual(initStart, -1);
-
   const elements = new Map();
   const localStorage = {
     getItem() { return null; },
@@ -106,7 +100,7 @@ function loadApp() {
     clearInterval,
     fetch: async () => ({ ok: false, json: async () => ({}) })
   });
-  vm.runInContext(html.slice(scriptStart, initStart), context, { filename: "index.html" });
+  vm.runInContext(readAppBeforeDom(), context, { filename: "training-app.js" });
   vm.runInContext(`
     globalThis.__testApi = {
       readExerciseLibraryAction,

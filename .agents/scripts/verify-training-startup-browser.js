@@ -1,0 +1,100 @@
+const assert = require("node:assert/strict");
+const { chromium } = require("../skills/gstack/node_modules/playwright");
+
+const base = "http://127.0.0.1:8765/";
+
+async function verifyPreview(browser){
+  const context = await browser.newContext({ serviceWorkers:"block" });
+  try{
+    await context.addInitScript(() => {
+      const days = Array.from({ length:7 }, (_, index) => ({
+        day:["周一","周二","周三","周四","周五","周六","周日"][index],
+        focus:`保存的计划 ${index}`,
+        items:["俯卧撑 3组 x 12次"],
+        protein:""
+      }));
+      localStorage.setItem("gain-plan-template", JSON.stringify({ days }));
+      localStorage.setItem("gain-temp-daily-plan-overrides", JSON.stringify({
+        3:{ weekday:4, items:["平板支撑 2组 x 45秒"], focus:"本周的周四调整" }
+      }));
+      localStorage.setItem("gain-plan-checks", JSON.stringify({ d0_i0:true }));
+      localStorage.setItem("active-plan-day","0");
+      localStorage.setItem("supabase-auto-sync-enabled","0");
+    });
+    let releaseRuntime;
+    const runtimeGate = new Promise(resolve => { releaseRuntime = resolve; });
+    await context.route("**/training-app.js?*", async route => {
+      await runtimeGate;
+      await route.continue();
+    });
+    const page = await context.newPage();
+    const errors = [];
+    const paths = [];
+    page.on("pageerror", error => errors.push(error.message));
+    page.on("request", request => paths.push(decodeURIComponent(new URL(request.url()).pathname)));
+    try{
+      await page.goto(base, { waitUntil:"domcontentloaded" });
+      assert.match(await page.locator(".day-panel.active").textContent(), /保存的计划 0/);
+      assert.equal(await page.locator(".day-panel.active .check-btn").textContent(), "✓");
+      await page.locator('[data-plan-tab="3"]').click();
+      assert.match(await page.locator(".day-panel.active").textContent(), /本周的周四调整/);
+      await page.locator(".day-panel.active .check-btn").click();
+      assert.equal(await page.locator("#trainingStartupStatus").isVisible(), true);
+      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("gain-plan-checks")).d3_i0), undefined);
+    }finally{
+      releaseRuntime();
+    }
+    await page.waitForSelector("body:not([data-training-starting])");
+    assert.equal(await page.locator(".day-panel.active .check-btn").textContent(), "✓");
+    assert.equal(await page.evaluate(() => activePlanDay), 3);
+    assert.equal(await page.evaluate(() => {
+      const date = getDateForPlanDayInCurrentWeek("周四", 3);
+      return getDailyLogs()[date].exerciseEntries.flatMap(entry => TrainingCore.activeSets(entry)).length;
+    }), 2);
+    assert.ok(!paths.some(path => path.includes("media-manifest.json") || path.includes("/gifs/")));
+    await page.locator("#exerciseLibraryCollapseBtn").click();
+    assert.match(await page.locator("#exerciseLibraryStatus").textContent(), /已加载 110 个动作/);
+    await page.locator('[data-exercise-key="opengym-3211"]').click();
+    await page.waitForFunction(() => document.querySelector(".exercise-media-animation")?.naturalWidth > 0);
+    assert.equal(paths.filter(path => path.includes("media-manifest.json")).length, 1);
+    assert.deepEqual(errors, []);
+  }finally{
+    await context.close();
+  }
+}
+
+async function verifyOffline(browser){
+  const context = await browser.newContext();
+  try{
+    await context.addInitScript(() => localStorage.setItem("supabase-auto-sync-enabled","0"));
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.goto(base);
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await context.setOffline(true);
+    for(const entry of ["","index.html","index-liquid-glass-functional.html"]){
+      await page.goto(base + entry);
+      await page.waitForSelector("body:not([data-training-starting])");
+      assert.equal(await page.evaluate(() => getExerciseLibrary().length), 110);
+      assert.ok(await page.locator(".day-panel.active .day-row").count());
+    }
+    assert.deepEqual(errors, []);
+  }finally{
+    await context.close();
+  }
+}
+
+(async () => {
+  const browser = await chromium.launch({
+    headless:true,
+    executablePath:"C:/Program Files/Google/Chrome/Application/chrome.exe"
+  });
+  try{
+    await verifyPreview(browser);
+    await verifyOffline(browser);
+    console.log("Passed local plan preview, queued check, lazy media and offline entry pages.");
+  }finally{
+    await browser.close();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });

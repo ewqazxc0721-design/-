@@ -1,3 +1,4 @@
+const { readAppBeforeDom, readPageWithAssets } = require("./webapp-sources");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -5,7 +6,6 @@ const test = require("node:test");
 const vm = require("node:vm");
 
 const ROOT = path.resolve(__dirname, "..", "..");
-const INDEX_HTML = path.join(ROOT, "index.html");
 
 function createElement(id) {
   return {
@@ -33,12 +33,6 @@ function createElement(id) {
 }
 
 function loadScriptApi() {
-  const html = fs.readFileSync(INDEX_HTML, "utf8");
-  const start = html.indexOf("const APP_VERSION");
-  const stop = html.indexOf('document.querySelectorAll(".tab").forEach((btn) => {\n      btn.addEventListener("click"', start);
-  assert.notEqual(start, -1, "main script should exist");
-  assert.notEqual(stop, -1, "test harness should stop before boot code");
-
   const elements = new Map();
   const document = {
     body: createElement("body"),
@@ -80,7 +74,7 @@ function loadScriptApi() {
     clearInterval,
     fetch: async () => ({ ok: true, json: async () => ({}) })
   });
-  vm.runInContext(html.slice(start, stop), context, { filename: "index.html" });
+  vm.runInContext(readAppBeforeDom(), context, { filename: "training-app.js" });
   vm.runInContext(`
     globalThis.__testApi = {
       clampDayIndicatorVisualLeft,
@@ -145,7 +139,7 @@ test("iOS day indicator stays centered on the selected day label near nav edges"
 });
 
 test("weekly plan day dock does not double-subtract side padding from tab geometry", () => {
-  const html = fs.readFileSync(INDEX_HTML, "utf8");
+  const html = readPageWithAssets();
   const dayTabRules = Array.from(html.matchAll(/#dayTabs \.day-tab\s*\{([\s\S]*?)\n\s*\}/g), (match) => match[1]);
   const finalRule = dayTabRules.at(-1) || "";
 
@@ -161,7 +155,7 @@ test("weekly plan day dock does not double-subtract side padding from tab geomet
 });
 
 test("iOS first day dock hides and resets if Safari restores horizontal scroll on load", () => {
-  const html = fs.readFileSync(INDEX_HTML, "utf8");
+  const html = readPageWithAssets();
   const { shouldResetFirstIosDayDock } = loadScriptApi();
 
   assert.equal(shouldResetFirstIosDayDock({ isIos:true, activeIndex:0, scrollLeft:153 }), true);
@@ -173,7 +167,7 @@ test("iOS first day dock hides and resets if Safari restores horizontal scroll o
 });
 
 test("weekly plan day dock repairs indicator after reload for all browser modes", () => {
-  const html = fs.readFileSync(INDEX_HTML, "utf8");
+  const html = readPageWithAssets();
 
   assert.match(html, /function repairDayDockLayout\(/);
   assert.match(html, /function scheduleDayDockPostLayoutRepair\(/);
@@ -183,7 +177,7 @@ test("weekly plan day dock repairs indicator after reload for all browser modes"
 });
 
 test("manual plan checks rerender without forcing the weekly day dock to scroll", () => {
-  const html = fs.readFileSync(INDEX_HTML, "utf8");
+  const html = readPageWithAssets();
 
   assert.match(html, /function renderPlan\(options = \{\}\)/);
   assert.match(html, /const shouldScrollDayDock = options\.scrollDayDock !== false/);
@@ -193,7 +187,7 @@ test("manual plan checks rerender without forcing the weekly day dock to scroll"
 });
 
 test("bottom navigation drag keeps the iOS touch chain locked until release", () => {
-  const html = fs.readFileSync(INDEX_HTML, "utf8");
+  const html = readPageWithAssets();
   const tabsRules = Array.from(html.matchAll(/\.tabs\s*\{([\s\S]*?)\n\s*\}/g), (match) => match[1]).join("\n");
   const tabRules = Array.from(html.matchAll(/\.tab\s*\{([\s\S]*?)\n\s*\}/g), (match) => match[1]).join("\n");
 
@@ -211,7 +205,7 @@ test("bottom navigation drag keeps the iOS touch chain locked until release", ()
 });
 
 test("mobile bottom navigation centers the active pill on edge tabs", () => {
-  const html = fs.readFileSync(INDEX_HTML, "utf8");
+  const html = readPageWithAssets();
   const prototypeDock = html.slice(html.indexOf("Prototype-only 4+1 bottom dock"));
 
   assert.match(
@@ -223,7 +217,7 @@ test("mobile bottom navigation centers the active pill on edge tabs", () => {
 });
 
 test("AI bubble chat modal layout keeps the text input visible in the panel", () => {
-  const html = fs.readFileSync(INDEX_HTML, "utf8");
+  const html = readPageWithAssets();
 
   assert.match(html, /class="[^"]*\bai-coach-panel-modal\b/);
   assert.match(html, /class="[^"]*\bai-coach-panel-card\b/);
@@ -235,7 +229,7 @@ test("AI bubble chat modal layout keeps the text input visible in the panel", ()
 });
 
 test("training capture notifications render as transient toasts outside the AI chat card", () => {
-  const html = fs.readFileSync(INDEX_HTML, "utf8");
+  const html = readPageWithAssets();
   const modalIndex = html.indexOf('id="aiCoachPanelModal"');
   const toastIndex = html.indexOf('id="trainingCaptureToastStack"');
   const cardIndex = html.indexOf('class="ai-coach-panel-card"', modalIndex);
@@ -253,7 +247,7 @@ test("training capture notifications render as transient toasts outside the AI c
 });
 
 test("AI bubble chat composer keeps the input and action buttons in separate rows", () => {
-  const html = fs.readFileSync(INDEX_HTML, "utf8");
+  const html = readPageWithAssets();
 
   assert.match(html, /class="[^"]*\bcharacter-chat-composer\b/);
   assert.match(html, /class="[^"]*\bcharacter-chat-actions\b/);
@@ -287,7 +281,7 @@ test("character chat renderer escapes user and assistant text", () => {
 });
 
 test("AI settings expose record protocol management and debug panel outside chat UI", () => {
-  const html = fs.readFileSync(INDEX_HTML, "utf8");
+  const html = readPageWithAssets();
 
   assert.match(html, /id="importRecordProtocolBtn"/);
   assert.match(html, /id="recordProtocolEnabledBtn"/);
@@ -299,7 +293,7 @@ test("AI settings expose record protocol management and debug panel outside chat
 });
 
 test("weekly record page exposes the AI weekly summary draft and refresh control", () => {
-  const html = fs.readFileSync(INDEX_HTML, "utf8");
+  const html = readPageWithAssets();
 
   assert.match(html, /id="aiWeeklySummaryDraftCard"/);
   assert.match(html, /id="aiWeeklySummaryDraftContent"/);
@@ -308,7 +302,7 @@ test("weekly record page exposes the AI weekly summary draft and refresh control
 });
 
 test("PWA manifest and exercise library assets referenced by the page exist", () => {
-  const html = fs.readFileSync(INDEX_HTML, "utf8");
+  const html = readPageWithAssets();
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
 
   assert.match(html, /href="\.\/manifest\.webmanifest"/);
