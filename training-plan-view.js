@@ -360,11 +360,12 @@ function getPlanDayProgressItems(day, index, week, logs){
 }
 
 function renderPlanTabs(days, activeDay){
+  const first = Math.max(0, Math.min(activeDay - 1, days.length - 4));
   return `
         <div class="day-tab-indicator" data-lens aria-hidden="true"></div>
-        ${days.map((d, i) => {
-          return `<button class="day-tab ${i === activeDay ? "active" : ""}" data-plan-tab="${i}" type="button" aria-label="${escapeHtml(d.day)}" ${i === activeDay ? 'aria-current="page"' : ""}><span class="day-tab-content"><span class="day-tab-label">${escapeHtml(d.day)}</span></span></button>`;
-        }).join("")}
+        <div class="day-window"><div class="day-strip" style="--day-start:${first}">${days.map((d, i) => {
+          return `<button class="day-tab ${i === activeDay ? "active" : ""}" data-plan-tab="${i}" tabindex="${i === activeDay ? 0 : -1}" type="button" aria-label="${escapeHtml(d.day)}" ${i === activeDay ? 'aria-current="page"' : ""}><span class="day-tab-content"><span class="day-tab-label">${escapeHtml(d.day)}</span></span></button>`;
+        }).join("")}</div></div>
       `;
 }
 
@@ -449,6 +450,7 @@ function startTrainingPlanPreview(){
     for(const button of tabs.querySelectorAll("[data-plan-tab]")){
       const selected = Number(button.dataset.planTab) === activeDay;
       button.classList.toggle("active", selected);
+      button.tabIndex = selected ? 0 : -1;
       if(selected) button.setAttribute("aria-current", "page");
       else button.removeAttribute("aria-current");
     }

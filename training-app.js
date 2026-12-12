@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.13-week-muscles";
+    const APP_VERSION = "v2026.12.13-four-days";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -13202,18 +13202,25 @@
       renderPlan();
     }
 
-    // All destinations stay in one row. Only the selected background moves.
+    // Measure the unshifted buttons once per interaction. The lens lives outside
+    // the clipped strip so Safari has no scrolling container to reposition.
     function dockGeometry(root, selector){
       const buttons = Array.from(root.querySelectorAll(selector));
       const indicator = root.querySelector("[data-lens]");
       const bounds = root.getBoundingClientRect();
       if(!bounds.width || !indicator || !buttons.length) return null;
+      const strip = root.querySelector(".day-strip");
+      const viewport = strip?.parentElement.getBoundingClientRect();
+      const shift = strip ? viewport.left - strip.getBoundingClientRect().left : 0;
       const boxes = buttons.map(button => {
         const rect = button.getBoundingClientRect();
-        const left = rect.left - bounds.left;
+        const left = rect.left - bounds.left + shift;
         return { left, width:rect.width, center:left + rect.width / 2 };
       });
-      return { buttons, boxes, indicator, left:bounds.left, width:bounds.width };
+      const visible = strip ? Math.round(viewport.width / boxes[0].width) : boxes.length;
+      const limit = Math.max(0, boxes.length - visible);
+      const first = limit ? Math.round(Number(strip.style.getPropertyValue("--day-start"))) : 0;
+      return { buttons, boxes, indicator, strip, visible, limit, first, left:bounds.left, width:bounds.width };
     }
 
     function nearestDockIndex(boxes, center){
@@ -13230,6 +13237,35 @@
       return { index, left:center - boxes[index].width / 2 };
     }
 
+    function dayWindowStart(first, visible, index){
+      // An already visible day never moves the row.
+      return Math.min(index, Math.max(first, index - visible + 1));
+    }
+
+    function dragDayWindow(m, active, dx, pan){
+      const { boxes, first, limit, visible } = m;
+      const width = boxes[0].width;
+      const travel = dx / width;
+      const lastSlot = visible - 1;
+      const clampSlot = x => Math.max(0, Math.min(lastSlot, x));
+      let start, slot;
+      if(pan){
+        // Swipe on a label to browse. Keep the existing selection while in view.
+        start = Math.max(0, Math.min(limit, first - travel));
+        slot = clampSlot(active - start);
+      }else{
+        // Dragging the active pill moves it 1:1. Interpolate the hidden days
+        // over the remaining distance to the edge, without waiting at the edge.
+        const from = active - first;
+        const remaining = dx < 0 ? from : lastSlot - from;
+        const edge = dx < 0 ? 0 : limit;
+        const fraction = Math.min(1, Math.abs(travel) / (remaining || .5));
+        start = first + (edge - first) * fraction;
+        slot = clampSlot(from + travel);
+      }
+      return { first:start, index:Math.round(start + slot), left:boxes[0].left + slot * width };
+    }
+
     function createLiquidDock(root, selector, select, { allowVerticalScroll = false } = {}){
       const measure = () => dockGeometry(root, selector);
       let pointer = null;
@@ -13239,15 +13275,25 @@
         indicator.style.transform = "translate3d(" + x + "px,0,0)";
       }
 
+      function shiftStrip(m, first){
+        m.strip.style.setProperty("--day-start", String(first));
+      }
+
       function sync({ animate = false } = {}){
         if(pointer) return;
         const m = measure();
         if(!m) return;
-        const box = m.boxes[m.buttons.findIndex(b => b.classList.contains("active"))];
+        const index = m.buttons.findIndex(b => b.classList.contains("active"));
+        const box = m.boxes[index];
         if(!box) return;
+        const first = dayWindowStart(m.first, m.visible, index);
+        if(m.strip){
+          m.strip.style.transition = animate ? "" : "none";
+          shiftStrip(m, first);
+        }
         m.indicator.style.transition = animate ? "" : "none";
         m.indicator.style.width = box.width + "px";
-        paint(m.indicator, box.left);
+        paint(m.indicator, box.left - first * box.width);
         root.classList.add("ready");
       }
 
@@ -13269,7 +13315,8 @@
         button.classList.remove("preview");
         root.classList.remove("tracking", "dragging");
         if(root.hasPointerCapture(p.id)) root.releasePointerCapture(p.id);
-        if(commit && root.contains(button)) select(button);
+        if(!commit && p.metrics.limit) shiftStrip(p.metrics, p.metrics.first);
+        if(commit && root.contains(button) && !(p.pan && p.dragging && p.index === p.active)) select(button);
         else sync({ animate:true });
       }
 
@@ -13280,20 +13327,35 @@
         const metrics = measure();
         if(!metrics) return;
         const index = metrics.buttons.indexOf(target);
+        const active = metrics.buttons.findIndex(b => b.classList.contains("active"));
+        const pan = metrics.limit > 0 && index !== active;
         root.setPointerCapture(event.pointerId);
         ignoreClick = false;
         pointer = { id:event.pointerId, metrics, start:event.clientX, top:event.clientY,
-          origin:metrics.boxes[index].center, index:-1, dragging:false };
+          origin:metrics.boxes[index].center, active, pan, index:-1, dragging:false };
+        if(pan){
+          pointer.index = index;
+          return;
+        }
         root.classList.add("tracking");
         preview(index);
         metrics.indicator.style.transition = "";
-        paint(metrics.indicator, metrics.boxes[index].left);
+        paint(metrics.indicator, metrics.boxes[index].left - metrics.first * metrics.boxes[index].width);
       });
 
-      // Prevent a scrub from being interpreted as a fling that eats the next tap.
       root.addEventListener(allowVerticalScroll ? "touchmove" : "touchstart", event => {
         if(pointer && (!allowVerticalScroll || pointer.dragging) && event.cancelable) event.preventDefault();
       }, { passive:false });
+
+      function track(clientX){
+        const m = pointer.metrics;
+        const dx = clientX - pointer.start;
+        const lens = m.limit ? dragDayWindow(m, pointer.active, dx, pointer.pan)
+          : dockLens(m.boxes, pointer.origin + dx);
+        if(m.limit) shiftStrip(m, lens.first);
+        paint(m.indicator, lens.left);
+        preview(lens.index);
+      }
 
       root.addEventListener("pointermove", event => {
         if(!pointer || pointer.id !== event.pointerId) return;
@@ -13301,22 +13363,17 @@
           const dx = Math.abs(event.clientX - pointer.start);
           const dy = Math.abs(event.clientY - pointer.top);
           if(dy > 6 && dy > dx) return finish(false);
-          if(dx < 2 || dx < dy) return;
+          if(dx < (pointer.pan ? 6 : 2) || dx < dy) return;
           pointer.dragging = true;
-          root.classList.add("dragging");
+          if(pointer.pan) pointer.index = -1;
+          root.classList.add("tracking", "dragging");
         }
-        // Use the geometry captured at press time. No scroll writes, layout reads,
-        // animation queue or velocity interpolation between the pointer and the lens.
-        const m = pointer.metrics;
-        const lens = dockLens(m.boxes, pointer.origin + event.clientX - pointer.start);
-        paint(m.indicator, lens.left);
-        preview(lens.index);
+        track(event.clientX);
       });
       root.addEventListener("pointerup", event => {
         if(!pointer || pointer.id !== event.pointerId) return;
-        const p = pointer;
-        if(p.dragging) preview(nearestDockIndex(p.metrics.boxes, p.origin + event.clientX - p.start));
-        finish(Math.abs(event.clientY - p.top) < 80);
+        if(pointer.dragging) track(event.clientX);
+        finish(Math.abs(event.clientY - pointer.top) < 80);
       });
       for(const type of ["pointercancel", "lostpointercapture"]){
         root.addEventListener(type, event => {
@@ -13382,6 +13439,7 @@
       buttons.forEach((button, index) => {
         const selected = index === activePlanDay;
         button.classList.toggle("active", selected);
+        button.tabIndex = selected ? 0 : -1;
         if(selected) button.setAttribute("aria-current", "page");
         else button.removeAttribute("aria-current");
       });
@@ -16800,7 +16858,7 @@
       preview?.finish();
       scheduleCloudStartupCheck();
       if(isSmokeTestMode()){
-        await loadExternalScript("./training-smoke.js?v=4");
+        await loadExternalScript("./training-smoke.js?v=5");
       }else if("serviceWorker" in navigator){
         runWhenIdle(() => navigator.serviceWorker.register("./sw.js")
           .catch(error => console.error("Service Worker 注册失败", error)));

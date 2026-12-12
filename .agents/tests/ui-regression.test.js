@@ -77,16 +77,16 @@ function loadScriptApi() {
   vm.runInContext(readAppBeforeDom(), context, { filename: "training-app.js" });
   vm.runInContext(`
     globalThis.__testApi = {
-      dockLens, dockGeometry, nearestDockIndex,
+      dockLens, dockGeometry, nearestDockIndex, dayWindowStart, dragDayWindow,
       buildCharacterChatLogHtml
     };
   `, context);
   return context.__testApi;
 }
 
-function slots(width, count = 7){
+function slots(width, count = 7, visible = count){
   const inset = 5;
-  const size = (width - inset * 2) / count;
+  const size = (width - inset * 2) / visible;
   return Array.from({ length:count }, (_, i) => ({
     width:size, left:inset + i * size, center:inset + (i + .5) * size
   }));
@@ -118,16 +118,25 @@ test("weekly plan day dock does not double-subtract side padding from tab geomet
   const html = readPageWithAssets();
   assert.match(html, /\.tab, \.day-tab\s*\{[^}]*flex:1 1 0/);
   const { dockGeometry } = loadScriptApi();
-  const boxes = slots(348.25);
+  assert.match(html, /@media \(max-width:599\.98px\)[^{]*\{\s*\.day-tab\s*\{[^}]*flex:1 0 25%/);
+  const boxes = slots(348.25,7,4);
+  const shift = 3*boxes[0].width;
+  const strip = {
+    parentElement:{getBoundingClientRect:()=>({left:17.5,width:338.25})},
+    getBoundingClientRect:()=>({left:17.5-shift}),
+    style:{getPropertyValue:()=>"3"}
+  };
   const root = {
     getBoundingClientRect:()=>({left:12.5,width:348.25}),
-    querySelector:()=>({}),
+    querySelector:s=>s===".day-strip"?strip:{},
     querySelectorAll:()=>boxes.map(box=>({
-      getBoundingClientRect:()=>({left:12.5+box.left,width:box.width})
+      getBoundingClientRect:()=>({left:12.5+box.left-shift,width:box.width})
     }))
   };
   const result = dockGeometry(root, ".day-tab");
   assert.equal(result.left, 12.5);
+  assert.equal(result.first,3);
+  assert.equal(result.visible,4);
   result.boxes.forEach((box,i) => assert.ok(Math.abs(box.center - boxes[i].center)<.01));
 });
 
@@ -136,13 +145,47 @@ test("weekday drag follows fractional movement with no easing or layout reads", 
   const boxes = slots(342.75);
   const html = readPageWithAssets();
   const dock = html.slice(html.indexOf("function createLiquidDock"),html.indexOf("let mainDock, dayDock"));
-  const drag = dock.slice(dock.indexOf('"pointermove"'),dock.indexOf('"pointerup"'));
+  const drag = dock.slice(dock.indexOf("function track(clientX)"),dock.indexOf('"pointerup"'));
   assert.match(drag,/paint\(m.indicator, lens.left\)/);
   assert.doesNotMatch(drag,/requestAnimationFrame|scrollLeft|getBoundingClientRect|measure\(|setTimeout/);
   assert.match(html,/\.day-tabs\.tracking > \[data-lens\][^{]*\{ transition:none/);
   for(const x of [305.5,287.25,130,70,45.1,247.75,152.15]){
     const lens = dockLens(boxes, x);
     assert.ok(Math.abs(lens.left + boxes[lens.index].width/2 - x)<.01);
+  }
+});
+
+test("four-day window keeps visible taps stable and reveals offscreen targets minimally", () => {
+  const { dayWindowStart } = loadScriptApi();
+  for(let first=0;first<=3;first++){
+    for(let index=0;index<7;index++){
+      const next = dayWindowStart(first,4,index);
+      assert.equal(next,index<first?index:index>first+3?index-3:first);
+      assert.equal(dayWindowStart(0,7,index),0);
+    }
+  }
+});
+
+test("active day scrubs the full week and inactive label pans the four-day window", () => {
+  const { dragDayWindow } = loadScriptApi();
+  for(const width of [270,340,377.5,480]){
+    const boxes = slots(width,7,4), w=boxes[0].width;
+    for(const first of [0,1,2,3]){
+      const m={boxes,first,visible:4,limit:3};
+      for(let active=first;active<first+4;active++){
+        for(const d of [-3,-2.3,-1,-.32,0,.12,1.6,3]){
+          const pose=dragDayWindow(m,active,w*d,false);
+          const x=boxes[0].left + Math.min(3,Math.max(0,active-first+d))*w;
+          assert.ok(Math.abs(pose.left-x)<.01);
+          assert.ok(pose.first>=0 && pose.first<=3);
+          if(Math.abs(d)===3)assert.equal(pose.index,d<0?0:6);
+          if(!d)assert.equal(pose.index,active);
+          const pan=dragDayWindow(m,active,w*d,true);
+          assert.ok(Math.abs(pan.first-Math.min(3,Math.max(0,first-d)))<.01);
+          assert.ok(pan.index>=0 && pan.index<7);
+        }
+      }
+    }
   }
 });
 
