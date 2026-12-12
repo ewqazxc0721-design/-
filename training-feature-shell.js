@@ -6,8 +6,7 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
 
         <div class="softbox">
           <b>用一句话填写</b>
-          <div class="help" style="margin-top:4px;">把本周体重、睡眠、引体、饮食和状态直接写成一句话，AI 会先分析上下文，再填入对应字段。</div>
-          <textarea id="aiNaturalLogInput" placeholder="例如：这周体重55.1、54.6、55.9，平均睡眠7小时，引体最高6个，总量19，饮食一般，周五周六没器材。" style="margin-top:10px;"></textarea>
+          <textarea id="aiNaturalLogInput" placeholder="例如，本周体重 55 kg，平均睡眠 7 小时，引体 19 个。" style="margin-top:10px;"></textarea>
           <button class="btn-outline full" id="aiParseLogBtn" type="button">AI 解析并填入</button>
           <div class="help" id="aiNaturalLogStatus"></div>
         </div>
@@ -41,8 +40,7 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
 
         <div class="sleep-csv-import-card">
           <div>
-            <div class="sleep-csv-import-title">导入睡眠 CSV</div>
-            <div class="sleep-csv-import-desc">支持 AutoSleep 导出的 CSV；自动读取本周实际睡眠时长和最晚就寝时间，不调用 AI。</div>
+            <div class="sleep-csv-import-title">AutoSleep 睡眠数据</div>
           </div>
           <button class="mini-btn" id="autoSleepCsvImportBtn" type="button">导入 CSV</button>
           <input type="file" id="autoSleepCsvFile" accept=".csv,text/csv" style="display:none" />
@@ -82,7 +80,7 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
 
         <div class="softbox" id="aiWeeklySummaryDraftCard">
           <b>AI 周总结草稿</b>
-          <div class="help" style="margin-top:4px;">基于训练日历里的每日完成项目、自动捕捉记录、体重、睡眠和备注生成，不会覆盖上面的手写内容。</div>
+          <div class="help">基于训练日历生成，保留手写内容。</div>
           <div id="aiWeeklySummaryDraftMeta" class="help" style="margin-top:8px;">等待训练日历数据。</div>
           <div id="aiWeeklySummaryDraftContent" style="margin-top:8px;white-space:pre-wrap;">还没有生成草稿。</div>
           <div class="btns" style="margin-top:10px;">
@@ -100,7 +98,7 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
         <button class="btn-outline full" id="aiNextPlanBtn" type="button">根据本周情况生成下周计划</button>
         <button class="btn-outline full" id="restoreDraftBackupBtn" type="button" style="display:none;">恢复上次被覆盖前的草稿</button>
         <button class="btn-outline full" id="clearBtn">清空当前填写</button>
-        <div class="help">当前内容会自动保存在本机浏览器。换手机、清浏览器数据，记录可能会丢。</div>
+        <div class="help">草稿保存在本机，清除浏览器数据前请备份。</div>
       </div>
 
       <pre id="summaryPreview" style="display:none"></pre>
@@ -128,15 +126,13 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
 
     <section id="history" class="section">
       <div class="card">
-        <h2>AI 趋势观察</h2>
-        <div class="softbox">提取训练日历和已保存周记录中的近三个月数据，结合饮食备注、体重、睡眠和训练完成记录生成趋势分析。</div>
-        <button class="btn-outline full" id="aiTrendBtn" type="button">分析最近记录</button>
+        <h2>近三个月趋势</h2>
+        <button class="btn-outline full" id="aiTrendBtn" type="button">AI 分析最近记录</button>
         <div id="aiTrendResult" class="softbox" style="display:none;"></div>
       </div>
 
       <div class="card">
         <h2>训练日历</h2>
-        <div class="softbox">按月查看每天训练了什么。点击某一天可以查看完成动作、填写体重 / 睡眠 / 备注，并保存在本地与云端同步。</div>
         <div class="calendar-toolbar">
           <button class="btn-outline" id="calendarPrevBtn">上月</button>
           <div class="badge" id="calendarMonthLabel">-</div>
@@ -157,14 +153,13 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
 
       <div class="card">
         <h2>已保存周记录</h2>
-        <div id="historyList" class="muted">还没有保存记录。先去“记录”页填完并保存。</div>
+        <div id="historyList" class="muted">暂无周记录。</div>
       </div>
     </section>
 
     <section id="tools" class="section">
       <div class="card">
         <h2>计数器</h2>
-        <div class="softbox">适合做组数、动作次数或临时计数。</div>
         <div class="counter-value" id="counterValue">0</div>
         <div class="tool-row">
           <button class="btn" id="counterAddBtn">+1</button>
@@ -174,7 +169,6 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
 
       <div class="card">
         <h2>倒计时器</h2>
-        <div class="softbox">适合训练组间休息。设置分钟和秒数后，开始倒计时；暂停后可以继续，重置会回到你设定的时间。</div>
         <div class="grid2">
           <div>
             <label class="label">分钟</label>
@@ -202,7 +196,6 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
           <button class="btn-outline" id="timerPauseBtn">暂停</button>
           <button class="btn-outline" id="timerResetBtn">重置</button>
         </div>
-        <div class="help">建议组间休息可先设 60–90 秒，主力动作可设 90–120 秒。</div>
       </div>
 
 
@@ -212,7 +205,6 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
           <button class="btn-outline ai-settings-collapse-btn" id="aiSettingsCollapseBtn" type="button" aria-expanded="false" aria-controls="aiSettingsBody">展开</button>
         </div>
         <div id="aiSettingsBody" class="ai-settings-body collapsed">
-          <div class="softbox">开启后，AI 会在你完成训练动作、保存周记录或生成下周计划时，像教练一样给出反馈。桌宠会用短气泡提醒，不会打断当前操作。</div>
           <div class="tool-row" style="margin-top:12px;">
             <button class="btn-outline" id="aiEnabledBtn" type="button">AI 教练：关闭</button>
             <button class="btn-outline" id="aiPetEnabledBtn" type="button">桌宠反馈：关闭</button>
@@ -270,7 +262,6 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
 
           <div class="ai-settings-subsection">
             <h3>角色卡管理</h3>
-            <div class="softbox">导入 SillyTavern / TavernAI 的 JSON 角色卡后，可以选择当前角色；聊天和 AI 教练会读取当前计划、打卡进度和历史训练记录。</div>
             <div class="tool-row" style="margin-top:12px;">
               <button class="btn" id="importCharacterCardBtn" type="button">导入角色卡 JSON</button>
               <button class="btn-outline" id="clearActiveCharacterCardBtn" type="button">不使用角色</button>
@@ -279,12 +270,9 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
             <input type="file" id="characterCardFileInput" accept="application/json,.json" style="display:none" />
             <div class="help" id="characterCardStatus">当前角色：未选择</div>
             <div id="characterCardList" class="character-card-list"></div>
-            <div class="softbox">聊天入口在右下角 AI 气泡里。选择角色后，点按气泡或头像就能打开聊天框。</div>
-            <div class="help">当前只解析 .json；.png 角色卡解析留待后续。</div>
           </div>
           <div class="ai-settings-subsection">
             <h3>记录协议管理</h3>
-            <div class="softbox">记录协议独立于角色卡，负责从角色聊天中提取隐藏训练记录候选；聊天窗口默认只显示自然回复。</div>
             <div class="tool-row" style="margin-top:12px;">
               <button class="btn" id="importRecordProtocolBtn" type="button">导入记录协议 JSON</button>
               <button class="btn-outline" id="recordProtocolEnabledBtn" type="button">记录协议：开启</button>
@@ -308,7 +296,6 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
           <button class="btn-outline collapsible-toggle-btn" id="cloudSyncCollapseBtn" type="button" aria-expanded="false" aria-controls="cloudSyncBody">展开</button>
         </div>
         <div id="cloudSyncBody" class="collapsible-card-body collapsed">
-          <div class="softbox">首次使用：点“使用 GitHub 登录”；登录成功后，再点“立即同步到云端”。换设备时，用同一个 GitHub 账号登录，再点“从云端恢复到本机”把记录拉回来。</div>
           <div class="tool-row" style="margin-top:12px;">
             <button class="btn" id="cloudLoginBtn">使用 GitHub 登录</button>
             <button class="btn-outline" id="cloudLogoutBtn">退出登录</button>
@@ -321,16 +308,15 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
             <button class="btn-outline" id="cloudAutoSyncBtn">自动同步：关闭</button>
             <button class="btn-outline" id="aiSyncKeyBtn" type="button">同步key：开启</button>
           </div>
-          <div class="help">API Key 会随你的云端存档同步。请只在你自己的账号和设备中使用，不要把包含 Key 的备份文件或云端账号共享给他人。公开部署网页时，仍建议使用代理接口模式。</div>
+          <div class="help">同步密钥时，云端存档含 API Key，请勿共享。</div>
           <div class="help" id="cloudStatusText">云端状态：未登录</div>
           <div class="help" id="cloudSyncHint">提示：本地导出 JSON 备份建议继续保留。</div>
-          <div class="help" id="cloudAutoSyncHint">自动同步关闭时，仍可手动同步；开启后，本机数据变化会在已登录状态下自动上传，不会自动从云端覆盖本机。</div>
+          <div class="help" id="cloudAutoSyncHint"></div>
         </div>
       </div>
 
       <div class="card">
         <h2>网页背景</h2>
-        <div class="softbox">支持上传一张图片作为网页背景。背景会保存在当前浏览器，并会随导出备份一起保存；开启自动同步后，也会跟随记录一起同步。</div>
         <div class="tool-row" style="margin-top:12px;">
           <button class="btn" id="uploadBgBtn">上传背景</button>
           <button class="btn-outline" id="clearBgBtn">移除背景</button>
@@ -340,15 +326,13 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
       </div>
 
       <div class="card">
-        <h2>工具</h2>
-        <div class="softbox">这个网页是离线可用的单文件版本。首次打开后，后续也能继续在浏览器里使用。</div>
+        <h2>数据管理</h2>
         <button class="btn full" id="exportBtn">导出所有记录（JSON）</button>
         <div class="help tool-card-help">导出的 JSON 可能包含 AI API Key，请不要发送给他人。</div>
         <button class="btn-outline full" id="importBtn">导入记录（JSON）</button>
         <input type="file" id="importFile" accept="application/json" style="display:none" />
         <button class="btn-outline full" id="resetPlanCheckBtn">清空全部训练打卡</button>
         <button class="btn-outline full" id="resetAllBtn">清空全部本地记录</button>
-        <div class="help tool-card-help">建议把这个网页加入手机主屏幕，像小应用一样打开会更方便。</div>
       </div>
 
       <div class="help" id="appVersionText" style="text-align:center;margin-top:6px;">当前版本：-</div>
@@ -362,7 +346,14 @@ document.body.insertAdjacentHTML("beforeend", String.raw`
   <div id="aiCoachPet" class="ai-coach-pet" aria-live="polite">
     <div id="aiCoachBubble" class="ai-coach-bubble" style="display:none;"></div>
     <button id="aiCoachAvatar" class="ai-coach-avatar" type="button" aria-label="AI教练">
-      <span class="ai-coach-face">🏋️</span>
+      <span class="ai-coach-face"></span>
+      <template id="coachGlyph">
+        <svg width="30" height="30" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M13.5 4.5C7.4 4.5 3 8.5 3 13.6c0 2.8 1.3 5.1 3.7 7L5.5 25l5.5-2.4c.9.2 1.8.3 2.7.3 6.2 0 11-4.1 11-9.3"/>
+          <path d="M20.6 2.2c.6 3.5 1.9 4.9 5.1 5.5-3.2.7-4.5 2-5.1 5.4-.7-3.4-2-4.7-5.3-5.4 3.3-.6 4.6-2 5.3-5.5Z" fill="currentColor" stroke-width="1.2"/>
+          <path d="M9 14.3h.1m4.7 0h.1" stroke-width="3"/>
+        </svg>
+      </template>
     </button>
   </div>
 

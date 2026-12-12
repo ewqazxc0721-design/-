@@ -15,18 +15,18 @@
   <script id="trainingRuntimeAssets" type="application/json">
     {
       "scripts": [
-        "./training-feature-shell.js?v=2",
+        "./training-feature-shell.js?v=3",
         "./training-core.js?v=20261110-sets1",
-        "./training-app.js?v=2",
-        "./training-ui.js?v=2",
+        "./training-app.js?v=3",
+        "./training-ui.js?v=3",
         "./exercise-media.js?v=2",
-        "./plan-editor-ui.js?v=2"
+        "./plan-editor-ui.js?v=3"
       ],
       "styles": [
-        "./training-enhancements.css?v=20261110-sets1",
-        "./exercise-media.css?v=20261110-media2",
-        "./plan-editor.css?v=20261110-plan2",
-        "./training-app.css?v=2"
+        "./training-enhancements.css?v=3",
+        "./exercise-media.css?v=3",
+        "./plan-editor.css?v=3",
+        "./training-app.css?v=3"
       ]
     }
   </script>
@@ -42,38 +42,184 @@
       color:#0f172a;
       font:16px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
     }
-    [data-training-starting] .wrap { max-width:1120px; margin:auto; padding:16px 12px 96px; }
+    [data-training-starting] .wrap { max-width:720px; margin:auto; padding:16px 12px 96px; box-sizing:border-box; }
     [data-training-starting] .card { padding:16px; margin-bottom:12px; border:1px solid #e2e8f0; border-radius:22px; background:white; }
     [data-training-starting] .topline { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
     [data-training-starting] h1,[data-training-starting] h2 { margin:0 0 8px; line-height:1.3; }
     [data-training-starting] h1 { font-size:24px; }
     [data-training-starting] h2 { font-size:18px; }
-    [data-training-starting] .hero .sub,[data-training-starting] .help { font-size:13px; color:#475569; }
+    [data-training-starting] .help { font-size:13px; color:#475569; }
     [data-training-starting] .stats { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
     [data-training-starting] .stat,[data-training-starting] .badge { padding:4px 8px; background:#eff6ff; color:#1e40af; border-radius:10px; font-size:13px; }
     [data-training-starting] .section:not(.active),[data-training-starting] .collapsed,
     [data-training-starting] .day-panel:not(.active),[data-training-starting] [hidden],
     [data-training-starting] #aiCoachPet { display:none; }
-    [data-training-starting] .tabs {
-      position:fixed; z-index:10; bottom:max(8px,env(safe-area-inset-bottom)); left:50%;
-      transform:translateX(-50%); width:min(calc(100% - 24px),420px); display:flex;
-      justify-content:space-around; background:white; border:1px solid #e2e8f0; border-radius:24px;
+    /* Navigation stays in the first paint, including offline and file launches. */
+    :root {
+      --glass-spring:cubic-bezier(.2,.86,.24,1);
+      --dark-glass-surface:rgba(31,41,55,.88);
+      --glass-rim:inset 0 1px 1px #fff, inset 1px 0 1px #ffffffcc,
+        inset -1px -1px 1px #ffffffeb, inset 0 -3px 5px #3447640f;
+      --floating-depth:0 1px 2px #091c3812, 0 6px 20px #192e4b1b, 0 14px 38px #192e4b0e;
+      --dock-size:66px;
+      --dock-gap:10px;
+      --dock-edge:max(14px,env(safe-area-inset-left),env(safe-area-inset-right),calc((100% - 604px) / 2));
+      --dock-bottom:max(12px,env(safe-area-inset-bottom));
     }
-    [data-training-starting] .tab { flex:1; min-width:0; border:0; background:transparent; padding:7px 0; color:#475569; }
-    [data-training-starting] .tab-content { display:grid; justify-items:center; }
-    [data-training-starting] .tab.active { color:#1d4ed8; }
-    [data-training-starting] #dayTabs {
-      display:flex; gap:5px; overflow-x:auto; padding:5px; margin:10px 0 14px;
-      border-radius:16px; background:#f1f5f9; scrollbar-width:none;
+    .tabs, .day-tabs, .ai-coach-avatar {
+      box-sizing:border-box;
+      border:0;
+      border-radius:999px;
+      background:
+        radial-gradient(ellipse 48% 85% at var(--light-x,25%) 0%,#ffffff93,transparent),
+        linear-gradient(155deg,#ffffff70,transparent 45%,#ffffff42),
+        rgba(242,246,251,.49);
+      box-shadow:var(--glass-rim),0 0 0 .5px #2637541c,var(--floating-depth);
+      -webkit-backdrop-filter:blur(14px) saturate(185%);
+      backdrop-filter:blur(14px) saturate(185%);
     }
-    [data-training-starting] #dayTabs .day-tab { flex:0 0 auto; min-width:64px; border:0; white-space:nowrap; background:transparent; }
-    [data-training-starting] #dayTabs .day-tab.active { background:white; color:#1d4ed8; }
-    [data-training-starting] #dayTabs .day-tab-indicator { display:none; }
-    [data-training-starting] button { font:inherit; color:inherit; padding:5px 9px; border:1px solid #dbe3ea; border-radius:10px; background:white; cursor:pointer; }
+    .tabs, .day-tabs {
+      --inset:5px;
+      display:flex;
+      align-items:stretch;
+      padding:var(--inset);
+      -webkit-user-select:none;
+      user-select:none;
+      -webkit-touch-callout:none;
+      isolation:isolate;
+    }
+    .tabs {
+      position:fixed;
+      left:var(--dock-edge);
+      right:calc(var(--dock-edge) + var(--dock-size) + var(--dock-gap));
+      bottom:var(--dock-bottom);
+      height:var(--dock-size);
+      z-index:85;
+      touch-action:none;
+    }
+    /* A thin directional reflection around the curved edge, independent of the content. */
+    @supports (mask-composite:exclude) {
+      .tabs::after, .ai-coach-avatar::after, [data-lens]::after {
+        content:"";
+        position:absolute;
+        inset:0;
+        padding:1px;
+        border-radius:inherit;
+        pointer-events:none;
+        background:linear-gradient(147deg,white 4%,transparent 34% 65%,#fffffff0);
+        mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+        mask-composite:exclude;
+      }
+      [data-lens]::after { opacity:.52; }
+    }
+    .day-tabs {
+      position:relative;
+      height:54px;
+      margin:12px 0 18px;
+      overflow-x:auto;
+      overflow-y:hidden;
+      scrollbar-width:none;
+      overscroll-behavior-x:contain;
+      touch-action:pan-y;
+      box-shadow:var(--glass-rim),0 0 0 .5px #26375421,0 3px 12px #16304b0c;
+      background-color:rgba(222,230,240,.72);
+    }
+    .day-tabs::-webkit-scrollbar { display:none; }
+    .tab, .day-tab {
+      display:grid;
+      place-items:center;
+      position:relative;
+      box-sizing:border-box;
+      flex:1 1 0;
+      min-width:0;
+      padding:0;
+      border:0;
+      border-radius:999px;
+      background:transparent;
+      font:600 14px/1.15 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+      color:#263447;
+      cursor:pointer;
+      -webkit-appearance:none;
+      touch-action:inherit;
+      transition:color .16s ease;
+    }
+    .day-tab { flex:0 0 25%; white-space:nowrap; }
+    .tab-content { display:grid; justify-items:center; gap:3px; font-size:11px; }
+    .tab-icon { display:block; width:24px; height:24px; }
+    .tab-content, .day-tab-content {
+      pointer-events:none;
+      transition:transform .26s var(--glass-spring);
+    }
+    [data-lens], :is(.tabs,.day-tabs):not(.ready) > .active {
+      border-radius:999px;
+      background:
+        radial-gradient(ellipse 82% 66% at 27% 0%,#ffffff28,transparent),
+        linear-gradient(145deg,#ffffff09,transparent 54%,#0d172324),
+        var(--dark-glass-surface);
+      box-shadow:inset 0 1px 1px #ffffff63,inset 0 -1px 1px #0b172845,
+        inset 0 0 0 .65px #ffffff33,0 2px 5px #0d1c3824,0 4px 10px #0d1c3810;
+    }
+    [data-lens] {
+      position:absolute;
+      inset:var(--inset) auto var(--inset) 0;
+      pointer-events:none;
+      visibility:hidden;
+    }
+    .ready > [data-lens] {
+      visibility:visible;
+      transition:transform .36s cubic-bezier(.24,.91,.27,1.03),width .32s var(--glass-spring);
+    }
+    .dragging > [data-lens] { transition:none; }
+    .tracking > [data-lens] {
+      background-color:rgba(29,42,60,.81);
+      box-shadow:inset 0 1px 1px #ffffff96,inset 0 -1px 2px #1128444d,0 4px 10px #0a1e3e38;
+    }
+    :is(.tabs,.day-tabs):not(.tracking) > .active, .tracking > .preview { color:white; }
+    .tracking > .preview > span { transform:scale(1.055); }
+    .dragging > button { transition:none; }
+    .tab:focus-visible, .day-tab:focus-visible { outline:2px solid #1686ff; outline-offset:-2px; }
+    .ai-coach-pet {
+      position:fixed;
+      z-index:86;
+      right:var(--dock-edge);
+      bottom:var(--dock-bottom);
+    }
+    .ai-coach-avatar {
+      position:relative;
+      display:grid;
+      place-items:center;
+      padding:4px;
+      color:#1f2b3c;
+      width:var(--dock-size);
+      height:var(--dock-size);
+      cursor:pointer;
+      transition:scale .25s var(--glass-spring);
+    }
+    @media (min-width:600px) {
+      .day-tab { flex:1 1 0; }
+      .tab-content { font-size:12px; }
+    }
+    @media (max-width:360px) {
+      :root { --dock-edge:10px; --dock-size:62px; --dock-gap:8px; }
+      .tab-icon { width:22px; height:22px; }
+    }
+    @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+      .tabs, .ai-coach-avatar { background-color:#f5f8fc; }
+    }
+    @media (prefers-reduced-transparency:reduce), (prefers-contrast:more) {
+      .tabs, .day-tabs, .ai-coach-avatar { background-color:#f1f5f9; }
+      :root { --dark-glass-surface:#1f2937; }
+    }
+    @media (prefers-reduced-motion:reduce) {
+      .ready > [data-lens], .tab, .day-tab, .tab-content, .day-tab-content, .ai-coach-avatar { transition:none; }
+      .tracking > .preview > span { transform:none; }
+    }
+
+    [data-training-starting] button:not(.tab,.day-tab) { font:inherit; color:inherit; padding:6px 12px; border:1px solid #dbe3ea; border-radius:999px; background:#f5f8fb; cursor:pointer; }
+    [data-training-starting] button:is(.btn,.done) { color:white; background:var(--dark-glass-surface); }
     [data-training-starting] .day-row { display:grid; grid-template-columns:minmax(0,1fr) auto 28px; align-items:center; gap:7px; padding:10px 0; border-bottom:1px solid #edf2f7; font-size:14px; }
     [data-training-starting] .day-row button { font-size:12px; }
-    [data-training-starting] .check-btn { width:28px; height:28px; padding:0; }
-    [data-training-starting] .check-btn.done { background:#dcfce7; color:#166534; }
+    [data-training-starting] button.check-btn { width:28px; height:28px; padding:0; }
     [data-training-starting] .softbox,[data-training-starting] .greenbox { margin:10px 0; padding:8px; border-radius:10px; background:#f0fdf4; font-size:13px; }
     [data-training-starting] .plan-actions,[data-training-starting] .collapsible-card-head { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
     [data-training-starting] .collapsible-card-head { justify-content:space-between; }
@@ -87,7 +233,6 @@
       <div class="topline">
         <div>
           <h1>一周训练记录</h1>
-          <div class="sub">用手机浏览器就能随时看计划、记体重、记睡眠，还能给当天动作逐项打卡。</div>
         </div>
         <div class="badge">170cm · 52kg</div>
       </div>
@@ -98,81 +243,46 @@
       </div>
     </div>
 
-    <div class="tabs">
-      <div class="tab-indicator" aria-hidden="true"></div>
-      <button class="tab active" data-tab="plan" type="button">
-        <div class="tab-content">
-          <span class="tab-icon tab-icon-home" aria-hidden="true">
-            <svg viewBox="0 0 64 64" width="26" height="26" role="img" focusable="false">
-              <rect x="12" y="7" width="40" height="50" rx="7" ry="7"
-                    fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"></rect>
-              <line x1="22.75" y1="18" x2="39.25" y2="18"
-                    stroke="currentColor" stroke-width="3.5" stroke-linecap="round"></line>
-              <line x1="22.75" y1="28" x2="33.25" y2="28"
-                    stroke="currentColor" stroke-width="3.5" stroke-linecap="round"></line>
-              <rect x="21" y="35" width="21.5" height="15" rx="3" ry="3"
-                    fill="currentColor" stroke="none"></rect>
-            </svg>
-          </span>
+    <nav class="tabs" aria-label="主导航">
+      <span class="tab-indicator" data-lens aria-hidden="true"></span>
+      <button class="tab active" data-tab="plan" type="button" aria-controls="plan" aria-current="page">
+        <span class="tab-content">
+          <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3M9 3h6v4H9zM8.5 14l2.4 2.4 4.8-5"/>
+          </svg>
           <span class="tab-label">计划</span>
-        </div>
-        <div class="circle-overlay"></div>
+        </span>
       </button>
-      <button class="tab" data-tab="record" type="button">
-        <div class="tab-content">
-          <span class="tab-icon tab-icon-record" aria-hidden="true">
-            <svg viewBox="0 0 64 64" width="26" height="26" role="img" focusable="false">
-              <g fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M32 10.5 48 19.5 48 40.5 32 49.5 16 40.5 16 19.5Z"></path>
-                <path d="M32 10.5 16 19.5"></path>
-                <path d="M32 10.5 48 19.5"></path>
-                <path d="M32 29.5 16 19.5"></path>
-                <path d="M32 29.5 48 19.5"></path>
-                <path d="M32 29.5 32 49.5"></path>
-              </g>
-            </svg>
-          </span>
+      <button class="tab" data-tab="record" type="button" aria-controls="record">
+        <span class="tab-content">
+          <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-5M9 15l.8-3.4 8.4-8.4a2.05 2.05 0 0 1 2.9 2.9l-8.5 8.3L9 15zM16.7 4.8l2.8 2.8"/>
+          </svg>
           <span class="tab-label">记录</span>
-        </div>
-        <div class="circle-overlay"></div>
+        </span>
       </button>
-      <button class="tab" data-tab="history" type="button">
-        <div class="tab-content">
-          <span class="tab-icon tab-icon-history" aria-hidden="true">
-            <svg viewBox="0 0 64 64" width="26" height="26" role="img" focusable="false">
-              <g fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="32" cy="32" r="22"></circle>
-                <line x1="32" y1="32" x2="32" y2="19"></line>
-                <line x1="32" y1="32" x2="22" y2="32"></line>
-              </g>
-            </svg>
-          </span>
+      <button class="tab" data-tab="history" type="button" aria-controls="history">
+        <span class="tab-content">
+          <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 5v5h5M3.5 9.5a9 9 0 1 1 .4 6.1M12 7v5l3.5 2.2"/>
+          </svg>
           <span class="tab-label">历史</span>
-        </div>
-        <div class="circle-overlay"></div>
+        </span>
       </button>
-      <button class="tab" data-tab="tools" type="button">
-        <div class="tab-content">
-          <span class="tab-icon tab-icon-tools" aria-hidden="true">
-            <svg viewBox="0 0 64 64" width="26" height="26" role="img" focusable="false">
-              <g fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="11" y="20" width="42" height="27" rx="4" ry="4"></rect>
-                <path d="M27 20v-4c0-2.2 1.8-4 4-4h2c2.2 0 4 1.8 4 4v4"></path>
-                <line x1="11" y1="31" x2="53" y2="31"></line>
-                <rect x="28.5" y="28.5" width="7" height="5" rx="1.5" ry="1.5"></rect>
-              </g>
-            </svg>
-          </span>
+      <button class="tab" data-tab="tools" type="button" aria-controls="tools">
+        <span class="tab-content">
+          <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M5 7h14a2.5 2.5 0 0 1 2.5 2.5v8A2.5 2.5 0 0 1 19 20H5a2.5 2.5 0 0 1-2.5-2.5v-8A2.5 2.5 0 0 1 5 7zM2.5 12h19M8 11v3m8-3v3"/>
+          </svg>
           <span class="tab-label">工具</span>
-        </div>
-        <div class="circle-overlay"></div>
+        </span>
       </button>
-    </div>
+    </nav>
 
     <section id="plan" class="section active">
       <div class="card">
-        <h2>每周计划切换</h2>
-        <div class="day-tabs" id="dayTabs"></div>
+        <h2>训练计划</h2>
+        <nav class="day-tabs" id="dayTabs" aria-label="训练日"></nav>
         <p id="trainingStartupStatus" role="status" hidden>正在加载训练操作…</p>
         <div id="planContainer"></div>
         <script data-training-plan-view>
@@ -539,7 +649,7 @@ function getPlanDayProgressItems(day, index, week, logs){
 
 function renderPlanTabs(days, activeDay){
   return `
-        <div class="day-tab-indicator" aria-hidden="true"></div>
+        <div class="day-tab-indicator" data-lens aria-hidden="true"></div>
         ${days.map((d, i) => {
           return `<button class="day-tab ${i === activeDay ? "active" : ""}" data-plan-tab="${i}" type="button" aria-label="${escapeHtml(d.day)}" ${i === activeDay ? 'aria-current="page"' : ""}><span class="day-tab-content"><span class="day-tab-label">${escapeHtml(d.day)}</span></span></button>`;
         }).join("")}
@@ -561,7 +671,7 @@ function renderPlanDay(d, dayIndex, model){
       <div class="day-row guide-clickable ${done ? "done" : ""} ${hit ? "search-hit" : ""} ${guideActive ? "guide-active" : ""}" data-guide-open="${dayIndex}" data-guide-item="${escapeHtml(item)}" data-guide-day="${escapeHtml(d.day)}">
         <div class="day-item">${escapeHtml(item)}${renderPlanProgressChip(progress)}</div>
         <button class="te-record-open" type="button" data-te="open-plan" data-day="${dayIndex}" data-text="${escapeHtml(item)}" data-item="${key}">记录组数</button>
-        <button class="check-btn ${done ? "done" : ""}" data-check="${key}" aria-label="完成打卡">${done ? "✓" : ""}</button>
+        <button class="check-btn ${done ? "done" : ""}" data-check="${key}" aria-label="完成打卡" aria-pressed="${done}">${done ? "✓" : ""}</button>
       </div>
     `;
   }).join("");
@@ -739,7 +849,6 @@ if(typeof window === "object" && document.body?.dataset?.trainingStarting !== un
   }
 }
         </script>
-        <div id="inlinePlanGuidePanel" class="help" style="margin-top:12px;">点一下上面的训练动作，会弹出查看图解、发力重点和注意事项。</div>
       </div>
 
       <div class="card">
@@ -764,11 +873,6 @@ if(typeof window === "object" && document.body?.dataset?.trainingStarting !== un
           <button class="btn-outline collapsible-toggle-btn" id="planTemplateCollapseBtn" type="button" aria-expanded="false" aria-controls="planTemplateBody">展开</button>
         </div>
         <div id="planTemplateBody" class="collapsible-card-body collapsed">
-          <div class="softbox">
-            支持导入 / 导出每周训练计划 JSON，也可以直接修改当前选中这一天的训练项目。
-            可按肌群筛选动作、增删项目、修改组数与顺序。默认仅调整本周当天，已记录的训练事实会保留。
-          </div>
-
           <div class="softbox">当前编辑：<b id="editorDayLabel">周一</b></div>
 
           <label class="label" for="planEditDaySelect">选择要编辑的星期</label>
@@ -794,13 +898,12 @@ if(typeof window === "object" && document.body?.dataset?.trainingStarting !== un
           <button class="btn-outline full" id="importPlanTemplateBtn">导入训练计划模板（JSON）</button>
           <input type="file" id="planTemplateFile" accept="application/json" style="display:none" />
 
-          <div class="help">JSON 导入会更新周模板，并保留本周已保存的单日调整；导出包含当前生效的顺序。恢复某天的周模板可使用编辑器中的“恢复当天周模板”。</div>
+          <div class="help">导入将更新周模板，保留本周单日调整。</div>
         </div>
       </div>
 
       <div class="card">
         <h2>本周打卡管理</h2>
-        <div class="softbox">需要重新开始一周记录时，可以一键清空当前所有训练打卡。</div>
         <button class="btn-outline full" id="weeklyResetBtn">一周一键清空打卡</button>
       </div>
     </section>

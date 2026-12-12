@@ -5,23 +5,9 @@
       --muted:#64748b;
       --line:#e2e8f0;
       --soft:#f1f5f9;
-      --primary:#0f172a;
-      --solid-dark:#0f172a;
-      --solid-dark-translucent:rgba(15,23,42,.84);
-      --accent:#ecfdf5;
       --accent-text:#065f46;
-      --btn:#111827;
-      --danger:#ef4444;
       --shadow:0 8px 24px rgba(15,23,42,.08);
-      --dock-radius:34px;
-      --dock-item-radius:26px;
-      --glass-tint:rgba(255,255,255,.62);
-      --glass-tint-strong:rgba(255,255,255,.76);
-      --glass-edge:rgba(255,255,255,.58);
       --glass-line:rgba(148,163,184,.20);
-      --glass-shadow:0 16px 42px rgba(15,23,42,.12), 0 4px 12px rgba(15,23,42,.06);
-      --glass-shadow-pressed:0 8px 22px rgba(15,23,42,.11), 0 2px 8px rgba(15,23,42,.05);
-      --glass-spring:cubic-bezier(.18,.82,.28,1);
     }
 
     *{
@@ -46,22 +32,130 @@
       touch-action:manipulation;
     }
 
-    button,
-    [role="button"],
-    .btn,
-    .btn-outline,
-    .btn-danger,
-    .mini-btn,
-    .check-btn,
-    .tab,
-    .day-tab,
-    .timer-adjust-btn{
-      -webkit-touch-callout:none !important;
-      -webkit-user-select:none !important;
-      user-select:none !important;
-      -webkit-user-drag:none !important;
-      caret-color:transparent;
+    /* One material for native buttons, including controls created by the feature modules.
+       Dense lists get their translucency from the card to avoid a blur layer per row. */
+    button, [role="button"]{
+      box-sizing:border-box;
+      font-family:inherit;
+      -webkit-appearance:none;
+      -webkit-touch-callout:none;
+      -webkit-user-select:none;
+      user-select:none;
       touch-action:manipulation;
+      cursor:pointer;
+    }
+    button:where(:not(.tab,.day-tab,.ai-coach-avatar)), [role="button"]{
+      --surface:rgba(227,234,244,.64);
+      --rim:var(--glass-rim);
+      --depth:0 2px 5px #172e480d,0 4px 10px #172e4808;
+      --edge:#2945691c;
+      --sheen:linear-gradient(150deg,#ffffffe3,transparent 50%,#ffffff66);
+      --flare:transparent;
+      border:0;
+      border-radius:var(--control-radius,999px);
+      color:var(--text);
+      background:
+        radial-gradient(ellipse 72px 44px at var(--light-x,50%) var(--light-y,30%),var(--flare),transparent),
+        var(--sheen),var(--surface);
+      box-shadow:var(--rim),0 0 0 .65px var(--edge),var(--depth);
+      transition:scale .23s var(--glass-spring),box-shadow .2s ease,background-color .2s ease;
+    }
+    .btn,.btn-outline,.btn-danger,.mini-btn{
+      min-height:44px;
+      font-size:15px;
+      font-weight:600;
+      line-height:1.35;
+      padding:13px 15px;
+    }
+    .mini-btn{font-size:12px;padding:8px 13px;}
+    .btn,.check-btn.done{
+      --surface:var(--dark-glass-surface);
+      --rim:inset 0 1px 1px #ffffff66,inset 0 -1px 1px #09162b3b,inset 0 0 0 .65px #ffffff1f;
+      --edge:#14223b38;
+      --sheen:linear-gradient(160deg,#ffffff24,transparent 45%,#0f172a15 86%,#ffffff0d);
+      --depth:0 2px 4px #0d1b3314,0 5px 12px #14213a17;
+      color:white;
+    }
+    .btn-danger, .pe-remove{
+      --surface:#fff0efc9;
+      --edge:#db45372b;
+      color:#b32126;
+    }
+    .check-btn{
+      display:grid;
+      place-items:center;
+      flex-shrink:0;
+      width:36px;
+      height:36px;
+      padding:0;
+      font-size:18px;
+      font-weight:700;
+      --surface:#ffffffae;
+      --edge:#34496040;
+    }
+    .te-record-open,.exercise-media-toggle,.exercise-media-choices button[aria-pressed=true],
+    .te-muscle-list button[aria-pressed=true],.te-block-actions button[aria-pressed=true]{
+      --surface:rgba(207,239,228,.68);
+      --edge:#22846838;
+      color:#106451;
+    }
+    .te-record-open,.te-inline-button,.te-close,.te-muscle-list button,.te-trace button,
+    .te-segment button,.exercise-media-choices button,.exercise-media-toggle,.pe-week-drag{
+      min-height:44px;
+      font-weight:600;
+    }
+    .te-close { width:44px; height:44px; padding:0; }
+    .te-trace button,.exercise-library-entry,.te-muscle-list button{
+      --control-radius:16px;
+      --depth:0 1px 2px #23344b09;
+    }
+    .te-segment{
+      display:flex;
+      border-radius:26px;
+      background:rgba(226,232,240,.72);
+      padding:4px;
+      box-shadow:inset 0 1px 3px #132b4912,inset 0 -1px 1px #ffffffb3;
+    }
+    .te-segment button{
+      flex:1;
+      --surface:transparent;
+      --sheen:linear-gradient(transparent,transparent);
+      --rim:0 0 transparent;
+      --depth:0 0 transparent;
+      --edge:transparent;
+      color:#455467;
+    }
+    .te-segment button[aria-pressed=true]{
+      --surface:#ffffffcf;
+      --rim:var(--glass-rim);
+      --depth:0 2px 6px #0d214219;
+      color:var(--text);
+    }
+    .te-calendar button,.calendar-cell{
+      --control-radius:14px;
+      --depth:0 1px 2px #132b4909;
+    }
+    .te-calendar button[data-level="1"]{--surface:#ceebdb;}
+    .te-calendar button[data-level="2"]{--surface:#8bc9b0;color:#103d2c;}
+    .te-calendar button[data-level="3"]{--surface:#137b62;--sheen:linear-gradient(150deg,#ffffff20,transparent);color:#fff;}
+    .te-calendar button[data-recovery=true]{border:2px solid #7794c5;}
+    button:is(:disabled,[aria-disabled=true]){opacity:.5;cursor:default;}
+    button:focus-visible,[role="button"]:focus-visible{outline:3px solid #1678de;outline-offset:2px;}
+    @media (hover:hover){
+      button:where(:not(.tab,.day-tab)):enabled:hover{--flare:#ffffff25;--edge:#35496642;}
+    }
+    button:where(:not(.tab,.day-tab)):enabled:active{
+      --flare:#ffffff54;
+      --depth:0 1px 2px #192d4514;
+      scale:.965;
+      transition-duration:.08s;
+    }
+    @media (prefers-reduced-motion:reduce){
+      button:where(:not(.tab,.day-tab)):enabled:active{scale:1;}
+      button:where(:not(.tab,.day-tab)),#planContainer{transition:none;}
+    }
+    @media (prefers-contrast:more){
+      button:where(:not(.tab,.day-tab)){outline:1px solid currentColor;}
     }
 
     #pageBgLayer{
@@ -139,13 +233,6 @@
       line-height:1.1;
     }
 
-    .sub{
-      color:var(--muted);
-      font-size:14px;
-      line-height:1.5;
-      margin-top:8px;
-    }
-
     .badge{
       display:inline-flex;
       align-items:center;
@@ -161,7 +248,7 @@
     .topline{
       display:flex;
       justify-content:space-between;
-      align-items:flex-start;
+      align-items:center;
       gap:12px;
     }
 
@@ -182,283 +269,8 @@
       font-size:13px;
     }
 
-
-    .tabs{
-      --tab-side-padding:20px;
-      --tab-height:78px;
-      --indicator-scale:1.13;
-      --indicator-edge-gap:8px;
-      --drag-overflow:28px;
-      --drag-extra-scale:0.23;
-      --dock-active-scale:1.025;
-      --dock-shell-scale:1;
-      --dock-shell-opacity:0;
-      position:fixed;
-      left:50%;
-      bottom:max(6px, env(safe-area-inset-bottom,0px));
-      transform:translateX(-50%) translateZ(0);
-      width:min(760px,calc(100% - 16px));
-      display:flex;
-      align-items:stretch;
-      gap:0;
-      padding:8px var(--tab-side-padding);
-      z-index:60;
-      border-radius:999px;
-      background:rgba(255,255,255,.28);
-      border:1px solid rgba(255,255,255,.46);
-      box-shadow:
-        0 22px 60px rgba(15,23,42,.16),
-        0 8px 22px rgba(15,23,42,.08),
-        inset 0 1px 0 rgba(255,255,255,.76),
-        inset 0 -1px 0 rgba(15,23,42,.06),
-        inset 1px 0 0 rgba(255,255,255,.28),
-        inset -1px 0 0 rgba(255,255,255,.24);
-      backdrop-filter:blur(28px) saturate(190%) brightness(1.08);
-      -webkit-backdrop-filter:blur(28px) saturate(190%) brightness(1.08);
-      isolation:isolate;
-      overflow:hidden;
-      backface-visibility:hidden;
-      -webkit-backface-visibility:hidden;
-      -webkit-mask-image:-webkit-radial-gradient(white, black);
-      transform-origin:center bottom;
-      transition:box-shadow .24s var(--glass-spring), padding .24s var(--glass-spring), transform .24s var(--glass-spring);
-      touch-action:none;
-    }
-
-    .tabs::before{
-      content:"";
-      position:absolute;
-      inset:1px;
-      border-radius:inherit;
-      background:rgba(255,255,255,.08);
-      pointer-events:none;
-      z-index:0;
-    }
-
-    .tabs::after{
-      content:"";
-      position:absolute;
-      inset:-1px;
-      border-radius:inherit;
-      background:rgba(255,255,255,.10);
-      border:1px solid rgba(255,255,255,.38);
-      box-shadow:
-        0 16px 34px rgba(15,23,42,.12),
-        0 5px 14px rgba(15,23,42,.05),
-        inset 0 1px 0 rgba(255,255,255,.72),
-        inset 0 -1px 0 rgba(15,23,42,.055),
-        inset 1px 0 0 rgba(255,255,255,.20),
-        inset -1px 0 0 rgba(255,255,255,.18);
-      transform:scale(var(--dock-shell-scale));
-      transform-origin:center bottom;
-      opacity:var(--dock-shell-opacity);
-      transition:transform .24s var(--glass-spring), opacity .24s ease, box-shadow .24s var(--glass-spring);
-      pointer-events:none;
-      z-index:0;
-    }
-
-    .tabs > *{
-      position:relative;
-      z-index:1;
-    }
-
-    .tabs,
-    .tabs *{
-      user-select:none;
-      -webkit-user-select:none;
-      -webkit-touch-callout:none;
-    }
-
-    .tabs.pressing,
-    .tabs.dragging,
-    .tabs.bump{
-      --dock-shell-scale:var(--dock-active-scale);
-      --dock-shell-opacity:1;
-    }
-
-    .tab-indicator{
-      position:absolute;
-      top:8px;
-      bottom:8px;
-      left:0;
-      width:0;
-      border-radius:999px;
-      background:rgba(31,41,55,.86);
-      border:1px solid rgba(255,255,255,.24);
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,.28),
-        inset 0 0 0 1px rgba(255,255,255,.08),
-        inset 0 -1px 0 rgba(0,0,0,.22),
-        inset 1px 0 0 rgba(255,255,255,.10),
-        inset -1px 0 0 rgba(255,255,255,.08),
-        0 0 0 1px rgba(255,255,255,.08),
-        0 11px 24px rgba(15,23,42,.22),
-        0 3px 9px rgba(15,23,42,.12);
-      pointer-events:none;
-      touch-action:none;
-      cursor:grab;
-      z-index:1;
-      will-change:transform, width;
-      backface-visibility:hidden;
-      -webkit-backface-visibility:hidden;
-      transition:transform .34s var(--glass-spring), width .34s var(--glass-spring), top .2s var(--glass-spring), bottom .2s var(--glass-spring), box-shadow .2s ease, filter .2s ease;
-    }
-
-    .tabs.dragging{
-      overflow:visible;
-      -webkit-mask-image:none;
-      z-index:70;
-    }
-
-    .tabs.dragging .tab-indicator{
-      top:-4px;
-      bottom:-4px;
-      border-radius:999px;
-      filter:brightness(1.06) saturate(1.1);
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,.30),
-        inset 0 0 0 1px rgba(255,255,255,.10),
-        inset 0 -1px 0 rgba(0,0,0,.22),
-        inset 1px 0 0 rgba(255,255,255,.10),
-        inset -1px 0 0 rgba(255,255,255,.08),
-        0 0 0 1px rgba(255,255,255,.10),
-        0 17px 34px rgba(15,23,42,.24),
-        0 4px 12px rgba(15,23,42,.12);
-    }
-
-    .tab-indicator.dragging{
-      cursor:grabbing;
-      transition:none;
-    }
-
-    .tab{
-      position:relative;
-      flex:1 1 0;
-      min-width:0;
-      border:none;
-      background:transparent;
-      height:var(--tab-height);
-      min-height:var(--tab-height);
-      padding:0;
-      border-radius:999px;
-      color:#334155;
-      font-weight:700;
-      cursor:pointer;
-      overflow:visible;
-      isolation:isolate;
-      transition:transform .2s var(--glass-spring), color .2s ease, filter .2s ease;
-      -webkit-mask-image:-webkit-radial-gradient(white, black);
-      z-index:2;
-      touch-action:none;
-    }
-
-    .tab::before,
-    .tab::after{
-      display:none;
-    }
-
-    .tab-content{
-      position:relative;
-      z-index:2;
-      width:100%;
-      height:100%;
-      display:flex;
-      flex-direction:column;
-      align-items:center;
-      justify-content:center;
-      text-align:center;
-      gap:7px;
-      padding:10px 8px 8px;
-    }
-
-    .tab-icon{
-      display:block;
-      font-size:24px;
-      line-height:1;
-      font-weight:700;
-      text-shadow:0 1px 0 rgba(255,255,255,.42);
-    }
-
-    .tab-icon svg{
-      display:block;
-      width:1.18em;
-      height:1.18em;
-      margin:0 auto;
-      overflow:visible;
-    }
-
-    .tab-icon-home,
-    .tab-icon-record,
-    .tab-icon-history,
-    .tab-icon-tools{
-      color:#334155;
-      text-shadow:none;
-    }
-
-    .tab-label{
-      display:block;
-      font-size:13px;
-      line-height:1.1;
-      font-weight:700;
-      letter-spacing:.01em;
-    }
-
-    .tab .circle-overlay{
-      display:none;
-    }
-
-    .tab:hover{
-      transform:translateY(-1px);
-    }
-
-    .tab:active,
-    .tab.glass-pressing{
-      transform:scale(.975) translateY(1px);
-    }
-
-    .tab:focus-visible{
-      outline:2px solid rgba(148,163,184,.45);
-      outline-offset:2px;
-    }
-
-    .tab.active{
-      color:#ffffff;
-      z-index:3;
-      box-shadow:none;
-    }
-
-    .tab.active .tab-icon,
-    .tab.active .tab-label{
-      color:#ffffff;
-      text-shadow:none;
-    }
-
-    .tabs.dragging .tab.active{
-      color:#334155;
-      z-index:2;
-    }
-
-    .tabs.dragging .tab.active .tab-icon,
-    .tabs.dragging .tab.active .tab-label{
-      color:#334155;
-      text-shadow:none;
-    }
-
-    .tabs.dragging .tab.drag-active{
-      color:#ffffff;
-      z-index:3;
-    }
-
-    .tabs.dragging .tab.drag-active .tab-icon,
-    .tabs.dragging .tab.drag-active .tab-label{
-      color:#ffffff;
-      text-shadow:none;
-    }
-
-
     .section{display:none;}
     .section.active{display:block;}
-
 
     h2{
       margin:0 0 12px;
@@ -505,60 +317,6 @@
       font-size:14px;
       line-height:1.5;
       word-break:break-word;
-    }
-
-    .check-btn{
-      width:36px;
-      height:36px;
-      border-radius:999px;
-      border:1px solid var(--glass-line);
-      background:rgba(255,255,255,.66);
-      box-shadow:
-        0 12px 26px rgba(15,23,42,.12),
-        0 3px 9px rgba(15,23,42,.06),
-        0 0 0 1px rgba(255,255,255,.30),
-        inset 0 1px 0 rgba(255,255,255,.88),
-        inset 0 -1px 0 rgba(15,23,42,.08);
-      backdrop-filter:blur(24px) saturate(190%) brightness(1.05);
-      -webkit-backdrop-filter:blur(24px) saturate(190%) brightness(1.05);
-      color:var(--text);
-      font-size:18px;
-      font-weight:700;
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      cursor:pointer;
-      flex-shrink:0;
-      transition:transform .22s var(--glass-spring), box-shadow .22s var(--glass-spring), background .18s ease, color .18s ease, border-color .18s ease, filter .18s ease;
-      isolation:isolate;
-      -webkit-mask-image:-webkit-radial-gradient(white, black);
-    }
-
-    .check-btn::before{
-      content:"";
-      position:absolute;
-      inset:0;
-      border-radius:inherit;
-      background:transparent;
-      opacity:.68;
-      pointer-events:none;
-    }
-
-    .check-btn.done{
-      background:rgba(31,41,55,.86);
-      border-color:rgba(255,255,255,.10);
-      color:#fff;
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,.22),
-        inset 0 -1px 0 rgba(0,0,0,.18),
-        0 10px 22px rgba(15,23,42,.16);
-      transform:scale(1.02);
-    }
-
-    .check-btn:active,
-    .check-btn.glass-pressing{
-      transform:scale(.92) translateY(1px);
-      box-shadow:var(--glass-shadow-pressed), inset 0 1px 0 rgba(255,255,255,.76);
     }
 
     .day-row.done{background:#ecfdf5;}
@@ -665,18 +423,12 @@
     }
 
     .exercise-library-entry{
-      border:1px solid rgba(148,163,184,.28);
-      background:rgba(255,255,255,.68);
-      border-radius:8px;
-      padding:10px 12px;
+      padding:11px 14px;
       text-align:left;
-      color:var(--text);
-      cursor:pointer;
     }
-
     .exercise-library-entry.active{
-      border-color:rgba(37,99,235,.48);
-      box-shadow:0 0 0 3px rgba(37,99,235,.10);
+      --surface:#e0edffcc;
+      --edge:#4674b495;
     }
 
     .exercise-library-entry-title{
@@ -724,33 +476,6 @@
     .day-row.done .plan-progress-chip{
       color:#065f46;
       background:rgba(187,247,208,.82);
-    }
-
-    .mini-btn{
-      position:relative;
-      overflow:hidden;
-      border:none;
-      border-radius:999px;
-      padding:9px 12px;
-      font-size:12px;
-      font-weight:700;
-      cursor:pointer;
-      background:rgba(255,255,255,.68);
-      border:1px solid var(--glass-line);
-      color:var(--text);
-      box-shadow:
-        0 8px 18px rgba(15,23,42,.08),
-        inset 0 1px 0 rgba(255,255,255,.88),
-        inset 0 -1px 0 rgba(15,23,42,.06);
-      backdrop-filter:blur(18px) saturate(180%);
-      -webkit-backdrop-filter:blur(18px) saturate(180%);
-      transition:transform .22s var(--glass-spring), box-shadow .22s var(--glass-spring), border-color .18s ease;
-    }
-
-    .mini-btn:active,
-    .mini-btn.glass-pressing{
-      transform:scale(.965) translateY(1px);
-      box-shadow:var(--glass-shadow-pressed), inset 0 1px 0 rgba(255,255,255,.76);
     }
 
     .plan-actions{
@@ -824,141 +549,6 @@
       }
     }
 
-    .btn,.btn-outline,.btn-danger{
-      position:relative;
-      overflow:hidden;
-      border:none;
-      border-radius:22px;
-      padding:14px 15px;
-      font-size:15px;
-      font-weight:700;
-      cursor:pointer;
-      border:1px solid var(--glass-line);
-      background:rgba(255,255,255,.66);
-      box-shadow:
-        var(--glass-shadow),
-        0 0 0 1px rgba(255,255,255,.28),
-        inset 0 1px 0 rgba(255,255,255,.88),
-        inset 0 -1px 0 rgba(15,23,42,.07);
-      backdrop-filter:blur(26px) saturate(190%) brightness(1.05);
-      -webkit-backdrop-filter:blur(26px) saturate(190%) brightness(1.05);
-      color:var(--text);
-      transition:transform .22s var(--glass-spring), box-shadow .22s var(--glass-spring), background .18s ease, color .18s ease, border-color .18s ease, filter .18s ease;
-      isolation:isolate;
-      -webkit-mask-image:-webkit-radial-gradient(white, black);
-      transform:translate3d(0,0,0) scale(1);
-    }
-
-    .btn::before,.btn-outline::before,.btn-danger::before{
-      content:"";
-      position:absolute;
-      inset:0;
-      border-radius:inherit;
-      background:transparent;
-      border:1px solid rgba(255,255,255,.34);
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,.56),
-        0 0 0 1px rgba(255,255,255,.10);
-      pointer-events:none;
-      z-index:0;
-      opacity:.82;
-      transition:opacity .18s ease, transform .22s var(--glass-spring);
-    }
-
-    .btn::after,.btn-outline::after,.btn-danger::after{
-      content:"";
-      position:absolute;
-      inset:-40% -20%;
-      background:transparent;
-      transform:translateX(-38%) rotate(2deg);
-      opacity:.42;
-      pointer-events:none;
-      transition:transform .4s var(--glass-spring), opacity .2s ease;
-      z-index:0;
-    }
-
-    .btn > *,.btn-outline > *,.btn-danger > *{
-      position:relative;
-      z-index:1;
-    }
-
-    .btn{
-      background:rgba(31,41,55,.86);
-      border-color:rgba(255,255,255,.18);
-      color:#fff;
-      box-shadow:
-        0 16px 34px rgba(15,23,42,.18),
-        0 4px 12px rgba(15,23,42,.10),
-        inset 0 1px 0 rgba(255,255,255,.24),
-        inset 0 -1px 0 rgba(0,0,0,.22);
-    }
-
-    .btn::before{
-      display:block;
-      inset:0;
-      border:1px solid rgba(255,255,255,.16);
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,.26),
-        0 0 0 1px rgba(255,255,255,.08);
-    }
-
-    .btn-outline{
-      color:var(--text);
-    }
-
-    .btn-danger{
-      color:var(--danger);
-      background:rgba(255,255,255,.68);
-      border-color:rgba(239,68,68,.20);
-      box-shadow:
-        var(--glass-shadow),
-        0 0 0 1px rgba(255,255,255,.28),
-        inset 0 1px 0 rgba(255,255,255,.86),
-        inset 0 -1px 0 rgba(239,68,68,.12);
-    }
-
-    .btn:hover,.btn-outline:hover,.btn-danger:hover{
-      transform:translateY(-1px);
-      border-color:rgba(100,116,139,.34);
-      box-shadow:
-        0 18px 38px rgba(15,23,42,.14),
-        0 5px 14px rgba(15,23,42,.07),
-        inset 0 1px 0 rgba(255,255,255,.98),
-        inset 0 -1px 0 rgba(148,163,184,.18),
-        0 0 0 1px rgba(255,255,255,.4);
-    }
-
-    .btn:hover::after,.btn-outline:hover::after,.btn-danger:hover::after{
-      transform:translateX(10%) rotate(2deg);
-      opacity:.54;
-    }
-
-    .btn:active,.btn-outline:active,.btn-danger:active,
-    .btn.glass-pressing,.btn-outline.glass-pressing,.btn-danger.glass-pressing{
-      transform:translateY(1px) scale(.975);
-      box-shadow:
-        var(--glass-shadow-pressed),
-        inset 0 1px 0 rgba(255,255,255,.76),
-        inset 0 -1px 0 rgba(15,23,42,.08);
-      filter:saturate(1.04) brightness(.99);
-    }
-
-    .btn.glass-pressing::before,.btn-outline.glass-pressing::before,.btn-danger.glass-pressing::before{
-      opacity:1;
-      transform:scale(1.03);
-    }
-
-    .btn.glass-pressing::after,.btn-outline.glass-pressing::after,.btn-danger.glass-pressing::after{
-      transform:translateX(16%) rotate(2deg);
-      opacity:.62;
-    }
-
-    .btn:disabled,.btn-outline:disabled,.btn-danger:disabled{
-      opacity:.65;
-      cursor:not-allowed;
-      transform:none;
-    }
-
     .full{
       width:100%;
       margin-top:10px;
@@ -999,12 +589,10 @@
 
     .calendar-cell{
       min-height:92px;
-      border-radius:18px;
       padding:10px 8px;
-      border:1px solid rgba(148,163,184,.16);
-      background:rgba(255,255,255,.72);
-      box-shadow:inset 0 1px 0 rgba(255,255,255,.24);
-      cursor:pointer;
+      text-align:left;
+      min-width:0;
+      align-items:flex-start;
       display:flex;
       flex-direction:column;
       gap:6px;
@@ -1017,11 +605,8 @@
     }
 
     .calendar-cell.has-log{
-      background:rgba(239,246,255,.94);
-      border-color:rgba(96,165,250,.24);
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,.30),
-        0 8px 18px rgba(59,130,246,.06);
+      --surface:#e4efffc9;
+      --edge:#427eca45;
     }
 
     .calendar-cell.selected{
@@ -1186,81 +771,6 @@
       padding-left:0;
     }
 
-    .day-tabs{
-      display:grid;
-      grid-template-columns:repeat(4,1fr);
-      gap:8px;
-      margin-bottom:14px;
-    }
-
-    .day-tab{
-      position:relative;
-      overflow:hidden;
-      border:none;
-      border-radius:18px;
-      padding:10px 6px;
-      font-size:13px;
-      font-weight:700;
-      cursor:pointer;
-      border:1px solid var(--glass-line);
-      background:rgba(255,255,255,.68);
-      box-shadow:
-        0 10px 22px rgba(15,23,42,.10),
-        0 3px 8px rgba(15,23,42,.05),
-        0 0 0 1px rgba(255,255,255,.26),
-        inset 0 1px 0 rgba(255,255,255,.86),
-        inset 0 -1px 0 rgba(15,23,42,.07);
-      backdrop-filter:blur(22px) saturate(185%) brightness(1.04);
-      -webkit-backdrop-filter:blur(22px) saturate(185%) brightness(1.04);
-      color:var(--text);
-      transition:transform .22s var(--glass-spring), box-shadow .22s var(--glass-spring), background .18s ease, color .18s ease, border-color .18s ease;
-      isolation:isolate;
-      -webkit-mask-image:-webkit-radial-gradient(white, black);
-    }
-
-    .day-tab::before{
-      content:"";
-      position:absolute;
-      inset:0;
-      border-radius:inherit;
-      background:transparent;
-      border:1px solid rgba(255,255,255,.30);
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,.48),
-        0 0 0 1px rgba(255,255,255,.08);
-      pointer-events:none;
-      z-index:0;
-    }
-
-    .day-tab.active{
-      background:rgba(31,41,55,.86);
-      border-color:rgba(255,255,255,.18);
-      color:#fff;
-      box-shadow:
-        0 12px 25px rgba(15,23,42,.16),
-        inset 0 1px 0 rgba(255,255,255,.24),
-        inset 0 -1px 0 rgba(0,0,0,.20);
-    }
-
-    .day-tab.active::before{
-      display:block;
-      inset:0;
-      background:transparent;
-      border:1px solid rgba(255,255,255,.16);
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,.18),
-        0 0 0 1px rgba(255,255,255,.05);
-    }
-
-    .day-tab:active,
-    .day-tab.glass-pressing{
-      transform:translateY(1px) scale(.975);
-      box-shadow:
-        var(--glass-shadow-pressed),
-        inset 0 1px 0 rgba(255,255,255,.76),
-        inset 0 -1px 0 rgba(15,23,42,.08);
-    }
-
     .day-panel{display:none;}
     .day-panel.active{display:block;}
 
@@ -1295,8 +805,6 @@
       margin-top:10px;
     }
 
-
-
     select{
       width:100%;
       border:1px solid var(--line);
@@ -1310,61 +818,14 @@
 
     .timer-adjust-row{
       display:grid;
-      grid-template-columns:56px 1fr 56px;
+      grid-template-columns:52px 1fr 52px;
       align-items:center;
-      gap:10px;
-      margin:12px 0 14px;
+      gap:6px;
+      margin:10px 0 14px;
     }
 
     .timer-adjust-row .timer-value{
       margin:0;
-    }
-
-    .timer-adjust-btn{
-      width:56px;
-      height:56px;
-      border:none;
-      border-radius:999px;
-      background:rgba(255,255,255,.68);
-      border:1px solid var(--glass-line);
-      color:var(--text);
-      font-size:28px;
-      font-weight:800;
-      cursor:pointer;
-      box-shadow:0 12px 26px rgba(15,23,42,.10), inset 0 1px 0 rgba(255,255,255,.86);
-      backdrop-filter:blur(22px) saturate(185%) brightness(1.04);
-      -webkit-backdrop-filter:blur(22px) saturate(185%) brightness(1.04);
-      transition:transform .22s var(--glass-spring), box-shadow .22s var(--glass-spring);
-    }
-
-    .timer-adjust-btn:active,
-    .timer-adjust-btn.glass-pressing{
-      transform:translateY(1px) scale(.94);
-      box-shadow:0 6px 16px rgba(15,23,42,.11), 0 1px 4px rgba(15,23,42,.05);
-    }
-
-    .day-tabs{
-      display:flex;
-      gap:8px;
-      overflow-x:auto;
-      overflow-y:hidden;
-      scroll-snap-type:x mandatory;
-      -webkit-overflow-scrolling:touch;
-      padding:4px 2px 10px;
-      margin-bottom:14px;
-      scrollbar-width:none;
-    }
-
-    .day-tabs::-webkit-scrollbar{display:none;}
-
-    .day-tab{
-      flex:0 0 auto;
-      min-width:76px;
-      height:44px;
-      white-space:nowrap;
-      overflow:hidden;
-      text-overflow:ellipsis;
-      scroll-snap-align:center;
     }
 
     #planContainer{
@@ -1377,45 +838,19 @@
       transform:translateY(4px);
     }
 
-    .ai-coach-pet{
-      position:fixed;
-      right:14px;
-      bottom:calc(94px + env(safe-area-inset-bottom, 0px));
-      z-index:80;
-      display:none;
-    }
-
-    .ai-coach-pet.show{display:block;}
-
-    .ai-coach-avatar{
-      width:56px;
-      height:56px;
-      border:none;
-      border-radius:999px;
-      background:rgba(31,41,55,.88);
-      color:#fff;
-      box-shadow:0 16px 34px rgba(15,23,42,.20), inset 0 1px 0 rgba(255,255,255,.25);
-      cursor:pointer;
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      font-size:27px;
-      animation:aiPetBreathe 2.4s ease-in-out infinite;
-    }
-
     .ai-coach-bubble{
       position:absolute;
-      right:64px;
-      bottom:8px;
-      max-width:min(260px, calc(100vw - 100px));
-      padding:10px 12px;
+      right:0;
+      bottom:calc(100% + 12px);
+      width:min(320px,calc(100vw - 28px));
+      padding:10px 14px;
       border-radius:18px;
-      background:rgba(255,255,255,.92);
+      background:rgba(255,255,255,.9);
       color:var(--text);
       border:1px solid rgba(148,163,184,.22);
-      box-shadow:0 14px 34px rgba(15,23,42,.14);
-      backdrop-filter:blur(18px) saturate(160%);
+      box-shadow:var(--floating-depth);
       -webkit-backdrop-filter:blur(18px) saturate(160%);
+      backdrop-filter:blur(18px) saturate(160%);
       font-size:13px;
       line-height:1.55;
       word-break:break-word;
@@ -1431,32 +866,6 @@
       transform:translateY(0) scale(1);
     }
 
-    .ai-coach-pet.talking .ai-coach-avatar{
-      animation:aiPetTalk .42s ease-in-out 2;
-    }
-
-    @keyframes aiPetBreathe{0%,100%{transform:translateY(0);}50%{transform:translateY(-2px);}}
-    @keyframes aiPetTalk{0%,100%{transform:scale(1);}50%{transform:scale(1.08);}}
-
-    @media (min-width:640px){
-      .day-tabs{
-        display:grid;
-        grid-template-columns:repeat(7,1fr);
-        overflow:visible;
-      }
-      .day-tab{
-        width:auto;
-        min-width:0;
-      }
-      .ai-coach-avatar{
-        width:64px;
-        height:64px;
-      }
-      .ai-coach-bubble{
-        right:72px;
-      }
-    }
-
     .footer-space{height:12px;}
 
     body.standalone .wrap{
@@ -1464,54 +873,11 @@
       padding-bottom:calc(env(safe-area-inset-bottom,0px) + 112px);
     }
 
-    body.standalone .tabs{
-      bottom:calc(env(safe-area-inset-bottom,0px) + 6px);
-    }
-
     @media (max-width:480px){
       .wrap{
         padding-left:12px;
         padding-right:12px;
         padding-bottom:112px;
-      }
-
-      .tabs{
-        --liquid-pill-overlap:36%;
-        --tab-height:60px;
-        --indicator-edge-gap:5px;
-        width:calc(100% - 15px);
-        bottom:max(4px, env(safe-area-inset-bottom,0px));
-        gap:0;
-        padding:3px 11px;
-        border-radius:33px;
-        box-shadow:
-          0 8px 18px rgba(15,23,42,.05),
-          0 3px 8px rgba(15,23,42,.025),
-          inset 0 1px 0 rgba(255,255,255,.22);
-      }
-
-      .tab{
-        height:60px;
-        min-height:60px;
-        border-radius:28px;
-      }
-
-      .tab-indicator{
-        top:5px;
-        bottom:5px;
-        border-radius:28px;
-      }
-
-      .tab-content{
-        gap:5px;
-        padding:8px 6px 6px;
-      }
-
-      .tab-icon{font-size:21px;}
-      .tab-label{font-size:12px;}
-
-      .tab.active{
-        box-shadow:none;
       }
 
       .calendar-toolbar{
@@ -1523,8 +889,7 @@
       .calendar-toolbar .btn-outline{
         min-height:48px;
         padding:0 10px;
-        border-radius:18px;
-        font-size:16px;
+        font-size:15px;
       }
 
       .calendar-toolbar .badge{
@@ -1547,10 +912,10 @@
       }
 
       .calendar-cell{
-        min-height:0;
-        aspect-ratio:1 / 1.08;
-        border-radius:14px;
-        padding:7px 6px;
+        --control-radius:13px;
+        padding:8px 2px;
+        min-height:52px;
+        align-items:center;
         gap:4px;
       }
 
@@ -1584,271 +949,6 @@
       .grid7{grid-template-columns:repeat(4,1fr);}
     }
 
-    /* Keep controls to one painted edge; iOS Safari otherwise stacks rounded highlight layers. */
-    .tabs,
-    .tab,
-    .tab-indicator,
-    .check-btn,
-    .mini-btn,
-    .btn,
-    .btn-outline,
-    .btn-danger,
-    .day-tab{
-      -webkit-appearance:none;
-      appearance:none;
-      -webkit-mask-image:none;
-      mask-image:none;
-    }
-
-    button,
-    .tab,
-    .tab-indicator,
-    .check-btn,
-    .mini-btn,
-    .btn,
-    .btn-outline,
-    .btn-danger,
-    .day-tab{
-      border-radius:9999px;
-      background-clip:border-box;
-      -webkit-background-clip:border-box;
-      -webkit-tap-highlight-color:transparent;
-    }
-
-    .btn,
-    .btn-outline,
-    .btn-danger,
-    .day-tab{
-      min-height:48px;
-    }
-
-    .tabs::before,
-    .tabs::after,
-    .check-btn::before,
-    .btn::before,
-    .btn-outline::before,
-    .btn-danger::before,
-    .btn::after,
-    .btn-outline::after,
-    .btn-danger::after,
-    .day-tab::before,
-    .day-tab.active::before{
-      display:none !important;
-      content:none;
-    }
-
-    .tabs{
-      border-color:rgba(148,163,184,.20);
-      box-shadow:
-        0 14px 34px rgba(15,23,42,.10),
-        0 4px 12px rgba(15,23,42,.045);
-    }
-
-    .tabs.pressing,
-    .tabs.dragging,
-    .tabs.bump{
-      --dock-shell-opacity:0;
-    }
-
-    .tab-indicator{
-      border-color:rgba(31,41,55,.86);
-      box-shadow:
-        0 12px 26px rgba(15,23,42,.22),
-        0 3px 9px rgba(15,23,42,.10);
-    }
-
-    .tabs.dragging .tab-indicator{
-      box-shadow:
-        0 16px 32px rgba(15,23,42,.24),
-        0 4px 12px rgba(15,23,42,.10);
-    }
-
-    .check-btn{
-      border-color:rgba(148,163,184,.22);
-      box-shadow:
-        0 10px 22px rgba(15,23,42,.10),
-        0 2px 6px rgba(15,23,42,.045);
-    }
-
-    .check-btn.done{
-      border-color:rgba(31,41,55,.86);
-      box-shadow:0 10px 22px rgba(15,23,42,.15);
-    }
-
-    .check-btn:active,
-    .check-btn.glass-pressing{
-      box-shadow:
-        0 6px 16px rgba(15,23,42,.11),
-        0 1px 4px rgba(15,23,42,.05);
-    }
-
-    .mini-btn{
-      box-shadow:
-        0 8px 18px rgba(15,23,42,.075),
-        0 1px 4px rgba(15,23,42,.035);
-    }
-
-    .mini-btn:active,
-    .mini-btn.glass-pressing{
-      box-shadow:
-        0 5px 14px rgba(15,23,42,.09),
-        0 1px 4px rgba(15,23,42,.04);
-    }
-
-    .btn,
-    .btn-outline,
-    .btn-danger{
-      border-color:rgba(148,163,184,.22);
-      box-shadow:
-        0 12px 30px rgba(15,23,42,.095),
-        0 3px 10px rgba(15,23,42,.045);
-    }
-
-    .btn{
-      border-color:rgba(31,41,55,.86);
-      box-shadow:
-        0 14px 30px rgba(15,23,42,.16),
-        0 3px 10px rgba(15,23,42,.08);
-    }
-
-    .btn-danger{
-      border-color:rgba(239,68,68,.18);
-      box-shadow:
-        0 12px 28px rgba(239,68,68,.08),
-        0 3px 10px rgba(15,23,42,.04);
-    }
-
-    .btn:hover,
-    .btn-outline:hover,
-    .btn-danger:hover{
-      box-shadow:
-        0 14px 32px rgba(15,23,42,.105),
-        0 4px 12px rgba(15,23,42,.05);
-    }
-
-    .btn:hover,
-    .btn:active,
-    .btn.glass-pressing{
-      border-color:rgba(31,41,55,.88);
-    }
-
-    .btn:active,
-    .btn-outline:active,
-    .btn-danger:active,
-    .btn.glass-pressing,
-    .btn-outline.glass-pressing,
-    .btn-danger.glass-pressing{
-      box-shadow:
-        0 7px 18px rgba(15,23,42,.11),
-        0 2px 6px rgba(15,23,42,.045);
-    }
-
-    .day-tab{
-      border-color:rgba(148,163,184,.22);
-      box-shadow:
-        0 10px 22px rgba(15,23,42,.085),
-        0 2px 7px rgba(15,23,42,.04);
-    }
-
-    .day-tab.active{
-      border-color:rgba(31,41,55,.86);
-      box-shadow:
-        0 12px 25px rgba(15,23,42,.16),
-        0 3px 9px rgba(15,23,42,.08);
-    }
-
-    .day-tab:active,
-    .day-tab.glass-pressing{
-      box-shadow:
-        0 6px 16px rgba(15,23,42,.11),
-        0 1px 5px rgba(15,23,42,.045);
-    }
-
-    @media (max-width:480px){
-      .tabs{
-        box-shadow:
-          0 8px 18px rgba(15,23,42,.055),
-          0 3px 8px rgba(15,23,42,.025);
-      }
-
-      .tab-indicator{
-        box-shadow:
-          0 10px 22px rgba(15,23,42,.20),
-          0 2px 7px rgba(15,23,42,.09);
-      }
-    }
-
-    :root{
-      --dark-glass-surface:rgba(31,41,55,.88);
-      --dark-glass-surface-pressed:rgba(24,33,47,.90);
-      --dark-glass-edge:rgba(71,85,105,.34);
-      --dark-glass-edge-pressed:rgba(55,65,81,.38);
-    }
-
-    .btn,
-    .tab-indicator,
-    .check-btn.done,
-    .day-tab.active{
-      background:var(--dark-glass-surface);
-      border-color:var(--dark-glass-edge);
-      backdrop-filter:blur(26px) saturate(180%) brightness(1.02);
-      -webkit-backdrop-filter:blur(26px) saturate(180%) brightness(1.02);
-      box-shadow:
-        0 15px 34px rgba(15,23,42,.18),
-        0 4px 12px rgba(15,23,42,.08),
-        inset 0 1px 0 rgba(255,255,255,.055),
-        inset 0 -1px 0 rgba(15,23,42,.16);
-    }
-
-    .tab-indicator{
-      box-shadow:
-        0 12px 26px rgba(15,23,42,.22),
-        0 3px 9px rgba(15,23,42,.10),
-        inset 0 1px 0 rgba(255,255,255,.05),
-        inset 0 -1px 0 rgba(15,23,42,.15);
-    }
-
-    .tabs.dragging .tab-indicator{
-      background:var(--dark-glass-surface);
-      border-color:var(--dark-glass-edge);
-      box-shadow:
-        0 16px 32px rgba(15,23,42,.24),
-        0 4px 12px rgba(15,23,42,.11),
-        inset 0 1px 0 rgba(255,255,255,.05),
-        inset 0 -1px 0 rgba(15,23,42,.15);
-    }
-
-    .btn:hover,
-    .btn:active,
-    .btn.glass-pressing,
-    .check-btn.done:active,
-    .check-btn.done.glass-pressing,
-    .day-tab.active:active,
-    .day-tab.active.glass-pressing{
-      background:var(--dark-glass-surface-pressed);
-      border-color:var(--dark-glass-edge-pressed);
-    }
-
-    .btn:active,
-    .btn.glass-pressing,
-    .check-btn.done:active,
-    .check-btn.done.glass-pressing,
-    .day-tab.active:active,
-    .day-tab.active.glass-pressing{
-      box-shadow:
-        0 8px 20px rgba(15,23,42,.16),
-        0 2px 6px rgba(15,23,42,.07),
-        inset 0 1px 0 rgba(255,255,255,.045),
-        inset 0 -1px 0 rgba(15,23,42,.14);
-    }
-
-    /* --- Patch: cloud sync placement, timer spacing, liquid day dock --- */
-    .timer-adjust-row{
-      grid-template-columns:52px 1fr 52px;
-      gap:6px;
-      margin:10px 0 14px;
-    }
-
     .timer-adjust-btn{
       width:52px;
       height:52px;
@@ -1866,101 +966,6 @@
       padding-bottom:2px;
     }
 
-    .day-tabs{
-      --day-tab-height:58px;
-      --day-tab-side-padding:10px;
-      --day-tab-indicator-scale:1.12;
-      --day-tab-indicator-edge-gap:6px;
-      position:relative;
-      display:flex !important;
-      align-items:stretch;
-      gap:0;
-      padding:6px var(--day-tab-side-padding);
-      margin-bottom:14px;
-      border-radius:999px;
-      background:rgba(255,255,255,.28);
-      border:1px solid rgba(255,255,255,.46);
-      box-shadow:
-        0 18px 42px rgba(15,23,42,.12),
-        0 5px 14px rgba(15,23,42,.05),
-        inset 0 1px 0 rgba(255,255,255,.72),
-        inset 0 -1px 0 rgba(15,23,42,.05);
-      backdrop-filter:blur(24px) saturate(180%) brightness(1.05);
-      -webkit-backdrop-filter:blur(24px) saturate(180%) brightness(1.05);
-      overflow-x:auto;
-      overflow-y:hidden;
-      scrollbar-width:none;
-      scroll-snap-type:x proximity;
-      -webkit-overflow-scrolling:touch;
-    }
-
-    .day-tabs::-webkit-scrollbar{ display:none; }
-    .day-tabs > *{ position:relative; z-index:1; }
-
-    .day-tab-indicator{
-      position:absolute;
-      top:6px;
-      bottom:6px;
-      left:0;
-      width:0;
-      border-radius:999px;
-      background:var(--dark-glass-surface);
-      border:1px solid var(--dark-glass-edge);
-      box-shadow:
-        0 12px 26px rgba(15,23,42,.20),
-        0 3px 9px rgba(15,23,42,.10),
-        inset 0 1px 0 rgba(255,255,255,.05),
-        inset 0 -1px 0 rgba(15,23,42,.15);
-      pointer-events:none;
-      transition:transform .32s var(--glass-spring), width .32s var(--glass-spring);
-      z-index:0;
-    }
-
-    .day-tab{
-      flex:1 0 auto;
-      min-width:84px;
-      height:var(--day-tab-height);
-      min-height:var(--day-tab-height);
-      padding:0 16px;
-      border:none;
-      background:transparent;
-      box-shadow:none !important;
-      color:#334155;
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      white-space:nowrap;
-      text-align:center;
-      scroll-snap-align:center;
-      transition:transform .2s var(--glass-spring), color .2s ease, filter .2s ease;
-    }
-
-    .day-tab:hover{ transform:translateY(-1px); }
-
-    .day-tab.active,
-    .day-tab.drag-active{
-      background:transparent;
-      color:#ffffff;
-      border-color:transparent;
-      box-shadow:none !important;
-    }
-
-    .day-tab:active,
-    .day-tab.glass-pressing{
-      transform:scale(.975) translateY(1px);
-      box-shadow:none !important;
-    }
-
-    @media (min-width:640px){
-      .day-tabs{
-        overflow-x:auto;
-      }
-      .day-tab{
-        flex:1 1 0;
-        min-width:0;
-      }
-    }
-
     @media (max-width:480px){
       .timer-adjust-row{
         grid-template-columns:48px 1fr 48px;
@@ -1972,197 +977,7 @@
         font-size:24px;
       }
       #timerMinus10Btn{ font-size:28px; }
-      .day-tabs{
-        --day-tab-height:52px;
-        padding:5px 8px;
-      }
-      .day-tab-indicator{
-        top:5px;
-        bottom:5px;
-      }
-      .day-tab{
-        min-width:78px;
-        padding:0 14px;
-        font-size:13px;
-      }
     }
-
-
-    /* --- Patch v3: make day switch dock match bottom navigation --- */
-    .day-tabs{
-      --day-tab-side-padding:14px;
-      --day-tab-height:74px;
-      --day-tab-indicator-scale:1.12;
-      --day-tab-indicator-edge-gap:8px;
-      --day-tab-drag-overflow:24px;
-      position:relative;
-      left:auto;
-      bottom:auto;
-      transform:none;
-      width:100%;
-      display:flex !important;
-      align-items:stretch;
-      gap:0;
-      padding:8px var(--day-tab-side-padding);
-      z-index:1;
-      border-radius:999px;
-      background:rgba(255,255,255,.28);
-      border:1px solid rgba(255,255,255,.46);
-      box-shadow:
-        0 22px 60px rgba(15,23,42,.16),
-        0 8px 22px rgba(15,23,42,.08),
-        inset 0 1px 0 rgba(255,255,255,.76),
-        inset 0 -1px 0 rgba(15,23,42,.06),
-        inset 1px 0 0 rgba(255,255,255,.28),
-        inset -1px 0 0 rgba(255,255,255,.24);
-      backdrop-filter:blur(28px) saturate(190%) brightness(1.08);
-      -webkit-backdrop-filter:blur(28px) saturate(190%) brightness(1.08);
-      isolation:isolate;
-      overflow-x:auto;
-      overflow-y:hidden;
-      -webkit-mask-image:-webkit-radial-gradient(white, black);
-      transform-origin:center center;
-      transition:box-shadow .24s var(--glass-spring), padding .24s var(--glass-spring), transform .24s var(--glass-spring);
-      user-select:none;
-      -webkit-user-select:none;
-      -webkit-touch-callout:none;
-      scrollbar-width:none;
-      scroll-snap-type:x mandatory;
-    }
-
-    .day-tabs::before{
-      content:"";
-      position:absolute;
-      inset:1px;
-      border-radius:inherit;
-      background:rgba(255,255,255,.08);
-      pointer-events:none;
-      z-index:0;
-    }
-
-    .day-tabs::-webkit-scrollbar{display:none;}
-    .day-tabs > *{position:relative; z-index:1;}
-
-    .day-tab-indicator{
-      position:absolute;
-      top:8px;
-      bottom:8px;
-      left:0;
-      width:0;
-      border-radius:999px;
-      background:rgba(31,41,55,.86);
-      border:1px solid rgba(255,255,255,.24);
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,.28),
-        inset 0 0 0 1px rgba(255,255,255,.08),
-        inset 0 -1px 0 rgba(0,0,0,.22),
-        inset 1px 0 0 rgba(255,255,255,.10),
-        inset -1px 0 0 rgba(255,255,255,.08),
-        0 0 0 1px rgba(255,255,255,.08),
-        0 11px 24px rgba(15,23,42,.22),
-        0 3px 9px rgba(15,23,42,.12);
-      pointer-events:none;
-      z-index:1;
-      will-change:transform, width;
-      transition:transform .34s var(--glass-spring), width .34s var(--glass-spring), top .2s var(--glass-spring), bottom .2s var(--glass-spring), box-shadow .2s ease, filter .2s ease;
-      backface-visibility:hidden;
-      -webkit-backface-visibility:hidden;
-    }
-
-    .day-tabs.dragging .day-tab-indicator{
-      top:4px;
-      bottom:4px;
-      filter:brightness(1.06) saturate(1.1);
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,.30),
-        inset 0 0 0 1px rgba(255,255,255,.10),
-        inset 0 -1px 0 rgba(0,0,0,.22),
-        inset 1px 0 0 rgba(255,255,255,.10),
-        inset -1px 0 0 rgba(255,255,255,.08),
-        0 0 0 1px rgba(255,255,255,.10),
-        0 17px 34px rgba(15,23,42,.24),
-        0 4px 12px rgba(15,23,42,.12);
-    }
-
-    .day-tab{
-      position:relative;
-      flex:1 1 0;
-      min-width:86px;
-      min-height:var(--day-tab-height);
-      height:var(--day-tab-height);
-      padding:0 10px;
-      border:none;
-      background:transparent;
-      color:#334155;
-      font-weight:700;
-      cursor:pointer;
-      overflow:visible;
-      isolation:isolate;
-      transition:transform .2s var(--glass-spring), color .2s ease, filter .2s ease;
-      z-index:2;
-      scroll-snap-align:center;
-      box-shadow:none !important;
-      text-align:center;
-    }
-
-    .day-tab:hover{ transform:translateY(-1px); }
-
-    .day-tab.active,
-    .day-tab.drag-active{
-      color:#ffffff;
-      background:transparent;
-      border-color:transparent;
-      box-shadow:none !important;
-    }
-
-    .day-tabs.dragging .day-tab.active{
-      color:#334155;
-    }
-
-    .day-tabs.dragging .day-tab.drag-active{
-      color:#ffffff;
-    }
-
-    .day-tab:active,
-    .day-tab.glass-pressing{
-      transform:scale(.975) translateY(1px);
-      box-shadow:none !important;
-    }
-
-    @media (min-width:640px){
-      .day-tabs{
-        width:100%;
-        overflow-x:auto;
-      }
-      .day-tab{
-        min-width:0;
-      }
-    }
-
-    @media (max-width:480px){
-      .day-tabs{
-        --day-tab-height:58px;
-        --day-tab-indicator-edge-gap:5px;
-        padding:4px 10px;
-        border-radius:33px;
-        box-shadow:
-          0 8px 18px rgba(15,23,42,.05),
-          0 3px 8px rgba(15,23,42,.025),
-          inset 0 1px 0 rgba(255,255,255,.22);
-      }
-      .day-tab{
-        min-height:58px;
-        height:58px;
-        min-width:78px;
-        font-size:12px;
-      }
-      .day-tab-indicator{
-        top:5px;
-        bottom:5px;
-        border-radius:28px;
-      }
-    }
-
 
     .ai-coach-avatar{
       overflow:hidden;
@@ -2414,18 +1229,9 @@
       min-width:34px;
       min-height:34px;
       padding:0;
-      border:none;
-      border-radius:999px;
-      background:rgba(255,255,255,.72);
-      color:#0f172a;
       font-size:22px;
       line-height:1;
-      font-weight:800;
-      cursor:pointer;
-      box-shadow:0 8px 18px rgba(15,23,42,.12), inset 0 1px 0 rgba(255,255,255,.82);
-    }
-    .training-capture-toast-close:active{
-      transform:translateY(-50%) scale(.96);
+      font-weight:600;
     }
     @keyframes training-capture-toast-in{
       from{ opacity:0; transform:translateY(-10px) scale(.98); }
@@ -2785,1045 +1591,6 @@
       padding-left:12px;
     }
 
-
-    /* --- Patch v7: stable 4-slot day navigation dock --- */
-    .day-tabs{
-      position:relative;
-      display:flex !important;
-      flex-wrap:nowrap;
-      gap:0;
-      padding:6px;
-      overflow-x:auto;
-      overflow-y:hidden;
-      scroll-snap-type:x mandatory;
-      scrollbar-width:none;
-    }
-
-    .day-tabs::-webkit-scrollbar{ display:none; }
-
-    .day-tabs.ready .day-tab-indicator{ opacity:1; }
-
-    .day-tab-indicator{
-      opacity:0;
-      top:6px;
-      bottom:6px;
-      left:0;
-      width:0;
-      border-radius:999px;
-      transition:transform .24s var(--glass-spring), opacity .12s ease;
-      will-change:transform;
-    }
-
-    .day-tab{
-      flex:0 0 25%;
-      width:25%;
-      min-width:25%;
-      max-width:25%;
-      min-height:58px;
-      height:58px;
-      padding:0 8px;
-      white-space:nowrap;
-      overflow:hidden;
-      text-overflow:ellipsis;
-      scroll-snap-align:start;
-      box-sizing:border-box;
-    }
-
-    .day-tab.active,
-    .day-tab.drag-active{
-      color:#fff;
-    }
-
-    .day-tabs.dragging,
-    .day-tabs.pressing,
-    .day-tabs.dragging .day-tab,
-    .day-tabs.dragging .day-tab-indicator{
-      transition:none !important;
-    }
-
-
-    /* --- Patch v8: robust day dock scroll + no left flash --- */
-    .day-tabs{
-      position:relative;
-      display:flex !important;
-      flex-wrap:nowrap;
-      align-items:stretch;
-      gap:0;
-      padding:6px;
-      overflow-x:auto;
-      overflow-y:hidden;
-      scrollbar-width:none;
-      -webkit-overflow-scrolling:touch;
-      scroll-snap-type:x mandatory;
-      scroll-behavior:smooth;
-      touch-action:pan-x;
-      overscroll-behavior-x:contain;
-    }
-
-    .day-tabs::-webkit-scrollbar{display:none;}
-
-    .day-tab-indicator{
-      position:absolute;
-      left:6px;
-      top:6px;
-      bottom:6px;
-      width:calc(25% - 0px);
-      opacity:0;
-      border-radius:999px;
-      pointer-events:none;
-      will-change:transform,width,opacity;
-      transition:transform .24s var(--glass-spring), width .24s var(--glass-spring), opacity .12s ease;
-    }
-
-    .day-tabs.ready .day-tab-indicator{
-      opacity:1;
-    }
-
-    .day-tab{
-      flex:0 0 25%;
-      width:25%;
-      min-width:25%;
-      max-width:25%;
-      box-sizing:border-box;
-      min-height:58px;
-      height:58px;
-      padding:0 8px;
-      white-space:nowrap;
-      overflow:hidden;
-      text-overflow:ellipsis;
-      scroll-snap-align:start;
-      position:relative;
-      z-index:2;
-    }
-
-    .day-tab.active,
-    .day-tab.drag-active{
-      color:#fff;
-    }
-
-    .day-tabs.dragging,
-    .day-tabs.pressing,
-    .day-tabs.dragging .day-tab,
-    .day-tabs.dragging .day-tab-indicator{
-      transition:none !important;
-    }
-
-
-    /* --- Patch v9: day dock matches bottom navigation --- */
-    .day-tabs{
-      --day-tab-side-padding:20px;
-      --day-tab-height:78px;
-      --day-indicator-scale:1.13;
-      --day-indicator-edge-gap:8px;
-      --day-drag-overflow:28px;
-      --day-drag-extra-scale:0.23;
-      --day-dock-active-scale:1.025;
-      --day-dock-shell-scale:1;
-      --day-dock-shell-opacity:0;
-      position:relative;
-      width:100%;
-      display:flex !important;
-      align-items:stretch;
-      gap:0;
-      padding:8px var(--day-tab-side-padding);
-      margin-bottom:14px;
-      border-radius:999px;
-      background:rgba(255,255,255,.28);
-      border:1px solid rgba(255,255,255,.46);
-      box-shadow:
-        0 22px 60px rgba(15,23,42,.16),
-        0 8px 22px rgba(15,23,42,.08),
-        inset 0 1px 0 rgba(255,255,255,.76),
-        inset 0 -1px 0 rgba(15,23,42,.06),
-        inset 1px 0 0 rgba(255,255,255,.28),
-        inset -1px 0 0 rgba(255,255,255,.24);
-      backdrop-filter:blur(28px) saturate(190%) brightness(1.08);
-      -webkit-backdrop-filter:blur(28px) saturate(190%) brightness(1.08);
-      isolation:isolate;
-      overflow-x:auto;
-      overflow-y:visible;
-      backface-visibility:hidden;
-      -webkit-backface-visibility:hidden;
-      -webkit-mask-image:-webkit-radial-gradient(white, black);
-      transform-origin:center center;
-      transition:box-shadow .24s var(--glass-spring), padding .24s var(--glass-spring), transform .24s var(--glass-spring);
-      scrollbar-width:none;
-      scroll-snap-type:x mandatory;
-      scroll-behavior:smooth;
-      touch-action:pan-x;
-      overscroll-behavior-x:contain;
-    }
-
-    .day-tabs::-webkit-scrollbar{ display:none; }
-
-    .day-tabs::before{
-      content:"";
-      position:absolute;
-      inset:1px;
-      border-radius:inherit;
-      background:rgba(255,255,255,.08);
-      pointer-events:none;
-      z-index:0;
-    }
-
-    .day-tabs::after{
-      content:"";
-      position:absolute;
-      inset:-1px;
-      border-radius:inherit;
-      background:rgba(255,255,255,.10);
-      border:1px solid rgba(255,255,255,.38);
-      box-shadow:
-        0 16px 34px rgba(15,23,42,.12),
-        0 5px 14px rgba(15,23,42,.05),
-        inset 0 1px 0 rgba(255,255,255,.72),
-        inset 0 -1px 0 rgba(15,23,42,.055),
-        inset 1px 0 0 rgba(255,255,255,.20),
-        inset -1px 0 0 rgba(255,255,255,.18);
-      transform:scale(var(--day-dock-shell-scale));
-      transform-origin:center center;
-      opacity:var(--day-dock-shell-opacity);
-      transition:transform .24s var(--glass-spring), opacity .24s ease, box-shadow .24s var(--glass-spring);
-      pointer-events:none;
-      z-index:0;
-    }
-
-    .day-tabs > *{
-      position:relative;
-      z-index:1;
-    }
-
-    .day-tabs,
-    .day-tabs *{
-      user-select:none;
-      -webkit-user-select:none;
-      -webkit-touch-callout:none;
-    }
-
-    .day-tabs.pressing,
-    .day-tabs.dragging,
-    .day-tabs.bump{
-      --day-dock-shell-scale:var(--day-dock-active-scale);
-      --day-dock-shell-opacity:1;
-    }
-
-    .day-tab-indicator{
-      position:absolute;
-      top:8px;
-      bottom:8px;
-      left:0;
-      width:0;
-      border-radius:999px;
-      background:rgba(31,41,55,.86);
-      border:1px solid rgba(255,255,255,.24);
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,.28),
-        inset 0 0 0 1px rgba(255,255,255,.08),
-        inset 0 -1px 0 rgba(0,0,0,.22),
-        inset 1px 0 0 rgba(255,255,255,.10),
-        inset -1px 0 0 rgba(255,255,255,.08),
-        0 0 0 1px rgba(255,255,255,.08),
-        0 11px 24px rgba(15,23,42,.22),
-        0 3px 9px rgba(15,23,42,.12);
-      pointer-events:none;
-      z-index:1;
-      opacity:0;
-      will-change:transform, width;
-      backface-visibility:hidden;
-      -webkit-backface-visibility:hidden;
-      transition:transform .34s var(--glass-spring), width .34s var(--glass-spring), top .2s var(--glass-spring), bottom .2s var(--glass-spring), box-shadow .2s ease, filter .2s ease, opacity .12s ease;
-    }
-
-    .day-tabs.ready .day-tab-indicator{
-      opacity:1;
-    }
-
-    .day-tabs.dragging{
-      overflow:visible;
-      -webkit-mask-image:none;
-      z-index:10;
-    }
-
-    .day-tabs.dragging .day-tab-indicator{
-      top:-4px;
-      bottom:-4px;
-      border-radius:999px;
-      filter:brightness(1.06) saturate(1.1);
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,.30),
-        inset 0 0 0 1px rgba(255,255,255,.10),
-        inset 0 -1px 0 rgba(0,0,0,.22),
-        inset 1px 0 0 rgba(255,255,255,.10),
-        inset -1px 0 0 rgba(255,255,255,.08),
-        0 0 0 1px rgba(255,255,255,.10),
-        0 17px 34px rgba(15,23,42,.24),
-        0 4px 12px rgba(15,23,42,.12);
-    }
-
-    .day-tab-indicator.dragging{
-      transition:none;
-    }
-
-    .day-tab{
-      position:relative;
-      flex:0 0 25%;
-      width:25%;
-      min-width:25%;
-      max-width:25%;
-      min-height:var(--day-tab-height);
-      height:var(--day-tab-height);
-      border:none;
-      background:transparent;
-      border-radius:999px;
-      color:#334155;
-      font-weight:700;
-      font-size:16px;
-      line-height:1.1;
-      cursor:pointer;
-      overflow:visible;
-      isolation:isolate;
-      transition:transform .2s var(--glass-spring), color .2s ease, filter .2s ease;
-      -webkit-mask-image:-webkit-radial-gradient(white, black);
-      z-index:2;
-      touch-action:manipulation;
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      text-align:center;
-      padding:0 8px;
-      white-space:nowrap;
-      scroll-snap-align:start;
-      box-sizing:border-box;
-      box-shadow:none !important;
-    }
-
-    .day-tab:hover{
-      transform:translateY(-1px);
-    }
-
-    .day-tab:active,
-    .day-tab.glass-pressing{
-      transform:scale(.975) translateY(1px);
-    }
-
-    .day-tab.active{
-      color:#ffffff;
-      z-index:3;
-    }
-
-    .day-tabs.dragging .day-tab.active{
-      color:#334155;
-      z-index:2;
-    }
-
-    .day-tabs.dragging .day-tab.drag-active{
-      color:#ffffff;
-      z-index:3;
-    }
-
-    @media (max-width:480px){
-      .day-tabs{
-        --day-tab-side-padding:12px;
-        --day-tab-height:62px;
-      }
-      .day-tab{
-        font-size:14px;
-      }
-    }
-
-
-    /* --- Patch v10: day dock visually matches bottom nav much more closely --- */
-    #dayTabs.day-tabs{
-      --day-tab-side-padding: 18px;
-      --day-tab-height: 74px;
-      --day-indicator-scale: 1.08;
-      --day-indicator-edge-gap: 8px;
-      --day-drag-overflow: 26px;
-      --day-drag-extra-scale: 0.20;
-      --day-dock-active-scale: 1.025;
-      --day-dock-shell-scale: 1;
-      --day-dock-shell-opacity: 0;
-      position: relative;
-      width: 100%;
-      display: flex !important;
-      align-items: stretch;
-      gap: 0;
-      padding: 8px var(--day-tab-side-padding);
-      margin-bottom: 14px;
-      border-radius: 999px;
-      background: rgba(255,255,255,.28);
-      border: 1px solid rgba(255,255,255,.46);
-      box-shadow:
-        0 22px 60px rgba(15,23,42,.16),
-        0 8px 22px rgba(15,23,42,.08),
-        inset 0 1px 0 rgba(255,255,255,.76),
-        inset 0 -1px 0 rgba(15,23,42,.06),
-        inset 1px 0 0 rgba(255,255,255,.28),
-        inset -1px 0 0 rgba(255,255,255,.24);
-      backdrop-filter: blur(28px) saturate(190%) brightness(1.08);
-      -webkit-backdrop-filter: blur(28px) saturate(190%) brightness(1.08);
-      isolation: isolate;
-      overflow-x: auto;
-      overflow-y: hidden;
-      scrollbar-width: none;
-      -webkit-overflow-scrolling: touch;
-      -webkit-mask-image: -webkit-radial-gradient(white, black);
-      backface-visibility: hidden;
-      -webkit-backface-visibility: hidden;
-      transform-origin: center center;
-      scroll-snap-type: x mandatory;
-      scroll-behavior: smooth;
-      touch-action: pan-x;
-      overscroll-behavior-x: contain;
-      transition: box-shadow .24s var(--glass-spring), padding .24s var(--glass-spring), transform .24s var(--glass-spring);
-    }
-
-    #dayTabs.day-tabs::-webkit-scrollbar{ display:none; }
-
-    #dayTabs.day-tabs::before{
-      content:"";
-      position:absolute;
-      inset:1px;
-      border-radius:inherit;
-      background:rgba(255,255,255,.08);
-      pointer-events:none;
-      z-index:0;
-    }
-
-    #dayTabs.day-tabs::after{
-      content:"";
-      position:absolute;
-      inset:-1px;
-      border-radius:inherit;
-      background:rgba(255,255,255,.10);
-      border:1px solid rgba(255,255,255,.38);
-      box-shadow:
-        0 16px 34px rgba(15,23,42,.12),
-        0 5px 14px rgba(15,23,42,.05),
-        inset 0 1px 0 rgba(255,255,255,.72),
-        inset 0 -1px 0 rgba(15,23,42,.055),
-        inset 1px 0 0 rgba(255,255,255,.20),
-        inset -1px 0 0 rgba(255,255,255,.18);
-      transform:scale(var(--day-dock-shell-scale));
-      transform-origin:center center;
-      opacity:var(--day-dock-shell-opacity);
-      transition:transform .24s var(--glass-spring), opacity .24s ease, box-shadow .24s var(--glass-spring);
-      pointer-events:none;
-      z-index:0;
-    }
-
-    #dayTabs.day-tabs > *{
-      position:relative;
-      z-index:1;
-    }
-
-    #dayTabs.day-tabs,
-    #dayTabs.day-tabs *{
-      user-select:none;
-      -webkit-user-select:none;
-      -webkit-touch-callout:none;
-    }
-
-    #dayTabs.day-tabs.pressing,
-    #dayTabs.day-tabs.dragging,
-    #dayTabs.day-tabs.bump{
-      --day-dock-shell-scale: var(--day-dock-active-scale);
-      --day-dock-shell-opacity: 1;
-    }
-
-    #dayTabs .day-tab-indicator{
-      position:absolute;
-      top:8px;
-      bottom:8px;
-      left:0;
-      width:0;
-      border-radius:999px;
-      background:rgba(31,41,55,.86);
-      border:1px solid rgba(255,255,255,.24);
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,.28),
-        inset 0 0 0 1px rgba(255,255,255,.08),
-        inset 0 -1px 0 rgba(0,0,0,.22),
-        inset 1px 0 0 rgba(255,255,255,.10),
-        inset -1px 0 0 rgba(255,255,255,.08),
-        0 0 0 1px rgba(255,255,255,.08),
-        0 11px 24px rgba(15,23,42,.22),
-        0 3px 9px rgba(15,23,42,.12);
-      pointer-events:none;
-      z-index:1;
-      opacity:0;
-      will-change:transform, width;
-      backface-visibility:hidden;
-      -webkit-backface-visibility:hidden;
-      transition:transform .34s var(--glass-spring), width .34s var(--glass-spring), top .2s var(--glass-spring), bottom .2s var(--glass-spring), box-shadow .2s ease, filter .2s ease, opacity .12s ease;
-    }
-
-    #dayTabs.ready .day-tab-indicator{ opacity:1; }
-
-    #dayTabs.first-day-resetting .day-tab-indicator{
-      opacity:0 !important;
-    }
-
-    #dayTabs.day-tabs.dragging{
-      overflow-y: visible;
-      -webkit-mask-image:none;
-      z-index:12;
-    }
-
-    #dayTabs.day-tabs.dragging .day-tab-indicator{
-      top:-4px;
-      bottom:-4px;
-      filter:brightness(1.06) saturate(1.1);
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,.30),
-        inset 0 0 0 1px rgba(255,255,255,.10),
-        inset 0 -1px 0 rgba(0,0,0,.22),
-        inset 1px 0 0 rgba(255,255,255,.10),
-        inset -1px 0 0 rgba(255,255,255,.08),
-        0 0 0 1px rgba(255,255,255,.10),
-        0 17px 34px rgba(15,23,42,.24),
-        0 4px 12px rgba(15,23,42,.12);
-    }
-
-    #dayTabs .day-tab-indicator.dragging{
-      transition:none;
-    }
-
-    #dayTabs .day-tab{
-      position:relative;
-      flex:0 0 25%;
-      width:25%;
-      min-width:25%;
-      max-width:25%;
-      min-height:var(--day-tab-height);
-      height:var(--day-tab-height);
-      padding:0;
-      border:none;
-      border-radius:999px;
-      background:transparent;
-      color:#334155;
-      font-weight:700;
-      cursor:pointer;
-      overflow:visible;
-      isolation:isolate;
-      z-index:2;
-      touch-action:manipulation;
-      box-shadow:none !important;
-      transition:transform .2s var(--glass-spring), color .2s ease, filter .2s ease;
-      -webkit-mask-image:-webkit-radial-gradient(white, black);
-      scroll-snap-align:start;
-    }
-
-    #dayTabs .day-tab::before,
-    #dayTabs .day-tab::after{ display:none; }
-
-    #dayTabs .day-tab-content{
-      position:relative;
-      z-index:2;
-      width:100%;
-      height:100%;
-      display:flex;
-      flex-direction:column;
-      align-items:center;
-      justify-content:center;
-      text-align:center;
-      gap:6px;
-      padding:10px 8px 8px;
-    }
-
-    #dayTabs .day-tab-label{
-      display:block;
-      font-size:16px;
-      line-height:1.1;
-      font-weight:700;
-      letter-spacing:.01em;
-      color:inherit;
-      text-shadow:none;
-    }
-
-    #dayTabs .day-tab:hover{ transform:translateY(-1px); }
-
-    #dayTabs .day-tab:active,
-    #dayTabs .day-tab.glass-pressing{
-      transform:scale(.975) translateY(1px);
-    }
-
-    #dayTabs .day-tab.active{
-      color:#ffffff;
-      z-index:3;
-    }
-
-    #dayTabs .day-tab.active .day-tab-label{
-      color:#ffffff;
-    }
-
-    #dayTabs.day-tabs.dragging .day-tab.active{
-      color:#334155;
-      z-index:2;
-    }
-
-    #dayTabs.day-tabs.dragging .day-tab.active .day-tab-label{
-      color:#334155;
-    }
-
-    #dayTabs.day-tabs.dragging .day-tab.drag-active{
-      color:#ffffff;
-      z-index:3;
-    }
-
-    #dayTabs.day-tabs.dragging .day-tab.drag-active .day-tab-label{
-      color:#ffffff;
-    }
-
-    @media (max-width: 480px){
-      #dayTabs.day-tabs{
-        --day-tab-side-padding: 14px;
-        --day-tab-height: 64px;
-        --day-indicator-scale: 1.06;
-      }
-      #dayTabs .day-tab-label{
-        font-size:15px;
-      }
-    }
-
-
-    /* --- Patch v11: day dock bug fixes --- */
-    #dayTabs.day-tabs{
-      --day-tab-side-padding: 12px;
-      --day-tab-height: 60px;
-      --day-indicator-scale: 1.00;
-      --day-indicator-edge-gap: 12px;
-      --day-drag-overflow: 22px;
-      --day-drag-extra-scale: 0.10;
-      overflow-x: auto;
-      overflow-y: hidden !important;
-      padding: 6px var(--day-tab-side-padding);
-    }
-
-    #dayTabs.day-tabs.pressing,
-    #dayTabs.day-tabs.dragging,
-    #dayTabs.day-tabs.bump{
-      --day-dock-shell-scale: 1;
-      --day-dock-shell-opacity: 0;
-      transform: none;
-    }
-
-    #dayTabs.day-tabs::after{
-      opacity: 0 !important;
-      transform: scale(1) !important;
-    }
-
-    #dayTabs .day-tab{
-      flex: 0 0 25%;
-      width: 25%;
-      min-width: 25%;
-      max-width: 25%;
-      min-height: var(--day-tab-height);
-      height: var(--day-tab-height);
-    }
-
-    #dayTabs .day-tab-content{
-      padding: 0 6px;
-      gap: 0;
-    }
-
-    #dayTabs .day-tab-label{
-      font-size: 14px;
-      font-weight: 700;
-    }
-
-    #dayTabs .day-tab-indicator{
-      top: 6px;
-      bottom: 6px;
-      border-radius: 999px;
-      transition: transform .28s var(--glass-spring), width .28s var(--glass-spring), opacity .12s ease, box-shadow .2s ease, filter .2s ease;
-    }
-
-    #dayTabs.day-tabs.dragging .day-tab-indicator{
-      top: 3px;
-      bottom: 3px;
-      filter: brightness(1.04) saturate(1.05);
-    }
-
-    #dayTabs.day-tabs.dragging{
-      overflow-y: hidden !important;
-      z-index: 12;
-    }
-
-    @media (max-width: 480px){
-      #dayTabs.day-tabs{
-        --day-tab-side-padding: 10px;
-        --day-tab-height: 56px;
-      }
-      #dayTabs .day-tab-label{
-        font-size: 13px;
-      }
-    }
-
-
-    /* --- Patch v12: keep edge auto-scroll continuous while finger stays at the edge --- */
-    #dayTabs.day-tabs.dragging{
-      scroll-snap-type:none !important;
-      scroll-behavior:auto !important;
-    }
-
-
-    /* --- Patch v13: only one dark pill may exist while dragging --- */
-    #dayTabs .day-tab,
-    #dayTabs .day-tab.active,
-    #dayTabs .day-tab.drag-active,
-    #dayTabs.day-tabs.dragging .day-tab,
-    #dayTabs.day-tabs.dragging .day-tab.active,
-    #dayTabs.day-tabs.dragging .day-tab.drag-active{
-      background: transparent !important;
-      border-color: transparent !important;
-      box-shadow: none !important;
-      backdrop-filter: none !important;
-      -webkit-backdrop-filter: none !important;
-    }
-
-    #dayTabs .day-tab::before,
-    #dayTabs .day-tab::after,
-    #dayTabs .day-tab.active::before,
-    #dayTabs .day-tab.active::after,
-    #dayTabs .day-tab.drag-active::before,
-    #dayTabs .day-tab.drag-active::after{
-      display: none !important;
-      content: none !important;
-      opacity: 0 !important;
-      box-shadow: none !important;
-      border: none !important;
-      background: transparent !important;
-    }
-
-    #dayTabs .day-tab.active,
-    #dayTabs .day-tab.active .day-tab-label{
-      color:#ffffff;
-    }
-
-    #dayTabs.day-tabs.dragging .day-tab.active,
-    #dayTabs.day-tabs.dragging .day-tab.active .day-tab-label{
-      color:#334155 !important;
-    }
-
-    #dayTabs.day-tabs.dragging .day-tab.drag-active,
-    #dayTabs.day-tabs.dragging .day-tab.drag-active .day-tab-label{
-      color:#ffffff !important;
-    }
-
-    #dayTabs .day-tab-indicator,
-    #dayTabs.day-tabs.dragging .day-tab-indicator{
-      top: 6px !important;
-      bottom: 6px !important;
-      border-radius: 999px !important;
-    }
-
-    #dayTabs.day-tabs.dragging .day-tab-indicator{
-      filter: none !important;
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,.28),
-        inset 0 0 0 1px rgba(255,255,255,.08),
-        inset 0 -1px 0 rgba(0,0,0,.22),
-        inset 1px 0 0 rgba(255,255,255,.10),
-        inset -1px 0 0 rgba(255,255,255,.08),
-        0 0 0 1px rgba(255,255,255,.08),
-        0 11px 24px rgba(15,23,42,.22),
-        0 3px 9px rgba(15,23,42,.12) !important;
-    }
-
-
-    /* --- Patch v14: remove glossy highlight from day dock pill and match other dark buttons --- */
-    #dayTabs .day-tab-indicator,
-    #dayTabs.day-tabs.dragging .day-tab-indicator{
-      background: var(--dark-glass-surface) !important;
-      border: 1px solid var(--dark-glass-edge) !important;
-      backdrop-filter: blur(26px) saturate(180%) brightness(1.02) !important;
-      -webkit-backdrop-filter: blur(26px) saturate(180%) brightness(1.02) !important;
-      filter: none !important;
-      box-shadow:
-        0 12px 26px rgba(15,23,42,.22),
-        0 3px 9px rgba(15,23,42,.10),
-        inset 0 1px 0 rgba(255,255,255,.05),
-        inset 0 -1px 0 rgba(15,23,42,.15) !important;
-    }
-
-
-    /* --- Patch v15: make first/last day pill geometry match bottom navigation more closely --- */
-    #dayTabs.day-tabs{
-      --day-tab-side-padding: 10px;
-      --day-indicator-scale: 1.08;
-      --day-indicator-edge-gap: 6px;
-      padding: 6px var(--day-tab-side-padding) !important;
-      border-radius: 999px !important;
-    }
-
-    #dayTabs .day-tab-indicator,
-    #dayTabs.day-tabs.dragging .day-tab-indicator{
-      top: 6px !important;
-      bottom: 6px !important;
-      border-radius: 999px !important;
-    }
-
-    @media (max-width: 480px){
-      #dayTabs.day-tabs{
-        --day-tab-side-padding: 8px;
-        --day-indicator-scale: 1.06;
-        --day-indicator-edge-gap: 5px;
-      }
-    }
-
-
-    /* --- Patch v16: align first/last day pill geometry with bottom nav --- */
-    #dayTabs.day-tabs{
-      --day-tab-side-padding: 20px;
-      --day-tab-height: 60px;
-      --day-indicator-scale: 1.13;
-      --day-indicator-edge-gap: 8px;
-      padding: 8px var(--day-tab-side-padding) !important;
-      border-radius: 999px !important;
-    }
-
-    #dayTabs .day-tab{
-      flex: 0 0 25% !important;
-      width: 25% !important;
-      min-width: 25% !important;
-      max-width: 25% !important;
-      min-height: var(--day-tab-height) !important;
-      height: var(--day-tab-height) !important;
-    }
-
-    #dayTabs .day-tab-indicator,
-    #dayTabs.day-tabs.dragging .day-tab-indicator{
-      top: 8px !important;
-      bottom: 8px !important;
-      border-radius: 999px !important;
-    }
-
-    @media (max-width: 480px){
-      #dayTabs.day-tabs{
-        --day-tab-side-padding: 20px;
-        --day-tab-height: 56px;
-        --day-indicator-scale: 1.13;
-        --day-indicator-edge-gap: 8px;
-        padding: 8px var(--day-tab-side-padding) !important;
-      }
-    }
-
-
-    /* --- Patch v17: make endpoint pill curvature match bottom nav by matching endpoint geometry --- */
-    #dayTabs.day-tabs{
-      --day-tab-side-padding: 20px !important;
-      --day-tab-height: 60px !important;
-      --day-indicator-scale: 1.44 !important;
-      --day-indicator-edge-gap: 0px !important;
-      padding: 8px 20px !important;
-      border-radius: 999px !important;
-    }
-
-    #dayTabs .day-tab{
-      min-height: 60px !important;
-      height: 60px !important;
-    }
-
-    #dayTabs .day-tab-indicator,
-    #dayTabs.day-tabs.dragging .day-tab-indicator{
-      top: 8px !important;
-      bottom: 8px !important;
-      border-radius: 999px !important;
-    }
-
-    @media (max-width: 480px){
-      #dayTabs.day-tabs{
-        --day-tab-side-padding: 20px !important;
-        --day-tab-height: 56px !important;
-        --day-indicator-scale: 1.44 !important;
-        --day-indicator-edge-gap: 0px !important;
-        padding: 8px 20px !important;
-      }
-      #dayTabs .day-tab{
-        min-height: 56px !important;
-        height: 56px !important;
-      }
-    }
-
-
-    /* --- Patch v18: make AI chat bubble horizontal instead of vertical --- */
-    .ai-coach-bubble{
-      right:70px !important;
-      bottom:10px !important;
-      min-width:168px;
-      max-width:min(320px, calc(100vw - 110px));
-      width:max-content;
-      padding:10px 14px !important;
-      border-radius:18px !important;
-      display:block;
-      writing-mode:horizontal-tb !important;
-      text-orientation:mixed !important;
-      white-space:normal !important;
-      word-break:break-word !important;
-      overflow-wrap:anywhere;
-      text-align:left;
-      line-height:1.5 !important;
-    }
-
-    @media (max-width:480px){
-      .ai-coach-bubble{
-        min-width:150px;
-        max-width:min(280px, calc(100vw - 96px));
-      }
-    }
-
-
-    /* --- Patch v19: reduce weekly-plan dark pill width to about 60% of current length --- */
-    #dayTabs.day-tabs{
-      --day-indicator-scale: 0.86 !important;
-      --day-drag-extra-scale: 0.06 !important;
-    }
-
-    @media (max-width: 480px){
-      #dayTabs.day-tabs{
-        --day-indicator-scale: 0.86 !important;
-        --day-drag-extra-scale: 0.06 !important;
-      }
-    }
-
-
-    /* --- Patch v21: iPhone/iOS weekly day dock long capsule and liquid motion --- */
-    @supports (-webkit-touch-callout: none){
-      @media (max-width: 480px){
-        #dayTabs.day-tabs{
-          --day-tab-height: 48px !important;
-          --day-indicator-scale: 1.118 !important;
-          --day-indicator-edge-gap: 14px !important;
-          --day-drag-overflow: 0px !important;
-          --day-drag-extra-scale: 0.11 !important;
-          --day-liquid-preview-scale: 1.035;
-          --day-liquid-max-scale: 1.17;
-          padding-top: 6px !important;
-          padding-bottom: 6px !important;
-        }
-
-        #dayTabs .day-tab{
-          min-height: var(--day-tab-height) !important;
-          height: var(--day-tab-height) !important;
-        }
-
-        #dayTabs .day-tab-indicator,
-        #dayTabs.day-tabs.dragging .day-tab-indicator{
-          top: 12px !important;
-          bottom: 12px !important;
-          border-radius: 999px !important;
-          transform-origin: center center;
-          transition: transform .38s cubic-bezier(.16,.9,.22,1), width .38s cubic-bezier(.16,.9,.22,1), opacity .12s ease, box-shadow .2s ease, filter .2s ease;
-        }
-
-        #dayTabs.day-tabs.previewing .day-tab.active,
-        #dayTabs.day-tabs.previewing .day-tab.active .day-tab-label{
-          color:#334155 !important;
-        }
-
-        #dayTabs.day-tabs.previewing .day-tab.drag-active,
-        #dayTabs.day-tabs.previewing .day-tab.drag-active .day-tab-label{
-          color:#ffffff !important;
-        }
-
-        #dayTabs.day-tabs.dragging .day-tab-indicator{
-          transition:none !important;
-        }
-      }
-    }
-
-
-    /* --- Patch v22: iOS weekly day dock edge clamp + stable snap --- */
-    @supports (-webkit-touch-callout: none){
-      @media (max-width: 480px){
-        #dayTabs.day-tabs{
-          scroll-padding-left: var(--day-tab-side-padding) !important;
-          scroll-padding-right: var(--day-tab-side-padding) !important;
-          overflow-x: auto !important;
-          overflow-y: hidden !important;
-          contain: paint;
-          clip-path: inset(0 round 999px);
-          overscroll-behavior-x: contain !important;
-          scroll-snap-type: none !important;
-          -webkit-user-select: none !important;
-          user-select: none !important;
-          -webkit-touch-callout: none !important;
-          touch-action: manipulation !important;
-        }
-
-        #dayTabs .day-tab{
-          scroll-snap-align: none !important;
-          -webkit-user-select: none !important;
-          user-select: none !important;
-          -webkit-touch-callout: none !important;
-        }
-
-        #dayTabs .day-tab-indicator,
-        #dayTabs.day-tabs.dragging .day-tab-indicator{
-          max-width: calc(100% - (var(--day-tab-side-padding) * 2)) !important;
-          min-width: 68px;
-          box-sizing: border-box;
-          transform: translateX(0);
-        }
-      }
-    }
-
-    /* --- Patch v23: iOS weekly day dock centered pill and label alignment --- */
-    @supports (-webkit-touch-callout: none){
-      @media (max-width: 480px){
-        #dayTabs .day-tab{
-          display: flex !important;
-          align-items: center !important;
-          justify-content: center !important;
-          line-height: 1 !important;
-        }
-
-        #dayTabs .day-tab-content{
-          width: 100% !important;
-          height: 100% !important;
-          padding: 0 !important;
-          gap: 0 !important;
-          display: flex !important;
-          flex-direction: row !important;
-          align-items: center !important;
-          justify-content: center !important;
-          text-align: center !important;
-          line-height: 1 !important;
-        }
-
-        #dayTabs .day-tab-label{
-          display: inline-flex !important;
-          align-items: center !important;
-          justify-content: center !important;
-          text-align: center !important;
-          line-height: 1 !important;
-          letter-spacing: 0 !important;
-        }
-      }
-    }
-
-
-    /* --- Patch v98: stable weekly day dock geometry on desktop and iOS --- */
-    #dayTabs .day-tab{
-      flex: 0 0 25% !important;
-      width: 25% !important;
-      min-width: 25% !important;
-      max-width: 25% !important;
-    }
-
-    @supports (-webkit-touch-callout: none){
-      @media (max-width: 480px){
-        #dayTabs .day-tab{
-          flex: 0 0 25% !important;
-          width: 25% !important;
-          min-width: 25% !important;
-          max-width: 25% !important;
-        }
-      }
-    }
-
-  
     /* --- Patch v85: unify role chat composer corner radius --- */
     .character-chat-composer{
       --character-chat-control-size:54px;
@@ -3904,7 +1671,6 @@
       margin-bottom:0 !important;
     }
 
-
     /* --- Patch v93: iOS role-chat send icon optical centering --- */
     .character-chat-send-btn{
       display:grid !important;
@@ -3960,8 +1726,7 @@
     .guide-result,
     .calendar-detail-card,
     .history-card,
-    .character-card-item,
-    .calendar-cell{
+    .character-card-item{
       border-radius:var(--lg-card-inner-radius) !important;
       background-clip:padding-box;
     }
@@ -4066,7 +1831,6 @@
         padding:0 16px !important;
       }
     }
-
 
     /* --- Patch v95: deterministic centering for AI role chat modal --- */
     #aiCoachPanelModal{
@@ -4205,8 +1969,6 @@
       }
     }
 
-
-
     /* --- Patch: AutoSleep CSV import for weekly sleep fields --- */
     .sleep-csv-import-card{
       display:grid;
@@ -4226,13 +1988,6 @@
       font-weight:800;
       color:var(--text);
       line-height:1.35;
-    }
-
-    .sleep-csv-import-desc{
-      margin-top:4px;
-      color:var(--muted);
-      font-size:12px;
-      line-height:1.5;
     }
 
     .sleep-csv-import-card .mini-btn{
@@ -4260,7 +2015,7 @@
       }
     }
 
-    /* --- Mobile card layout prototype v1: cards only, leave buttons and nav untouched --- */
+    /* Compact cards */
     @media (max-width:480px){
       :root{
         --mobile-card-radius:22px;
@@ -4307,25 +2062,18 @@
         align-items:center;
       }
 
-      .sub{
-        margin-top:8px;
-        font-size:13px;
-        line-height:1.55;
-      }
-
       .stats{
         gap:8px;
         margin-top:14px;
         grid-template-columns:repeat(3,minmax(0,1fr));
       }
 
-      .stats .badge{
-        min-height:42px;
-        justify-content:center;
-        padding:7px 8px;
-        text-align:center;
-        white-space:normal;
-        line-height:1.25;
+      .stat{
+        display:grid;
+        place-items:center;
+        padding:8px 3px;
+        min-height:40px;
+        font-size:clamp(11px,3.05vw,13px);
       }
 
       .section > .card > h2,
@@ -4498,153 +2246,3 @@
       }
     }
 
-    /* --- Prototype-only 4+1 bottom dock. Preserve the original tab icons. --- */
-    :root{
-      --prototype-dock-max:720px;
-      --prototype-dock-side:16px;
-      --prototype-dock-gap:14px;
-      --prototype-ai-size:80px;
-      --prototype-ai-right-shift:-14px;
-      --prototype-dock-bottom:12px;
-    }
-
-    .tabs{
-      left:max(var(--prototype-dock-side), calc((100vw - var(--prototype-dock-max)) / 2 + var(--prototype-dock-side))) !important;
-      right:auto !important;
-      bottom:var(--prototype-dock-bottom) !important;
-      --tab-height:62px !important;
-      width:min(calc(100vw - (var(--prototype-dock-side) * 2) - var(--prototype-ai-size) - var(--prototype-dock-gap)), calc(var(--prototype-dock-max) - (var(--prototype-dock-side) * 2) - var(--prototype-ai-size) - var(--prototype-dock-gap))) !important;
-      max-width:none !important;
-      transform:none !important;
-      border-radius:999px !important;
-      background:linear-gradient(135deg, rgba(255,255,255,.40), rgba(255,246,248,.34) 52%, rgba(255,255,255,.62)) !important;
-      border:1px solid rgba(255,255,255,.58) !important;
-      box-shadow:0 22px 60px rgba(15,23,42,.16), 0 8px 22px rgba(15,23,42,.08), inset 0 1px 0 rgba(255,255,255,.72), inset 0 -1px 0 rgba(15,23,42,.06) !important;
-      backdrop-filter:blur(28px) saturate(190%) brightness(1.08) !important;
-      -webkit-backdrop-filter:blur(28px) saturate(190%) brightness(1.08) !important;
-    }
-
-    .tabs::before{
-      background:rgba(255,255,255,.08) !important;
-    }
-
-    .tabs::after{
-      background:rgba(255,255,255,.10) !important;
-      border-color:rgba(255,255,255,.38) !important;
-      box-shadow:0 16px 34px rgba(15,23,42,.12), 0 5px 14px rgba(15,23,42,.05), inset 0 1px 0 rgba(255,255,255,.72), inset 0 -1px 0 rgba(15,23,42,.055) !important;
-    }
-
-    .tab{
-      color:#334155 !important;
-      display:flex !important;
-      align-items:center !important;
-      justify-content:center !important;
-    }
-
-    .tab-content{
-      justify-content:center !important;
-      gap:6px !important;
-      padding:0 6px !important;
-    }
-
-    .tab-icon{
-      display:flex !important;
-      align-items:center !important;
-      justify-content:center !important;
-      line-height:1 !important;
-    }
-
-    .tab-label{
-      line-height:1 !important;
-    }
-
-    .tab-icon-home,
-    .tab-icon-record,
-    .tab-icon-history,
-    .tab-icon-tools{
-      color:currentColor !important;
-    }
-
-    .tab-indicator{
-      background:rgba(31,41,55,.86) !important;
-      border-color:rgba(255,255,255,.24) !important;
-      box-shadow:inset 0 1px 0 rgba(255,255,255,.28), inset 0 0 0 1px rgba(255,255,255,.08), inset 0 -1px 0 rgba(0,0,0,.22), 0 11px 24px rgba(15,23,42,.22), 0 3px 9px rgba(15,23,42,.12) !important;
-    }
-
-    .tab.active,
-    .tab.active .tab-icon,
-    .tab.active .tab-label{
-      color:#ffffff !important;
-      text-shadow:none !important;
-    }
-
-    .ai-coach-pet{
-      display:block !important;
-      right:max(2px, calc(max(var(--prototype-dock-side), calc((100vw - var(--prototype-dock-max)) / 2 + var(--prototype-dock-side))) + var(--prototype-ai-right-shift))) !important;
-      bottom:var(--prototype-dock-bottom) !important;
-      z-index:86 !important;
-    }
-
-    .ai-coach-avatar{
-      width:var(--prototype-ai-size) !important;
-      height:var(--prototype-ai-size) !important;
-      border:1px solid rgba(255,255,255,.56) !important;
-      border-radius:999px !important;
-      background:rgba(255,255,255,.36) !important;
-      color:#334155 !important;
-      box-shadow:0 18px 42px rgba(15,23,42,.14), inset 0 1px 0 rgba(255,255,255,.70) !important;
-      backdrop-filter:blur(24px) saturate(180%) brightness(1.08) !important;
-      -webkit-backdrop-filter:blur(24px) saturate(180%) brightness(1.08) !important;
-      animation:none !important;
-    }
-
-    .ai-coach-bubble{
-      right:-4px !important;
-      bottom:calc(100% + 12px) !important;
-      width:min(320px, calc(100vw - 28px)) !important;
-      max-width:min(320px, calc(100vw - 28px)) !important;
-      transform:translateY(8px) scale(.98) !important;
-    }
-
-    .ai-coach-bubble.show{
-      transform:translateY(0) scale(1) !important;
-    }
-
-    @media (max-width:480px){
-      :root{
-        --prototype-dock-side:8px;
-        --prototype-dock-gap:8px;
-        --prototype-ai-size:70px;
-        --prototype-ai-right-shift:-2px;
-        --prototype-dock-bottom:max(8px, env(safe-area-inset-bottom, 0px));
-      }
-
-      .wrap{
-        padding-bottom:max(126px, calc(env(safe-area-inset-bottom, 0px) + 118px)) !important;
-      }
-
-      .tabs{
-        left:var(--prototype-dock-side) !important;
-        width:calc(100vw - (var(--prototype-dock-side) * 2) - var(--prototype-ai-size) - var(--prototype-dock-gap)) !important;
-        --tab-height:64px !important;
-        --indicator-edge-gap:5px !important;
-        padding:4px 7px !important;
-      }
-
-      .tab-content{
-        gap:4px !important;
-        padding:0 3px !important;
-      }
-
-      .tab-icon{
-        font-size:21px !important;
-      }
-
-      .tab-label{
-        font-size:12px !important;
-      }
-
-      .ai-coach-pet{
-        right:max(2px, calc(var(--prototype-dock-side) + var(--prototype-ai-right-shift))) !important;
-      }
-    }

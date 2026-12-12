@@ -361,7 +361,7 @@ function getPlanDayProgressItems(day, index, week, logs){
 
 function renderPlanTabs(days, activeDay){
   return `
-        <div class="day-tab-indicator" aria-hidden="true"></div>
+        <div class="day-tab-indicator" data-lens aria-hidden="true"></div>
         ${days.map((d, i) => {
           return `<button class="day-tab ${i === activeDay ? "active" : ""}" data-plan-tab="${i}" type="button" aria-label="${escapeHtml(d.day)}" ${i === activeDay ? 'aria-current="page"' : ""}><span class="day-tab-content"><span class="day-tab-label">${escapeHtml(d.day)}</span></span></button>`;
         }).join("")}
@@ -383,7 +383,7 @@ function renderPlanDay(d, dayIndex, model){
       <div class="day-row guide-clickable ${done ? "done" : ""} ${hit ? "search-hit" : ""} ${guideActive ? "guide-active" : ""}" data-guide-open="${dayIndex}" data-guide-item="${escapeHtml(item)}" data-guide-day="${escapeHtml(d.day)}">
         <div class="day-item">${escapeHtml(item)}${renderPlanProgressChip(progress)}</div>
         <button class="te-record-open" type="button" data-te="open-plan" data-day="${dayIndex}" data-text="${escapeHtml(item)}" data-item="${key}">记录组数</button>
-        <button class="check-btn ${done ? "done" : ""}" data-check="${key}" aria-label="完成打卡">${done ? "✓" : ""}</button>
+        <button class="check-btn ${done ? "done" : ""}" data-check="${key}" aria-label="完成打卡" aria-pressed="${done}">${done ? "✓" : ""}</button>
       </div>
     `;
   }).join("");

@@ -10,7 +10,7 @@ function readAppScripts(){
 
 function readAppBeforeDom(){
   const script = readAppScripts();
-  const boot = script.indexOf('document.querySelectorAll(".tab").forEach((btn) => {\n      btn.addEventListener("click"');
+  const boot = script.indexOf('// Bind app controls after the feature shell is present.');
   if(boot < 0) throw new Error("App DOM bindings were not found");
   return script.slice(0, boot);
 }

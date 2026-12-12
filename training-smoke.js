@@ -613,59 +613,24 @@
           };
         },
         runLiquidDockModuleChecks(){
-          const mainItems = [
-            { left:20, width:80 },
-            { left:100, width:80 },
-            { left:180, width:80 },
-            { left:260, width:80 }
-          ];
-          const mainMetrics = liquidDock.computeIndicatorMetrics(mainItems, 1, {
-            containerWidth:360,
-            contentWidth:360,
-            scale:1.13,
-            edgeGap:8,
-            visibleLeft:8,
-            visibleRight:352,
-            fixedIndicatorWidth:true
-          });
-          const mainSnap = liquidDock.computeSnapTarget(mainMetrics, { left:188 }, { mode:"left" });
-
-          const dayItems = [
-            { left:8, width:92, center:54 },
-            { left:108, width:92, center:154 },
-            { left:208, width:92, center:254 }
-          ];
-          const dayMetrics = liquidDock.computeIndicatorMetrics(dayItems, 0, {
-            contentWidth:320,
-            scale:1.18,
-            edgeGap:8,
-            minIndicatorWidth:68,
-            visibleLeft:8,
-            visibleRight:312,
-            snapBy:"itemCenter"
-          });
-          const daySnap = liquidDock.computeSnapTarget(dayMetrics, {
-            left:180,
-            width:dayMetrics.snapWidths[1],
-            center:240
-          }, { mode:"center" });
-
-          const fakeIndicator = {
-            style:{ transform:"translateX(42px) scaleX(1.12)" }
+          const main = mainDock.measure();
+          const days = dayDock.measure();
+          const aligned = dock => {
+            if(!dock) return false;
+            const index = dock.buttons.findIndex(button => button.classList.contains("active"));
+            const lens = dock.indicator.getBoundingClientRect();
+            const item = dock.buttons[index].getBoundingClientRect();
+            return Math.abs(lens.left - item.left) < 1 && Math.abs(lens.width - item.width) < 1;
           };
-
-          const mainDomMetrics = getTabMetrics();
-          const dayDomMetrics = getDayDockMetrics();
-
           return {
-            mainIndicatorMetrics:mainMetrics.__liquidDockModule === true && Math.round(mainMetrics.width) === 90 && Math.round(mainMetrics.activeLeft) === 95,
-            mainSnapChoosesNearest:mainSnap && mainSnap.index === 2,
-            dayIndicatorMetrics:dayMetrics.__liquidDockModule === true && dayMetrics.snapCenters[2] === 254 && dayMetrics.width >= 68,
-            daySnapUsesCenters:daySnap && daySnap.index === 2,
-            transformParserSupportsScale:liquidDock.readTranslateX(fakeIndicator) === 42,
-            adapterInterfacePresent:typeof createLiquidDock === "function" && typeof liquidDock.computeIndicatorMetrics === "function" && typeof createLiquidDock({ enableClick:false }).attach === "function",
-            mainDockUsesModule:!!(mainDomMetrics && mainDomMetrics.__liquidDockModule === true),
-            dayDockUsesModule:!!(dayDomMetrics && dayDomMetrics.__liquidDockModule === true)
+            mainIndicatorMetrics:aligned(main),
+            dayIndicatorMetrics:aligned(days),
+            mainSnapChoosesNearest:nearestDockIndex(main.boxes, main.boxes[2].center + 3) === 2,
+            daySnapUsesCenters:nearestDockIndex(days.boxes, days.boxes[2].center - 3) === 2,
+            firstDayAtOrigin:dockScrollTarget(days, 0) === 0,
+            lastDayVisible:Math.abs(dockScrollTarget(days, days.boxes.length - 1) - days.maxScroll) <= 1,
+            mainDockUsesModule:main.buttons.length === 4,
+            dayDockUsesModule:days.buttons.length === getPlanDays().length
           };
         },
 

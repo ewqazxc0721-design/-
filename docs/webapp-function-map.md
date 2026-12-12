@@ -24,6 +24,8 @@ The two entry pages share the same runtime. Run `node .agents/scripts/generate-l
 
 The app is a static HTML/PWA. It owns the shell layout, bottom navigation, iOS-style day dock, modal panels, manifest, service worker, and local assets.
 
+Both navigation bars share the first-paint styles in `index.html` and the pointer, keyboard and selection controller in `training-app.js`. The weekday rail shows four slots on small screens and the full week at 600 CSS pixels and above. The shared button material lives in `training-app.css`. Feature styles own layout, spacing and type sizes. Update versioned asset URLs in both the HTML manifest and `sw.js` when changing a cached resource.
+
 Regression risks:
 
 - Page still loads but mobile controls overlap.
@@ -34,6 +36,8 @@ Primary tests:
 
 - `.agents/tests/ui-regression.test.js`
 - `.agents/tests/liquid-glass-functional-ui.test.js`
+- With the project served at `http://127.0.0.1:8765/`, run `node .agents/scripts/verify-glass-navigation-browser.js` for native touch, cancellation, keyboard, resize, modal controls and reduced motion. Pass an output directory to capture screenshots.
+- Run `node .agents/scripts/verify-training-startup-browser.js` to exercise preview actions and navigate both entry pages offline.
 
 ### weekly-plan-json-snapshot
 

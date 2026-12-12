@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.07-startup";
+    const APP_VERSION = "v2026.12.13-glass";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -1381,10 +1381,10 @@
       const box = $("exerciseLibraryDetail");
       if(!box) return;
       if(!action){
-        box.innerHTML = `<div class="help">点一下训练动作，会弹出和计划图解一样的卡片。</div>`;
+        box.textContent = "";
         return;
       }
-      box.innerHTML = `<div class="help">已选：${escapeHtml(action.displayName)}。图解会在弹出的动作卡片中显示。</div>`;
+      box.innerHTML = `<div class="help">已选：${escapeHtml(action.displayName)}</div>`;
     }
 
     function renderExerciseLibraryGuideModal(action){
@@ -1580,245 +1580,6 @@
       "bodyState",
       "note"
     ];
-
-
-
-    function createLiquidDock(options = {}){
-      const config = { ...options };
-
-      function clamp(value, min, max){
-        const numeric = Number(value);
-        const low = Number.isFinite(min) ? min : 0;
-        const high = Number.isFinite(max) ? max : low;
-        if(!Number.isFinite(numeric)) return low;
-        return Math.max(low, Math.min(numeric, high));
-      }
-
-      function toItemBox(item, index){
-        const left = Number(item?.left ?? item?.offsetLeft ?? 0);
-        const width = Math.max(0, Number(item?.width ?? item?.offsetWidth ?? 0));
-        const center = Number.isFinite(Number(item?.center)) ? Number(item.center) : left + width / 2;
-        return {
-          index,
-          left: Number.isFinite(left) ? left : 0,
-          width: Number.isFinite(width) ? width : 0,
-          center
-        };
-      }
-
-      function computeIndicatorMetrics(items = [], activeIndex = 0, metricOptions = {}){
-        const itemBoxes = (Array.isArray(items) ? items : []).map(toItemBox);
-        if(!itemBoxes.length){
-          return {
-            itemBoxes:[],
-            indicatorBoxes:[],
-            activeIndex:0,
-            width:0,
-            activeLeft:0,
-            edgeGap:0,
-            visibleLeft:0,
-            visibleRight:0,
-            contentWidth:0,
-            maxLeft:0,
-            snapLefts:[],
-            snapWidths:[],
-            snapCenters:[],
-            __liquidDockModule:true
-          };
-        }
-
-        const edgeGap = Number.isFinite(Number(metricOptions.edgeGap)) ? Number(metricOptions.edgeGap) : 0;
-        const scale = Number.isFinite(Number(metricOptions.scale)) ? Number(metricOptions.scale) : 1;
-        const minIndicatorWidth = Math.max(0, Number(metricOptions.minIndicatorWidth || 0));
-        const rightMost = itemBoxes.reduce((max, box) => Math.max(max, box.left + box.width), 0);
-        const contentWidth = Math.max(
-          Number(metricOptions.contentWidth || 0),
-          Number(metricOptions.containerWidth || 0),
-          rightMost + edgeGap
-        );
-        const visibleLeft = Number.isFinite(Number(metricOptions.visibleLeft)) ? Number(metricOptions.visibleLeft) : edgeGap;
-        const visibleRight = Number.isFinite(Number(metricOptions.visibleRight)) ? Number(metricOptions.visibleRight) : contentWidth - edgeGap;
-        const safeVisibleRight = Math.max(visibleLeft, visibleRight);
-        const clampedActiveIndex = clamp(activeIndex, 0, itemBoxes.length - 1);
-        const activeBox = itemBoxes[clampedActiveIndex] || itemBoxes[0];
-        const fixedWidth = metricOptions.fixedIndicatorWidth
-          ? Math.max(minIndicatorWidth, activeBox.width * scale)
-          : null;
-        const indicatorBoxForItem = typeof metricOptions.indicatorBoxForItem === "function"
-          ? metricOptions.indicatorBoxForItem
-          : null;
-
-        const indicatorBoxes = itemBoxes.map((box, index) => {
-          if(indicatorBoxForItem){
-            const customBox = indicatorBoxForItem(box, {
-              index,
-              activeIndex:clampedActiveIndex,
-              scale,
-              edgeGap,
-              minIndicatorWidth,
-              visibleLeft,
-              visibleRight:safeVisibleRight,
-              contentWidth
-            });
-            if(customBox && Number.isFinite(Number(customBox.left)) && Number.isFinite(Number(customBox.width))){
-              const left = Number(customBox.left);
-              const width = Math.max(minIndicatorWidth, Number(customBox.width));
-              return {
-                left,
-                width,
-                center:Number.isFinite(Number(customBox.center)) ? Number(customBox.center) : left + width / 2
-              };
-            }
-          }
-
-          const desiredWidth = Math.max(minIndicatorWidth, fixedWidth != null ? fixedWidth : box.width * scale);
-          const maxLeft = Math.max(visibleLeft, safeVisibleRight - desiredWidth);
-          const left = clamp(box.center - desiredWidth / 2, visibleLeft, maxLeft);
-          return {
-            left,
-            width:desiredWidth,
-            center:left + desiredWidth / 2
-          };
-        });
-
-        const activeIndicatorBox = indicatorBoxes[clampedActiveIndex] || indicatorBoxes[0];
-        return {
-          itemBoxes,
-          indicatorBoxes,
-          activeIndex:clampedActiveIndex,
-          contentWidth,
-          edgeGap,
-          visibleLeft,
-          visibleRight:safeVisibleRight,
-          width:activeIndicatorBox.width,
-          activeLeft:activeIndicatorBox.left,
-          maxLeft:Math.max(visibleLeft, safeVisibleRight - activeIndicatorBox.width),
-          snapLefts:indicatorBoxes.map((box) => box.left),
-          snapWidths:indicatorBoxes.map((box) => box.width),
-          snapCenters:(metricOptions.snapBy === "itemCenter" ? itemBoxes : indicatorBoxes).map((box) => box.center),
-          __liquidDockModule:true
-        };
-      }
-
-      function computeSnapTarget(metrics, pointerPosition = {}, snapOptions = {}){
-        const snapLefts = Array.isArray(metrics?.snapLefts) ? metrics.snapLefts : [];
-        if(!snapLefts.length) return null;
-
-        const snapCenters = Array.isArray(metrics?.snapCenters) && metrics.snapCenters.length
-          ? metrics.snapCenters
-          : snapLefts.map((left, index) => left + ((metrics.snapWidths && metrics.snapWidths[index]) || metrics.width || 0) / 2);
-
-        const mode = snapOptions.mode || "left";
-        const currentWidth = Number(pointerPosition.width ?? metrics?.width ?? 0);
-        const targetValue = mode === "center"
-          ? Number(pointerPosition.center ?? (Number(pointerPosition.left || 0) + currentWidth / 2))
-          : Number(pointerPosition.left ?? pointerPosition.currentLeft ?? 0);
-        const targets = mode === "center" ? snapCenters : snapLefts;
-
-        let nearestIndex = 0;
-        let nearestDistance = Infinity;
-        targets.forEach((value, index) => {
-          const distance = Math.abs(targetValue - value);
-          if(distance < nearestDistance){
-            nearestDistance = distance;
-            nearestIndex = index;
-          }
-        });
-
-        return {
-          index:nearestIndex,
-          distance:nearestDistance,
-          left:snapLefts[nearestIndex],
-          width:(metrics.snapWidths && metrics.snapWidths[nearestIndex]) || metrics.width || 0,
-          center:snapCenters[nearestIndex],
-          __liquidDockModule:true
-        };
-      }
-
-      function readTranslateX(indicator){
-        if(!indicator) return 0;
-        const styleTransform = indicator.style ? indicator.style.transform : "";
-        const transform = styleTransform || (typeof getComputedStyle === "function" ? getComputedStyle(indicator).transform : "");
-        if(!transform || transform === "none") return 0;
-        const translateMatch = String(transform).match(/translateX\((-?\d+(?:\.\d+)?)px\)/);
-        if(translateMatch) return parseFloat(translateMatch[1]) || 0;
-        const matrixMatch = String(transform).match(/matrix(?:3d)?\(([^)]+)\)/);
-        if(matrixMatch){
-          const parts = matrixMatch[1].split(",").map((part) => parseFloat(part.trim()));
-          if(parts.length === 6) return parts[4] || 0;
-          if(parts.length === 16) return parts[12] || 0;
-        }
-        try{
-          return new DOMMatrix(transform).m41 || 0;
-        }catch(err){
-          return 0;
-        }
-      }
-
-      function getRoot(){
-        return typeof config.root === "function" ? config.root() : config.root || null;
-      }
-
-      function getDomMetrics(metricOptions = {}){
-        const root = getRoot();
-        const indicator = root && config.indicatorSelector ? root.querySelector(config.indicatorSelector) : null;
-        const items = root && config.itemSelector ? Array.from(root.querySelectorAll(config.itemSelector)) : [];
-        if(!root || !indicator || !items.length) return null;
-        const activeIndex = typeof config.getActiveIndex === "function" ? config.getActiveIndex({ root, items, indicator }) : 0;
-        const boxes = items.map((item) => ({
-          left:item.offsetLeft || 0,
-          width:item.offsetWidth || 0,
-          center:(item.offsetLeft || 0) + (item.offsetWidth || 0) / 2
-        }));
-        return {
-          root,
-          indicator,
-          items,
-          ...computeIndicatorMetrics(boxes, activeIndex, metricOptions)
-        };
-      }
-
-      function updateIndicator(metricOptions = {}, renderOptions = {}){
-        const metrics = getDomMetrics(metricOptions);
-        if(!metrics) return null;
-        metrics.indicator.style.width = metrics.width + "px";
-        const transform = typeof config.transformIndicator === "function"
-          ? config.transformIndicator(metrics.activeLeft, metrics, renderOptions)
-          : `translateX(${metrics.activeLeft}px)`;
-        metrics.indicator.style.transform = transform;
-        return metrics;
-      }
-
-      function attach(){
-        const root = getRoot();
-        if(!root || root.dataset.liquidDockBound === "1") return false;
-        root.dataset.liquidDockBound = "1";
-        if(config.enableClick !== false){
-          root.addEventListener("click", (event) => {
-            const target = event.target instanceof Element ? event.target.closest(config.itemSelector) : null;
-            if(!target) return;
-            const items = Array.from(root.querySelectorAll(config.itemSelector));
-            const index = items.indexOf(target);
-            if(index >= 0 && typeof config.onSelect === "function"){
-              config.onSelect(index, target, event);
-            }
-          });
-        }
-        return true;
-      }
-
-      return Object.freeze({
-        computeIndicatorMetrics,
-        computeSnapTarget,
-        readTranslateX,
-        getDomMetrics,
-        updateIndicator,
-        attach,
-        interfaceName:"LiquidDock"
-      });
-    }
-
-
     function createRecordProtocol(deps = {}){
       const supportedTypes = Array.isArray(deps.supportedTypes) ? deps.supportedTypes.slice() : [];
       const allowedFields = Array.isArray(deps.allowedFields) ? deps.allowedFields.slice() : [];
@@ -9361,7 +9122,7 @@
       updateAiSettingsUi();
       if(!listEl) return;
       if(!cards.length){
-        listEl.innerHTML = `<div class="softbox">还没有角色卡。先导入 SillyTavern / TavernAI 的 .json 角色卡。</div>`;
+        listEl.innerHTML = `<div class="softbox">暂无角色卡。</div>`;
         renderCharacterChat();
         return;
       }
@@ -12024,7 +11785,8 @@
         face.appendChild(img);
       }else{
         face.classList.remove("has-image");
-        face.textContent = card ? (card.name || "?").slice(0, 1) : "🏋️";
+        if(card) face.textContent = (card.name || "?").slice(0, 1);
+        else face.appendChild($("coachGlyph").content.cloneNode(true));
       }
       const avatarBtn = $("aiCoachAvatar");
       if(avatarBtn){
@@ -12141,8 +11903,8 @@
       const hint = $("cloudAutoSyncHint");
       if(hint){
         hint.textContent = isAutoSyncEnabled()
-          ? "自动同步已开启：修改训练记录、打卡、模板后，会在已登录状态下自动上传到云端。"
-          : "自动同步已关闭：你仍然可以手动点“立即同步到云端”；开启后只会自动上传本机变化，不会自动从云端覆盖本机。";
+          ? "登录后自动上传本机更改。"
+          : "当前仅手动同步。";
       }
     }
 
@@ -12150,7 +11912,6 @@
     let autoSyncReason = "";
     let autoSyncInFlight = false;
     let autoSyncQueuedWhileInFlight = false;
-    let tabDockPulseTimer = null;
     let suppressAutoSync = false;
     let pendingLocalAutoSyncUpload = false;
     let localAutoSyncRevision = 0;
@@ -13441,942 +13202,270 @@
       renderPlan();
     }
 
-    let dayDockRepairSerial = 0;
-    let dayDockScrollRepairRaf = 0;
-    let dayDockScrollRepairTimer = 0;
-
-    function getDayDragExtraScale(){
-      const tabsEl = $("dayTabs");
-      if(!tabsEl) return dayDockDrag.extraScale;
-      return parseFloat(getComputedStyle(tabsEl).getPropertyValue("--day-drag-extra-scale")) || dayDockDrag.extraScale;
-    }
-
-
-
-    function normalizeInitialActivePlanDayForIos(){
-      if(!isIosDayDockMode()) return;
-      const days = getPlanDays();
-      if(!days.length) return;
-      activePlanDay = getTodayPlanDayIndex(days);
-      localStorage.setItem(ACTIVE_PLAN_DAY_KEY, String(activePlanDay));
-    }
-
-    function getDayLiquidMaxScale(){
-      const tabsEl = $("dayTabs");
-      if(!tabsEl) return 1.17;
-      return parseFloat(getComputedStyle(tabsEl).getPropertyValue("--day-liquid-max-scale")) || 1.17;
-    }
-
-    function getDayLiquidDragScale(deltaX){
-      if(!isIosDayDockMode()) return 1;
-      const maxScale = getDayLiquidMaxScale();
-      return Math.min(maxScale, 1 + Math.min(maxScale - 1, Math.abs(deltaX) / 280));
-    }
-
-    function clampDayIndicatorVisualLeft(input = {}){
-      const left = Number(input.left) || 0;
-      const width = Math.max(1, Number(input.width) || 1);
-      const containerWidth = Math.max(1, Number(input.containerWidth) || 1);
-      const scrollLeft = Math.max(0, Number(input.scrollLeft) || 0);
-      const edgeGap = Math.max(0, Number(input.edgeGap) || 0);
-      const scaleX = Math.max(1, Number(input.scaleX) || 1);
-      const direction = Number(input.direction) || 0;
-      const visibleLeft = scrollLeft + edgeGap;
-      const visibleRight = scrollLeft + Math.max(edgeGap * 2 + 1, containerWidth) - edgeGap;
-      const extra = width * (scaleX - 1);
-
-      let visualOffsetLeft = extra / 2;
-      let visualOffsetRight = width + extra / 2;
-      if(direction > 0){
-        visualOffsetLeft = 0;
-        visualOffsetRight = width * scaleX;
-      }else if(direction < 0){
-        visualOffsetLeft = extra;
-        visualOffsetRight = width;
-      }
-
-      let next = left;
-      const minLeft = visibleLeft + visualOffsetLeft;
-      const maxLeft = visibleRight - visualOffsetRight;
-      if(maxLeft < minLeft){
-        return Math.max(0, visibleLeft + Math.max(0, (containerWidth - width) / 2));
-      }
-      next = Math.max(minLeft, Math.min(next, maxLeft));
-      return next;
-    }
-
-    function clampIosDayIndicatorLeftToVisible(left, indicatorWidth, tabsEl, edgeGap, scaleX = 1, direction = 0){
-      if(!isIosDayDockMode() || !tabsEl || !indicatorWidth) return left;
-      const clientWidth = tabsEl.clientWidth || tabsEl.offsetWidth || 0;
-      if(!clientWidth) return left;
-
-      return clampDayIndicatorVisualLeft({
-        left,
-        width: indicatorWidth,
-        containerWidth: clientWidth,
-        scrollLeft: tabsEl.scrollLeft || 0,
-        edgeGap: Math.max(6, Number(edgeGap) || 0),
-        scaleX,
-        direction
+    // Both docks use the buttons' untransformed boxes, in scroll-content coordinates.
+    function dockGeometry(root, selector){
+      const buttons = Array.from(root.querySelectorAll(selector));
+      const indicator = root.querySelector("[data-lens]");
+      const bounds = root.getBoundingClientRect();
+      if(!bounds.width || !indicator || !buttons.length) return null;
+      const scroll = root.scrollLeft;
+      const boxes = buttons.map(button => {
+        const rect = button.getBoundingClientRect();
+        const left = rect.left - bounds.left + scroll;
+        return { left, width:rect.width, center:left + rect.width / 2 };
       });
-    }
-
-    function getCenteredDayIndicatorBox(input = {}){
-      const center = Number(input.center);
-      const visibleLeft = Number(input.visibleLeft);
-      const visibleRight = Number(input.visibleRight);
-      const desiredWidth = Math.max(1, Number(input.desiredWidth) || 1);
-      const minWidth = Math.min(desiredWidth, Math.max(1, Number(input.minWidth) || 1));
-
-      if(!Number.isFinite(center) || !Number.isFinite(visibleLeft) || !Number.isFinite(visibleRight) || visibleRight <= visibleLeft){
-        const width = minWidth;
-        const left = Number.isFinite(visibleLeft) ? visibleLeft : 0;
-        return { left, width, center:left + width / 2 };
-      }
-
-      const availableWidth = Math.max(1, visibleRight - visibleLeft);
-      const maxCenteredWidth = Math.min(
-        desiredWidth,
-        availableWidth,
-        Math.max(0, (center - visibleLeft) * 2),
-        Math.max(0, (visibleRight - center) * 2)
-      );
-
-      if(maxCenteredWidth >= minWidth){
-        const width = maxCenteredWidth;
-        const left = center - width / 2;
-        return { left, width, center };
-      }
-
-      const width = Math.min(desiredWidth, Math.max(minWidth, Math.min(availableWidth, desiredWidth)));
-      const maxLeft = visibleRight - width;
-      const left = Math.max(visibleLeft, Math.min(center - width / 2, maxLeft));
-      return { left, width, center:left + width / 2 };
-    }
-
-    function setDayIndicatorTransform(indicator, left, options = {}){
-      if(!indicator) return;
-      if(!isIosDayDockMode()){
-        indicator.style.transformOrigin = "";
-        indicator.style.transform = `translateX(${left}px)`;
-        return;
-      }
-
-      const direction = Number(options.direction || 0);
-      const scaleX = Math.max(1, Math.min(Number(options.scaleX || 1), getDayLiquidMaxScale()));
-      const tabsEl = indicator.closest ? indicator.closest("#dayTabs") : $("dayTabs");
-      if(tabsEl){
-        const styles = getComputedStyle(tabsEl);
-        const rawEdgeGap = parseFloat(styles.getPropertyValue("--day-indicator-edge-gap"));
-        const edgeGap = Number.isFinite(rawEdgeGap) ? rawEdgeGap : 8;
-        const indicatorWidth = parseFloat(indicator.style.width) || indicator.offsetWidth || 0;
-        left = clampIosDayIndicatorLeftToVisible(left, indicatorWidth, tabsEl, edgeGap, scaleX, direction);
-      }
-      indicator.style.transformOrigin = direction < 0 ? "right center" : direction > 0 ? "left center" : "center center";
-      indicator.style.transform = scaleX > 1.001 ? `translateX(${left}px) scaleX(${scaleX})` : `translateX(${left}px)`;
-    }
-
-    function shouldResetFirstIosDayDock(input = {}){
-      return !!(
-        input.isIos &&
-        Number(input.activeIndex) === 0 &&
-        Math.abs(Number(input.scrollLeft) || 0) > 1
-      );
-    }
-
-    function hideDayDockIndicatorDuringFirstDayReset(tabsEl){
-      if(!tabsEl) return;
-      tabsEl.classList.add("first-day-resetting");
-      tabsEl.classList.remove("ready");
-      const indicator = tabsEl.querySelector(".day-tab-indicator");
-      if(indicator) indicator.style.opacity = "0";
-    }
-
-    function clearFirstDayDockResetState(tabsEl){
-      if(!tabsEl) return;
-      tabsEl.classList.remove("first-day-resetting");
-    }
-
-    function scheduleIosFirstDayDockResetRetry(){
-      if(iosFirstDayDockResetTimer) return;
-      iosFirstDayDockResetTimer = setTimeout(() => {
-        iosFirstDayDockResetTimer = 0;
-        if(!isIosDayDockMode() || activePlanDay !== 0) return;
-        const tabs = $("dayTabs");
-        if(!tabs) return;
-        forceIosDayDockLeftEdge({ updateIndicator:false });
-        if(shouldResetFirstIosDayDock({ isIos:true, activeIndex:activePlanDay, scrollLeft:tabs.scrollLeft || 0 })){
-          hideDayDockIndicatorDuringFirstDayReset(tabs);
-          return;
-        }
-        updateDayTabIndicator({ immediate:true, noForce:true });
-      }, 80);
-    }
-
-    function getDayTabFallbackWidth(tabsEl, buttons){
-      if(!tabsEl) return 72;
-      const styles = getComputedStyle(tabsEl);
-      const sidePadding = parseFloat(styles.getPropertyValue("--day-tab-side-padding")) || 0;
-      const visibleSlots = Math.max(1, Math.min(4, buttons?.length || 4));
-      const width = ((tabsEl.clientWidth || tabsEl.offsetWidth || 0) - sidePadding * 2) / visibleSlots;
-      return Math.max(68, Number.isFinite(width) ? width : 72);
-    }
-
-    function getDayButtonBox(tabsEl, button, index, fallbackWidth){
-      const tabsRect = tabsEl.getBoundingClientRect();
-      const rect = button.getBoundingClientRect();
-      const measuredWidth = rect.width > 1 ? rect.width : (button.offsetWidth || 0);
-      const width = measuredWidth > 1 ? measuredWidth : Math.max(fallbackWidth || 0, 68);
-      let left = button.offsetLeft;
-      const rectLeft = rect.left - tabsRect.left + (tabsEl.scrollLeft || 0);
-      if(Number.isFinite(rectLeft) && rect.width > 1){
-        left = rectLeft;
-      }
-      if(!Number.isFinite(left) || (left === 0 && index > 0)){
-        const styles = getComputedStyle(tabsEl);
-        const sidePadding = parseFloat(styles.getPropertyValue("--day-tab-side-padding")) || 0;
-        left = sidePadding + index * width;
-      }
-      return { left, width, center:left + width / 2 };
-    }
-
-    function getDayDockMetrics(extraScale = 0){
-      const tabsEl = $("dayTabs");
-      const indicator = tabsEl ? tabsEl.querySelector(".day-tab-indicator") : null;
-      const buttons = tabsEl ? Array.from(tabsEl.querySelectorAll(".day-tab")) : [];
-      const activeTab = tabsEl ? tabsEl.querySelector(".day-tab.active") : null;
-      if(!tabsEl || !indicator || !buttons.length || !activeTab) return null;
-
-      const styles = getComputedStyle(tabsEl);
-      const scale = (parseFloat(styles.getPropertyValue("--day-indicator-scale")) || 1.13) + extraScale;
-      const rawEdgeGap = parseFloat(styles.getPropertyValue("--day-indicator-edge-gap"));
-      const edgeGap = Number.isFinite(rawEdgeGap) ? rawEdgeGap : 8;
-      const fallbackWidth = getDayTabFallbackWidth(tabsEl, buttons);
-      const buttonBoxes = buttons.map((btn, index) => getDayButtonBox(tabsEl, btn, index, fallbackWidth));
-      const activeIndex = Math.max(0, buttons.indexOf(activeTab));
-      const contentRight = buttonBoxes.reduce((max, box) => Math.max(max, box.left + box.width), 0) + edgeGap;
-      const contentWidth = Math.max(tabsEl.scrollWidth || 0, contentRight, tabsEl.clientWidth || 0);
-      const minIndicatorWidth = isIosDayDockMode() ? 68 : 1;
-      const visibleLeft = isIosDayDockMode() ? (tabsEl.scrollLeft || 0) + edgeGap : edgeGap;
-      const visibleRight = isIosDayDockMode()
-        ? (tabsEl.scrollLeft || 0) + (tabsEl.clientWidth || tabsEl.offsetWidth || contentWidth) - edgeGap
-        : contentWidth - edgeGap;
-      const metrics = liquidDock.computeIndicatorMetrics(buttonBoxes, activeIndex, {
-        scale,
-        edgeGap,
-        contentWidth,
-        minIndicatorWidth,
-        visibleLeft,
-        visibleRight,
-        snapBy:"itemCenter",
-        indicatorBoxForItem: (box) => {
-          const desiredWidth = Math.max(minIndicatorWidth, box.width * scale);
-          if(isIosDayDockMode()){
-            return getCenteredDayIndicatorBox({
-              center: box.center,
-              desiredWidth,
-              minWidth: minIndicatorWidth,
-              visibleLeft,
-              visibleRight
-            });
-          }
-          const maxLeft = Math.max(edgeGap, contentWidth - desiredWidth - edgeGap);
-          const left = Math.max(edgeGap, Math.min(box.center - desiredWidth / 2, maxLeft));
-          return { left, width: desiredWidth, center: left + desiredWidth / 2 };
-        }
-      });
-
+      const inset = boxes[0].left;
+      const last = boxes[boxes.length - 1];
+      // The previous lens may still extend past the last button during rotation.
+      // Measure the rail from the slots so the lens cannot enlarge its own range.
       return {
-        tabsEl,
-        indicator,
-        buttons,
-        buttonBoxes,
-        indicatorBoxes:metrics.indicatorBoxes,
-        contentWidth:metrics.contentWidth,
-        width:metrics.width,
-        edgeGap:metrics.edgeGap,
-        visibleLeft:metrics.visibleLeft,
-        visibleRight:metrics.visibleRight,
-        maxLeft:metrics.maxLeft,
-        activeLeft:metrics.activeLeft,
-        snapLefts:metrics.snapLefts,
-        snapWidths:metrics.snapWidths,
-        snapCenters:metrics.snapCenters,
-        __liquidDockModule:metrics.__liquidDockModule
+        buttons, boxes, indicator, left:bounds.left, width:bounds.width,
+        inset, maxScroll:Math.max(0, last.left + last.width + inset - bounds.width)
       };
     }
 
-    function clearDayDragActiveTab(){
-      document.querySelectorAll(".day-tab.drag-active").forEach((btn) => {
-        btn.classList.remove("drag-active");
-      });
-    }
-
-    function clearDayDockPreviewState(){
-      const tabsEl = $("dayTabs");
-      const indicator = tabsEl ? tabsEl.querySelector(".day-tab-indicator") : null;
-      if(!tabsEl || !indicator) return;
-      tabsEl.classList.remove("dragging");
-      tabsEl.classList.remove("pressing");
-      tabsEl.classList.remove("previewing");
-      tabsEl.classList.remove("bump");
-      indicator.classList.remove("dragging");
-      clearDayDragActiveTab();
-    }
-
-    function setDayDockPressed(pressed){
-      const tabsEl = $("dayTabs");
-      if(!tabsEl) return;
-      tabsEl.classList.toggle("pressing", !!pressed);
-    }
-
-    function pulseDayDock(){
-      const tabsEl = $("dayTabs");
-      if(!tabsEl) return;
-      tabsEl.classList.remove("bump");
-      void tabsEl.offsetWidth;
-      tabsEl.classList.add("bump");
-      clearTimeout(tabsEl.__dayDockPulseTimer);
-      tabsEl.__dayDockPulseTimer = setTimeout(() => {
-        tabsEl.classList.remove("bump");
-      }, 170);
-    }
-
-    function getDayButtonSnapState(button, extraScale = 0){
-      const metrics = getDayDockMetrics(extraScale);
-      if(!metrics || !button) return null;
-      const index = metrics.buttons.indexOf(button);
-      if(index < 0) return null;
-      return {
-        metrics,
-        index,
-        left: metrics.snapLefts[index],
-        width: metrics.snapWidths?.[index] || metrics.width,
-        center: metrics.snapCenters?.[index] || (metrics.snapLefts[index] + metrics.width / 2)
-      };
-    }
-
-    function previewDayIndicatorAtButton(button){
-      const extraScale = getDayDragExtraScale();
-      const state = getDayButtonSnapState(button, extraScale);
-      if(!state) return;
-      const { metrics, index, left } = state;
-      const isiOS = isIosDayDockMode();
-      metrics.tabsEl.classList.add("pressing");
-      metrics.tabsEl.classList.toggle("dragging", !isiOS);
-      metrics.tabsEl.classList.toggle("previewing", isiOS);
-      metrics.indicator.classList.remove("dragging");
-      metrics.indicator.style.opacity = "1";
-      metrics.indicator.style.width = state.width + "px";
-      const previewScale = isiOS ? (parseFloat(getComputedStyle(metrics.tabsEl).getPropertyValue("--day-liquid-preview-scale")) || 1.035) : 1;
-      const previewDirection = left <= metrics.visibleLeft + 1 ? 1 : left >= metrics.maxLeft - 1 ? -1 : index - activePlanDay;
-      setDayIndicatorTransform(metrics.indicator, left, {
-        scaleX: previewScale,
-        direction: previewDirection
-      });
-      clearDayDragActiveTab();
-      button.classList.add("drag-active");
-    }
-
-    function clearDayDockHoldTimer(){
-      clearTimeout(dayDockHold.timer);
-      dayDockHold.timer = 0;
-    }
-
-    function resetDayDockHold(){
-      clearDayDockHoldTimer();
-      dayDockHold.active = false;
-      dayDockHold.activated = false;
-      dayDockHold.targetButton = null;
-      dayDockHold.targetIndex = -1;
-      dayDockHold.startX = 0;
-      dayDockHold.startY = 0;
-    }
-
-    function cancelDayDockHold(restoreIndicator = true){
-      const wasActivated = dayDockHold.activated;
-      resetDayDockHold();
-      if(!dayDockDrag.active){
-        setDayDockPressed(false);
+    function nearestDockIndex(boxes, center){
+      let index = 0;
+      for(let i = 1; i < boxes.length; i++){
+        if(Math.abs(boxes[i].center - center) < Math.abs(boxes[index].center - center)) index = i;
       }
-      if(restoreIndicator && wasActivated && !dayDockDrag.active){
-        clearDayDockPreviewState();
-        updateDayTabIndicator();
+      return index;
+    }
+
+    function dockScrollTarget(metrics, index){
+      const { boxes, width, maxScroll } = metrics;
+      // Align complete slots at the edges, including the first day after a restored scroll.
+      const visible = Math.max(1, Math.round((width - 2 * metrics.inset) / boxes[index].width));
+      const first = Math.max(0, index - Math.floor((visible - 1) / 2));
+      return Math.min(maxScroll, boxes[first].left - metrics.inset);
+    }
+
+    function dockLens(metrics, center, width, stretch = 1){
+      const inset = metrics.inset;
+      const available = metrics.width - inset * 2;
+      const size = Math.min(available, width * stretch);
+      const x = Math.min(metrics.width - inset - size, Math.max(inset, center - size / 2));
+      return { left:x, width:size };
+    }
+
+    function createLiquidDock(root, selector, select, { allowVerticalScroll = false } = {}){
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+      let pointer = null;
+      let frame = 0;
+      let ignoreClick = false;
+
+      function paint(metrics, left, width, raised = false){
+        const style = metrics.indicator.style;
+        style.width = width + "px";
+        style.transform = "translate3d(" + left + "px,0,0) scaleY(" + (raised && !reducedMotion.matches ? 1.045 : 1) + ")";
       }
-    }
 
-    function activateDayDockHold(){
-      if(!dayDockHold.active || dayDockHold.activated || !dayDockHold.targetButton) return;
-      dayDockHold.activated = true;
-      previewDayIndicatorAtButton(dayDockHold.targetButton);
-      triggerBestEffortHaptic(8);
-    }
-
-    function updateDayDraggedTabHighlight(indicatorLeft){
-      const metrics = getDayDockMetrics(dayDockDrag.extraScale);
-      if(!metrics) return;
-      const indicatorWidth = parseFloat(metrics.indicator.style.width) || metrics.width;
-      const pillStart = indicatorLeft;
-      const pillEnd = indicatorLeft + indicatorWidth;
-      let bestButton = metrics.buttons[0] || null;
-      let bestOverlap = -1;
-
-      metrics.buttons.forEach((btn, index) => {
-        const box = metrics.buttonBoxes?.[index] || { left:btn.offsetLeft, width:btn.offsetWidth };
-        const btnStart = box.left;
-        const btnEnd = btnStart + box.width;
-        const overlap = Math.max(0, Math.min(pillEnd, btnEnd) - Math.max(pillStart, btnStart));
-        if(overlap > bestOverlap){
-          bestOverlap = overlap;
-          bestButton = btn;
-        }
-      });
-
-      clearDayDragActiveTab();
-      if(bestButton) bestButton.classList.add("drag-active");
-    }
-
-    function startDayDockDrag(clientX, startLeftOverride = null){
-      dayDockDrag.extraScale = getDayDragExtraScale();
-      const metrics = getDayDockMetrics(dayDockDrag.extraScale);
-      if(!metrics) return;
-      const dragOverflow = parseFloat(getComputedStyle(metrics.tabsEl).getPropertyValue("--day-drag-overflow")) || 28;
-      const boundedDragOverflow = isIosDayDockMode() ? 0 : dragOverflow;
-      stopDayDockAutoScroll();
-      dayDockDrag.active = true;
-      dayDockDrag.moved = false;
-      dayDockDrag.startX = clientX;
-      dayDockDrag.lastClientX = clientX;
-      dayDockDrag.startLeft = typeof startLeftOverride === "number" ? startLeftOverride : metrics.activeLeft;
-      dayDockDrag.startScrollLeft = metrics.tabsEl.scrollLeft;
-      dayDockDrag.minLeft = metrics.edgeGap - boundedDragOverflow;
-      dayDockDrag.maxLeft = metrics.contentWidth - metrics.width - metrics.edgeGap + boundedDragOverflow;
-      dayDockDrag.lastLeft = dayDockDrag.startLeft;
-      metrics.tabsEl.classList.remove("previewing");
-      metrics.tabsEl.classList.add("dragging", "pressing");
-      metrics.indicator.classList.add("dragging");
-      metrics.indicator.style.opacity = "1";
-      metrics.indicator.style.width = metrics.width + "px";
-      setDayIndicatorTransform(metrics.indicator, dayDockDrag.startLeft);
-      updateDayDraggedTabHighlight(dayDockDrag.startLeft);
-      document.body.style.userSelect = "none";
-      triggerBestEffortHaptic(8);
-    }
-
-    function getDayDockAutoScrollDelta(clientX, tabsEl){
-      const rect = tabsEl.getBoundingClientRect();
-      const threshold = Math.min(72, rect.width * 0.22);
-      let delta = 0;
-      if(clientX < rect.left + threshold){
-        delta = -Math.min(26, Math.max(2, ((rect.left + threshold) - clientX) * 0.38));
-      }else if(clientX > rect.right - threshold){
-        delta = Math.min(26, Math.max(2, (clientX - (rect.right - threshold)) * 0.38));
-      }
-      return delta;
-    }
-
-    function stopDayDockAutoScroll(){
-      if(dayDockDrag.autoScrollRaf){
-        cancelAnimationFrame(dayDockDrag.autoScrollRaf);
-        dayDockDrag.autoScrollRaf = 0;
-      }
-    }
-
-    function syncDayDockDragPosition(clientX){
-      const metrics = getDayDockMetrics(dayDockDrag.extraScale);
-      if(!metrics) return;
-      dayDockDrag.lastClientX = clientX;
-      const deltaX = clientX - dayDockDrag.startX;
-      if(Math.abs(deltaX) > 4) dayDockDrag.moved = true;
-      const scrollDelta = metrics.tabsEl.scrollLeft - dayDockDrag.startScrollLeft;
-      const next = Math.max(dayDockDrag.minLeft, Math.min(dayDockDrag.startLeft + deltaX + scrollDelta, dayDockDrag.maxLeft));
-      let direction = next - dayDockDrag.lastLeft || deltaX;
-      if(next <= metrics.visibleLeft + 1 && direction < 0) direction = 1;
-      if(next >= metrics.maxLeft - 1 && direction > 0) direction = -1;
-      setDayIndicatorTransform(metrics.indicator, next, {
-        scaleX: getDayLiquidDragScale(deltaX),
-        direction
-      });
-      dayDockDrag.lastLeft = next;
-      updateDayDraggedTabHighlight(next);
-    }
-
-    function stepDayDockAutoScroll(){
-      if(!dayDockDrag.active){
-        stopDayDockAutoScroll();
-        return;
-      }
-      const metrics = getDayDockMetrics(dayDockDrag.extraScale);
-      if(!metrics){
-        stopDayDockAutoScroll();
-        return;
-      }
-      const delta = getDayDockAutoScrollDelta(dayDockDrag.lastClientX, metrics.tabsEl);
-      if(!delta){
-        dayDockDrag.autoScrollRaf = 0;
-        return;
-      }
-      const maxScroll = metrics.tabsEl.scrollWidth - metrics.tabsEl.clientWidth;
-      const nextScroll = Math.max(0, Math.min(metrics.tabsEl.scrollLeft + delta, maxScroll));
-      if(nextScroll !== metrics.tabsEl.scrollLeft){
-        metrics.tabsEl.scrollLeft = nextScroll;
-        syncDayDockDragPosition(dayDockDrag.lastClientX);
-      }
-      dayDockDrag.autoScrollRaf = requestAnimationFrame(stepDayDockAutoScroll);
-    }
-
-    function ensureDayDockAutoScroll(){
-      if(dayDockDrag.autoScrollRaf) return;
-      dayDockDrag.autoScrollRaf = requestAnimationFrame(stepDayDockAutoScroll);
-    }
-
-    function moveDayDockDrag(clientX){
-      if(!dayDockDrag.active) return;
-      syncDayDockDragPosition(clientX);
-      const metrics = getDayDockMetrics(dayDockDrag.extraScale);
-      if(!metrics) return;
-      const autoDelta = getDayDockAutoScrollDelta(clientX, metrics.tabsEl);
-      if(autoDelta){
-        ensureDayDockAutoScroll();
-      }else{
-        stopDayDockAutoScroll();
-      }
-    }
-
-    function snapToNearestDayTab(){
-      const metrics = getDayDockMetrics(dayDockDrag.extraScale);
-      if(!metrics) return;
-      const currentLeft = liquidDock.readTranslateX(metrics.indicator);
-      const currentWidth = parseFloat(metrics.indicator.style.width) || metrics.width;
-      const target = liquidDock.computeSnapTarget(metrics, {
-        left:currentLeft,
-        width:currentWidth,
-        center:currentLeft + currentWidth / 2
-      }, { mode:"center" });
-      if(!target) return;
-      suppressDayClickUntil = Date.now() + 500;
-      suppressDayClickIndex = target.index;
-      setActivePlanDay(target.index);
-    }
-
-    function endDayDockDrag(){
-      if(!dayDockDrag.active) return;
-      stopDayDockAutoScroll();
-      const metrics = getDayDockMetrics(dayDockDrag.extraScale);
-      if(metrics){
-        metrics.tabsEl.classList.remove("dragging");
-        metrics.tabsEl.classList.remove("pressing");
-        metrics.indicator.classList.remove("dragging");
-      }
-      clearDayDragActiveTab();
-      document.body.style.userSelect = "";
-
-      const moved = dayDockDrag.moved;
-      dayDockDrag.active = false;
-      dayDockDrag.moved = false;
-      dayDockDrag.lastClientX = 0;
-      dayDockDrag.lastLeft = 0;
-
-      if(moved){
-        snapToNearestDayTab();
-        triggerBestEffortHaptic(10);
-      }else{
-        updateDayTabIndicator();
-      }
-    }
-
-    function updateDayTabIndicator(options = {}){
-      const iosMode = isIosDayDockMode();
-      const tabs = $("dayTabs");
-      if(iosMode && activePlanDay === 0){
-        if(!options.noForce || shouldResetFirstIosDayDock({ isIos:iosMode, activeIndex:activePlanDay, scrollLeft:tabs?.scrollLeft || 0 })){
-          forceIosDayDockLeftEdge({ updateIndicator:false });
-        }
-        if(shouldResetFirstIosDayDock({ isIos:iosMode, activeIndex:activePlanDay, scrollLeft:tabs?.scrollLeft || 0 })){
-          hideDayDockIndicatorDuringFirstDayReset(tabs);
-          scheduleIosFirstDayDockResetRetry();
+      function sync({ reveal = false, animate = false } = {}){
+        if(pointer) return;
+        const m = dockGeometry(root, selector);
+        if(!m) return;
+        const index = m.buttons.findIndex(button => button.classList.contains("active"));
+        if(index < 0) return;
+        const box = m.boxes[index];
+        const scroll = reveal ? dockScrollTarget(m, index) : root.scrollLeft;
+        if(root.classList.contains("ready") && Math.abs(root.scrollLeft - scroll) <= .5 &&
+           m.indicator.style.width === box.width + "px" && !animate){
+          paint(m, box.left, box.width);
           return;
         }
-        clearFirstDayDockResetState(tabs);
+        const moving = animate && root.classList.contains("ready");
+        // Keep the lens anchored to its previous screen position when the scroll window moves.
+        if(!moving || Math.abs(scroll - root.scrollLeft) > 0.5){
+          const previous = moving && m.indicator.getBoundingClientRect();
+          root.classList.remove("ready");
+          if(reveal) root.scrollLeft = scroll;
+          if(previous) paint(m, previous.left - m.left + root.scrollLeft, previous.width);
+          else paint(m, box.left, box.width);
+          // Commit the transition origin only when re-anchoring or revealing a new dock.
+          void m.indicator.offsetWidth;
+          root.classList.add("ready");
+        }
+        paint(m, box.left, box.width);
       }
-      const metrics = getDayDockMetrics();
-      if(!metrics) return;
-      const { tabsEl, indicator, width, activeLeft } = metrics;
-      const immediate = !!options.immediate;
 
-      if(immediate){
-        const oldTransition = indicator.style.transition;
-        indicator.style.transition = "none";
-        indicator.style.width = width + "px";
-        setDayIndicatorTransform(indicator, activeLeft);
-        indicator.style.opacity = "1";
-        void indicator.offsetWidth;
-        indicator.style.transition = oldTransition || "";
+      function preview(index){
+        const p = pointer;
+        if(p.index === index) return;
+        p.metrics.buttons[p.index]?.classList.remove("preview");
+        p.metrics.buttons[index].classList.add("preview");
+        if(p.index >= 0) triggerBestEffortHaptic();
+        p.index = index;
+      }
+
+      function track(time){
+        frame = 0;
+        const p = pointer;
+        if(!p || !p.dragging) return;
+        const m = p.metrics;
+        const x = p.x - m.left;
+        const edge = Math.min(42, m.width / 6);
+        const speed = Math.max(-1, Math.min(1, (x - Math.max(edge, Math.min(m.width - edge, x))) / edge));
+        const elapsed = Math.min(32, time - p.time);
+        p.time = time;
+        if(speed && m.maxScroll){
+          root.scrollLeft = Math.max(0, Math.min(m.maxScroll, root.scrollLeft + elapsed * speed * 0.68));
+          if(speed < 0 ? root.scrollLeft > 0 : root.scrollLeft < m.maxScroll){
+            frame = requestAnimationFrame(track);
+          }
+        }
+        const velocity = Math.abs(p.x - p.last) / Math.max(1, elapsed);
+        p.last = p.x;
+        const stretch = reducedMotion.matches ? 1 : 1.035 + Math.min(0.12, velocity * 0.06);
+        const lens = dockLens(m, x, m.boxes[p.index].width, stretch);
+        preview(nearestDockIndex(m.boxes, root.scrollLeft + x));
+        paint(m, lens.left + root.scrollLeft, lens.width, true);
+        root.style.setProperty("--light-x", (Math.max(0, Math.min(1, x / m.width)) * 100) + "%");
+      }
+
+      function finish(commit){
+        if(!pointer) return;
+        const p = pointer;
+        pointer = null;
+        ignoreClick = true;
+        cancelAnimationFrame(frame);
+        frame = 0;
+        root.classList.remove("tracking", "dragging");
+        root.style.removeProperty("--light-x");
+        const button = p.metrics.buttons[p.index];
+        button.classList.remove("preview");
+        if(root.hasPointerCapture(p.id)) root.releasePointerCapture(p.id);
+        if(commit && root.contains(button)) select(button);
+        else sync({ reveal:true, animate:true });
+      }
+
+      root.addEventListener("pointerdown", event => {
+        if(pointer || event.button !== 0 || !event.isPrimary) return;
+        const target = event.target.closest(selector);
+        if(!target) return;
+        ignoreClick = false;
+        const metrics = dockGeometry(root, selector);
+        if(!metrics) return;
+        const index = metrics.buttons.indexOf(target);
+        root.setPointerCapture(event.pointerId);
+        pointer = { id:event.pointerId, metrics, start:event.clientX, top:event.clientY,
+          x:event.clientX, last:event.clientX, time:performance.now(), index:-1, dragging:false };
+        root.classList.add("tracking");
+        preview(index);
+        const box = metrics.boxes[index];
+        paint(metrics, box.left, box.width, true);
+      });
+      // Keep the browser from treating a scrub as a fling that consumes the next tap.
+      // The weekday rail still allows vertical page scrolling until a horizontal drag.
+      root.addEventListener(allowVerticalScroll ? "touchmove" : "touchstart", event => {
+        if(pointer && (!allowVerticalScroll || pointer.dragging) && event.cancelable) event.preventDefault();
+      }, { passive:false });
+      root.addEventListener("pointermove", event => {
+        if(!pointer || pointer.id !== event.pointerId) return;
+        const dx = Math.abs(event.clientX - pointer.start);
+        const dy = Math.abs(event.clientY - pointer.top);
+        if(!pointer.dragging){
+          if(dy > 10 && dy > dx) return finish(false);
+          if(dx < 6) return;
+          pointer.dragging = true;
+          root.classList.add("dragging");
+        }
+        pointer.x = event.clientX;
+        if(!frame) frame = requestAnimationFrame(track);
+      });
+      root.addEventListener("pointerup", event => {
+        if(!pointer || pointer.id !== event.pointerId) return;
+        const p = pointer;
+        if(p.dragging) preview(nearestDockIndex(p.metrics.boxes, event.clientX - p.metrics.left + root.scrollLeft));
+        finish(Math.abs(event.clientY - p.top) < 80);
+      });
+      for(const type of ["pointercancel", "lostpointercapture"]){
+        root.addEventListener(type, event => {
+          if(pointer?.id === event.pointerId) finish(false);
+        });
+      }
+      root.addEventListener("click", event => {
+        // An actual pointer has already committed on release. Keep keyboard and AT clicks.
+        if(event.detail && ignoreClick) return;
+        const target = event.target.closest(selector);
+        if(target) select(target);
+      });
+      root.addEventListener("keydown", event => {
+        if(event.altKey || event.ctrlKey || event.metaKey) return;
+        const buttons = Array.from(root.querySelectorAll(selector));
+        const current = buttons.indexOf(event.target);
+        if(current < 0) return;
+        const index = { ArrowLeft:current - 1, ArrowRight:current + 1, Home:0, End:buttons.length - 1 }[event.key];
+        if(index == null) return;
+        event.preventDefault();
+        const target = buttons[(index + buttons.length) % buttons.length];
+        target.focus({ preventScroll:true });
+        select(target);
+      });
+      window.addEventListener("blur", () => finish(false));
+      return { sync, cancel:() => finish(false), measure:() => dockGeometry(root, selector) };
+    }
+
+    let mainDock, dayDock;
+    function layoutNavigation(){
+      mainDock?.cancel();
+      dayDock?.cancel();
+      mainDock?.sync();
+      dayDock?.sync({ reveal:true });
+    }
+
+    function bindNavigation(){
+      const tabs = document.querySelector(".tabs");
+      const days = $("dayTabs");
+      mainDock = createLiquidDock(tabs, ".tab", button => switchTab(button.dataset.tab));
+      dayDock = createLiquidDock(days, ".day-tab", button => setActivePlanDay(Number(button.dataset.planTab)), {
+        allowVerticalScroll:true
+      });
+      layoutNavigation();
+      if(typeof ResizeObserver === "function"){
+        const observer = new ResizeObserver(entries => {
+          for(const { target } of entries){
+            const dock = target === tabs ? mainDock : dayDock;
+            dock.cancel();
+            dock.sync({ reveal:true });
+          }
+        });
+        observer.observe(tabs);
+        observer.observe(days);
       }else{
-        indicator.style.width = width + "px";
-        setDayIndicatorTransform(indicator, activeLeft);
-        indicator.style.opacity = "1";
-      }
-      tabsEl.classList.add("ready");
-    }
-
-    function scrollActiveDayTabIntoView(behavior = "smooth"){
-      const tabs = $("dayTabs");
-      const active = tabs ? tabs.querySelector(".day-tab.active") : null;
-      const safeBehavior = behavior === "auto" || behavior === "smooth" ? behavior : "smooth";
-      if(isIosDayDockMode()){
-        positionIosDayDockScrollForIndex(activePlanDay);
-        requestAnimationFrame(() => updateDayTabIndicator({ immediate: safeBehavior === "auto" }));
-        return;
-      }
-      if(active){
-        active.scrollIntoView({ behavior: safeBehavior, inline:"center", block:"nearest" });
+        window.addEventListener("resize", layoutNavigation);
       }
     }
 
-    function positionIosDayDockScrollForIndex(dayIndex){
-      const tabs = $("dayTabs");
-      if(!tabs || !isIosDayDockMode()) return;
-      const buttons = Array.from(tabs.querySelectorAll(".day-tab"));
-      const button = buttons[dayIndex];
-      if(!button) return;
-
-      if(dayIndex === 0){
-        forceIosDayDockLeftEdge();
-        return;
-      }
-
-      const metrics = getDayDockMetrics();
-      const maxScroll = Math.max(0, tabs.scrollWidth - tabs.clientWidth);
-      const buttonCenter = button.offsetLeft + button.offsetWidth / 2;
-      let targetScroll = buttonCenter - tabs.clientWidth / 2;
-
-      if(dayIndex === buttons.length - 1){
-        targetScroll = maxScroll;
-      }
-
-      if(metrics && metrics.snapLefts[dayIndex] != null){
-        const safeGap = Math.max(12, metrics.edgeGap);
-        const indicatorLeft = metrics.snapLefts[dayIndex];
-        const indicatorRight = indicatorLeft + (metrics.snapWidths?.[dayIndex] || metrics.width);
-        const minScrollForIndicator = indicatorRight - tabs.clientWidth + safeGap;
-        const maxScrollForIndicator = indicatorLeft - safeGap;
-        targetScroll = Math.max(minScrollForIndicator, Math.min(targetScroll, maxScrollForIndicator));
-      }
-
-      const clampedScroll = Math.max(0, Math.min(targetScroll, maxScroll));
-      const oldScrollBehavior = tabs.style.scrollBehavior;
-      tabs.style.scrollBehavior = "auto";
-      tabs.scrollLeft = clampedScroll;
-      void tabs.offsetWidth;
-      tabs.style.scrollBehavior = oldScrollBehavior;
-    }
-
-    function forceIosDayDockLeftEdge(options = {}){
-      const tabs = $("dayTabs");
-      if(!tabs || !isIosDayDockMode()) return;
-      const updateIndicator = options.updateIndicator !== false;
-
-      const oldScrollBehavior = tabs.style.scrollBehavior;
-      const oldScrollSnapType = tabs.style.scrollSnapType;
-      tabs.style.scrollBehavior = "auto";
-      tabs.style.scrollSnapType = "none";
-      tabs.scrollLeft = 0;
-      void tabs.offsetWidth;
-      tabs.scrollLeft = 0;
-
-      requestAnimationFrame(() => {
-        tabs.scrollLeft = 0;
-        requestAnimationFrame(() => {
-          tabs.scrollLeft = 0;
-          tabs.style.scrollBehavior = oldScrollBehavior;
-          tabs.style.scrollSnapType = oldScrollSnapType || "none";
-        });
+    let renderedPlanDays = [];
+    function syncDayButtons(buttons){
+      buttons.forEach((button, index) => {
+        const selected = index === activePlanDay;
+        button.classList.toggle("active", selected);
+        if(selected) button.setAttribute("aria-current", "page");
+        else button.removeAttribute("aria-current");
       });
-      [60, 180, 360].forEach((delay) => {
-        setTimeout(() => {
-          if(!isIosDayDockMode()) return;
-          tabs.style.scrollBehavior = "auto";
-          tabs.style.scrollSnapType = "none";
-          tabs.scrollLeft = 0;
-          if(activePlanDay === 0 && updateIndicator) updateDayTabIndicator({ immediate:true, noForce:true });
-        }, delay);
-      });
-    }
-
-    function repairIosDayDockLayout(options = {}){
-      if(!isIosDayDockMode()) return;
-      if(!syncRenderedActivePlanDay(activePlanDay)) return;
-      positionIosDayDockScrollForIndex(activePlanDay);
-      requestAnimationFrame(() => {
-        positionIosDayDockScrollForIndex(activePlanDay);
-        updateDayTabIndicator({ immediate: options.immediate !== false });
-      });
-      [120, 320].forEach((delay) => {
-        setTimeout(() => {
-          if(!isIosDayDockMode()) return;
-          if(activePlanDay === 0) forceIosDayDockLeftEdge();
-          positionIosDayDockScrollForIndex(activePlanDay);
-          updateDayTabIndicator({ immediate:true, noForce: activePlanDay === 0 });
-        }, delay);
-      });
-    }
-
-    function repairDayDockLayout(options = {}){
-      if(dayDockDrag.active || dayDockHold.active) return;
-      const immediate = options.immediate !== false;
-      if(isIosDayDockMode()){
-        repairIosDayDockLayout({ immediate });
-        return;
-      }
-      if(!syncRenderedActivePlanDay(activePlanDay)) return;
-      const tabs = $("dayTabs");
-      const active = tabs ? tabs.querySelector(".day-tab.active") : null;
-      if(active && options.scroll !== false){
-        active.scrollIntoView({ behavior:"auto", inline:"center", block:"nearest" });
-      }
-      updateDayTabIndicator({ immediate });
-    }
-
-    function scheduleDayDockPostLayoutRepair(options = {}){
-      const serial = ++dayDockRepairSerial;
-      const run = () => {
-        if(serial !== dayDockRepairSerial) return;
-        repairDayDockLayout({
-          immediate: options.immediate !== false,
-          scroll: options.scroll !== false
-        });
-      };
-
-      requestAnimationFrame(run);
-      if(document.fonts?.status === "loading"){
-        document.fonts.ready.then(run).catch(() => {});
-      }
-    }
-
-    function preserveIosDayIndicatorVisualStart(oldVisualLeft){
-      const metrics = getDayDockMetrics();
-      if(!metrics || !isIosDayDockMode() || !Number.isFinite(oldVisualLeft)) return;
-
-      const { tabsEl, indicator, width, edgeGap } = metrics;
-      const maxVisualLeft = Math.max(edgeGap, tabsEl.clientWidth - width - edgeGap);
-      const visualLeft = Math.max(edgeGap, Math.min(oldVisualLeft, maxVisualLeft));
-      const oldTransition = indicator.style.transition;
-      indicator.style.transition = "none";
-      indicator.style.width = width + "px";
-      indicator.style.opacity = "1";
-      setDayIndicatorTransform(indicator, tabsEl.scrollLeft + visualLeft);
-      void indicator.offsetWidth;
-      indicator.style.transition = oldTransition || "";
-    }
-
-    function syncRenderedActivePlanDay(dayIndex){
-      const days = getPlanDays();
-      const tabs = $("dayTabs");
-      const container = $("planContainer");
-      if(!tabs || !container || !days.length) return false;
-
-      const buttons = Array.from(tabs.querySelectorAll("[data-plan-tab]"));
-      const panels = Array.from(container.querySelectorAll(".day-panel"));
-      if(buttons.length !== days.length || panels.length !== days.length) return false;
-
-      buttons.forEach((btn) => {
-        const isActive = Number(btn.getAttribute("data-plan-tab")) === dayIndex;
-        btn.classList.toggle("active", isActive);
-        btn.classList.remove("drag-active");
-        if(isActive){
-          btn.setAttribute("aria-current", "page");
-        }else{
-          btn.removeAttribute("aria-current");
-        }
-      });
-
-      panels.forEach((panel, index) => {
-        panel.classList.toggle("active", index === dayIndex);
-      });
-
-      tabs.classList.remove("dragging");
-      tabs.classList.remove("pressing");
-      tabs.classList.remove("previewing");
-      const indicator = tabs.querySelector(".day-tab-indicator");
-      if(indicator) indicator.classList.remove("dragging");
-      clearDayDragActiveTab();
-      return true;
-    }
-
-    function repairDayDockIndicatorAfterScroll(options = {}){
-      if(dayDockDrag.active || dayDockHold.active) return;
-      if(!syncRenderedActivePlanDay(activePlanDay)) return;
-      updateDayTabIndicator({
-        immediate: options.immediate !== false,
-        noForce: options.noForce === true
-      });
-    }
-
-    function scheduleDayDockScrollRepair(){
-      if(dayDockDrag.active || dayDockHold.active) return;
-      if(dayDockScrollRepairRaf) cancelAnimationFrame(dayDockScrollRepairRaf);
-      dayDockScrollRepairRaf = requestAnimationFrame(() => {
-        dayDockScrollRepairRaf = 0;
-        repairDayDockIndicatorAfterScroll({ immediate:true });
-      });
-
-      clearTimeout(dayDockScrollRepairTimer);
-      dayDockScrollRepairTimer = setTimeout(() => {
-        repairDayDockIndicatorAfterScroll({ immediate:true });
-      }, isIosDayDockMode() ? 120 : 60);
-    }
-
-    function bindDayDockScrollRepair(){
-      const tabsEl = $("dayTabs");
-      if(!tabsEl || tabsEl.dataset.dayDockScrollRepairBound === "1") return;
-      tabsEl.dataset.dayDockScrollRepairBound = "1";
-      tabsEl.addEventListener("scroll", () => {
-        scheduleDayDockScrollRepair();
-      }, { passive:true });
-    }
-
-    function attachDayDockInteractions(){
-      const tabsEl = $("dayTabs");
-      if(!tabsEl || tabsEl.dataset.dayDockBound === "1") return;
-      tabsEl.dataset.dayDockBound = "1";
-
-      const handleStart = (event) => {
-        if(dayDockDrag.active) return;
-        const target = event.target;
-        if(!(target instanceof Element)) return;
-        const button = target.closest(".day-tab");
-        if(!button) return;
-
-        resetDayDockHold();
-        dayDockHold.active = true;
-        dayDockHold.targetButton = button;
-        dayDockHold.targetIndex = Number(button.getAttribute("data-plan-tab"));
-        dayDockHold.startX = getDragClientX(event);
-        dayDockHold.startY = getDragClientY(event);
-        setDayDockPressed(true);
-        clearDayDockHoldTimer();
-        dayDockHold.timer = setTimeout(() => {
-          activateDayDockHold();
-        }, 140);
-      };
-
-      const handleMoveHold = (event) => {
-        if(!dayDockHold.active || dayDockDrag.active) return;
-        const clientX = getDragClientX(event);
-        const clientY = getDragClientY(event);
-        const deltaX = clientX - dayDockHold.startX;
-        const deltaY = clientY - dayDockHold.startY;
-        const absX = Math.abs(deltaX);
-        const absY = Math.abs(deltaY);
-
-        if(!dayDockHold.activated){
-          if(absX > 6 && absX >= absY){
-            const dragStartX = dayDockHold.startX;
-            const state = getDayButtonSnapState(dayDockHold.targetButton, getDayDragExtraScale());
-            const startLeft = state ? state.left : 0;
-            resetDayDockHold();
-            startDayDockDrag(dragStartX, startLeft);
-            moveDayDockDrag(clientX);
-            if(event.cancelable) event.preventDefault();
-            return;
-          }
-
-          if(absY > 10){
-            cancelDayDockHold(false);
-          }
-          return;
-        }
-
-        if(absX > 4){
-          const dragStartX = dayDockHold.startX;
-          const state = getDayButtonSnapState(dayDockHold.targetButton, getDayDragExtraScale());
-          const currentLeft = state ? liquidDock.readTranslateX(state.metrics.indicator) : 0;
-          resetDayDockHold();
-          startDayDockDrag(dragStartX, currentLeft);
-          moveDayDockDrag(clientX);
-        }
-
-        if(event.cancelable) event.preventDefault();
-      };
-
-      const handleEndHold = () => {
-        if(dayDockDrag.active || !dayDockHold.active) return;
-        const activated = dayDockHold.activated;
-        const targetIndex = dayDockHold.targetIndex;
-        resetDayDockHold();
-        setDayDockPressed(false);
-
-        if(activated && targetIndex >= 0){
-          suppressDayClickUntil = Date.now() + 500;
-          suppressDayClickIndex = targetIndex;
-          clearDayDockPreviewState();
-          pulseDayDock();
-          setActivePlanDay(targetIndex);
-          triggerBestEffortHaptic(10);
-        }
-      };
-
-      const handleDragMove = (event) => {
-        if(!dayDockDrag.active) return;
-        moveDayDockDrag(getDragClientX(event));
-        if(event.cancelable) event.preventDefault();
-      };
-
-      tabsEl.addEventListener("mousedown", handleStart);
-      tabsEl.addEventListener("touchstart", handleStart, { passive:true });
-      window.addEventListener("mousemove", handleMoveHold);
-      window.addEventListener("touchmove", handleMoveHold, { passive:false });
-      window.addEventListener("mouseup", handleEndHold);
-      window.addEventListener("touchend", handleEndHold);
-      window.addEventListener("touchcancel", () => cancelDayDockHold(true));
-      window.addEventListener("scroll", () => cancelDayDockHold(true), { passive:true });
-
-      window.addEventListener("mousemove", handleDragMove);
-      window.addEventListener("touchmove", handleDragMove, { passive:false });
-      window.addEventListener("mouseup", endDayDockDrag);
-      window.addEventListener("touchend", endDayDockDrag);
-      window.addEventListener("touchcancel", endDayDockDrag);
     }
 
     function setActivePlanDay(dayIndex){
       const days = getPlanDays();
-      const iosTabsEl = isIosDayDockMode() ? $("dayTabs") : null;
-      const iosIndicator = iosTabsEl ? iosTabsEl.querySelector(".day-tab-indicator") : null;
-      const oldIosIndicatorVisualLeft = iosTabsEl && iosIndicator ? liquidDock.readTranslateX(iosIndicator) - iosTabsEl.scrollLeft : NaN;
-
-      if(!days.length){
-        activePlanDay = 0;
-      }else{
-        activePlanDay = Math.min(Math.max(dayIndex, 0), days.length - 1);
-      }
+      activePlanDay = Math.max(0, Math.min(dayIndex, days.length - 1));
       localStorage.setItem(ACTIVE_PLAN_DAY_KEY, String(activePlanDay));
-
-      if(isIosDayDockMode() && syncRenderedActivePlanDay(activePlanDay)){
-        fillPlanEditorFromActiveDay();
-        window.TrainingEnhancements?.refreshPlan();
-        positionIosDayDockScrollForIndex(activePlanDay);
-        if(activePlanDay === 0){
-          updateDayTabIndicator({ immediate:true, noForce:true });
-        }else{
-          preserveIosDayIndicatorVisualStart(oldIosIndicatorVisualLeft);
-        }
-        requestAnimationFrame(() => {
-          if(activePlanDay === 0) forceIosDayDockLeftEdge();
-          updateDayTabIndicator({ immediate: activePlanDay === 0, noForce: activePlanDay === 0 });
-          if(activePlanDay === 0){
-            setTimeout(() => updateDayTabIndicator({ immediate:true, noForce:true }), 80);
-          }
-        });
+      const tabs = $("dayTabs");
+      const panels = $("planContainer").querySelectorAll(".day-panel");
+      const buttons = tabs.querySelectorAll("[data-plan-tab]");
+      if(!days.length || buttons.length !== days.length || panels.length !== days.length ||
+         JSON.stringify(days[activePlanDay]) !== JSON.stringify(renderedPlanDays[activePlanDay])){
+        renderPlan();
         return;
       }
-
-      renderPlan();
-      requestAnimationFrame(() => {
-        updateDayTabIndicator();
-        scrollActiveDayTabIntoView("smooth");
-      });
+      syncDayButtons(buttons);
+      panels.forEach((panel, index) => panel.classList.toggle("active", index === activePlanDay));
+      dayDock?.sync({ reveal:true, animate:true });
+      fillPlanEditorFromActiveDay();
+      if(planGuideQuery) renderPlanGuideSearchResults();
+      window.TrainingEnhancements?.refreshPlan();
     }
+
 
     function switchPlanDayByOffset(offset){
       const days = getPlanDays();
@@ -14948,9 +14037,9 @@
       const checks = getPlanChecks();
       const tabs = $("dayTabs");
       const container = $("planContainer");
-      const shouldScrollDayDock = options.scrollDayDock !== false;
-      const preserveDayDockScroll = options.preserveDayDockScroll === true;
-      const previousDayDockScrollLeft = tabs && preserveDayDockScroll ? tabs.scrollLeft : 0;
+      const revealDay = options.scrollDayDock !== false && !options.preserveDayDockScroll;
+      dayDock?.cancel();
+      renderedPlanDays = days;
 
       if(!days.length){
         tabs.innerHTML = "";
@@ -14963,13 +14052,12 @@
         localStorage.setItem(ACTIVE_PLAN_DAY_KEY, "0");
       }
 
-      tabs.innerHTML = renderPlanTabs(days, activePlanDay);
-      if(preserveDayDockScroll){
-        const oldScrollBehavior = tabs.style.scrollBehavior;
-        tabs.style.scrollBehavior = "auto";
-        tabs.scrollLeft = previousDayDockScrollLeft;
-        void tabs.offsetWidth;
-        tabs.style.scrollBehavior = oldScrollBehavior;
+      const dayButtons = tabs.querySelectorAll("[data-plan-tab]");
+      if(dayButtons.length !== days.length || days.some((day, i) => dayButtons[i].textContent !== day.day)){
+        tabs.classList.remove("ready");
+        tabs.innerHTML = renderPlanTabs(days, activePlanDay);
+      }else{
+        syncDayButtons(dayButtons);
       }
 
       const week = getCurrentWeekRange();
@@ -14985,23 +14073,7 @@
         guideDay:activeGuideDayName
       })).join("");
 
-      tabs.querySelectorAll("[data-plan-tab]").forEach((btn) => {
-        btn.onclick = () => {
-          const index = Number(btn.getAttribute("data-plan-tab"));
-          if(Date.now() < suppressDayClickUntil && suppressDayClickIndex === index) return;
-          pulseDayDock();
-          setActivePlanDay(index);
-        };
-      });
-      tabs.classList.remove("ready");
-      bindDayDockScrollRepair();
-      const indicator = tabs.querySelector(".day-tab-indicator");
-      if(indicator){
-        indicator.style.opacity = "0";
-      }
-      requestAnimationFrame(() => {
-        scheduleDayDockPostLayoutRepair({ immediate:true, scroll: shouldScrollDayDock });
-      });
+      dayDock?.sync({ reveal:revealDay });
 
       container.querySelectorAll("[data-check]").forEach((btn) => {
         btn.onclick = (e) => {
@@ -16175,11 +15247,11 @@
         const label = log ? getDayTypeLabel(log.focus || log.planDay || "") : "";
         const completedText = log ? `${log.completedCount || 0}/${log.totalItems || 0}` : "";
         cells.push(`
-          <div class="calendar-cell ${log ? "has-log" : ""} ${key === selectedCalendarDate ? "selected" : ""} ${key === todayKey ? "today" : ""}" data-calendar-date="${key}">
+          <button type="button" aria-pressed="${key === selectedCalendarDate}" aria-label="${key}" class="calendar-cell ${log ? "has-log" : ""} ${key === selectedCalendarDate ? "selected" : ""} ${key === todayKey ? "today" : ""}" data-calendar-date="${key}">
             <div class="calendar-day-num">${day}</div>
             ${label ? `<div class="calendar-day-tag">${escapeHtml(label)}</div>` : ``}
             ${completedText ? `<div class="calendar-day-sub">完成 ${escapeHtml(completedText)}</div>` : ``}
-          </div>
+          </button>
         `);
       }
 
@@ -16270,7 +15342,7 @@
       if(!log){
         box.innerHTML = `
           <div style="font-weight:800;font-size:18px;">${escapeHtml(selectedCalendarDate)}</div>
-          <div class="help" style="margin-top:8px;">这一天还没有训练日志。先去“计划”页点“记录到本周对应日期”，再回来这里补体重、睡眠和备注。</div>
+          <div class="help" style="margin-top:8px;">当天暂无训练日志。</div>
         `;
         return;
       }
@@ -16601,7 +15673,7 @@
 
       if(!list.length){
         box.className = "muted";
-        box.textContent = "还没有保存记录。先去“记录”页填完并保存。";
+        box.textContent = "暂无周记录。";
         return;
       }
 
@@ -16653,230 +15725,6 @@
       });
     }
 
-
-
-    const dayDockDrag = {
-      active:false,
-      moved:false,
-      startX:0,
-      startLeft:0,
-      startScrollLeft:0,
-      lastClientX:0,
-      lastLeft:0,
-      minLeft:0,
-      maxLeft:0,
-      targetIndex:-1,
-      extraScale:0.18,
-      autoScrollRaf:0
-    };
-
-    const dayDockHold = {
-      active:false,
-      activated:false,
-      targetButton:null,
-      targetIndex:-1,
-      startX:0,
-      startY:0,
-      timer:0
-    };
-
-    let suppressDayClickUntil = 0;
-    let suppressDayClickIndex = -1;
-    let iosFirstDayDockResetTimer = 0;
-
-    const tabDrag = {
-      active:false,
-      moved:false,
-      startX:0,
-      startLeft:0,
-      minLeft:0,
-      maxLeft:0,
-      extraScale:0.18
-    };
-
-    const tabHold = {
-      active:false,
-      activated:false,
-      targetButton:null,
-      targetName:"",
-      startX:0,
-      startY:0,
-      timer:0
-    };
-
-    let suppressTabClickUntil = 0;
-    let suppressTabClickName = "";
-
-    const liquidDock = createLiquidDock();
-
-    function getCenteredTabIndicatorBox(input = {}){
-      return getCenteredDayIndicatorBox({
-        center:input.center,
-        desiredWidth:input.desiredWidth,
-        minWidth:input.minWidth,
-        visibleLeft:input.visibleLeft,
-        visibleRight:input.visibleRight
-      });
-    }
-
-    function getTabMetrics(extraScale = 0){
-      const tabsEl = document.querySelector(".tabs");
-      const indicator = tabsEl ? tabsEl.querySelector(".tab-indicator") : null;
-      const buttons = tabsEl ? Array.from(tabsEl.querySelectorAll(".tab")) : [];
-      const activeTab = tabsEl ? tabsEl.querySelector(".tab.active") : null;
-      if(!tabsEl || !indicator || !buttons.length || !activeTab) return null;
-
-      const tabsRect = tabsEl.getBoundingClientRect();
-      const containerWidth = tabsEl.clientWidth;
-      const styles = getComputedStyle(tabsEl);
-      const scale = (parseFloat(styles.getPropertyValue("--indicator-scale")) || 1.44) + extraScale;
-      const edgeGap = parseFloat(styles.getPropertyValue("--indicator-edge-gap")) || 0;
-      const activeIndex = Math.max(0, buttons.indexOf(activeTab));
-      const buttonBoxes = buttons.map((btn) => ({
-        left:btn.offsetLeft,
-        width:btn.offsetWidth,
-        center:btn.offsetLeft + btn.offsetWidth / 2
-      }));
-      const desiredIndicatorWidth = (buttonBoxes[activeIndex]?.width || activeTab.offsetWidth) * scale;
-      const metrics = liquidDock.computeIndicatorMetrics(buttonBoxes, activeIndex, {
-        containerWidth,
-        contentWidth:containerWidth,
-        scale,
-        edgeGap,
-        visibleLeft:edgeGap,
-        visibleRight:containerWidth - edgeGap,
-        fixedIndicatorWidth:true,
-        indicatorBoxForItem:(box) => getCenteredTabIndicatorBox({
-          center:box.center,
-          desiredWidth:desiredIndicatorWidth,
-          minWidth:Math.min(desiredIndicatorWidth, Math.max(1, box.width)),
-          visibleLeft:edgeGap,
-          visibleRight:containerWidth - edgeGap
-        })
-      });
-
-      return {
-        tabsEl,
-        indicator,
-        buttons,
-        tabsRect,
-        containerWidth,
-        width:metrics.width,
-        edgeGap:metrics.edgeGap,
-        maxLeft:metrics.maxLeft,
-        activeLeft:metrics.activeLeft,
-        snapLefts:metrics.snapLefts,
-        snapWidths:metrics.snapWidths,
-        snapCenters:metrics.snapCenters,
-        __liquidDockModule:metrics.__liquidDockModule
-      };
-    }
-
-    function clearTabPreviewState(){
-      const tabsEl = document.querySelector(".tabs");
-      const indicator = tabsEl ? tabsEl.querySelector(".tab-indicator") : null;
-      if(!tabsEl || !indicator) return;
-      tabsEl.classList.remove("dragging");
-      tabsEl.classList.remove("pressing");
-      indicator.classList.remove("dragging");
-      clearDragActiveTab();
-    }
-
-    function getButtonSnapState(button, extraScale = 0){
-      const metrics = getTabMetrics(extraScale);
-      if(!metrics || !button) return null;
-      const index = metrics.buttons.indexOf(button);
-      if(index < 0) return null;
-      return {
-        metrics,
-        button,
-        index,
-        left: metrics.snapLefts[index]
-      };
-    }
-
-
-    function clearTabHoldTimer(){
-      clearTimeout(tabHold.timer);
-      tabHold.timer = 0;
-    }
-
-    function resetTabHold(){
-      clearTabHoldTimer();
-      tabHold.active = false;
-      tabHold.activated = false;
-      tabHold.targetButton = null;
-      tabHold.targetName = "";
-      tabHold.startX = 0;
-      tabHold.startY = 0;
-    }
-
-    function cancelTabHold(restoreIndicator = true){
-      const wasActivated = tabHold.activated;
-      resetTabHold();
-      if(!tabDrag.active){
-        setTabsPressed(false);
-      }
-      if(restoreIndicator && wasActivated && !tabDrag.active){
-        clearTabPreviewState();
-        updateTabIndicator();
-      }
-    }
-
-    function activateTabHold(){
-      if(!tabHold.active || tabHold.activated || !tabHold.targetButton) return;
-      tabHold.activated = true;
-      previewIndicatorAtButton(tabHold.targetButton);
-      triggerBestEffortHaptic(8);
-    }
-
-    function setIndicatorLeft(left){
-      const metrics = getTabMetrics(tabDrag.active ? tabDrag.extraScale : 0);
-      if(!metrics) return;
-      const clamped = Math.max(metrics.edgeGap, Math.min(left, metrics.maxLeft));
-      metrics.indicator.style.transform = `translateX(${clamped}px)`;
-    }
-
-    function clearDragActiveTab(){
-      document.querySelectorAll(".tab.drag-active").forEach((btn) => {
-        btn.classList.remove("drag-active");
-      });
-    }
-
-    function updateDraggedTabHighlight(indicatorLeft){
-      const metrics = getTabMetrics(tabDrag.extraScale);
-      if(!metrics) return;
-
-      const pillStart = indicatorLeft;
-      const pillEnd = indicatorLeft + metrics.width;
-      let bestButton = metrics.buttons[0] || null;
-      let bestOverlap = -1;
-
-      metrics.buttons.forEach((btn) => {
-        const btnStart = btn.offsetLeft;
-        const btnEnd = btnStart + btn.offsetWidth;
-        const overlap = Math.max(0, Math.min(pillEnd, btnEnd) - Math.max(pillStart, btnStart));
-        if(overlap > bestOverlap){
-          bestOverlap = overlap;
-          bestButton = btn;
-        }
-      });
-
-      clearDragActiveTab();
-      if(bestButton){
-        bestButton.classList.add("drag-active");
-      }
-    }
-
-    function snapToNearestTab(){
-      const metrics = getTabMetrics(tabDrag.extraScale);
-      if(!metrics) return;
-      const currentLeft = liquidDock.readTranslateX(metrics.indicator);
-      const target = liquidDock.computeSnapTarget(metrics, { left:currentLeft }, { mode:"left" });
-      if(!target) return;
-      switchTab(metrics.buttons[target.index].dataset.tab);
-    }
-
     function triggerBestEffortHaptic(duration = 8){
       try{
         if(typeof navigator !== "undefined" && typeof navigator.vibrate === "function"){
@@ -16884,26 +15732,6 @@
         }
       }catch(err){}
     }
-
-
-    function getDragExtraScale(){
-      const tabsEl = document.querySelector(".tabs");
-      if(!tabsEl) return tabDrag.extraScale;
-      return parseFloat(getComputedStyle(tabsEl).getPropertyValue("--drag-extra-scale")) || tabDrag.extraScale;
-    }
-
-    function getDragClientX(event){
-      if(event.touches && event.touches[0]) return event.touches[0].clientX;
-      if(event.changedTouches && event.changedTouches[0]) return event.changedTouches[0].clientX;
-      return event.clientX || 0;
-    }
-
-    function getDragClientY(event){
-      if(event.touches && event.touches[0]) return event.touches[0].clientY;
-      if(event.changedTouches && event.changedTouches[0]) return event.changedTouches[0].clientY;
-      return event.clientY || 0;
-    }
-
     function isEditableTarget(target){
       const el = target instanceof Element ? target : null;
       return !!(el && el.closest("input, textarea, select, [contenteditable='true']"));
@@ -16925,7 +15753,7 @@
 
       document.addEventListener("touchend", (event) => {
         const touch = event.changedTouches && event.changedTouches[0];
-        if(!touch || isEditableTarget(event.target)) return;
+        if(!touch || isEditableTarget(event.target) || isButtonLikeTarget(event.target)) return;
         const now = Date.now();
         const dx = touch.clientX - lastTapX;
         const dy = touch.clientY - lastTapY;
@@ -16953,51 +15781,22 @@
       });
     }
 
-
-
-
-
-    function setTabsPressed(pressed){
-      const tabsEl = document.querySelector(".tabs");
-      if(!tabsEl) return;
-      tabsEl.classList.toggle("pressing", !!pressed);
-    }
-
-    function pulseTabsDock(){
-      const tabsEl = document.querySelector(".tabs");
-      if(!tabsEl) return;
-      tabsEl.classList.remove("bump");
-      void tabsEl.offsetWidth;
-      tabsEl.classList.add("bump");
-      tabsEl.classList.remove("pressing");
-      clearTimeout(tabDockPulseTimer);
-      tabDockPulseTimer = setTimeout(() => {
-        tabsEl.classList.remove("bump");
-      }, 170);
-    }
-
-
-
-
-    window.addEventListener("resize", () => {
-      scheduleDayDockPostLayoutRepair({ immediate:true });
-      updateTabIndicator();
-    });
-
-    function switchTab(name, shouldPulse = true){
-      clearTabPreviewState();
-      if(shouldPulse) pulseTabsDock();
-      document.querySelectorAll(".tab").forEach((btn) => {
-        btn.classList.toggle("active", btn.dataset.tab === name);
+    function switchTab(name, animate = true){
+      const section = $(name);
+      if(!section?.classList.contains("section")) return;
+      document.querySelectorAll(".tab").forEach(button => {
+        const selected = button.dataset.tab === name;
+        button.classList.toggle("active", selected);
+        if(selected) button.setAttribute("aria-current", "page");
+        else button.removeAttribute("aria-current");
       });
-
-      document.querySelectorAll(".section").forEach((sec) => {
-        sec.classList.toggle("active", sec.id === name);
+      document.querySelectorAll(".section").forEach(panel => {
+        panel.classList.toggle("active", panel === section);
       });
-
       if(name === "history") renderHistory();
       if(name === "record") window.TrainingEnhancements?.refreshSession();
-      updateTabIndicator();
+      if(name === "plan") dayDock?.sync({ reveal:true });
+      mainDock?.sync({ animate });
     }
 
     function copyText(text, successMessage = "已复制"){
@@ -17931,25 +16730,7 @@
       return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
     }
 
-    document.querySelectorAll(".tab").forEach((btn) => {
-      btn.addEventListener("click", (event) => {
-        if(Date.now() < suppressTabClickUntil && suppressTabClickName === btn.dataset.tab){
-          event.preventDefault();
-          event.stopImmediatePropagation();
-          return;
-        }
-        switchTab(btn.dataset.tab);
-      });
-    });
-
-    window.addEventListener("resize", () => {
-      updateTabIndicator();
-      scheduleDayDockPostLayoutRepair({ immediate:true });
-      attachTabPress();
-      attachTabHold();
-      attachTabDrag();
-    });
-
+    // Bind app controls after the feature shell is present.
     formKeys.forEach((key) => {
       $(key).addEventListener("input", () => {
         updateSummary();
@@ -18043,473 +16824,21 @@
     $("cloudAutoSyncBtn").onclick = toggleAutoSync;
 
 
-    /* --- Patch v92: centered liquid-glass controls + bottom dock liquid drag --- */
-    function getTabLiquidMaxScale(){
-      const tabsEl = document.querySelector(".tabs");
-      if(!tabsEl) return 1.18;
-      const value = parseFloat(getComputedStyle(tabsEl).getPropertyValue("--liquid-tab-max-scale"));
-      return Number.isFinite(value) ? Math.max(1, value) : 1.18;
-    }
-
-    function getTabLiquidDragScale(deltaX){
-      const maxScale = getTabLiquidMaxScale();
-      return Math.min(maxScale, 1 + Math.min(maxScale - 1, Math.abs(deltaX) / 260));
-    }
-
-    function setTabIndicatorTransform(indicator, left, options = {}){
-      if(!indicator) return;
-      const tabsEl = indicator.closest ? indicator.closest(".tabs") : document.querySelector(".tabs");
-      const direction = Number(options.direction || 0);
-      const requestedScale = Math.max(1, Number(options.scaleX || 1));
-      const scaleX = Math.min(requestedScale, getTabLiquidMaxScale());
-      if(tabsEl){
-        const metrics = getTabMetrics(tabDrag && tabDrag.active ? tabDrag.extraScale : 0);
-        const width = parseFloat(indicator.style.width) || indicator.offsetWidth || (metrics ? metrics.width : 0);
-        const edgeGap = metrics ? metrics.edgeGap : 0;
-        const containerWidth = metrics ? metrics.containerWidth : (tabsEl.clientWidth || tabsEl.offsetWidth || 0);
-        const extra = Math.max(0, width * (scaleX - 1));
-        let minLeft = edgeGap + extra / 2;
-        let maxLeft = Math.max(minLeft, containerWidth - width - edgeGap - extra / 2);
-        if(direction > 0){
-          minLeft = edgeGap;
-          maxLeft = Math.max(minLeft, containerWidth - width * scaleX - edgeGap);
-        }else if(direction < 0){
-          minLeft = edgeGap + extra;
-          maxLeft = Math.max(minLeft, containerWidth - width - edgeGap);
-        }
-        if(Number.isFinite(left)) left = Math.max(minLeft, Math.min(left, maxLeft));
-      }
-      indicator.style.transformOrigin = direction < 0 ? "right center" : direction > 0 ? "left center" : "center center";
-      indicator.style.transform = scaleX > 1.001 ? `translateX(${left}px) scaleX(${scaleX})` : `translateX(${left}px)`;
-    }
-
-    function updateTabIndicator(){
-      const tabsEl = document.querySelector(".tabs");
-      const indicator = tabsEl ? tabsEl.querySelector(".tab-indicator") : null;
-      const activeTab = tabsEl ? tabsEl.querySelector(".tab.active") : null;
-      if(!tabsEl || !indicator || !activeTab) return;
-
-      const styles = getComputedStyle(tabsEl);
-      const containerWidth = tabsEl.clientWidth;
-      const scale = parseFloat(styles.getPropertyValue("--indicator-scale")) || 1.13;
-      const edgeGap = parseFloat(styles.getPropertyValue("--indicator-edge-gap")) || 0;
-      const center = activeTab.offsetLeft + activeTab.offsetWidth / 2;
-      const desiredWidth = activeTab.offsetWidth * scale;
-      const box = getCenteredTabIndicatorBox({
-        center,
-        desiredWidth,
-        minWidth:Math.min(desiredWidth, Math.max(1, activeTab.offsetWidth)),
-        visibleLeft:edgeGap,
-        visibleRight:containerWidth - edgeGap
-      });
-
-      indicator.style.width = box.width + "px";
-      setTabIndicatorTransform(indicator, box.left);
-    }
-
-    function previewIndicatorAtButton(button){
-      const extraScale = getDragExtraScale();
-      const state = getButtonSnapState(button, extraScale);
-      if(!state) return;
-      const { metrics, index, left } = state;
-      metrics.tabsEl.classList.add("pressing", "dragging");
-      metrics.indicator.classList.remove("dragging");
-      metrics.indicator.style.width = metrics.width + "px";
-      const previewDirection = left <= metrics.edgeGap + 1 ? 1 : left >= metrics.maxLeft - 1 ? -1 : index - metrics.buttons.indexOf(metrics.tabsEl.querySelector(".tab.active"));
-      setTabIndicatorTransform(metrics.indicator, left, {
-        scaleX: Math.min(getTabLiquidMaxScale(), 1.045),
-        direction: previewDirection
-      });
-      clearDragActiveTab();
-      button.classList.add("drag-active");
-    }
-
-    function startTabDrag(clientX, startLeftOverride = null){
-      tabDrag.extraScale = getDragExtraScale();
-      const metrics = getTabMetrics(tabDrag.extraScale);
-      if(!metrics) return;
-      const dragOverflow = parseFloat(getComputedStyle(metrics.tabsEl).getPropertyValue("--drag-overflow")) || 16;
-      tabDrag.active = true;
-      tabDrag.moved = false;
-      tabDrag.startX = clientX;
-      tabDrag.lastClientX = clientX;
-      tabDrag.startLeft = typeof startLeftOverride === "number" ? startLeftOverride : metrics.activeLeft;
-      tabDrag.minLeft = -dragOverflow;
-      tabDrag.maxLeft = metrics.containerWidth - metrics.width + dragOverflow;
-      tabDrag.lastLeft = tabDrag.startLeft;
-      metrics.tabsEl.classList.add("dragging", "pressing");
-      metrics.indicator.classList.add("dragging");
-      metrics.indicator.style.width = metrics.width + "px";
-      setTabIndicatorTransform(metrics.indicator, tabDrag.startLeft);
-      updateDraggedTabHighlight(tabDrag.startLeft);
-      document.body.style.userSelect = "none";
-      triggerBestEffortHaptic(8);
-    }
-
-    function moveTabDrag(clientX){
-      if(!tabDrag.active) return;
-      const deltaX = clientX - tabDrag.startX;
-      if(Math.abs(deltaX) > 4) tabDrag.moved = true;
-      const next = Math.max(tabDrag.minLeft, Math.min(tabDrag.startLeft + deltaX, tabDrag.maxLeft));
-      const metrics = getTabMetrics(tabDrag.extraScale);
-      if(metrics){
-        let direction = next - (tabDrag.lastLeft || tabDrag.startLeft) || deltaX;
-        if(next <= metrics.edgeGap + 1 && direction < 0) direction = 1;
-        if(next >= metrics.maxLeft - 1 && direction > 0) direction = -1;
-        setTabIndicatorTransform(metrics.indicator, next, {
-          scaleX: getTabLiquidDragScale(deltaX),
-          direction
-        });
-        updateDraggedTabHighlight(next);
-      }
-      tabDrag.lastLeft = next;
-      tabDrag.lastClientX = clientX;
-    }
-
-    function endTabDrag(){
-      if(!tabDrag.active) return;
-      const metrics = getTabMetrics(tabDrag.extraScale);
-      if(metrics){
-        metrics.tabsEl.classList.remove("dragging", "pressing");
-        metrics.indicator.classList.remove("dragging");
-      }
-      clearDragActiveTab();
-      document.body.style.userSelect = "";
-
-      const moved = tabDrag.moved;
-      tabDrag.active = false;
-      tabDrag.moved = false;
-      tabDrag.lastClientX = 0;
-      tabDrag.lastLeft = 0;
-
-      if(moved){
-        snapToNearestTab();
-        triggerBestEffortHaptic(10);
-      }else{
-        updateTabIndicator();
-      }
-    }
-
-    function attachLiquidGlassControls(){
-      if(document.documentElement.dataset.liquidGlassBound === "1") return;
-      document.documentElement.dataset.liquidGlassBound = "1";
-      const selector = ".btn,.btn-outline,.btn-danger,.mini-btn,.check-btn,.day-tab,.tab,.timer-adjust-btn,.character-chat-send-btn,.ai-coach-avatar";
-      let activeControl = null;
-      let activePointerId = null;
-
-      const setPressPoint = (target, event) => {
-        const rect = target.getBoundingClientRect();
-        if(!rect.width || !rect.height) return;
-        const x = Math.max(0, Math.min(100, ((event.clientX - rect.left) / rect.width) * 100));
-        const y = Math.max(0, Math.min(100, ((event.clientY - rect.top) / rect.height) * 100));
-        target.style.setProperty("--press-x", `${x}%`);
-        target.style.setProperty("--press-y", `${y}%`);
-      };
-
-      const releaseControl = () => {
-        if(activeControl){
-          activeControl.classList.remove("glass-pressing");
-          activeControl = null;
-          activePointerId = null;
-        }
-      };
-
-      document.addEventListener("pointerdown", (event) => {
-        const target = event.target instanceof Element ? event.target.closest(selector) : null;
-        if(!target || target.disabled) return;
-        activeControl = target;
-        activePointerId = event.pointerId;
-        setPressPoint(target, event);
-        target.classList.add("glass-pressing");
-        if(target.setPointerCapture && !target.closest(".tab, .day-tab")){
-          try{ target.setPointerCapture(event.pointerId); }catch(err){}
-        }
-      }, { passive:true });
-
-      document.addEventListener("pointermove", (event) => {
-        if(!activeControl || (activePointerId !== null && event.pointerId !== activePointerId)) return;
-        setPressPoint(activeControl, event);
-      }, { passive:true });
-
-      document.addEventListener("pointerup", releaseControl, { passive:true });
-      document.addEventListener("pointercancel", releaseControl, { passive:true });
-      document.addEventListener("lostpointercapture", releaseControl, { passive:true });
-      window.addEventListener("blur", releaseControl);
-    }
-
-
-    /* --- Patch v94: bottom dock pointer tap switches directly; click is fallback only --- */
-    /* --- Patch v93: restore bottom navigation long-press drag with Pointer Events --- */
-    function attachTabHold(){
-      const tabsEl = document.querySelector(".tabs");
-      if(!tabsEl || tabsEl.dataset.pointerDockBound === "1") return;
-      tabsEl.dataset.pointerDockBound = "1";
-
-      const HOLD_DELAY = 150;
-      const START_DRAG_X = 6;
-      const HELD_DRAG_X = 4;
-      const CANCEL_Y = 12;
-      let pointerState = null;
-      let dockTouchChainLocked = false;
-      let previousBodyTouchAction = "";
-
-      const suppressUpcomingTabClick = (tabName = "", duration = 700) => {
-        const until = Date.now() + duration;
-        window.__bottomDockSuppressClickUntil = until;
-        window.__bottomDockSuppressClickName = tabName || "";
-        suppressTabClickUntil = until;
-        suppressTabClickName = tabName || "";
-      };
-
-      const clearPointerTimer = () => {
-        if(pointerState && pointerState.timer){
-          clearTimeout(pointerState.timer);
-          pointerState.timer = 0;
-        }
-      };
-
-      const releaseDockPointer = () => {
-        if(pointerState && tabsEl.releasePointerCapture){
-          try{ tabsEl.releasePointerCapture(pointerState.pointerId); }catch(err){}
-        }
-      };
-
-      const lockDockTouchChain = () => {
-        if(dockTouchChainLocked) return;
-        dockTouchChainLocked = true;
-        previousBodyTouchAction = document.body.style.touchAction || "";
-        document.body.style.touchAction = "none";
-      };
-
-      const clearDockTouchChainLock = () => {
-        if(!dockTouchChainLocked) return;
-        document.body.style.touchAction = previousBodyTouchAction;
-        previousBodyTouchAction = "";
-        dockTouchChainLocked = false;
-      };
-
-      const resetPointerState = ({ restoreIndicator = false } = {}) => {
-        clearPointerTimer();
-        releaseDockPointer();
-        pointerState = null;
-        resetTabHold();
-        setTabsPressed(false);
-        clearDockTouchChainLock();
-        if(!tabDrag.active){
-          clearTabPreviewState();
-          if(restoreIndicator) updateTabIndicator();
-        }
-      };
-
-      const activatePointerHold = () => {
-        if(!pointerState || pointerState.activated || pointerState.dragging || !pointerState.button) return;
-        pointerState.activated = true;
-        tabHold.active = true;
-        tabHold.activated = true;
-        tabHold.targetButton = pointerState.button;
-        tabHold.targetName = pointerState.name;
-        tabHold.startX = pointerState.startX;
-        tabHold.startY = pointerState.startY;
-        previewIndicatorAtButton(pointerState.button);
-        triggerBestEffortHaptic(8);
-      };
-
-      const beginPointerDrag = (clientX) => {
-        if(!pointerState || pointerState.dragging) return;
-        clearPointerTimer();
-        lockDockTouchChain();
-        const state = getButtonSnapState(pointerState.button, getDragExtraScale());
-        const startLeft = pointerState.activated && state
-          ? liquidDock.readTranslateX(state.metrics.indicator)
-          : (state ? state.left : 0);
-        pointerState.dragging = true;
-        resetTabHold();
-        startTabDrag(pointerState.startX, startLeft);
-        moveTabDrag(clientX);
-      };
-
-      const handlePointerDown = (event) => {
-        if(event.pointerType === "mouse" && event.button !== 0) return;
-        if(event.isPrimary === false) return;
-        if(tabDrag.active) return;
-
-        const target = event.target;
-        if(!(target instanceof Element)) return;
-        const button = target.closest(".tab");
-        if(!button || !tabsEl.contains(button)) return;
-
-        if(event.cancelable) event.preventDefault();
-        resetPointerState({ restoreIndicator:false });
-        lockDockTouchChain();
-        const startX = Number(event.clientX || 0);
-        const startY = Number(event.clientY || 0);
-        pointerState = {
-          pointerId:event.pointerId,
-          button,
-          name:button.dataset.tab || "",
-          startX,
-          startY,
-          activated:false,
-          dragging:false,
-          timer:0
-        };
-
-        tabHold.active = true;
-        tabHold.activated = false;
-        tabHold.targetButton = button;
-        tabHold.targetName = pointerState.name;
-        tabHold.startX = startX;
-        tabHold.startY = startY;
-        setTabsPressed(true);
-
-        if(tabsEl.setPointerCapture){
-          try{ tabsEl.setPointerCapture(event.pointerId); }catch(err){}
-        }
-
-        pointerState.timer = setTimeout(activatePointerHold, HOLD_DELAY);
-      };
-
-      const advancePointerDrag = (clientX, clientY, event) => {
-        if(!pointerState) return;
-        const deltaX = clientX - pointerState.startX;
-        const deltaY = clientY - pointerState.startY;
-        const absX = Math.abs(deltaX);
-        const absY = Math.abs(deltaY);
-
-        if(pointerState.dragging || tabDrag.active){
-          moveTabDrag(clientX);
-          if(event && event.cancelable) event.preventDefault();
-          return;
-        }
-
-        if(!pointerState.activated){
-          if(absX > START_DRAG_X && absX >= absY){
-            beginPointerDrag(clientX);
-            if(event && event.cancelable) event.preventDefault();
-            return;
-          }
-          if(absY > CANCEL_Y && absY > absX){
-            resetPointerState({ restoreIndicator:true });
-          }
-          return;
-        }
-
-        if(absX > HELD_DRAG_X){
-          beginPointerDrag(clientX);
-        }
-        if(event && event.cancelable) event.preventDefault();
-      };
-
-      const handlePointerMove = (event) => {
-        if(!pointerState || event.pointerId !== pointerState.pointerId) return;
-        advancePointerDrag(Number(event.clientX || 0), Number(event.clientY || 0), event);
-      };
-
-      const getTouchPoint = (event) => {
-        if(event.touches && event.touches.length) return event.touches[0];
-        if(event.changedTouches && event.changedTouches.length) return event.changedTouches[0];
-        return null;
-      };
-
-      const handleTouchMove = (event) => {
-        if(!pointerState) return;
-        const touch = getTouchPoint(event);
-        if(!touch) return;
-        advancePointerDrag(Number(touch.clientX || 0), Number(touch.clientY || 0), event);
-      };
-
-      const finishPointerInteraction = (event) => {
-        if(!pointerState || (event && event.pointerId !== pointerState.pointerId)) return;
-        const wasDragging = pointerState.dragging || tabDrag.active;
-        const wasActivated = pointerState.activated;
-        const originalName = pointerState.name;
-
-        clearPointerTimer();
-        releaseDockPointer();
-
-        if(wasDragging){
-          suppressUpcomingTabClick(originalName);
-          endTabDrag();
-        }else if(originalName){
-          // Pointer capture can retarget the native click to the dock container on iOS/Chromium.
-          // Therefore the tap path must switch cards here instead of depending on button.click.
-          suppressUpcomingTabClick(originalName, wasActivated ? 700 : 360);
-          clearTabPreviewState();
-          switchTab(originalName);
-          if(wasActivated) triggerBestEffortHaptic(10);
-        }
-
-        pointerState = null;
-        resetTabHold();
-        setTabsPressed(false);
-        clearDockTouchChainLock();
-      };
-
-      const cancelPointerInteraction = (event) => {
-        if(!pointerState || (event && event.pointerId !== pointerState.pointerId)) return;
-        if(tabDrag.active){
-          const metrics = getTabMetrics(tabDrag.extraScale);
-          if(metrics){
-            metrics.tabsEl.classList.remove("dragging", "pressing");
-            metrics.indicator.classList.remove("dragging");
-          }
-          tabDrag.active = false;
-          tabDrag.moved = false;
-          tabDrag.lastClientX = 0;
-          tabDrag.lastLeft = 0;
-          document.body.style.userSelect = "";
-        }
-        resetPointerState({ restoreIndicator:true });
-      };
-
-      const handleTouchEnd = (event) => {
-        if(!pointerState) return;
-        if(event && event.cancelable) event.preventDefault();
-        finishPointerInteraction();
-      };
-
-      const handleTouchCancel = () => {
-        if(!pointerState) return;
-        cancelPointerInteraction();
-      };
-
-      const handleLostPointerCapture = (event) => {
-        if(!pointerState || (event && event.pointerId !== pointerState.pointerId)) return;
-        if(tabsEl.setPointerCapture){
-          try{ tabsEl.setPointerCapture(pointerState.pointerId); }catch(err){}
-        }
-      };
-
-      tabsEl.addEventListener("click", (event) => {
-        const suppressedUntil = window.__bottomDockSuppressClickUntil || 0;
-        if(Date.now() >= suppressedUntil) return;
-        const clickedTab = event.target instanceof Element ? event.target.closest(".tab") : null;
-        const suppressedName = window.__bottomDockSuppressClickName || "";
-        if(!suppressedName || (clickedTab && clickedTab.dataset.tab === suppressedName)){
-          event.preventDefault();
-          event.stopImmediatePropagation();
-        }
-      }, true);
-
-      tabsEl.addEventListener("pointerdown", handlePointerDown, { passive:false });
-      document.addEventListener("pointermove", handlePointerMove, { passive:false, capture:true });
-      document.addEventListener("pointerup", finishPointerInteraction, { passive:true, capture:true });
-      document.addEventListener("pointercancel", cancelPointerInteraction, { passive:true, capture:true });
-      document.addEventListener("lostpointercapture", handleLostPointerCapture, { passive:true, capture:true });
-      document.addEventListener("touchmove", handleTouchMove, { passive:false, capture:true });
-      document.addEventListener("touchend", handleTouchEnd, { passive:false, capture:true });
-      document.addEventListener("touchcancel", handleTouchCancel, { passive:true, capture:true });
-      window.addEventListener("blur", () => cancelPointerInteraction());
-      window.addEventListener("scroll", () => {
-        if(pointerState && !pointerState.dragging) cancelPointerInteraction();
+    function bindGlassHighlights(){
+      // Delegation also covers controls added later by the editor, charts and dialogs.
+      document.addEventListener("pointerdown", event => {
+        const button = event.target.closest?.("button:not(.tab, .day-tab)");
+        if(!button || button.disabled || !event.isPrimary) return;
+        const bounds = button.getBoundingClientRect();
+        button.style.setProperty("--light-x", (event.clientX - bounds.left) + "px");
+        button.style.setProperty("--light-y", (event.clientY - bounds.top) + "px");
       }, { passive:true });
     }
-
 
     async function startTrainingApp(libraryRequest){
       const preview = window.TrainingPlanPreview;
       if(preview) activePlanDay = preview.getActiveDay();
-      else normalizeInitialActivePlanDayForIos();
+      else if(isIosDayDockMode()) activePlanDay = getTodayPlanDayIndex();
       const libraryReady = loadExerciseLibraryFromFiles(libraryRequest);
 
       bindAiSettingsControls();
@@ -18546,16 +16875,13 @@
       }
       renderPlan();
       bindPlanSwipeNavigation();
-      attachDayDockInteractions();
-      bindDayDockScrollRepair();
-      attachTabHold();
-      attachLiquidGlassControls();
-      preview?.finish();
       document.body.removeAttribute("data-training-starting");
-      updateTabIndicator();
+      bindNavigation();
+      bindGlassHighlights();
+      preview?.finish();
       scheduleCloudStartupCheck();
       if(isSmokeTestMode()){
-        await loadExternalScript("./training-smoke.js");
+        await loadExternalScript("./training-smoke.js?v=3");
       }else if("serviceWorker" in navigator){
         runWhenIdle(() => navigator.serviceWorker.register("./sw.js")
           .catch(error => console.error("Service Worker 注册失败", error)));
@@ -18572,19 +16898,19 @@
       }else{
         handleTimerWakeCheck();
         maybeTriggerLateNightSleepReminder().catch((err) => console.error("深夜睡觉提醒检查失败", err));
-        scheduleDayDockPostLayoutRepair({ immediate:true });
+        layoutNavigation();
       }
     });
 
     window.addEventListener("pageshow", () => {
       handleTimerWakeCheck();
       maybeTriggerLateNightSleepReminder().catch((err) => console.error("深夜睡觉提醒检查失败", err));
-      scheduleDayDockPostLayoutRepair({ immediate:true });
+      layoutNavigation();
     });
     window.addEventListener("focus", () => {
       handleTimerWakeCheck();
       maybeTriggerLateNightSleepReminder().catch((err) => console.error("深夜睡觉提醒检查失败", err));
-      scheduleDayDockPostLayoutRepair({ immediate:true });
+      layoutNavigation();
     });
 
     function isSmokeTestMode(){

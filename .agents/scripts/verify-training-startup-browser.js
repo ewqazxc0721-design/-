@@ -63,6 +63,31 @@ async function verifyPreview(browser){
   }
 }
 
+async function verifyQueuedNavigation(browser){
+  const context = await browser.newContext({ serviceWorkers:"block", hasTouch:true, isMobile:true, viewport:{width:390,height:844} });
+  try{
+    await context.addInitScript(() => localStorage.setItem("supabase-auto-sync-enabled","0"));
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    await context.route("**/training-app.js?*", async route => {
+      await gate;
+      await route.continue();
+    });
+    const page = await context.newPage();
+    try{
+      await page.goto(base, {waitUntil:"domcontentloaded"});
+      await page.locator('[data-tab="tools"]').tap();
+      assert.ok(await page.locator("#trainingStartupStatus").isVisible());
+    }finally{
+      release();
+    }
+    await page.waitForSelector("body:not([data-training-starting]) #tools.active");
+    assert.equal(await page.locator(".tabs .active").getAttribute("data-tab"), "tools");
+    await page.locator("#counterAddBtn").tap();
+    assert.equal(await page.locator("#counterValue").textContent(), "1");
+  }finally{ await context.close(); }
+}
+
 async function verifyOffline(browser){
   const context = await browser.newContext();
   try{
@@ -78,6 +103,10 @@ async function verifyOffline(browser){
       await page.waitForSelector("body:not([data-training-starting])");
       assert.equal(await page.evaluate(() => getExerciseLibrary().length), 110);
       assert.ok(await page.locator(".day-panel.active .day-row").count());
+      await page.locator('[data-tab="tools"]').click();
+      assert.ok(await page.locator("#tools.active").isVisible());
+      await page.locator('[data-tab="plan"]').click();
+      assert.ok(await page.locator("#dayTabs.ready").isVisible());
     }
     assert.deepEqual(errors, []);
   }finally{
@@ -92,8 +121,9 @@ async function verifyOffline(browser){
   });
   try{
     await verifyPreview(browser);
+    await verifyQueuedNavigation(browser);
     await verifyOffline(browser);
-    console.log("Passed local plan preview, queued check, lazy media and offline entry pages.");
+    console.log("Passed local plan preview, queued check and navigation, lazy media and offline entry pages.");
   }finally{
     await browser.close();
   }
