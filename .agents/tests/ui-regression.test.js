@@ -77,73 +77,73 @@ function loadScriptApi() {
   vm.runInContext(readAppBeforeDom(), context, { filename: "training-app.js" });
   vm.runInContext(`
     globalThis.__testApi = {
-      dockLens, dockGeometry, dockScrollTarget, nearestDockIndex,
+      dockLens, dockGeometry, nearestDockIndex,
       buildCharacterChatLogHtml
     };
   `, context);
   return context.__testApi;
 }
 
-function slots(width, count = 7, visible = 4){
+function slots(width, count = 7){
   const inset = 5;
-  const size = (width - inset * 2) / visible;
-  const boxes = Array.from({ length:count }, (_, i) => ({
+  const size = (width - inset * 2) / count;
+  return Array.from({ length:count }, (_, i) => ({
     width:size, left:inset + i * size, center:inset + (i + .5) * size
   }));
-  return { width, inset, boxes, maxScroll:Math.round((count - visible) * size) };
 }
 
 test("iOS day indicator clamp keeps the dark pill inside the visible nav bounds", () => {
   const { dockLens } = loadScriptApi();
-  for(const width of [260, 339.5, 374]){
-    const m = slots(width);
+  for(const width of [260,339.5,374,550,1050]){
+    const boxes = slots(width);
     for(const center of [-10, 0, 22, width / 2, width - 8, width + 15]){
-      for(const scale of [1, 1.04, 1.16]){
-        const lens = dockLens(m, center, m.boxes[0].width, scale);
-        assert.ok(lens.left >= m.inset);
-        assert.ok(lens.left + lens.width <= width - m.inset + .01);
-      }
+      const lens = dockLens(boxes, center);
+      assert.ok(lens.left >= 4.99);
+      assert.ok(lens.left + boxes[lens.index].width <= width - 4.99);
     }
   }
 });
 
 test("iOS day indicator stays centered on the selected day label near nav edges", () => {
-  const { dockLens, dockScrollTarget } = loadScriptApi();
-  const m = slots(342);
-  m.boxes.forEach((box, index) => {
-    const scroll = dockScrollTarget(m, index);
-    const lens = dockLens(m, box.center - scroll, box.width);
-    assert.equal(lens.left + scroll + lens.width / 2, box.center);
-    assert.equal(lens.width, box.width);
-  });
+  const { dockLens } = loadScriptApi();
+  const boxes = slots(342);
+  for(const index of [6,0,4,2,3,1,5,6,0]){
+    const box = boxes[index], lens = dockLens(boxes, box.center);
+    assert.equal(lens.index, index);
+    assert.ok(Math.abs(lens.left - box.left) < .01);
+  }
 });
 
 test("weekly plan day dock does not double-subtract side padding from tab geometry", () => {
   const html = readPageWithAssets();
-  assert.match(html, /\.day-tab\s*\{\s*flex:0 0 25%/);
-  assert.match(html, /@media \(min-width:600px\)[\s\S]*?\.day-tab\s*\{ flex:1 1 0/);
+  assert.match(html, /\.tab, \.day-tab\s*\{[^}]*flex:1 1 0/);
   const { dockGeometry } = loadScriptApi();
-  const m = slots(348.25);
-  const scrollLeft = 130;
+  const boxes = slots(348.25);
   const root = {
-    scrollLeft, clientWidth:m.width, scrollWidth:m.width+m.maxScroll,
-    getBoundingClientRect:()=>({left:12.5,width:m.width}),
+    getBoundingClientRect:()=>({left:12.5,width:348.25}),
     querySelector:()=>({}),
-    querySelectorAll:()=>m.boxes.map(box=>({
-      getBoundingClientRect:()=>({left:12.5+box.left-scrollLeft,width:box.width})
+    querySelectorAll:()=>boxes.map(box=>({
+      getBoundingClientRect:()=>({left:12.5+box.left,width:box.width})
     }))
   };
   const result = dockGeometry(root, ".day-tab");
-  assert.equal(result.inset, m.inset);
-  assert.deepEqual(Array.from(result.boxes, box => box.center), m.boxes.map(box => box.center));
+  assert.equal(result.left, 12.5);
+  result.boxes.forEach((box,i) => assert.ok(Math.abs(box.center - boxes[i].center)<.01));
 });
 
-test("first and last day restore the correct scroll position after reload", () => {
-  const { dockScrollTarget } = loadScriptApi();
-  const m = slots(342);
-  assert.equal(dockScrollTarget(m, 0), 0);
-  assert.equal(dockScrollTarget(m, 6), m.maxScroll);
-  for(const index of [0, 3, 6]) assert.equal(dockScrollTarget(slots(650,7,7), index), 0);
+test("weekday drag follows fractional movement with no easing or layout reads", () => {
+  const { dockLens } = loadScriptApi();
+  const boxes = slots(342.75);
+  const html = readPageWithAssets();
+  const dock = html.slice(html.indexOf("function createLiquidDock"),html.indexOf("let mainDock, dayDock"));
+  const drag = dock.slice(dock.indexOf('"pointermove"'),dock.indexOf('"pointerup"'));
+  assert.match(drag,/paint\(m.indicator, lens.left\)/);
+  assert.doesNotMatch(drag,/requestAnimationFrame|scrollLeft|getBoundingClientRect|measure\(|setTimeout/);
+  assert.match(html,/\.day-tabs\.tracking > \[data-lens\][^{]*\{ transition:none/);
+  for(const x of [305.5,287.25,130,70,45.1,247.75,152.15]){
+    const lens = dockLens(boxes, x);
+    assert.ok(Math.abs(lens.left + boxes[lens.index].width/2 - x)<.01);
+  }
 });
 
 test("navigation listens for viewport, focus and page restoration without stale resize handlers", () => {
@@ -157,15 +157,18 @@ test("navigation listens for viewport, focus and page restoration without stale 
 
 test("manual plan checks rerender without forcing the weekly day dock to scroll", () => {
   const html = readPageWithAssets();
-  assert.match(html, /options\.scrollDayDock !== false && !options\.preserveDayDockScroll/);
-  assert.match(html, /dayDock\?\.sync\(\{ reveal:revealDay \}\)/);
-  assert.match(html, /function togglePlanCheck[\s\S]*renderPlan\(\{ scrollDayDock:false, preserveDayDockScroll:true \}\)/);
+  assert.doesNotMatch(html, /scrollDayDock|preserveDayDockScroll|dockScrollTarget/);
+  assert.match(html, /function renderPlan\(\)[\s\S]*?dayDock\?\.sync\(\)/);
+  const swipe = html.slice(html.indexOf("function switchPlanDayByOffset"),html.indexOf("function onPlanSwipeStart"));
+  assert.match(swipe,/setActivePlanDay\(next\)/);
+  assert.doesNotMatch(swipe,/setTimeout|requestAnimationFrame/);
 });
 
 test("bottom navigation drag keeps the iOS touch chain locked until release", () => {
   const html = readPageWithAssets();
   assert.match(html, /\.tabs\s*\{[^}]*touch-action:none/);
   assert.match(html, /\.tab, \.day-tab\s*\{[^}]*touch-action:inherit/);
+  assert.match(html, /\.day-tabs\s*\{[^}]*touch-action:pan-y/);
   assert.match(html, /root\.setPointerCapture\(event.pointerId\)/);
   assert.match(html, /root\.releasePointerCapture\(p.id\)/);
   assert.match(html, /"pointercancel", "lostpointercapture"/);
@@ -174,11 +177,11 @@ test("bottom navigation drag keeps the iOS touch chain locked until release", ()
 
 test("mobile bottom navigation centers the active pill on edge tabs", () => {
   const { nearestDockIndex, dockLens } = loadScriptApi();
-  const m = slots(263.5,4);
-  m.boxes.forEach((box, index) => {
-    assert.equal(nearestDockIndex(m.boxes, box.center - 2), index);
-    assert.equal(nearestDockIndex(m.boxes, box.center + 2), index);
-    assert.equal(dockLens(m, box.center, box.width).left, box.left);
+  const boxes = slots(263.5,4);
+  boxes.forEach((box, index) => {
+    assert.equal(nearestDockIndex(boxes, box.center - 2), index);
+    assert.equal(nearestDockIndex(boxes, box.center + 2), index);
+    assert.equal(dockLens(boxes, box.center).left, box.left);
   });
 });
 

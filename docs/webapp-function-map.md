@@ -24,7 +24,7 @@ The two entry pages share the same runtime. Run `node .agents/scripts/generate-l
 
 The app is a static HTML/PWA. It owns the shell layout, bottom navigation, iOS-style day dock, modal panels, manifest, service worker, and local assets.
 
-Both navigation bars share the first-paint styles in `index.html` and the pointer, keyboard and selection controller in `training-app.js`. The weekday rail shows four slots on small screens and the full week at 600 CSS pixels and above. The shared button material lives in `training-app.css`. Feature styles own layout, spacing and type sizes. Update versioned asset URLs in both the HTML manifest and `sw.js` when changing a cached resource.
+Both navigation bars share the first-paint styles in `index.html` and the pointer, keyboard and selection controller in `training-app.js`. All seven weekdays stay fixed across viewport sizes. The indicator follows the distance from the press point, with no scrolling or transition during the gesture. Only release commits the selected day. The shared solid-color button material lives in `training-app.css`. Feature styles own layout, spacing and type sizes. Update versioned asset URLs in both the HTML manifest and `sw.js` when changing a cached resource.
 
 Regression risks:
 
@@ -322,7 +322,7 @@ If that test fails, update the feature map or add the missing regression coverag
 
 - `training-core.js`: unit validation, legacy adapters, statistics, stable set IDs, revision ancestry, conflict retention and managed plan projections.
 - `training-ui.js`: progressive enhancement of plan/record/history, per-set draft editor, muscle maps, charts and catalogue filters.
-- `training-enhancements.css`: responsive styles; muscle illustration is original inline SVG, no upstream media.
+- `training-enhancements.css`: responsive styles for the enlarged anatomical diagram and narrow muscle list. The front and rear views in `training-ui.js` share 18 selectable regions with the list and the exercise history. Primary and auxiliary involvement use separate solid colors.
 - `训练动作库/actions.json`: reviewed schema v2 catalogue; original keys remain compatible.
 - `训练动作库/upstream-opengym.json`: pinned upstream text metadata, never exercise media.
 - Run `node .agents/scripts/audit-exercise-library.js` for catalogue checks.
@@ -342,7 +342,7 @@ If that test fails, update the feature map or add the missing regression coverag
 - Template normalization retains historical modules and schedule metadata. `materializeModuleDays`, `getWeeklyTrainingModules`, `applyWeeklyDayOrder`, and `changeScheduledTrainingModule` restore module selection and whole-day scheduling while retaining dated training facts.
 - `plan-editor-ui.js`: independent weekday selector, body-part module dropdowns, pointer drag and accessible up/down reorder controls.
 - `training-ui.js`: plan block recording resolves only actions belonging to the clicked block; muscle selection preserves the button and places highlights behind text.
-- `plan-editor.css`: responsive training rows, module controls, muscle labels, dialogs and editor fields; obsolete daily AI adjustment entry removed from the source HTML.
+- `plan-editor.css`: responsive training rows, module controls, dialogs and editor fields; obsolete daily AI adjustment entry removed from the source HTML.
 - `.agents/tests/weekly-plan-ui.test.js`, browser flow and native touch scripts; see `docs/weekly-ui-validation.md`.
 
 ### exercise-media-performance-review

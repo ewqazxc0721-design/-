@@ -627,8 +627,8 @@
             dayIndicatorMetrics:aligned(days),
             mainSnapChoosesNearest:nearestDockIndex(main.boxes, main.boxes[2].center + 3) === 2,
             daySnapUsesCenters:nearestDockIndex(days.boxes, days.boxes[2].center - 3) === 2,
-            firstDayAtOrigin:dockScrollTarget(days, 0) === 0,
-            lastDayVisible:Math.abs(dockScrollTarget(days, days.boxes.length - 1) - days.maxScroll) <= 1,
+            firstDayAtOrigin:days.boxes[0].left >= 0,
+            lastDayVisible:days.boxes.every(box => box.left + box.width <= days.width + .5),
             mainDockUsesModule:main.buttons.length === 4,
             dayDockUsesModule:days.buttons.length === getPlanDays().length
           };

@@ -3,7 +3,7 @@
   'use strict';
   const C=window.TrainingCore;if(!C)return;
   const $=id=>document.getElementById(id),esc=escapeHtml;
-  let selectedMuscle='chest',back=false,planActual=false,rangeKind='week',customFrom='',customTo='',trendKey='',trendMetric='reps',editor=null,previousFocus=null;
+  let selectedMuscle=null,back=false,planActual=false,rangeKind='week',customFrom='',customTo='',trendKey='',trendMetric='reps',editor=null,previousFocus=null;
   const equipmentNames={bodyweight:'徒手',dumbbell:'哑铃',barbell:'杠铃',band:'弹力带',bench:'训练凳',support:'稳固支撑','pull-up-bar':'单杠','parallel-bars':'双杠','parallel-pull-up-bar':'对握单杠',cable:'拉力器',machine:'器械',other:'其他'};
   let muscleFilter='',equipmentFilter='',typeFilter='',pickerContext=null,blockContext=null;
   const lib=()=>getExerciseLibrary();
@@ -22,53 +22,125 @@
     }
     C.persistTransaction(localStorage,{[DAILY_LOGS_KEY]:logs,[PLAN_CHECKS_KEY]:checks,[PLAN_CHECK_META_KEY]:meta});
     appState.load();
-    queueAutoSync('训练组数更新');renderHistory();renderPlan({scrollDayDock:false,preserveDayDockScroll:true});updateSummary();renderSessionCard();
+    queueAutoSync('训练组数更新');renderHistory();renderPlan();updateSummary();renderSessionCard();
   }
   function refresh(){renderPlanMap();renderStats();renderSessionCard();renderSavedEntries();}
   function refreshHistory(){renderStats();renderSavedEntries();}
+  // One half of each anatomical view. Paired regions share a single hit target
+  // and tab stop, even when drawn as several separate muscle bellies.
+  const figureOutline = [
+    'M150 9 C130 9 121 21 122 43 Q117 40 120 52 Q121 59 126 60 L131 72',
+    'L130 85 Q127 91 114 96 L93 102 C69 100 56 110 53 132 L52 148',
+    'C46 162 43 179 43 191 L39 204 C29 218 29 232 27 246 L20 273',
+    'C18 280 10 288 9 295 L4 309 Q5 315 10 309 L15 300',
+    'L13 318 L14 331 Q18 335 19 328 L20 313 L21 336 Q24 341 27 336 L27 314',
+    'L30 333 Q33 336 35 331 L34 312 L38 326 Q42 330 43 324 L40 304',
+    'C40 295 35 287 38 278 L53 247 Q66 222 65 211 C69 199 76 190 79 176',
+    'Q82 164 82 156 Q84 176 92 191 L98 221 Q99 230 94 245 L88 267',
+    'C79 292 76 328 78 349 Q80 372 88 397 L92 420 Q91 429 94 443',
+    'C94 459 87 476 92 500 L101 549 Q103 556 101 563 L96 574',
+    'L85 583 Q80 589 87 591 Q100 595 114 592 C123 590 119 585 120 580',
+    'Q125 574 123 564 L121 554 C121 531 136 502 134 478 L127 446',
+    'Q131 432 129 419 L134 395 C142 373 146 345 147 319 Q147 314 150 313'
+  ].join(' ');
+  const frontRegions = {
+    trapezius:'M128 90 Q111 99 96 103 L135 108Z',
+    deltoids:'M91 104 C68 101 56 114 55 133 L54 149 Q62 141 76 136 C89 130 89 115 91 104Z',
+    chest:'M147 115 Q130 108 96 105 C93 122 89 132 79 139 Q86 143 94 157 C104 170 130 167 144 157 Q150 150 147 115Z',
+    biceps:'M75 138 C66 141 59 155 55 171 Q52 187 58 199 C70 193 77 178 80 159 Q81 147 75 138Z M53 152 Q60 144 64 144 C54 160 50 175 51 191 L45 200 Q44 174 53 152Z',
+    triceps:'M78 174 Q76 194 64 204 L63 197 Q71 191 78 174Z',
+    forearm:'M48 191 C34 210 30 219 29 244 L22 272 C36 246 54 221 48 191Z M52 197 Q57 201 62 208 C63 226 47 240 37 270 L35 277 L27 275 Q42 241 52 197Z M60 230 Q56 241 42 266 L48 246Z',
+    serratus:'M84 151 L98 162 L109 169 L97 175 Q88 166 84 151Z M90 171 L100 176 L112 174 L101 188 Q93 181 90 171Z M95 186 L103 190 L115 183 L106 201Z M101 199 L107 203 L117 195 L110 214Z',
+    abs:'M147 164 Q139 163 122 171 C116 175 118 185 120 188 Q131 183 147 184Z M147 188 Q131 187 120 192 L121 210 Q137 206 147 208Z M147 212 Q136 210 121 214 Q120 226 124 233 Q136 229 147 232Z M147 236 Q136 233 124 237 C126 259 134 277 145 286 Q149 270 147 236Z',
+    obliques:'M111 170 L119 169 Q109 185 118 205 L118 221 C119 236 124 250 129 265 L100 244 Q105 229 100 210 L97 199 L111 217 L115 209 L104 188Z M99 249 L132 273 L140 290 Q119 277 99 249Z',
+    'hip-flexors':'M96 249 Q104 266 119 280 L112 298 L93 273Z M90 269 Q93 297 87 320 L82 331 Q82 295 90 269Z',
+    adductors:'M122 283 Q137 294 146 314 Q145 340 137 363 Q134 328 114 302Z M121 310 C135 329 138 357 135 377 L128 398 C130 362 128 345 121 310Z',
+    quadriceps:'M98 287 C111 296 121 321 119 345 C118 366 109 391 112 408 C95 391 92 359 94 332 Q94 308 98 287Z M92 303 C89 338 88 376 102 407 Q91 402 86 385 C77 352 80 330 92 303Z M122 342 C122 362 112 391 115 405 Q121 417 127 411 Q131 406 127 386Z M94 278 C117 303 130 348 130 374 Q126 330 94 278Z',
+    calves:'M121 448 C140 481 130 507 121 524 Q122 487 116 473Z M99 450 Q88 474 95 501 L103 539Z',
+    tibialis:'M103 447 C111 458 111 493 111 511 L109 552 C103 520 96 474 103 447Z M114 459 Q123 483 117 529 L114 549Z'
+  };
+  const backRegions = {
+    trapezius:'M148 76 L133 76 C132 94 116 97 92 104 Q100 114 121 125 L131 152 Q137 170 148 184Z',
+    deltoids:'M89 104 Q55 104 55 141 Q70 132 86 127 L103 118Z',
+    'upper-back':'M107 120 L84 131 Q92 141 122 149 L118 130Z M83 135 L124 154 Q131 170 143 185 Q124 175 107 161 Q93 149 83 148Z M85 153 C104 159 121 185 146 190 C137 212 117 222 103 235 L96 195 C89 179 85 168 85 153Z',
+    triceps:'M75 134 C59 140 51 153 49 175 L45 198 Q53 183 62 179 Q72 159 75 134Z M78 137 C86 158 72 190 63 201 Q65 190 66 181 L71 163Z M60 183 Q59 195 55 203 L50 202Z',
+    forearm:'M45 200 Q34 209 31 229 L22 272 L32 244 Q43 218 45 200Z M51 207 C50 231 35 244 26 274 L33 276 Q41 250 51 236 Q59 219 51 207Z M58 205 Q70 216 43 258 L55 232Z',
+    'lower-back':'M147 197 C142 211 124 222 115 230 Q120 243 133 257 L147 277Z M103 238 L112 232 L123 254 Q111 248 101 248Z',
+    gluteal:'M98 251 C114 248 131 258 145 279 L147 301 Q136 319 116 314 Q96 310 87 296 Q89 267 98 251Z M90 299 Q103 315 126 318 Q99 325 86 309Z',
+    adductors:'M142 312 L134 319 Q130 340 134 365 Q144 345 145 309Z',
+    quadriceps:'M84 311 C78 342 82 381 94 401 L98 390 C88 358 86 329 92 319Z',
+    hamstring:'M97 320 L119 321 C112 348 102 380 103 415 Q97 394 92 371 Q88 343 97 320Z M123 321 L132 318 C128 343 122 365 124 388 L125 416 Q108 386 111 371Z M129 348 Q139 362 129 394 L127 375Z',
+    calves:'M103 437 Q94 450 92 475 Q92 495 104 500 C111 489 113 455 103 437Z M119 436 Q131 458 132 478 Q133 505 115 512 C111 493 111 454 119 436Z M96 499 Q106 506 108 521 L109 549Z M128 504 Q118 531 117 550 L115 520Z'
+  };
+  const frontDetail = 'M131 72 Q143 85 150 84 M129 82 L143 107 L148 110 M95 107 Q108 103 126 109 M95 158 Q117 171 143 154 M82 145 Q105 154 129 147 M64 160 Q58 176 61 186 M35 278 L29 299 M33 297 L35 309 M22 284 L17 295 M105 258 Q123 280 137 305 M105 312 Q113 345 105 372 M99 414 Q111 409 120 417 L116 432 Q108 437 103 431Z M95 426 Q96 437 103 445 M123 427 L116 447 M106 445 L113 479 M106 554 L101 575 L94 582 M116 555 L114 578 M93 591 L96 587 M100 592 L103 585 M108 592 L109 585';
+  const backDetail = 'M131 74 Q139 68 150 69 M131 86 L144 105 M113 114 Q132 119 140 130 M90 163 Q110 185 131 189 M101 241 L122 236 M54 205 L59 205 M22 280 L17 307 M28 282 L25 307 M33 282 L34 305 M97 273 Q116 264 136 277 M118 318 Q106 363 105 396 M99 403 L106 429 L116 439 M125 413 L116 426 L101 443 M107 501 L111 552 M112 552 L107 576 Q110 585 118 578 M99 569 L96 584';
+
+  const groupColors=['#c1cddb','#83cbb3','#38a689','#08745e'];
+  const auxiliaryColor='#b0e3d6';
+  function muscleFill({primary,secondary}={},planned){
+    if(!primary) return secondary ? auxiliaryColor : groupColors[0];
+    return groupColors[planned || primary>=8 ? 3 : primary>=4 ? 2 : 1];
+  }
+  function pairedPath(d){
+    return `<path d="${d}"/><path transform="translate(300 0) scale(-1 1)" d="${d}"/>`;
+  }
+  function bodySVG(muscles,planned){
+    const regions=back?backRegions:frontRegions;
+    const groups=Object.entries(regions).map(([key,d])=>`<g data-muscle="${key}" tabindex="0" role="button" aria-pressed="${selectedMuscle===key}" aria-label="${esc(C.REGIONS[key])}" fill="${muscleFill(muscles[key],planned)}"><title>${esc(C.REGIONS[key])}</title>${pairedPath(d)}</g>`);
+    return `<svg class="te-body" viewBox="0 0 300 600" role="group" aria-label="${back?'背面':'正面'}${planned?'计划涉及':'实际训练'}肌肉图" stroke-linejoin="round" stroke-linecap="round">
+      <g fill="#e1e8ef" stroke="#acbccc" stroke-width="1.4">${pairedPath(figureOutline)}</g>
+      <g stroke="#f8fafc" stroke-width="2">${groups.join('')}</g>
+      <g fill="none" stroke="#2e475c" stroke-opacity=".26" stroke-width="1.35" pointer-events="none">
+        ${pairedPath(back?backDetail:frontDetail)}
+        <path d="${back?'M150 89V255 M150 279V302':'M150 121V145 M150 206v4'}"/>
+      </g></svg>`;
+  }
+  function showMuscleSide(rear){
+    back=rear;
+    for(const root of [$('te-plan-map'),$('te-statistics')]){
+      if(!root?._teMap) continue;
+      const {data,planned}=root._teMap;
+      root.querySelector('.te-body').outerHTML=bodySVG(data.muscles,planned);
+      root.querySelector('[data-te="flip"]').textContent=back?'查看正面':'查看背面';
+    }
+  }
   function selectMuscle(key){
     selectedMuscle=key;
-    document.querySelectorAll('.te-muscle-list button').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.muscle===key)));
-    const root=$('te-plan-map');
-    if(root?._teMap){const old=root.querySelector('.te-trace');if(old)old.outerHTML=traceHTML(root._teMap.data,root._teMap.planned);}
-    const stats=$('te-statistics');if(stats&&!stats.hidden)renderStats();
-  }
-  const colors=['#e7eaee','#cee8dc','#8bc7ad','#137b62'];
-  function color(n){return colors[n>=8?3:n>=4?2:n>0?1:0];}
-  function bodySVG(muscles,planned=false){
-    const shapes=[];const put=(key,d)=>shapes.push(`<path data-muscle="${key}" tabindex="0" role="button" aria-label="${esc(C.REGIONS[key])}" fill="${color(muscles[key]?.primary||0)}" d="${d}"><title>${esc(C.REGIONS[key])}</title></path>`);
-    const pair=(key,left)=>{put(key,left);shapes.push(`<g transform="translate(220 0) scale(-1 1)">${shapes.pop()}</g>`);put(key,left);};
-    // Original simplified region illustration, drawn for this application.
-    pair('deltoids','M72 70 Q60 68 53 87 L48 109 64 114 79 89Z');
-    pair(back?'triceps':'biceps','M48 111 L63 116 57 150 42 150Z');
-    pair('forearm','M42 154 L56 153 50 190 38 203 31 200Z');
-    if(back){
-      pair('trapezius','M95 61 L109 61 109 99 79 83Z');
-      pair('upper-back','M78 86 L107 103 107 158 82 143Z');
-      pair('lower-back','M84 147 L107 163 107 188 86 187Z');
-      pair('gluteal','M85 192 L108 192 108 223 78 224Z');
-      pair('hamstring','M77 229 L105 229 101 276 78 280 72 251Z');
-      pair('calves','M79 288 L98 285 98 311 89 337 79 334Z');
-    }else{
-      pair('chest','M78 78 L107 79 107 109 75 108 69 95Z');
-      pair('serratus','M72 113 L84 116 80 143 73 140Z');
-      pair('abs','M88 114 L107 114 107 178 88 172Z');
-      pair('obliques','M74 146 L85 148 85 174 104 189 88 190Z');
-      pair('hip-flexors','M87 191 L107 194 103 216 84 207Z');
-      pair('quadriceps','M76 215 L96 220 96 275 77 278 70 250Z');
-      pair('adductors','M100 218 L108 219 107 265 99 277Z');
-      pair('tibialis','M79 289 L89 289 88 334 80 333Z');
-      pair('calves','M92 289 L99 287 99 314 93 333 91 332Z');
+    if(!(key in (back?backRegions:frontRegions))) showMuscleSide(!back);
+    for(const root of [$('te-plan-map'),$('te-statistics')]){
+      if(!root?._teMap) continue;
+      for(const el of root.querySelectorAll('[data-muscle]')){
+        const active=el.dataset.muscle===key;
+        el.setAttribute('aria-pressed',String(active));
+        if(active && el.tagName==='BUTTON'){
+          const list=el.parentElement;
+          const delta=el.getBoundingClientRect().top-list.getBoundingClientRect().top;
+          if(delta<0 || delta+el.offsetHeight>list.clientHeight) list.scrollTop+=delta-(list.clientHeight-el.offsetHeight)/2;
+        }
+      }
+      const {data,planned}=root._teMap;
+      root.querySelector('.te-trace').outerHTML=traceHTML(data,planned);
     }
-    return `<svg class="te-body" viewBox="0 0 220 360" role="group" aria-label="${back?'背面':'正面'}${planned?'计划涉及':'实际训练'}肌肉图"><g fill="var(--soft,#edf0f2)" stroke="var(--line,#ddd)"><ellipse cx="110" cy="33" rx="19" ry="25"/><path d="M99 54L121 54 125 65 148 70 163 94 174 149 187 202 176 207 158 169 147 131 141 183 151 232 144 283 140 335 149 346 126 348 115 286 110 237 105 286 94 348 71 346 80 335 76 283 69 232 79 183 73 131 62 169 44 207 33 202 46 149 57 94 72 70 95 65Z"/></g>${shapes.join('')}<text x="110" y="359" text-anchor="middle">${back?'背面':'正面'} · 点击肌群查看</text></svg>`;
   }
   function mapHTML(data,planned=false){
-    const ordered=Object.entries(C.REGIONS).sort((a,b)=>(data.muscles[b[0]]?.primary||0)-(data.muscles[a[0]]?.primary||0));
-    return `<div class="te-toolbar"><button class="btn-outline" data-te="flip">查看${back?'正面':'背面'}</button><span class="te-note">${planned?'计划预览，不代表已经完成':'仅统计有依据的正式组数'}</span></div><div class="te-map-layout">${bodySVG(data.muscles,planned)}<div class="te-muscle-list">${ordered.map(([k,n])=>{const x=data.muscles[k]||{};return `<button type="button" data-muscle="${k}" aria-pressed="${selectedMuscle===k}"><span>${n}</span><span>${planned?(x.primary||x.secondary?'涉及':'—'):`${x.primary||0}主 / ${x.secondary||0}辅${x.unknown?' · 未详':''}`}</span></button>`;}).join('')}</div></div><div class="te-legend">${colors.map(x=>`<i class="te-swatch" style="background:${x}"></i>`).join('')}${planned?'未涉及 → 涉及':'主练组数：0 / 1–3 / 4–7 / 8+'}</div><div class="te-note">辅助组单列。</div>${traceHTML(data,planned)}`;
+    const weight=key=>data.muscles[key]?.primary||0;
+    const ordered=Object.entries(C.REGIONS).sort(([a],[b])=>weight(b)-weight(a)||(data.muscles[b]?.secondary||0)-(data.muscles[a]?.secondary||0));
+    const buttons=ordered.map(([key,name])=>{
+      const counts=data.muscles[key]||{};
+      const value=planned?(counts.primary?'主练':counts.secondary?'辅助':'—'):`${counts.primary||0}主 / ${counts.secondary||0}辅${counts.unknown?' · 未详':''}`;
+      return `<button type="button" data-muscle="${key}" aria-pressed="${selectedMuscle===key}"><span>${esc(name)}</span><span>${value}</span></button>`;
+    }).join('');
+    const legend=planned?[[groupColors[3],'主练'],[auxiliaryColor,'辅助'],[groupColors[0],'未涉及']]:
+      [[groupColors[0],'0'],[groupColors[1],'1–3'],[groupColors[2],'4–7'],[groupColors[3],'8+'],[auxiliaryColor,'仅辅助']];
+    return `<div class="te-map-tools"><button class="mini-btn" data-te="flip">查看${back?'正面':'背面'}</button>
+      <div class="te-legend" aria-label="${planned?'计划涉及':'主练组数'}">${legend.map(([color,label])=>`<span><i style="background:${color}"></i>${label}</span>`).join('')}</div></div>
+      <div class="te-map-layout">${bodySVG(data.muscles,planned)}<div class="te-list-frame"><div class="te-muscle-list">${buttons}</div></div></div>
+      ${traceHTML(data,planned)}`;
   }
   function traceHTML(data,planned){
+    if(!selectedMuscle) return '<div class="te-trace"></div>';
     const rows=data.muscles[selectedMuscle]?.rows||[],unique=Array.from(new Map(rows.map(r=>[r.date+':'+r.exerciseKey+':'+r.role,r])).values());
-    return `<div class="te-trace"><b>${esc(C.REGIONS[selectedMuscle])}</b><div class="te-note">${planned?'涉及该部位的计划动作':'点击查看记录或动作详情'}</div>${unique.map(r=>`<button data-te="trace" data-date="${r.date||''}" data-key="${esc(r.exerciseKey)}">${esc(r.date||'计划')} · ${esc(r.name)} · ${r.role==='primary'?'主练':'辅助'}</button>`).join('')||'<div class="te-note">当前范围没有可分类记录。</div>'}</div>`;
+    return `<div class="te-trace"><b>${esc(C.REGIONS[selectedMuscle])}</b>${unique.map(r=>`<button data-te="trace" data-date="${r.date||''}" data-key="${esc(r.exerciseKey)}">${esc(r.date||'计划')} · ${esc(r.name)} · ${r.role==='primary'?'主练':'辅助'}</button>`).join('')||'<div class="te-note">当前范围没有可分类记录。</div>'}</div>`;
   }
   function renderPlanMap(){
     const root=$('te-plan-map');if(!root)return;
@@ -85,6 +157,7 @@
   function renderStats(){
     const root=$('te-statistics');if(!root||root.hidden||!$('history').classList.contains('active'))return;
     const period=C.range(rangeKind,new Date(),customFrom,customTo),data=C.stats(getDailyLogs(),lib(),period);
+    root._teMap={data,planned:false};
     const opts=[['week','本周'],['lastWeek','上周'],['month','本月'],['30','近30天'],['custom','自定义']];
     root.innerHTML=`<div class="te-head"><h2>训练统计</h2><button class="btn-outline" data-te="export-data">导出训练备份</button></div><div class="te-toolbar"><label>范围 <select id="te-range">${opts.map(([v,n])=>`<option value="${v}" ${rangeKind===v?'selected':''}>${n}</option>`).join('')}</select></label>${rangeKind==='custom'?`<label>起始 <input id="te-from" type="date" value="${esc(customFrom)}"></label><label>截止 <input id="te-to" type="date" value="${esc(customTo)}"></label>`:''}</div>${period.from&&period.to&&period.from>period.to?'<div class="te-warning">起始日期不能晚于截止日期。</div>':''}<div class="te-note">${esc(period.from||'请选择起始日期')} — ${esc(period.to||'请选择截止日期')}</div><div class="te-metrics">${[[data.trainingDays,'力量训练天'],[data.groups,'正式组'],[data.reps,'实际总次数'],[data.seconds,'计时动作秒数']].map(([n,t])=>`<div class="te-metric"><strong>${n}</strong><span>${t}</span></div>`).join('')}</div><div class="te-note">逐组明细 ${data.detail} 条 · 旧记录 ${data.legacy} 条 · 恢复活动 ${data.recoveryDays} 天。勾选完成会记录计划组数，并同步肌肉分布；次数、时长和重量仅统计已填写的数据。历史旧勾选不自动补记。${data.unknown?` ${data.unknown} 条记录待分类。`:''}</div>${data.conflicts?`<div class="te-warning">有 ${data.conflicts} 组存在同步冲突，已暂时排除统计。请在下方已保存记录中选择保留的版本。</div>`:''}<h3 style="margin-top:22px">训练日历</h3>${calendarHTML(data,period)}<div class="te-note">绿色：力量训练；蓝色边框：恢复活动；灰色：无记录。</div><h3 style="margin-top:24px">肌肉分布</h3>${mapHTML(data)}<h3 style="margin-top:24px">动作进步</h3>${trendHTML(data)}<div class="te-note">仅统计已保存记录。</div>${localStorage.getItem('gain-training-v3-backup')?'<button class="btn-outline full" style="margin-top:12px" data-te="export-before">导出首次升级前备份</button>':''}`;
   }
@@ -371,7 +444,7 @@
     const b=event.target.closest('[data-te]');if(!b)return;event.preventDefault();event.stopPropagation();
     try{
       const cmd=b.dataset.te;
-      if(cmd==='flip'){back=!back;refresh();}if(cmd==='plan-mode'){planActual=b.dataset.value==='actual';renderPlanMap();}
+      if(cmd==='flip')showMuscleSide(!back);if(cmd==='plan-mode'){planActual=b.dataset.value==='actual';renderPlanMap();}
       if(cmd==='history-mode'){const on=b.dataset.value==='stats';$('te-statistics').hidden=!on;const parent=b.closest('.te-segment');parent.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));for(const child of $('history').children)if(child!==parent.closest('.card')&&child.id!=='te-statistics'&&child.id!=='te-saved-entries')child.hidden=on;if(on)renderStats();}
       if(cmd==='open-plan')openPlan(Number(b.dataset.day),b.dataset.text,b.dataset.item);
       if(cmd==='save-quick-groups')saveQuickGroups();
