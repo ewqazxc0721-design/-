@@ -454,7 +454,6 @@ function startTrainingPlanPreview(){
     }
   }
   showDay();
-  if(activeDay > 0) tabs.querySelector(".active")?.scrollIntoView({ block:"nearest", inline:"nearest" });
   const handleClick = event => {
     const tab = event.target.closest("[data-plan-tab]");
     if(tab && tabs.contains(tab)){

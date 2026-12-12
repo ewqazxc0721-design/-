@@ -17,16 +17,16 @@
       "scripts": [
         "./training-feature-shell.js?v=3",
         "./training-core.js?v=20261110-sets1",
-        "./training-app.js?v=3",
-        "./training-ui.js?v=3",
+        "./training-app.js?v=4",
+        "./training-ui.js?v=4",
         "./exercise-media.js?v=2",
         "./plan-editor-ui.js?v=3"
       ],
       "styles": [
-        "./training-enhancements.css?v=3",
-        "./exercise-media.css?v=3",
-        "./plan-editor.css?v=3",
-        "./training-app.css?v=3"
+        "./training-enhancements.css?v=4",
+        "./exercise-media.css?v=4",
+        "./plan-editor.css?v=4",
+        "./training-app.css?v=4"
       ]
     }
   </script>
@@ -58,8 +58,7 @@
     :root {
       --glass-spring:cubic-bezier(.2,.86,.24,1);
       --dark-glass-surface:rgba(31,41,55,.88);
-      --glass-rim:inset 0 1px 1px #fff, inset 1px 0 1px #ffffffcc,
-        inset -1px -1px 1px #ffffffeb, inset 0 -3px 5px #3447640f;
+      --glass-rim:inset 0 0 0 1px #ffffff90;
       --floating-depth:0 1px 2px #091c3812, 0 6px 20px #192e4b1b, 0 14px 38px #192e4b0e;
       --dock-size:66px;
       --dock-gap:10px;
@@ -70,10 +69,7 @@
       box-sizing:border-box;
       border:0;
       border-radius:999px;
-      background:
-        radial-gradient(ellipse 48% 85% at var(--light-x,25%) 0%,#ffffff93,transparent),
-        linear-gradient(155deg,#ffffff70,transparent 45%,#ffffff42),
-        rgba(242,246,251,.49);
+      background:rgba(255,255,255,.76);
       box-shadow:var(--glass-rim),0 0 0 .5px #2637541c,var(--floating-depth);
       -webkit-backdrop-filter:blur(14px) saturate(185%);
       backdrop-filter:blur(14px) saturate(185%);
@@ -97,34 +93,15 @@
       z-index:85;
       touch-action:none;
     }
-    /* A thin directional reflection around the curved edge, independent of the content. */
-    @supports (mask-composite:exclude) {
-      .tabs::after, .ai-coach-avatar::after, [data-lens]::after {
-        content:"";
-        position:absolute;
-        inset:0;
-        padding:1px;
-        border-radius:inherit;
-        pointer-events:none;
-        background:linear-gradient(147deg,white 4%,transparent 34% 65%,#fffffff0);
-        mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
-        mask-composite:exclude;
-      }
-      [data-lens]::after { opacity:.52; }
-    }
     .day-tabs {
       position:relative;
       height:54px;
       margin:12px 0 18px;
-      overflow-x:auto;
-      overflow-y:hidden;
-      scrollbar-width:none;
-      overscroll-behavior-x:contain;
+      overflow:clip;
       touch-action:pan-y;
       box-shadow:var(--glass-rim),0 0 0 .5px #26375421,0 3px 12px #16304b0c;
-      background-color:rgba(222,230,240,.72);
+      background-color:#eef2f6;
     }
-    .day-tabs::-webkit-scrollbar { display:none; }
     .tab, .day-tab {
       display:grid;
       place-items:center;
@@ -143,7 +120,8 @@
       touch-action:inherit;
       transition:color .16s ease;
     }
-    .day-tab { flex:0 0 25%; white-space:nowrap; }
+    .day-tab { grid-template-columns:minmax(0,1fr); white-space:nowrap; font-size:clamp(12px,3.4vw,14px); }
+    .day-tab-content, .day-tab-label { display:block; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
     .tab-content { display:grid; justify-items:center; gap:3px; font-size:11px; }
     .tab-icon { display:block; width:24px; height:24px; }
     .tab-content, .day-tab-content {
@@ -152,10 +130,7 @@
     }
     [data-lens], :is(.tabs,.day-tabs):not(.ready) > .active {
       border-radius:999px;
-      background:
-        radial-gradient(ellipse 82% 66% at 27% 0%,#ffffff28,transparent),
-        linear-gradient(145deg,#ffffff09,transparent 54%,#0d172324),
-        var(--dark-glass-surface);
+      background:var(--dark-glass-surface);
       box-shadow:inset 0 1px 1px #ffffff63,inset 0 -1px 1px #0b172845,
         inset 0 0 0 .65px #ffffff33,0 2px 5px #0d1c3824,0 4px 10px #0d1c3810;
     }
@@ -167,15 +142,13 @@
     }
     .ready > [data-lens] {
       visibility:visible;
-      transition:transform .36s cubic-bezier(.24,.91,.27,1.03),width .32s var(--glass-spring);
+      transition:transform .18s var(--glass-spring);
     }
-    .dragging > [data-lens] { transition:none; }
-    .tracking > [data-lens] {
-      background-color:rgba(29,42,60,.81);
-      box-shadow:inset 0 1px 1px #ffffff96,inset 0 -1px 2px #1128444d,0 4px 10px #0a1e3e38;
-    }
+    .day-tabs.ready > [data-lens] { transition-duration:.09s; }
+    .day-tabs.tracking > [data-lens], .dragging > [data-lens], .day-tab { transition:none; }
+    .tracking > [data-lens] { background-color:#263244; }
     :is(.tabs,.day-tabs):not(.tracking) > .active, .tracking > .preview { color:white; }
-    .tracking > .preview > span { transform:scale(1.055); }
+    .tabs.tracking > .preview > span { transform:scale(1.04); }
     .dragging > button { transition:none; }
     .tab:focus-visible, .day-tab:focus-visible { outline:2px solid #1686ff; outline-offset:-2px; }
     .ai-coach-pet {
@@ -196,7 +169,6 @@
       transition:scale .25s var(--glass-spring);
     }
     @media (min-width:600px) {
-      .day-tab { flex:1 1 0; }
       .tab-content { font-size:12px; }
     }
     @media (max-width:360px) {
@@ -211,8 +183,8 @@
       :root { --dark-glass-surface:#1f2937; }
     }
     @media (prefers-reduced-motion:reduce) {
-      .ready > [data-lens], .tab, .day-tab, .tab-content, .day-tab-content, .ai-coach-avatar { transition:none; }
-      .tracking > .preview > span { transform:none; }
+      .ready > [data-lens], .day-tabs.ready > [data-lens], .tab, .day-tab, .tab-content, .day-tab-content, .ai-coach-avatar { transition:none; }
+      .tabs.tracking > .preview > span { transform:none; }
     }
 
     [data-training-starting] button:not(.tab,.day-tab) { font:inherit; color:inherit; padding:6px 12px; border:1px solid #dbe3ea; border-radius:999px; background:#f5f8fb; cursor:pointer; }
@@ -774,7 +746,6 @@ function startTrainingPlanPreview(){
     }
   }
   showDay();
-  if(activeDay > 0) tabs.querySelector(".active")?.scrollIntoView({ block:"nearest", inline:"nearest" });
   const handleClick = event => {
     const tab = event.target.closest("[data-plan-tab]");
     if(tab && tabs.contains(tab)){

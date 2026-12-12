@@ -34,7 +34,7 @@
 
     /* One material for native buttons, including controls created by the feature modules.
        Dense lists get their translucency from the card to avoid a blur layer per row. */
-    button, [role="button"]{
+    button, :where([role="button"]:not(svg *)){
       box-sizing:border-box;
       font-family:inherit;
       -webkit-appearance:none;
@@ -44,19 +44,15 @@
       touch-action:manipulation;
       cursor:pointer;
     }
-    button:where(:not(.tab,.day-tab,.ai-coach-avatar)), [role="button"]{
-      --surface:rgba(227,234,244,.64);
+    button:where(:not(.tab,.day-tab,.ai-coach-avatar)), :where([role="button"]:not(svg *)){
+      --surface:rgba(255,255,255,.82);
       --rim:var(--glass-rim);
       --depth:0 2px 5px #172e480d,0 4px 10px #172e4808;
       --edge:#2945691c;
-      --sheen:linear-gradient(150deg,#ffffffe3,transparent 50%,#ffffff66);
-      --flare:transparent;
       border:0;
       border-radius:var(--control-radius,999px);
       color:var(--text);
-      background:
-        radial-gradient(ellipse 72px 44px at var(--light-x,50%) var(--light-y,30%),var(--flare),transparent),
-        var(--sheen),var(--surface);
+      background:var(--surface);
       box-shadow:var(--rim),0 0 0 .65px var(--edge),var(--depth);
       transition:scale .23s var(--glass-spring),box-shadow .2s ease,background-color .2s ease;
     }
@@ -70,9 +66,8 @@
     .mini-btn{font-size:12px;padding:8px 13px;}
     .btn,.check-btn.done{
       --surface:var(--dark-glass-surface);
-      --rim:inset 0 1px 1px #ffffff66,inset 0 -1px 1px #09162b3b,inset 0 0 0 .65px #ffffff1f;
+      --rim:inset 0 0 0 .65px #ffffff1f;
       --edge:#14223b38;
-      --sheen:linear-gradient(160deg,#ffffff24,transparent 45%,#0f172a15 86%,#ffffff0d);
       --depth:0 2px 4px #0d1b3314,0 5px 12px #14213a17;
       color:white;
     }
@@ -119,7 +114,6 @@
     .te-segment button{
       flex:1;
       --surface:transparent;
-      --sheen:linear-gradient(transparent,transparent);
       --rim:0 0 transparent;
       --depth:0 0 transparent;
       --edge:transparent;
@@ -137,22 +131,21 @@
     }
     .te-calendar button[data-level="1"]{--surface:#ceebdb;}
     .te-calendar button[data-level="2"]{--surface:#8bc9b0;color:#103d2c;}
-    .te-calendar button[data-level="3"]{--surface:#137b62;--sheen:linear-gradient(150deg,#ffffff20,transparent);color:#fff;}
+    .te-calendar button[data-level="3"]{--surface:#137b62;color:#fff;}
     .te-calendar button[data-recovery=true]{border:2px solid #7794c5;}
     button:is(:disabled,[aria-disabled=true]){opacity:.5;cursor:default;}
-    button:focus-visible,[role="button"]:focus-visible{outline:3px solid #1678de;outline-offset:2px;}
+    button:focus-visible,[role="button"]:not(svg *):focus-visible{outline:3px solid #1678de;outline-offset:2px;}
     @media (hover:hover){
-      button:where(:not(.tab,.day-tab)):enabled:hover{--flare:#ffffff25;--edge:#35496642;}
+      button:where(:not(.tab,.day-tab)):enabled:hover{--edge:#35496642;}
     }
     button:where(:not(.tab,.day-tab)):enabled:active{
-      --flare:#ffffff54;
       --depth:0 1px 2px #192d4514;
       scale:.965;
       transition-duration:.08s;
     }
     @media (prefers-reduced-motion:reduce){
       button:where(:not(.tab,.day-tab)):enabled:active{scale:1;}
-      button:where(:not(.tab,.day-tab)),#planContainer{transition:none;}
+      button:where(:not(.tab,.day-tab)){transition:none;}
     }
     @media (prefers-contrast:more){
       button:where(:not(.tab,.day-tab)){outline:1px solid currentColor;}
@@ -180,7 +173,7 @@
       content:"";
       position:absolute;
       inset:0;
-      background:linear-gradient(180deg, rgba(246,248,251,.78), rgba(246,248,251,.72));
+      background:rgba(246,248,251,.75);
     }
 
     body.has-custom-bg #pageBgLayer{
@@ -828,15 +821,7 @@
       margin:0;
     }
 
-    #planContainer{
-      transition:opacity .18s ease, transform .18s ease;
-      touch-action:pan-y;
-    }
-
-    #planContainer.plan-switching{
-      opacity:.5;
-      transform:translateY(4px);
-    }
+    #planContainer{touch-action:pan-y;}
 
     .ai-coach-bubble{
       position:absolute;
@@ -2023,12 +2008,6 @@
         --mobile-card-shadow:0 14px 34px rgba(15,23,42,.075), 0 2px 8px rgba(15,23,42,.035), inset 0 1px 0 rgba(255,255,255,.72);
       }
 
-      body{
-        background:
-          radial-gradient(circle at 18% 0%, rgba(255,255,255,.92), rgba(255,255,255,0) 28%),
-          linear-gradient(180deg,#f8fafc 0%,#eef3f8 48%,#eef2f7 100%);
-      }
-
       .wrap{
         max-width:430px;
         padding:14px 10px max(118px, calc(env(safe-area-inset-bottom, 0px) + 110px));
@@ -2129,12 +2108,12 @@
         padding:12px 12px 12px 14px;
         border:1px solid rgba(148,163,184,.12);
         border-radius:18px;
-        background:linear-gradient(180deg,rgba(248,250,252,.96),rgba(241,245,249,.88));
+        background:#f4f7fa;
         box-shadow:inset 0 1px 0 rgba(255,255,255,.72);
       }
 
       .day-row.done{
-        background:linear-gradient(180deg,rgba(236,253,245,.94),rgba(220,252,231,.84));
+        background:#e8f9f1;
         border-color:rgba(16,185,129,.18);
       }
 

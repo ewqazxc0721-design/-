@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.13-glass";
+    const APP_VERSION = "v2026.12.13-week-muscles";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -13202,26 +13202,18 @@
       renderPlan();
     }
 
-    // Both docks use the buttons' untransformed boxes, in scroll-content coordinates.
+    // All destinations stay in one row. Only the selected background moves.
     function dockGeometry(root, selector){
       const buttons = Array.from(root.querySelectorAll(selector));
       const indicator = root.querySelector("[data-lens]");
       const bounds = root.getBoundingClientRect();
       if(!bounds.width || !indicator || !buttons.length) return null;
-      const scroll = root.scrollLeft;
       const boxes = buttons.map(button => {
         const rect = button.getBoundingClientRect();
-        const left = rect.left - bounds.left + scroll;
+        const left = rect.left - bounds.left;
         return { left, width:rect.width, center:left + rect.width / 2 };
       });
-      const inset = boxes[0].left;
-      const last = boxes[boxes.length - 1];
-      // The previous lens may still extend past the last button during rotation.
-      // Measure the rail from the slots so the lens cannot enlarge its own range.
-      return {
-        buttons, boxes, indicator, left:bounds.left, width:bounds.width,
-        inset, maxScroll:Math.max(0, last.left + last.width + inset - bounds.width)
-      };
+      return { buttons, boxes, indicator, left:bounds.left, width:bounds.width };
     }
 
     function nearestDockIndex(boxes, center){
@@ -13232,60 +13224,31 @@
       return index;
     }
 
-    function dockScrollTarget(metrics, index){
-      const { boxes, width, maxScroll } = metrics;
-      // Align complete slots at the edges, including the first day after a restored scroll.
-      const visible = Math.max(1, Math.round((width - 2 * metrics.inset) / boxes[index].width));
-      const first = Math.max(0, index - Math.floor((visible - 1) / 2));
-      return Math.min(maxScroll, boxes[first].left - metrics.inset);
-    }
-
-    function dockLens(metrics, center, width, stretch = 1){
-      const inset = metrics.inset;
-      const available = metrics.width - inset * 2;
-      const size = Math.min(available, width * stretch);
-      const x = Math.min(metrics.width - inset - size, Math.max(inset, center - size / 2));
-      return { left:x, width:size };
+    function dockLens(boxes, x){
+      const index = nearestDockIndex(boxes, x);
+      const center = Math.max(boxes[0].center, Math.min(boxes[boxes.length - 1].center, x));
+      return { index, left:center - boxes[index].width / 2 };
     }
 
     function createLiquidDock(root, selector, select, { allowVerticalScroll = false } = {}){
-      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+      const measure = () => dockGeometry(root, selector);
       let pointer = null;
-      let frame = 0;
       let ignoreClick = false;
 
-      function paint(metrics, left, width, raised = false){
-        const style = metrics.indicator.style;
-        style.width = width + "px";
-        style.transform = "translate3d(" + left + "px,0,0) scaleY(" + (raised && !reducedMotion.matches ? 1.045 : 1) + ")";
+      function paint(indicator, x){
+        indicator.style.transform = "translate3d(" + x + "px,0,0)";
       }
 
-      function sync({ reveal = false, animate = false } = {}){
+      function sync({ animate = false } = {}){
         if(pointer) return;
-        const m = dockGeometry(root, selector);
+        const m = measure();
         if(!m) return;
-        const index = m.buttons.findIndex(button => button.classList.contains("active"));
-        if(index < 0) return;
-        const box = m.boxes[index];
-        const scroll = reveal ? dockScrollTarget(m, index) : root.scrollLeft;
-        if(root.classList.contains("ready") && Math.abs(root.scrollLeft - scroll) <= .5 &&
-           m.indicator.style.width === box.width + "px" && !animate){
-          paint(m, box.left, box.width);
-          return;
-        }
-        const moving = animate && root.classList.contains("ready");
-        // Keep the lens anchored to its previous screen position when the scroll window moves.
-        if(!moving || Math.abs(scroll - root.scrollLeft) > 0.5){
-          const previous = moving && m.indicator.getBoundingClientRect();
-          root.classList.remove("ready");
-          if(reveal) root.scrollLeft = scroll;
-          if(previous) paint(m, previous.left - m.left + root.scrollLeft, previous.width);
-          else paint(m, box.left, box.width);
-          // Commit the transition origin only when re-anchoring or revealing a new dock.
-          void m.indicator.offsetWidth;
-          root.classList.add("ready");
-        }
-        paint(m, box.left, box.width);
+        const box = m.boxes[m.buttons.findIndex(b => b.classList.contains("active"))];
+        if(!box) return;
+        m.indicator.style.transition = animate ? "" : "none";
+        m.indicator.style.width = box.width + "px";
+        paint(m.indicator, box.left);
+        root.classList.add("ready");
       }
 
       function preview(index){
@@ -13297,85 +13260,62 @@
         p.index = index;
       }
 
-      function track(time){
-        frame = 0;
-        const p = pointer;
-        if(!p || !p.dragging) return;
-        const m = p.metrics;
-        const x = p.x - m.left;
-        const edge = Math.min(42, m.width / 6);
-        const speed = Math.max(-1, Math.min(1, (x - Math.max(edge, Math.min(m.width - edge, x))) / edge));
-        const elapsed = Math.min(32, time - p.time);
-        p.time = time;
-        if(speed && m.maxScroll){
-          root.scrollLeft = Math.max(0, Math.min(m.maxScroll, root.scrollLeft + elapsed * speed * 0.68));
-          if(speed < 0 ? root.scrollLeft > 0 : root.scrollLeft < m.maxScroll){
-            frame = requestAnimationFrame(track);
-          }
-        }
-        const velocity = Math.abs(p.x - p.last) / Math.max(1, elapsed);
-        p.last = p.x;
-        const stretch = reducedMotion.matches ? 1 : 1.035 + Math.min(0.12, velocity * 0.06);
-        const lens = dockLens(m, x, m.boxes[p.index].width, stretch);
-        preview(nearestDockIndex(m.boxes, root.scrollLeft + x));
-        paint(m, lens.left + root.scrollLeft, lens.width, true);
-        root.style.setProperty("--light-x", (Math.max(0, Math.min(1, x / m.width)) * 100) + "%");
-      }
-
       function finish(commit){
         if(!pointer) return;
         const p = pointer;
         pointer = null;
         ignoreClick = true;
-        cancelAnimationFrame(frame);
-        frame = 0;
-        root.classList.remove("tracking", "dragging");
-        root.style.removeProperty("--light-x");
         const button = p.metrics.buttons[p.index];
         button.classList.remove("preview");
+        root.classList.remove("tracking", "dragging");
         if(root.hasPointerCapture(p.id)) root.releasePointerCapture(p.id);
         if(commit && root.contains(button)) select(button);
-        else sync({ reveal:true, animate:true });
+        else sync({ animate:true });
       }
 
       root.addEventListener("pointerdown", event => {
         if(pointer || event.button !== 0 || !event.isPrimary) return;
         const target = event.target.closest(selector);
         if(!target) return;
-        ignoreClick = false;
-        const metrics = dockGeometry(root, selector);
+        const metrics = measure();
         if(!metrics) return;
         const index = metrics.buttons.indexOf(target);
         root.setPointerCapture(event.pointerId);
+        ignoreClick = false;
         pointer = { id:event.pointerId, metrics, start:event.clientX, top:event.clientY,
-          x:event.clientX, last:event.clientX, time:performance.now(), index:-1, dragging:false };
+          origin:metrics.boxes[index].center, index:-1, dragging:false };
         root.classList.add("tracking");
         preview(index);
-        const box = metrics.boxes[index];
-        paint(metrics, box.left, box.width, true);
+        metrics.indicator.style.transition = "";
+        paint(metrics.indicator, metrics.boxes[index].left);
       });
-      // Keep the browser from treating a scrub as a fling that consumes the next tap.
-      // The weekday rail still allows vertical page scrolling until a horizontal drag.
+
+      // Prevent a scrub from being interpreted as a fling that eats the next tap.
       root.addEventListener(allowVerticalScroll ? "touchmove" : "touchstart", event => {
         if(pointer && (!allowVerticalScroll || pointer.dragging) && event.cancelable) event.preventDefault();
       }, { passive:false });
+
       root.addEventListener("pointermove", event => {
         if(!pointer || pointer.id !== event.pointerId) return;
-        const dx = Math.abs(event.clientX - pointer.start);
-        const dy = Math.abs(event.clientY - pointer.top);
         if(!pointer.dragging){
-          if(dy > 10 && dy > dx) return finish(false);
-          if(dx < 6) return;
+          const dx = Math.abs(event.clientX - pointer.start);
+          const dy = Math.abs(event.clientY - pointer.top);
+          if(dy > 6 && dy > dx) return finish(false);
+          if(dx < 2 || dx < dy) return;
           pointer.dragging = true;
           root.classList.add("dragging");
         }
-        pointer.x = event.clientX;
-        if(!frame) frame = requestAnimationFrame(track);
+        // Use the geometry captured at press time. No scroll writes, layout reads,
+        // animation queue or velocity interpolation between the pointer and the lens.
+        const m = pointer.metrics;
+        const lens = dockLens(m.boxes, pointer.origin + event.clientX - pointer.start);
+        paint(m.indicator, lens.left);
+        preview(lens.index);
       });
       root.addEventListener("pointerup", event => {
         if(!pointer || pointer.id !== event.pointerId) return;
         const p = pointer;
-        if(p.dragging) preview(nearestDockIndex(p.metrics.boxes, event.clientX - p.metrics.left + root.scrollLeft));
+        if(p.dragging) preview(nearestDockIndex(p.metrics.boxes, p.origin + event.clientX - p.start));
         finish(Math.abs(event.clientY - p.top) < 80);
       });
       for(const type of ["pointercancel", "lostpointercapture"]){
@@ -13384,7 +13324,7 @@
         });
       }
       root.addEventListener("click", event => {
-        // An actual pointer has already committed on release. Keep keyboard and AT clicks.
+        // Physical pointers commit on release. Keyboard and assistive clicks have detail 0.
         if(event.detail && ignoreClick) return;
         const target = event.target.closest(selector);
         if(target) select(target);
@@ -13402,15 +13342,16 @@
         select(target);
       });
       window.addEventListener("blur", () => finish(false));
-      return { sync, cancel:() => finish(false), measure:() => dockGeometry(root, selector) };
+      return { sync, cancel:() => finish(false), measure };
     }
+
 
     let mainDock, dayDock;
     function layoutNavigation(){
       mainDock?.cancel();
       dayDock?.cancel();
       mainDock?.sync();
-      dayDock?.sync({ reveal:true });
+      dayDock?.sync();
     }
 
     function bindNavigation(){
@@ -13426,7 +13367,7 @@
           for(const { target } of entries){
             const dock = target === tabs ? mainDock : dayDock;
             dock.cancel();
-            dock.sync({ reveal:true });
+            dock.sync();
           }
         });
         observer.observe(tabs);
@@ -13460,7 +13401,7 @@
       }
       syncDayButtons(buttons);
       panels.forEach((panel, index) => panel.classList.toggle("active", index === activePlanDay));
-      dayDock?.sync({ reveal:true, animate:true });
+      dayDock?.sync({ animate:true });
       fillPlanEditorFromActiveDay();
       if(planGuideQuery) renderPlanGuideSearchResults();
       window.TrainingEnhancements?.refreshPlan();
@@ -13472,16 +13413,7 @@
       if(!days.length) return;
       const next = Math.max(0, Math.min(days.length - 1, activePlanDay + offset));
       if(next === activePlanDay) return;
-      const container = $("planContainer");
-      if(container){
-        container.classList.add("plan-switching");
-        setTimeout(() => {
-          setActivePlanDay(next);
-          container.classList.remove("plan-switching");
-        }, 90);
-      }else{
-        setActivePlanDay(next);
-      }
+      setActivePlanDay(next);
     }
 
     function onPlanSwipeStart(e){
@@ -13998,7 +13930,7 @@
       });
       persistTrainingPlanStatePatch(applied.state, applied.changedFields);
       const afterDone = !!applied.state.planChecks[key];
-      renderPlan({ scrollDayDock:false, preserveDayDockScroll:true });
+      renderPlan();
       updateSummary();
       if(!beforeDone && afterDone){
         handleAiExerciseCompleted(key).catch((err) => console.error("AI 动作反馈失败", err));
@@ -14017,7 +13949,7 @@
       });
       if(applied.result.status !== "completed_day") return;
       persistTrainingPlanStatePatch(applied.state, applied.changedFields);
-      renderPlan({ scrollDayDock:false, preserveDayDockScroll:true });
+      renderPlan();
       updateSummary();
       maybePromptTrainingSessionClose(dayIndex);
       handleAiDayComplete(dayIndex, { source:"complete_day_button" }).catch((err) => console.error("AI 完成反馈失败", err));
@@ -14032,12 +13964,11 @@
       alert("已清空全部训练打卡");
     }
 
-    function renderPlan(options = {}){
+    function renderPlan(){
       const days = getPlanDays();
       const checks = getPlanChecks();
       const tabs = $("dayTabs");
       const container = $("planContainer");
-      const revealDay = options.scrollDayDock !== false && !options.preserveDayDockScroll;
       dayDock?.cancel();
       renderedPlanDays = days;
 
@@ -14073,7 +14004,7 @@
         guideDay:activeGuideDayName
       })).join("");
 
-      dayDock?.sync({ reveal:revealDay });
+      dayDock?.sync();
 
       container.querySelectorAll("[data-check]").forEach((btn) => {
         btn.onclick = (e) => {
@@ -15795,7 +15726,7 @@
       });
       if(name === "history") renderHistory();
       if(name === "record") window.TrainingEnhancements?.refreshSession();
-      if(name === "plan") dayDock?.sync({ reveal:true });
+      if(name === "plan") dayDock?.sync();
       mainDock?.sync({ animate });
     }
 
@@ -16824,17 +16755,6 @@
     $("cloudAutoSyncBtn").onclick = toggleAutoSync;
 
 
-    function bindGlassHighlights(){
-      // Delegation also covers controls added later by the editor, charts and dialogs.
-      document.addEventListener("pointerdown", event => {
-        const button = event.target.closest?.("button:not(.tab, .day-tab)");
-        if(!button || button.disabled || !event.isPrimary) return;
-        const bounds = button.getBoundingClientRect();
-        button.style.setProperty("--light-x", (event.clientX - bounds.left) + "px");
-        button.style.setProperty("--light-y", (event.clientY - bounds.top) + "px");
-      }, { passive:true });
-    }
-
     async function startTrainingApp(libraryRequest){
       const preview = window.TrainingPlanPreview;
       if(preview) activePlanDay = preview.getActiveDay();
@@ -16877,11 +16797,10 @@
       bindPlanSwipeNavigation();
       document.body.removeAttribute("data-training-starting");
       bindNavigation();
-      bindGlassHighlights();
       preview?.finish();
       scheduleCloudStartupCheck();
       if(isSmokeTestMode()){
-        await loadExternalScript("./training-smoke.js?v=3");
+        await loadExternalScript("./training-smoke.js?v=4");
       }else if("serviceWorker" in navigator){
         runWhenIdle(() => navigator.serviceWorker.register("./sw.js")
           .catch(error => console.error("Service Worker 注册失败", error)));

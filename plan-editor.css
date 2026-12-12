@@ -33,18 +33,12 @@
 #planContainer .day-row .day-item{grid-column:1/-1;min-width:0;width:auto;max-width:none;line-height:1.5;font-size:14px;word-break:normal;overflow-wrap:anywhere}
 #planContainer .day-row>.te-record-open{grid-column:1;grid-row:2;justify-self:start;max-width:none;min-height:44px;padding:8px 12px;margin:0;white-space:nowrap;font-size:12px}
 #planContainer .day-row>.check-btn{grid-column:2;grid-row:2;justify-self:end;flex-shrink:0;margin:0;width:44px;height:44px}
-#te-plan-map .te-muscle-list button,#te-statistics .te-muscle-list button{isolation:isolate;position:relative;min-width:0;line-height:1.5}
-#te-plan-map .te-muscle-list button span,#te-statistics .te-muscle-list button span{position:relative;z-index:1;white-space:nowrap;min-width:0}
 
-#te-plan-map .te-muscle-list button[aria-pressed=true] span,#te-statistics .te-muscle-list button[aria-pressed=true] span{color:#104e3a}
 .te-block-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.te-block-actions>span{flex-basis:100%}.te-block-actions button{margin:0;font-size:13px;padding:9px 11px;white-space:normal;line-height:1.5}
 
 @media(max-width:600px){
  #plan .collapsible-card-head{align-items:center;gap:8px}#plan .collapsible-card-head h2{font-size:19px;min-width:0;line-height:1.35}#plan .collapsible-card-head button{flex-shrink:0;white-space:nowrap;padding:10px 15px;min-width:62px}
  .pe-week-row{grid-template-columns:28px 43px minmax(0,1fr);gap:7px;padding:9px}.pe-week-actions{grid-column:3;justify-content:flex-end}.pe-week-module select{font-size:12px;min-height:43px}.pe-week-day b{white-space:nowrap;font-size:13px}
- #te-plan-map .te-map-layout,#te-statistics .te-map-layout{grid-template-columns:minmax(90px,.72fr) minmax(170px,1.28fr);gap:8px}
-#te-plan-map .te-muscle-list button,#te-statistics .te-muscle-list button{gap:5px;padding:9px 5px;font-size:11px}
- #te-plan-map .te-muscle-list span:last-child,#te-statistics .te-muscle-list span:last-child{flex-shrink:0;font-size:10px}
  .te-sheet-head .te-head{flex-wrap:nowrap;align-items:flex-start}.te-sheet-head h2{min-width:0;flex:1;line-height:1.45;font-size:19px}.te-sheet-head .te-close{flex:0 0 44px}
  .te-sheet-foot{gap:7px}.te-sheet-foot button{font-size:13px;padding:11px 8px;white-space:nowrap}
  .te-set-head{align-items:flex-start}.te-set-head strong{white-space:nowrap}.te-set-head>div{display:flex;gap:4px}.te-inline-button{white-space:nowrap}
@@ -52,5 +46,5 @@
  .pe-scope{display:grid;grid-template-columns:64px minmax(0,1fr);gap:7px;font-size:13px}.pe-scope select{width:100%;font-size:13px}.pe-scope>span{grid-column:2}
  .pe-footer{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.pe-footer button{font-size:12px;padding:10px 6px;white-space:nowrap}.pe-footer #pe-status{grid-column:1/-1}
 }
-@media(max-width:350px){#te-plan-map .te-map-layout,#te-statistics .te-map-layout{grid-template-columns:78px minmax(0,1fr);gap:5px}.te-set-fields{gap:6px}.te-sheet-body{padding:10px}.pe-week-actions button{min-width:34px}}
+@media(max-width:350px){.te-set-fields{gap:6px}.te-sheet-body{padding:10px}.pe-week-actions button{min-width:34px}}
 @media(max-width:600px){.pe-row{grid-template-columns:minmax(0,1fr) 70px;gap:8px}.pe-actions{grid-column:1/-1;justify-content:flex-end}.pe-scope{align-items:flex-start}.pe-scope span{font-size:12px}.pe-footer button{flex:1}.pe-filters label{min-width:120px}.pe-picker{padding:10px}}
