@@ -42,6 +42,8 @@ async function run(browser){
       const selected = root.querySelectorAll(".active");
       if(selected.length !== 1 || selected[0] !== item || root.classList.contains("tracking")) return false;
       const a = item.getBoundingClientRect(), b = root.querySelector("[data-lens]").getBoundingClientRect();
+      const strip = root.querySelector(".day-strip");
+      if(strip && strip.getAnimations().some(a=>a.playState==="running")) return false;
       const outer = root.getBoundingClientRect();
       return Math.abs(a.left-b.left)<1 && Math.abs(a.right-b.right)<1 &&
         b.left >= outer.left && b.right <= outer.right && Math.abs(a.top-b.top)<1;
@@ -107,34 +109,70 @@ async function run(browser){
   await page.evaluate(() => window.scrollTo(0,0));
 
   const rail = await page.locator("#dayTabs").boundingBox();
-  await touch("Start", await center(day(1)));
-  await touch("Move", {x:rail.x + rail.width - 2, y:rail.y + rail.height/2});
+  const dayPositions = () => page.locator(".day-tab").evaluateAll(days=>days.map(d=>d.getBoundingClientRect().x));
+  const visibleDays = () => page.locator(".day-tab").evaluateAll(days=>days.flatMap((b,i)=>{
+    const r=b.getBoundingClientRect(), v=b.closest("nav").getBoundingClientRect();
+    return r.left>=v.left-.1 && r.right<=v.right+.1 ? [i] : [];
+  }));
+  const start = await dayPositions();
+  assert.deepEqual(await visibleDays(),[0,1,2,3]);
+  const slot = start[1]-start[0];
+  assert.ok(slot>80 && slot<85);
+  const monday = await center(day(0)), right = await center(day(3));
+  await day(0).tap();
+  await layout();
+  assert.deepEqual(await dayPositions(),start);
+  await touch("Start", monday);
+  await touch("Move", right);
   await page.waitForSelector('[data-plan-tab="6"].preview');
   await touch("End");
   await layout();
   assert.equal(await page.evaluate(() => activePlanDay),6);
-  // One unbroken drag can cross all seven destinations in either direction.
-  // Preserve the grab point when a finger presses off-center.
-  const dayPositions = () => page.locator(".day-tab").evaluateAll(days=>days.map(d=>d.getBoundingClientRect().x));
+  assert.deepEqual(await visibleDays(),[3,4,5,6]);
+  await shot("sunday");
+  // A single stroke crosses the week. Retracing the same stroke reverses
+  // both moving parts and cancellation restores the original four days.
   const original = await dayPositions();
-  const sunday = await center(day(6)), monday = await center(day(0));
-  const distance = sunday.x - monday.x;
+  const sunday = await center(day(6)), distance = sunday.x-monday.x;
   for(const offset of [0,-12,12]){
     await touch("Start",{x:sunday.x+offset,y:sunday.y});
-    await page.waitForTimeout(320);
+    await page.waitForTimeout(310);
     for(const dx of [distance, distance*.35, distance*.9, distance]){
       await touch("Move",{x:sunday.x+offset-dx,y:sunday.y});
       const pos = await center(page.locator("#dayTabs [data-lens]"));
       assert.ok(Math.abs(pos.x - (sunday.x-dx)) < 1.1, JSON.stringify({offset,dx,pos}));
-      assert.deepEqual(await dayPositions(),original);
+      const positions=await dayPositions();
+      assert.ok(Math.abs(positions[0]-original[0]-dx)<1.1,"strip should track in reverse");
     }
     assert.equal(await day(0).evaluate(el=>el.classList.contains("preview")),true);
     assert.equal(await page.evaluate(()=>activePlanDay),6);
     await touch(offset===12?"End":"Cancel");
     await layout();
     assert.equal(await page.evaluate(()=>activePlanDay),offset===12?0:6);
+    assert.deepEqual(await dayPositions(),offset===12?start:original);
   }
-  await day(0).press("End");
+  await shot("monday");
+  // A horizontal swipe on a non-selected label pans the strip, one slot
+  // per button width. A tap on the new first/last day leaves it in place.
+  await day(2).tap();
+  await layout();
+  const panStart=await center(day(3));
+  await touch("Start", panStart);
+  await touch("Move",{x:panStart.x-slot*1.15,y:panStart.y});
+  await touch("End");
+  await layout();
+  assert.deepEqual(await visibleDays(),[1,2,3,4]);
+  assert.equal(await page.evaluate(()=>activePlanDay),2);
+  const middle=await dayPositions();
+  for(const i of [4,1,2,3,4]){
+    await day(i).tap();
+    assert.deepEqual(await dayPositions(),middle);
+    assert.equal(await page.evaluate(()=>activePlanDay),i);
+  }
+  await day(4).press("ArrowRight");
+  await layout();
+  assert.deepEqual(await visibleDays(),[2,3,4,5]);
+  await day(5).press("End");
   await layout();
   assert.equal(await page.evaluate(()=>activePlanDay),6);
 
@@ -143,10 +181,10 @@ async function run(browser){
   assert.equal(await page.evaluate(() => document.querySelector("#dayTabs").scrollLeft),0);
   await day(3).tap();
   await layout();
-  const left = await page.locator("#dayTabs").evaluate(node => node.scrollLeft);
+  const still = await dayPositions();
   await page.locator(".day-panel.active .check-btn").first().tap();
   await layout();
-  assert.equal(await page.locator("#dayTabs").evaluate(node => node.scrollLeft), left);
+  assert.deepEqual(await dayPositions(),still);
   assert.equal(await page.locator(".day-panel.active .check-btn").first().getAttribute("aria-pressed"),"true");
   await page.locator(".day-panel.active .te-record-open").first().click();
   await page.waitForSelector(".te-sheet");
@@ -186,11 +224,14 @@ async function run(browser){
   await map.locator('[data-te="plan-mode"][data-value="actual"]').tap();
   assert.ok(await buttons.first().innerText().then(text=>text.includes("主 / ")));
 
-  for(const width of [320,360,390,430,600,768,1100]){
+  for(const width of [320,360,390,430,599,600,768,1100]){
     await page.setViewportSize({width,height:844});
     for(const i of [0,3,6,1]){
       await page.evaluate(i => setActivePlanDay(i),i);
       await layout();
+      const days=await visibleDays();
+      assert.equal(days.length,width<600?4:7,JSON.stringify({width,days}));
+      assert.ok(days.includes(i));
     }
     assert.ok(await page.evaluate(()=>{
       const diagram=document.querySelector("#te-plan-map .te-body");
@@ -244,17 +285,23 @@ async function run(browser){
   await page.evaluate(()=>window.scrollTo(0,0));
   await layout();
   assert.equal(await page.evaluate(()=>isIosDayDockMode()),true);
-  const initial = await dayPositions();
-  for(const i of [6,0,3,0,3,5,1,2,4,0,6,0,6,0,4,0,6]){
-    const {x,y}=await center(day(i));
-    await page.touchscreen.tap(x,y);
-    assert.equal(await page.evaluate(()=>activePlanDay),i);
-    assert.deepEqual(await dayPositions(),initial);
+  for(const first of [0,3]){
+    await page.evaluate(first=>setActivePlanDay(first?6:0),first);
+    await layout();
+    const initial = await dayPositions();
+    assert.deepEqual(await visibleDays(),[first,first+1,first+2,first+3]);
+    for(const i of [3,0,2,0,3,1,2,3,0,3,0,3,0,2,1,0,3]){
+      const {x,y}=await center(day(first+i));
+      await page.touchscreen.tap(x,y);
+      assert.equal(await page.evaluate(()=>activePlanDay),first+i);
+      assert.deepEqual(await dayPositions(),initial);
+    }
   }
+
   await layout();
   assert.deepEqual(errors,[]);
   await context.close();
-  console.log("Passed 18 muscle groups, stats, front/back selection, touch, rapid taps in simulated iOS mode, Sunday to Monday drag, cancellation, keyboard, reload, 7 widths, reduced motion, buttons, timer, coach, calendar and set editor.");
+  console.log("Passed 18 muscle groups, stats, front/back selection, touch, rapid taps in simulated iOS mode, Sunday to Monday drag, cancellation, keyboard, reload, 8 widths, reduced motion, buttons, timer, coach, calendar and set editor.");
 }
 
 (async () => {

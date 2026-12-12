@@ -627,8 +627,11 @@
             dayIndicatorMetrics:aligned(days),
             mainSnapChoosesNearest:nearestDockIndex(main.boxes, main.boxes[2].center + 3) === 2,
             daySnapUsesCenters:nearestDockIndex(days.boxes, days.boxes[2].center - 3) === 2,
-            firstDayAtOrigin:days.boxes[0].left >= 0,
-            lastDayVisible:days.boxes.every(box => box.left + box.width <= days.width + .5),
+            dayWindowInRange:days.first >= 0 && days.first <= days.limit,
+            visibleDaysFit:days.buttons.slice(days.first, days.first + days.visible).every(button => {
+              const box = button.getBoundingClientRect();
+              return box.left >= days.left && box.right <= days.left + days.width + .5;
+            }),
             mainDockUsesModule:main.buttons.length === 4,
             dayDockUsesModule:days.buttons.length === getPlanDays().length
           };
