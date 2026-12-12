@@ -20,7 +20,9 @@
     return `<section class="exercise-media-versions"><div class="exercise-media-choices" role="group" aria-label="图解版本">${choices.map((v,i)=>`<button type="button" data-exercise-media-choice="${escape(v.path)}" data-label="${escape(v.label||options.fallbackLabel||'动作演示')}" data-note="${escape(v.note||'')}" data-source-url="${escape(v.sourceUrl||'')}" data-source-label="${escape(v.sourceLabel||'')}" aria-pressed="${i===0}">${escape(v.variantLabel||v.label||'动作图解')}</button>`).join('')}</div><div class="exercise-media-slot">${renderSingle(media,options)}</div></section>`;
   }
   function mount(win){
-    const doc=win.document,states=new WeakMap();let assets={},ready=false;
+    const doc=win.document,states=new WeakMap(),tracked=new Set();
+    const selector='[data-exercise-media]';
+    let assets={},manifestLoading,ready=false;
     const reduced=win.matchMedia?.('(prefers-reduced-motion: reduce)');
     function pause(box){const s=states.get(box);if(!s)return;s.playing=false;s.generation++;s.animation.removeAttribute('src');s.animation.hidden=true;s.poster.hidden=false;s.button.textContent=s.still?'静态图解':'播放动图';s.button.setAttribute('aria-pressed','false');}
     function play(box){
@@ -40,10 +42,8 @@
       if(entry.isIntersecting){if(s?.auto)play(entry.target);}
       else pause(entry.target);
     }),{rootMargin:'0px',threshold:.05}):null;
-    function hydrate(){
-      if(!ready)return;
-      doc.querySelectorAll('[data-exercise-media]').forEach(box=>{
-        if(states.has(box))return;
+    function hydrate(box){
+        if(!ready||!box.isConnected||states.has(box))return;
         const path=key(box.dataset.exerciseMedia),asset=assetFor(path,{assets})||{animation:path,poster:path,fallback:path,width:360,height:360};
         const poster=box.querySelector('.exercise-media-poster'),animation=box.querySelector('.exercise-media-animation'),button=box.querySelector('.exercise-media-toggle'),placeholder=box.querySelector('.exercise-media-placeholder');
         if(!poster||!animation||!button)return;
@@ -55,26 +55,44 @@
         poster.onload=()=>{placeholder.hidden=true;};poster.onerror=()=>{placeholder.textContent='预览暂不可用，可点击播放动图';};
         poster.src=asset.poster;button.disabled=still;button.textContent=still?'静态图解':'播放动图';button.onclick=event=>{event.preventDefault();event.stopPropagation();s.auto=!s.playing;s.playing?pause(box):play(box);};
         if(observer)observer.observe(box);else if(auto&&inViewport(box))play(box);
-      });
-      // Removed dialogs must release their animation URL and observer registration.
     }
-    const tracked=new Set();
-    function refresh(){
-      for(const box of tracked)if(!box.isConnected){pause(box);observer?.unobserve(box);tracked.delete(box);}
-      hydrate();doc.querySelectorAll('[data-exercise-media]').forEach(box=>tracked.add(box));
+    function track(box){
+      tracked.add(box);
+      if(ready){hydrate(box);return;}
+      if(manifestLoading)return;
+      manifestLoading=win.fetch('./训练动作库/media-manifest.json',{cache:'no-cache'})
+        .then(response=>response.ok?response.json():null)
+        .then(data=>{assets=data?.assets||{};})
+        .catch(()=>{})
+        .finally(()=>{ready=true;tracked.forEach(hydrate);});
+    }
+    function untrack(box){
+      if(box.isConnected)return;
+      pause(box);
+      observer?.unobserve(box);
+      states.delete(box);
+      tracked.delete(box);
+    }
+    function visitMedia(node,visit){
+      if(node.nodeType!==1)return;
+      if(node.matches(selector))visit(node);
+      node.querySelectorAll(selector).forEach(visit);
     }
     const start=()=>{
-      new win.MutationObserver(refresh).observe(doc.body,{childList:true,subtree:true});
+      new win.MutationObserver(records=>{
+        for(const record of records){
+          for(const node of record.removedNodes)visitMedia(node,untrack);
+          for(const node of record.addedNodes)visitMedia(node,track);
+        }
+      }).observe(doc.body,{childList:true,subtree:true});
+      doc.querySelectorAll(selector).forEach(track);
       doc.addEventListener('click',event=>{
         const choice=event.target.closest('[data-exercise-media-choice]');if(!choice)return;
         event.preventDefault();event.stopPropagation();if(choice.getAttribute('aria-pressed')==='true')return;
         const root=choice.closest('.exercise-media-versions'),slot=root?.querySelector('.exercise-media-slot');if(!slot)return;
-        slot.querySelectorAll('[data-exercise-media]').forEach(box=>{pause(box);observer?.unobserve(box);tracked.delete(box);});
         root.querySelectorAll('[data-exercise-media-choice]').forEach(button=>button.setAttribute('aria-pressed',String(button===choice)));
         slot.innerHTML=renderSingle({path:choice.dataset.exerciseMediaChoice,label:choice.dataset.label,note:choice.dataset.note,sourceUrl:choice.dataset.sourceUrl,sourceLabel:choice.dataset.sourceLabel});
-        refresh();
       });
-      win.fetch('./训练动作库/media-manifest.json',{cache:'no-cache'}).then(r=>r.ok?r.json():Promise.reject(new Error('manifest'))).then(data=>{assets=data.assets||{};}).catch(()=>{assets={};}).finally(()=>{ready=true;refresh();});
       doc.addEventListener('visibilitychange',()=>{if(doc.hidden){for(const box of tracked)pause(box);}else{for(const box of tracked){const s=states.get(box);if(s?.auto&&(observer?s.inView:inViewport(box)))play(box);}}});
     };
     function inViewport(box){const rect=box.getBoundingClientRect();return rect.width>0&&rect.height>0&&rect.bottom>0&&rect.right>0&&rect.top<win.innerHeight&&rect.left<win.innerWidth;}

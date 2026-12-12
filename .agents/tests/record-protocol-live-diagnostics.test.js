@@ -1,18 +1,9 @@
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const test = require("node:test");
-
-const ROOT = path.resolve(__dirname, "..", "..");
-const INDEX_HTML = path.join(ROOT, "index.html");
+const { read } = require("./webapp-sources");
 
 function readMainScript() {
-  const html = fs.readFileSync(INDEX_HTML, "utf8");
-  const start = html.indexOf("const APP_VERSION");
-  const end = html.lastIndexOf("</script>");
-  assert.notEqual(start, -1, "index.html should contain the main inline script");
-  assert.notEqual(end, -1, "index.html should contain the closing script tag");
-  return html.slice(start, end);
+  return [read("training-app.js"), read("training-diagnostics.js")].join("\n");
 }
 
 test("record protocol live diagnostics runner is installed and syntax-valid", () => {

@@ -1,9 +1,9 @@
 const assert = require("node:assert/strict");
-const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const { buildFunctionalHtml } = require("../scripts/generate-liquid-glass-functional");
+const { readAppScripts } = require("./webapp-sources");
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const INDEX_HTML = path.join(ROOT, "index.html");
@@ -13,18 +13,10 @@ function collectHtmlIds(html) {
   return new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g), (match) => match[1]));
 }
 
-function extractAppScript(html) {
-  const markerIndex = html.indexOf("const APP_VERSION");
-  assert.notEqual(markerIndex, -1, "app script should contain APP_VERSION");
-  const start = html.lastIndexOf("<script>", markerIndex);
-  const end = html.indexOf("</script>", markerIndex);
-  assert.notEqual(start, -1, "app script opening tag should exist");
-  assert.notEqual(end, -1, "app script closing tag should exist");
-  return html.slice(start, end + "</script>".length);
-}
-
-function sha256(text) {
-  return crypto.createHash("sha256").update(text).digest("hex");
+function scriptSources(html) {
+  const direct = Array.from(html.matchAll(/<script src="([^"]+)"/g), match => match[1]);
+  const manifest = html.match(/<script id="trainingRuntimeAssets" type="application\/json">([\s\S]*?)<\/script>/);
+  return [...direct, ...JSON.parse(manifest[1]).scripts];
 }
 
 test("liquid glass functional UI copy preserves the production feature surface", () => {
@@ -32,16 +24,14 @@ test("liquid glass functional UI copy preserves the production feature surface",
   const production = fs.readFileSync(INDEX_HTML, "utf8");
   const liquid = fs.readFileSync(LIQUID_GLASS_FUNCTIONAL_HTML, "utf8");
   assert.equal(liquid, buildFunctionalHtml(production), "functional liquid-glass UI copy should be generated from index.html");
-  assert.equal(
-    sha256(extractAppScript(liquid)),
-    sha256(extractAppScript(production)),
-    "functional liquid-glass UI copy should keep shared JavaScript byte-for-byte identical"
-  );
+  assert.deepEqual(scriptSources(liquid), scriptSources(production));
+  assert.ok(scriptSources(liquid).some(src => src.startsWith("./training-app.js?")));
   const productionIds = collectHtmlIds(production);
   const liquidIds = collectHtmlIds(liquid);
   const missingIds = Array.from(productionIds).filter((id) => !liquidIds.has(id));
 
   assert.deepEqual(missingIds, [], "new UI copy should keep every production DOM id so existing JS wiring still works");
+  const scripts = readAppScripts();
   [
     "const APP_VERSION",
     "function processRecordCandidates(",
@@ -51,7 +41,7 @@ test("liquid glass functional UI copy preserves the production feature surface",
     "function renderCalendar(",
     "function renderPlan(",
     "function callAiCoach("
-  ].forEach((marker) => assert.ok(liquid.includes(marker), `new UI copy should include ${marker}`));
+  ].forEach((marker) => assert.ok(scripts.includes(marker), `shared scripts should include ${marker}`));
   assert.match(liquid, /data-liquid-glass-functional-ui/);
   assert.match(liquid, /--lgf-surface/);
   assert.match(liquid, /max-width:1180px !important/);

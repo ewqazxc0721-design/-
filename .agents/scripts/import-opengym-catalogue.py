@@ -8,7 +8,7 @@ read=lambda p:json.loads(p.read_text(encoding='utf-8-sig'))
 config=read(ROOT/'.agents/scripts/opengym-selection.json')
 sha=config['commit']; cache=ROOT/'.scratch/opengym-source/catalogue/exercises'
 original=read(ROOT/'.agents/fixtures/exercise-library-v1.json')
-extract="const fs=require('fs'),vm=require('vm');const s=fs.readFileSync('index.html','utf8');const m=s.match(/const EXERCISE_GUIDES = ([\\s\\S]*?);\\r?\\n/);process.stdout.write(JSON.stringify(vm.runInNewContext('('+m[1]+')')));"
+extract="const fs=require('fs'),vm=require('vm');const s=fs.readFileSync('training-app.js','utf8');const m=s.match(/const EXERCISE_GUIDES = ([\\s\\S]*?);\\r?\\n/);process.stdout.write(JSON.stringify(vm.runInNewContext('('+m[1]+')')));"
 guides={g['id']:g for g in json.loads(subprocess.check_output(['node','-e',extract],cwd=ROOT).decode('utf-8'))}
 packed=read(ROOT/'训练动作库/upstream-opengym.json')['exercises'] if (ROOT/'训练动作库/upstream-opengym.json').exists() else {}
 def source_for(ident):

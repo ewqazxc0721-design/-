@@ -8,6 +8,8 @@ archive=root/'training-enhancements-update.zip'
 with zipfile.ZipFile(archive) as old:
     names=old.namelist()
 names += [
+    'training-plan-view.js','training-feature-shell.js','training-app.js','training-app.css','training-diagnostics.js','training-smoke.js',
+    '.agents/tests/webapp-sources.js',
     'plan-editor-ui.js','plan-editor.css','docs/plan-editor-validation.md',
     'docs/plan-editor-regression.json','.agents/tests/plan-editor.test.js',
     '.agents/tests/daily-log-v2-action-library.test.js',
