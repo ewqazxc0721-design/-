@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.13-involved";
+    const APP_VERSION = "v2026.12.13-continuous-drag";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -13369,16 +13369,10 @@
         preview(lens.index);
       }
 
-      function withinDockHeight(y){
-        return y >= pointer.metrics.top && y <= pointer.metrics.bottom;
-      }
-
       root.addEventListener("pointermove", event => {
         if(!pointer || pointer.id !== event.pointerId) return;
-        if(pointer.dragging){
-          // Preserve the preview and the four-day window until the finger returns.
-          if(!withinDockHeight(event.clientY)) return;
-        }else{
+        // The vertical axis only decides whether to start a horizontal drag.
+        if(!pointer.dragging){
           const dx = Math.abs(event.clientX - pointer.start);
           const dy = Math.abs(event.clientY - pointer.startY);
           if(dy > 6 && dy > dx) return finish(false);
@@ -13391,10 +13385,12 @@
       });
       root.addEventListener("pointerup", event => {
         if(!pointer || pointer.id !== event.pointerId) return;
-        const inside = withinDockHeight(event.clientY);
-        if(pointer.dragging && inside) track(event.clientX);
-        // Release confirms an established drag. Only a tap must end inside.
-        finish(pointer.dragging || inside);
+        if(pointer.dragging){
+          track(event.clientX);
+          return finish(true);
+        }
+        const { top, bottom } = pointer.metrics;
+        finish(event.clientY >= top && event.clientY <= bottom);
       });
       for(const type of ["pointercancel", "lostpointercapture"]){
         root.addEventListener(type, event => {
