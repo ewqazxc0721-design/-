@@ -200,7 +200,7 @@ async function run(browser){
   await layout();
 
   // A horizontal swipe on a non-selected label pans the strip, one slot
-  // per button width. A tap on the new first/last day leaves it in place.
+  // per button width. A tap on either middle slot leaves it in place.
   await day(2).tap();
   await layout();
   const panStart=await center(day(3));
@@ -211,23 +211,36 @@ async function run(browser){
   assert.deepEqual(await visibleDays(),[1,2,3,4]);
   assert.equal(await page.evaluate(()=>activePlanDay),2);
   const middle=await dayPositions();
-  for(const i of [4,1,2,3,4]){
+  for(const i of [3,2,3,2]){
     await day(i).tap();
     assert.deepEqual(await dayPositions(),middle);
     assert.equal(await page.evaluate(()=>activePlanDay),i);
   }
-  await day(4).press("ArrowRight");
+  await day(4).tap();
   await layout();
   assert.deepEqual(await visibleDays(),[2,3,4,5]);
+  await day(4).press("ArrowRight");
+  await layout();
+  assert.deepEqual(await visibleDays(),[3,4,5,6]);
   await day(5).press("End");
   await layout();
   assert.equal(await page.evaluate(()=>activePlanDay),6);
 
-  await day(6).press("Home");
+  // Thursday must reveal Wednesday from the right-hand window and
+  // Friday from the left-hand window, moving exactly one slot each time.
+  await day(3).tap();
+  await layout();
+  assert.deepEqual(await visibleDays(),[2,3,4,5]);
+  assert.equal(await page.evaluate(()=>activePlanDay),3);
+  await shot("thursday-from-sunday");
+  await day(3).press("Home");
   await layout();
   assert.equal(await page.evaluate(() => document.querySelector("#dayTabs").scrollLeft),0);
   await day(3).tap();
   await layout();
+  assert.deepEqual(await visibleDays(),[1,2,3,4]);
+  assert.equal(await page.evaluate(()=>activePlanDay),3);
+  await shot("thursday-from-monday");
   const still = await dayPositions();
   await page.locator(".day-panel.active .check-btn").first().tap();
   await layout();
@@ -253,7 +266,9 @@ async function run(browser){
   await shot("muscles-back");
   const buttons = map.locator(".te-muscle-list button");
   const keys = await buttons.evaluateAll(items=>items.map(e=>e.dataset.muscle));
-  assert.equal(keys.length,18);
+  assert.deepEqual(keys.slice().sort(),["abs","deltoids","gluteal","lower-back","obliques","trapezius"]);
+  assert.equal(await map.locator('[data-muscle="chest"]').count(),0);
+  assert.ok(!(await map.textContent()).includes("未涉及"));
   assert.deepEqual([...new Set([...front,...rear])].sort(),keys.slice().sort());
   for(const key of keys){
     const item = map.locator('.te-muscle-list [data-muscle="'+key+'"]');
@@ -262,14 +277,104 @@ async function run(browser){
     assert.equal(await map.locator('.te-body [aria-pressed="true"]').getAttribute("data-muscle"),key);
     assert.equal(await map.locator(".te-trace b").textContent(),await item.locator("span").first().textContent());
   }
-  await map.locator('.te-muscle-list [data-muscle="chest"]').evaluate(e=>e.click());
+  await map.locator('.te-muscle-list [data-muscle="obliques"]').evaluate(e=>e.click());
   await map.locator('.te-body [data-muscle="abs"] path').first().tap();
   assert.equal(await map.locator('.te-trace b').textContent(),"腹直肌");
   assert.ok(await map.locator('.te-trace button').count()>0);
-  await map.locator('.te-body [data-muscle="chest"]').press("Enter");
-  assert.equal(await map.locator('.te-trace b').textContent(),"胸部");
+  await map.locator('.te-body [data-muscle="obliques"]').press("Enter");
+  assert.equal(await map.locator('.te-trace b').textContent(),"腹斜肌");
+  await page.evaluate(()=>setActivePlanDay(0));
+  assert.equal(await map.locator(".te-trace b").count(),0);
+  await page.evaluate(()=>setActivePlanDay(6)); // weekly review reminders are not exercises
+  assert.equal(await map.locator("[data-muscle]").count(),0);
+  assert.ok(await map.locator(".te-empty").isVisible());
+  await page.evaluate(()=>setActivePlanDay(2));
   await map.locator('[data-te="plan-mode"][data-value="actual"]').tap();
-  assert.ok(await buttons.first().innerText().then(text=>text.includes("主 / ")));
+  assert.ok(await map.locator(".te-empty").isVisible());
+  assert.equal(await map.locator("[data-muscle]").count(),0);
+
+  // Exercise all 18 regions in the isolated page without writing any logs.
+  // Then narrow the same map to a single exercise and a legacy record.
+  const fixture = async kind => page.evaluate(kind=>{
+    const library=getExerciseLibrary, logs=getDailyLogs;
+    const date=getDateForPlanDayInCurrentWeek(getPlanDays()[activePlanDay].day,activePlanDay);
+    const action={exerciseKey:"test-only",displayName:"测试动作",
+      primaryMuscles:kind==="all"?Object.keys(TrainingCore.REGIONS):["chest"],secondaryMuscles:kind==="all"?[]:["triceps"]};
+    const sets=[{id:"test-set",status:"completed",phase:"work"}];
+    const log=kind==="legacy"?{planProgressItems:[{itemId:"one",exerciseKey:action.exerciseKey,completedAmount:1}]}:
+      {exerciseEntries:[{id:"entry",exerciseKey:action.exerciseKey,sets}]};
+    try{
+      getExerciseLibrary=()=>[action];
+      getDailyLogs=()=>({[date]:log});
+      TrainingEnhancements.refreshPlan();
+    }finally{
+      getExerciseLibrary=library;
+      getDailyLogs=logs;
+    }
+  },kind);
+  await fixture("all");
+  assert.equal(await buttons.count(),18);
+  const allFront=await diagramKeys();
+  await map.locator('[data-te="flip"]').evaluate(b=>b.click());
+  assert.equal(new Set([...allFront,...await diagramKeys()]).size,18);
+  await map.locator('.te-muscle-list [data-muscle="gluteal"]').evaluate(b=>b.click());
+  await fixture("subset");
+  assert.deepEqual(await buttons.evaluateAll(items=>items.map(b=>b.dataset.muscle)),["chest","triceps"]);
+  assert.equal(await map.locator(".te-trace b").count(),0);
+  assert.deepEqual(await buttons.evaluateAll(bs=>bs.map(b=>b.lastElementChild.textContent)),["1主","1辅"]);
+  await fixture("legacy");
+  assert.equal(await buttons.count(),2);
+  assert.equal(await buttons.first().locator("span").last().textContent(),"组数未详");
+  await map.locator('[data-te="plan-mode"][data-value="plan"]').evaluate(b=>b.click());
+
+
+  // The list must fit whole rows, including their outline and focus ring.
+  await page.locator("#exerciseLibraryCollapseBtn").evaluate(b=>b.click());
+  const library=page.locator("#exerciseLibraryList");
+  const checkRows=async expected=>{
+    const result=await library.evaluate(list=>{
+      const bounds=list.getBoundingClientRect();
+      const items=[...list.querySelectorAll(".exercise-library-entry")];
+      const rows=items.map(b=>b.getBoundingClientRect()).filter(r=>r.bottom>bounds.top && r.top<bounds.bottom);
+      return {
+        count:items.length, visible:rows.length,
+        edges:rows.every(r=>r.left>=bounds.left+3 && r.right<=bounds.right-3 &&
+          r.top>=bounds.top+3 && r.bottom<=bounds.bottom-3),
+        text:items.every(b=>b.scrollWidth<=b.clientWidth+1 && b.scrollHeight<=b.clientHeight+1)
+      };
+    });
+    assert.deepEqual(result,{count:110,visible:expected,edges:true,text:true});
+  };
+  for(const width of [320,390,430,600,1100]){
+    await page.setViewportSize({width,height:844});
+    await library.evaluate(list=>list.scrollTop=0);
+    await checkRows(width<600?4:5);
+    await library.evaluate(list=>list.scrollTop=list.scrollHeight);
+    await checkRows(width<600?4:5);
+  }
+  await page.setViewportSize({width:390,height:844});
+  await library.evaluate(list=>{list.closest(".card").scrollIntoView({block:"start",behavior:"instant"});list.scrollTop=0;});
+  const originalButton=await library.locator("button").first().elementHandle();
+  await originalButton.tap();
+  await page.locator("#closePlanGuideModalBtn").click();
+  assert.equal(await originalButton.getAttribute("aria-pressed"),"true");
+  assert.ok(await originalButton.evaluate(b=>b.isConnected));
+  await shot("library");
+  await library.evaluate(list=>list.scrollTop=list.scrollHeight);
+  const savedTop=await library.evaluate(list=>list.scrollTop);
+  await library.locator("button").last().click();
+  await page.locator("#closePlanGuideModalBtn").click();
+  assert.equal(await library.evaluate(list=>list.scrollTop),savedTop);
+  await page.locator("#exerciseLibrarySearch").fill("俯卧撑");
+  const matches=await library.locator("button").count();
+  assert.ok(matches>0 && matches<110);
+  await page.locator("#exerciseLibrarySearch").fill("");
+  await page.locator("#te-library-muscle").selectOption("chest");
+  assert.ok(await library.locator("button").count()<110);
+  await page.locator("#te-library-muscle").selectOption("");
+  assert.equal(await library.locator("button").count(),110);
+  await page.locator("#exerciseLibraryCollapseBtn").evaluate(b=>b.click());
+  await page.evaluate(()=>window.scrollTo(0,0));
 
   for(const width of [320,360,390,430,599,600,768,1100]){
     await page.setViewportSize({width,height:844});
@@ -279,6 +384,7 @@ async function run(browser){
       const days=await visibleDays();
       assert.equal(days.length,width<600?4:7,JSON.stringify({width,days}));
       assert.ok(days.includes(i));
+      assert.ok(days.includes(Math.max(0,i-1)) && days.includes(Math.min(6,i+1)));
     }
     assert.ok(await page.evaluate(()=>{
       const diagram=document.querySelector("#te-plan-map .te-body");
@@ -307,9 +413,20 @@ async function run(browser){
   await page.locator('[data-te="history-mode"][data-value="stats"]').click();
   assert.ok(await page.locator("#te-statistics").isVisible());
   const stats = page.locator("#te-statistics");
-  await stats.locator('.te-muscle-list [data-muscle="gluteal"]').evaluate(b=>b.click());
-  assert.equal(await stats.locator('.te-body [aria-pressed="true"]').getAttribute("data-muscle"),"gluteal");
-  assert.equal(await stats.locator('.te-trace b').textContent(),"臀部");
+  const statsKeys = await page.evaluate(()=>{
+    const s=TrainingCore.stats(getDailyLogs(),getExerciseLibrary(),TrainingCore.range("week"));
+    return Object.keys(s.muscles).filter(k=>s.muscles[k].rows.length).sort();
+  });
+  const statsButtons=stats.locator(".te-muscle-list button");
+  assert.deepEqual(await statsButtons.evaluateAll(bs=>bs.map(b=>b.dataset.muscle).sort()),statsKeys);
+  assert.ok(statsKeys.length>0 && statsKeys.length<18);
+  await statsButtons.first().evaluate(b=>b.click());
+  assert.equal(await stats.locator('.te-body [aria-pressed="true"]').getAttribute("data-muscle"),await statsButtons.first().getAttribute("data-muscle"));
+  assert.equal(await stats.locator('.te-trace b').textContent(),await statsButtons.first().locator("span").first().textContent());
+  await page.locator("#te-range").selectOption("lastWeek");
+  assert.equal(await stats.locator("[data-muscle],.te-trace b").count(),0);
+  await page.locator("#te-range").selectOption("week");
+  assert.equal(await statsButtons.count(),statsKeys.length);
   for(const name of ["plan","record","history","tools"]){
     await tab(name).click();
     const missed = await page.evaluate(() => Array.from(document.querySelectorAll("button:not(.tab,.day-tab)"))
@@ -337,7 +454,7 @@ async function run(browser){
     await layout();
     const initial = await dayPositions();
     assert.deepEqual(await visibleDays(),[first,first+1,first+2,first+3]);
-    for(const i of [3,0,2,0,3,1,2,3,0,3,0,3,0,2,1,0,3]){
+    for(const i of [2,1,2,1,2,1,2,1,2,1,2,1]){
       const {x,y}=await center(day(first+i));
       await page.touchscreen.tap(x,y);
       assert.equal(await page.evaluate(()=>activePlanDay),first+i);
@@ -345,10 +462,16 @@ async function run(browser){
     }
   }
 
-  await layout();
+  for(const i of [3,2,1,0,1,2,3,4,5,6,5,4,3]){
+    await day(i).tap();
+    await layout();
+    const visible=await visibleDays();
+    assert.ok(visible.includes(Math.max(0,i-1)) && visible.includes(Math.min(6,i+1)));
+    assert.equal(await page.evaluate(()=>activePlanDay),i);
+  }
   assert.deepEqual(errors,[]);
   await context.close();
-  console.log("Passed 18 muscle groups, stats, front/back selection, touch, rapid taps in simulated iOS mode, Sunday to Monday drag, off-bar release, re-entry, vertical scrolling, cancellation, keyboard, reload, 8 widths, reduced motion, buttons, timer, coach, calendar and set editor.");
+  console.log("Passed adjacent weekdays, full exercise rows, filtered muscle views, empty ranges, 18 supported regions, stats, front/back selection, touch, rapid taps in simulated iOS mode, Sunday to Monday drag, off-bar release, re-entry, vertical scrolling, cancellation, keyboard, reload, 8 widths, reduced motion, buttons, timer, coach, calendar and set editor.");
 }
 
 (async () => {

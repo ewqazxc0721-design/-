@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.13-dock-release";
+    const APP_VERSION = "v2026.12.13-involved";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -1439,26 +1439,36 @@
       if(status){
         status.textContent = `已加载 ${library.length} 个动作；当前显示 ${actions.length} 个。`;
       }
-      if(activeExerciseLibraryKey && !library.some((action) => action.exerciseKey === activeExerciseLibraryKey)){
+      if(activeExerciseLibraryKey && !actions.some((action) => action.exerciseKey === activeExerciseLibraryKey)){
         activeExerciseLibraryKey = "";
       }
       list.innerHTML = actions.map((action) => `
-        <button class="exercise-library-entry ${action.exerciseKey === activeExerciseLibraryKey ? "active" : ""}" data-exercise-key="${escapeHtml(action.exerciseKey)}" type="button">
+        <button class="exercise-library-entry ${action.exerciseKey === activeExerciseLibraryKey ? "active" : ""}" data-exercise-key="${escapeHtml(action.exerciseKey)}" aria-pressed="${action.exerciseKey === activeExerciseLibraryKey}" type="button">
           <div class="exercise-library-entry-title">${escapeHtml(action.displayName)}</div>
           <div class="exercise-library-entry-meta">${escapeHtml(formatExerciseLibraryMeta(action))}</div>
         </button>
       `).join("") || `<div class="softbox">没有找到匹配动作。</div>`;
-      list.querySelectorAll("[data-exercise-key]").forEach((btn) => {
-        btn.onclick = () => {
-          activeExerciseLibraryKey = btn.getAttribute("data-exercise-key") || "";
-          renderExerciseLibrary();
-          openExerciseLibraryGuideModal(activeExerciseLibraryKey);
-        };
-      });
-      renderExerciseLibraryDetail(library.find((action) => action.exerciseKey === activeExerciseLibraryKey) || null);
+      renderExerciseLibraryDetail(actions.find(action => action.exerciseKey === activeExerciseLibraryKey));
     }
 
     function bindExerciseLibraryControls(){
+      const list = $("exerciseLibraryList");
+      if(list && !list.dataset.bound){
+        list.dataset.bound = "1";
+        // Keep the original button and the scroll position when opening its guide.
+        list.addEventListener("click", event => {
+          const button = event.target.closest("[data-exercise-key]");
+          if(!button) return;
+          const { action } = openExerciseLibraryGuideModal(button.dataset.exerciseKey);
+          if(!action) return;
+          const previous = list.querySelector(".active");
+          previous?.classList.remove("active");
+          previous?.setAttribute("aria-pressed", "false");
+          button.classList.add("active");
+          button.setAttribute("aria-pressed", "true");
+          renderExerciseLibraryDetail(action);
+        });
+      }
       const input = $("exerciseLibrarySearch");
       if(input && input.dataset.bound !== "1"){
         input.dataset.bound = "1";
@@ -13238,11 +13248,6 @@
       return { index, left:center - boxes[index].width / 2 };
     }
 
-    function dayWindowStart(first, visible, index){
-      // An already visible day never moves the row.
-      return Math.min(index, Math.max(first, index - visible + 1));
-    }
-
     function dragDayWindow(m, active, dx, pan){
       const { boxes, first, limit, visible } = m;
       const width = boxes[0].width;
@@ -13280,14 +13285,14 @@
         m.strip.style.setProperty("--day-start", String(first));
       }
 
-      function sync({ animate = false } = {}){
+      function sync({ animate = false, revealNeighbors = true } = {}){
         if(pointer) return;
         const m = measure();
         if(!m) return;
         const index = m.buttons.findIndex(b => b.classList.contains("active"));
         const box = m.boxes[index];
         if(!box) return;
-        const first = dayWindowStart(m.first, m.visible, index);
+        const first = dayWindowStart(m.first, m.visible, index, m.buttons.length, revealNeighbors);
         if(m.strip){
           m.strip.style.transition = animate ? "" : "none";
           shiftStrip(m, first);
@@ -13317,8 +13322,14 @@
         root.classList.remove("tracking", "dragging");
         if(root.hasPointerCapture(p.id)) root.releasePointerCapture(p.id);
         if(!commit && p.metrics.limit) shiftStrip(p.metrics, p.metrics.first);
-        if(commit && root.contains(button) && !(p.pan && p.dragging && p.index === p.active)) select(button);
-        else sync({ animate:true });
+        // Preserve an explicitly panned window. A tap or pill selection
+        // reveals its neighbors only after release, never under the finger.
+        const browsing = p.pan && p.dragging;
+        if(commit && root.contains(button) && !(browsing && p.index === p.active)){
+          select(button, { revealNeighbors:!browsing });
+        }else{
+          sync({ animate:true, revealNeighbors:false });
+        }
       }
 
       root.addEventListener("pointerdown", event => {
@@ -13425,7 +13436,7 @@
       const tabs = document.querySelector(".tabs");
       const days = $("dayTabs");
       mainDock = createLiquidDock(tabs, ".tab", button => switchTab(button.dataset.tab));
-      dayDock = createLiquidDock(days, ".day-tab", button => setActivePlanDay(Number(button.dataset.planTab)), {
+      dayDock = createLiquidDock(days, ".day-tab", (button, options) => setActivePlanDay(Number(button.dataset.planTab), options), {
         allowVerticalScroll:true
       });
       layoutNavigation();
@@ -13455,7 +13466,7 @@
       });
     }
 
-    function setActivePlanDay(dayIndex){
+    function setActivePlanDay(dayIndex, { revealNeighbors = true } = {}){
       const days = getPlanDays();
       activePlanDay = Math.max(0, Math.min(dayIndex, days.length - 1));
       localStorage.setItem(ACTIVE_PLAN_DAY_KEY, String(activePlanDay));
@@ -13469,7 +13480,7 @@
       }
       syncDayButtons(buttons);
       panels.forEach((panel, index) => panel.classList.toggle("active", index === activePlanDay));
-      dayDock?.sync({ animate:true });
+      dayDock?.sync({ animate:true, revealNeighbors });
       fillPlanEditorFromActiveDay();
       if(planGuideQuery) renderPlanGuideSearchResults();
       window.TrainingEnhancements?.refreshPlan();
