@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.13-four-days";
+    const APP_VERSION = "v2026.12.13-dock-release";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -13220,7 +13220,8 @@
       const visible = strip ? Math.round(viewport.width / boxes[0].width) : boxes.length;
       const limit = Math.max(0, boxes.length - visible);
       const first = limit ? Math.round(Number(strip.style.getPropertyValue("--day-start"))) : 0;
-      return { buttons, boxes, indicator, strip, visible, limit, first, left:bounds.left, width:bounds.width };
+      return { buttons, boxes, indicator, strip, visible, limit, first,
+        left:bounds.left, width:bounds.width, top:bounds.top, bottom:bounds.bottom };
     }
 
     function nearestDockIndex(boxes, center){
@@ -13331,7 +13332,7 @@
         const pan = metrics.limit > 0 && index !== active;
         root.setPointerCapture(event.pointerId);
         ignoreClick = false;
-        pointer = { id:event.pointerId, metrics, start:event.clientX, top:event.clientY,
+        pointer = { id:event.pointerId, metrics, start:event.clientX, startY:event.clientY,
           origin:metrics.boxes[index].center, active, pan, index:-1, dragging:false };
         if(pan){
           pointer.index = index;
@@ -13357,11 +13358,18 @@
         preview(lens.index);
       }
 
+      function withinDockHeight(y){
+        return y >= pointer.metrics.top && y <= pointer.metrics.bottom;
+      }
+
       root.addEventListener("pointermove", event => {
         if(!pointer || pointer.id !== event.pointerId) return;
-        if(!pointer.dragging){
+        if(pointer.dragging){
+          // Preserve the preview and the four-day window until the finger returns.
+          if(!withinDockHeight(event.clientY)) return;
+        }else{
           const dx = Math.abs(event.clientX - pointer.start);
-          const dy = Math.abs(event.clientY - pointer.top);
+          const dy = Math.abs(event.clientY - pointer.startY);
           if(dy > 6 && dy > dx) return finish(false);
           if(dx < (pointer.pan ? 6 : 2) || dx < dy) return;
           pointer.dragging = true;
@@ -13372,8 +13380,10 @@
       });
       root.addEventListener("pointerup", event => {
         if(!pointer || pointer.id !== event.pointerId) return;
-        if(pointer.dragging) track(event.clientX);
-        finish(Math.abs(event.clientY - pointer.top) < 80);
+        const inside = withinDockHeight(event.clientY);
+        if(pointer.dragging && inside) track(event.clientX);
+        // Release confirms an established drag. Only a tap must end inside.
+        finish(pointer.dragging || inside);
       });
       for(const type of ["pointercancel", "lostpointercapture"]){
         root.addEventListener(type, event => {

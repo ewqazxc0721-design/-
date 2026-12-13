@@ -108,6 +108,32 @@ async function run(browser){
   assert.equal(await page.locator(".section.active").getAttribute("id"),"plan");
   await page.evaluate(() => window.scrollTo(0,0));
 
+  // A captured drag keeps the last in-bar target even if the finger drifts
+  // sideways after leaving the bar. Re-entry resumes normal tracking.
+  const dragOutside = async (root, from, to, target, dy, {cancel=false, reenter}={}) => {
+    const start = await center(from), end = await center(to);
+    await touch("Start", start);
+    await touch("Move", end);
+    assert.ok(await target.evaluate(b=>b.classList.contains("preview")));
+    await touch("Move",{x:end.x,y:end.y+dy});
+    await touch("Move",{x:start.x,y:end.y+dy});
+    assert.ok(await target.evaluate(b=>b.classList.contains("preview")));
+    if(reenter) await touch("Move",await center(reenter));
+    await touch(cancel?"Cancel":"End");
+    await layout();
+    const selected = cancel ? from : reenter || target;
+    assert.equal(await selected.getAttribute("aria-current"),"page");
+    assert.equal(await page.locator(root+" .preview").count(),0);
+  };
+  await dragOutside(".tabs",tab("plan"),tab("history"),tab("history"),-150);
+  assert.equal(await page.locator(".section.active").getAttribute("id"),"history");
+  await dragOutside(".tabs",tab("history"),tab("plan"),tab("plan"),39);
+  await dragOutside(".tabs",tab("plan"),tab("tools"),tab("tools"),-135,{reenter:tab("record")});
+  assert.equal(await page.locator(".section.active").getAttribute("id"),"record");
+  await tab("plan").tap();
+  await layout();
+  await page.evaluate(()=>window.scrollTo(0,0));
+
   const rail = await page.locator("#dayTabs").boundingBox();
   const dayPositions = () => page.locator(".day-tab").evaluateAll(days=>days.map(d=>d.getBoundingClientRect().x));
   const visibleDays = () => page.locator(".day-tab").evaluateAll(days=>days.flatMap((b,i)=>{
@@ -152,6 +178,27 @@ async function run(browser){
     assert.deepEqual(await dayPositions(),offset===12?start:original);
   }
   await shot("monday");
+  await dragOutside("#dayTabs",day(0),day(3),day(6),-150);
+  assert.equal(await page.evaluate(()=>activePlanDay),6);
+  assert.deepEqual(await visibleDays(),[3,4,5,6]);
+  await dragOutside("#dayTabs",day(6),day(3),day(0),148,{cancel:true});
+  assert.equal(await page.evaluate(()=>activePlanDay),6);
+  assert.deepEqual(await visibleDays(),[3,4,5,6]);
+  await dragOutside("#dayTabs",day(6),day(3),day(0),148);
+  assert.equal(await page.evaluate(()=>activePlanDay),0);
+  assert.deepEqual(await dayPositions(),start);
+  // A vertical gesture that starts before horizontal activation is still a scroll.
+  const passive = await center(day(2));
+  await touch("Start",passive);
+  await touch("Move",{x:passive.x,y:passive.y-58});
+  await touch("Move",{x:passive.x,y:passive.y-115});
+  await page.waitForFunction(()=>window.scrollY>0);
+  await touch("End");
+  await layout();
+  assert.equal(await page.evaluate(()=>activePlanDay),0);
+  await page.evaluate(()=>window.scrollTo(0,0));
+  await layout();
+
   // A horizontal swipe on a non-selected label pans the strip, one slot
   // per button width. A tap on the new first/last day leaves it in place.
   await day(2).tap();
@@ -301,7 +348,7 @@ async function run(browser){
   await layout();
   assert.deepEqual(errors,[]);
   await context.close();
-  console.log("Passed 18 muscle groups, stats, front/back selection, touch, rapid taps in simulated iOS mode, Sunday to Monday drag, cancellation, keyboard, reload, 8 widths, reduced motion, buttons, timer, coach, calendar and set editor.");
+  console.log("Passed 18 muscle groups, stats, front/back selection, touch, rapid taps in simulated iOS mode, Sunday to Monday drag, off-bar release, re-entry, vertical scrolling, cancellation, keyboard, reload, 8 widths, reduced motion, buttons, timer, coach, calendar and set editor.");
 }
 
 (async () => {
