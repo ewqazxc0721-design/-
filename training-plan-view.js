@@ -359,8 +359,17 @@ function getPlanDayProgressItems(day, index, week, logs){
   return Array.isArray(items) ? items : [];
 }
 
+// Keep an adjacent day on each side where possible. The two middle
+// slots share the same window, so tapping between them never recenters it.
+function dayWindowStart(first, visible, index, count, revealNeighbors = true){
+  const margin = revealNeighbors && visible >= 3 ? 1 : 0;
+  const start = Math.min(index - margin, Math.max(first, index + margin + 1 - visible));
+  return Math.max(0, Math.min(count - visible, start));
+}
+
+
 function renderPlanTabs(days, activeDay){
-  const first = Math.max(0, Math.min(activeDay - 1, days.length - 4));
+  const first = dayWindowStart(0, 4, activeDay, days.length);
   return `
         <div class="day-tab-indicator" data-lens aria-hidden="true"></div>
         <div class="day-window"><div class="day-strip" style="--day-start:${first}">${days.map((d, i) => {
@@ -460,6 +469,9 @@ function startTrainingPlanPreview(){
     const tab = event.target.closest("[data-plan-tab]");
     if(tab && tabs.contains(tab)){
       activeDay = Number(tab.dataset.planTab);
+      const strip = tabs.querySelector(".day-strip");
+      const first = Number(strip.style.getPropertyValue("--day-start"));
+      strip.style.setProperty("--day-start", dayWindowStart(first, 4, activeDay, days.length));
       localStorage.setItem(ACTIVE_PLAN_DAY_KEY, String(activeDay));
       pendingAction = null;
       $("trainingStartupStatus").hidden = true;

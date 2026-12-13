@@ -155,15 +155,22 @@ test("weekday drag follows fractional movement with no easing or layout reads", 
   }
 });
 
-test("four-day window keeps visible taps stable and reveals offscreen targets minimally", () => {
+test("four-day window exposes both neighbors and leaves interior taps stationary", () => {
   const { dayWindowStart } = loadScriptApi();
   for(let first=0;first<=3;first++){
     for(let index=0;index<7;index++){
-      const next = dayWindowStart(first,4,index);
-      assert.equal(next,index<first?index:index>first+3?index-3:first);
-      assert.equal(dayWindowStart(0,7,index),0);
+      const next = dayWindowStart(first,4,index,7);
+      assert.ok(next >= 0 && next <= 3);
+      assert.ok(next <= Math.max(0,index-1) && next+3 >= Math.min(6,index+1));
+      if(index===first+1 || index===first+2) assert.equal(next,first);
+      if(index>=first && index<=first+3) assert.ok(Math.abs(next-first)<=1);
+      assert.equal(dayWindowStart(next,4,index,7),next);
+      assert.equal(dayWindowStart(first,4,index,7,false),index<first?index:index>first+3?index-3:first);
+      assert.equal(dayWindowStart(first,7,index,7),0);
     }
   }
+  assert.equal(dayWindowStart(3,4,3,7),2);
+  assert.equal(dayWindowStart(0,4,3,7),1);
 });
 
 test("active day scrubs the full week and inactive label pans the four-day window", () => {

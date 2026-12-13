@@ -406,43 +406,79 @@
       margin-top:12px;
     }
 
-    .exercise-library-list{
+    #exerciseLibraryBody .te-toolbar{
       display:grid;
+      grid-template-columns:repeat(3,minmax(0,1fr));
       gap:8px;
-      margin-top:12px;
-      max-height:310px;
-      overflow:auto;
-      padding-right:2px;
+      margin:8px 0;
     }
-
+    #exerciseLibraryBody .te-toolbar label{
+      display:grid;
+      gap:5px;
+      font-size:13px;
+    }
+    #exerciseLibraryBody .te-toolbar select{
+      width:100%;
+      min-width:0;
+      height:44px;
+      padding:0 6px;
+      font-size:16px;
+    }
+    #exerciseLibraryBody .help{
+      padding-left:4px;
+      overflow-wrap:anywhere;
+    }
+    .exercise-library-list{
+      --row-size:72px;
+      --row-count:4;
+      --gap:8px;
+      display:grid;
+      grid-template-columns:minmax(0,1fr);
+      gap:var(--gap);
+      margin-top:8px;
+      /* Two half-gutters leave space for the outline and one full row gap. */
+      padding:calc(var(--gap) / 2);
+      max-height:calc((var(--row-size) + var(--gap)) * var(--row-count));
+      overflow-y:auto;
+      scroll-snap-type:y mandatory;
+      scroll-padding-block:calc(var(--gap) / 2);
+    }
+    @media (min-width:600px){
+      .exercise-library-list{--row-size:62px;--row-count:5;}
+    }
+    @media (max-height:649px){
+      .exercise-library-list{--row-count:3;}
+    }
     .exercise-library-entry{
-      padding:11px 14px;
+      min-width:0;
+      min-height:var(--row-size);
+      padding:6px 12px;
       text-align:left;
+      white-space:normal;
+      overflow-wrap:anywhere;
+      scroll-snap-align:start;
     }
     .exercise-library-entry.active{
       --surface:#e0edffcc;
       --edge:#4674b495;
     }
-
     .exercise-library-entry-title{
-      font-weight:800;
-      line-height:1.35;
+      font-size:14px;
+      font-weight:700;
+      line-height:20px;
     }
-
     .exercise-library-entry-meta{
+      word-break:keep-all;
       margin-top:4px;
       color:var(--muted);
       font-size:12px;
-      line-height:1.45;
+      line-height:18px;
     }
-
     .exercise-library-detail{
-      margin-top:10px;
-      border:0;
-      border-radius:0;
-      padding:0;
-      background:transparent;
+      margin-top:6px;
     }
+    .exercise-library-detail:empty{display:none;}
+
 
     .exercise-library-media{
       width:100%;

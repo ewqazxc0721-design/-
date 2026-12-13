@@ -1,13 +1,13 @@
-const CACHE_NAME = "gain-tracker-pwa-v39-dock-release";
+const CACHE_NAME = "gain-tracker-pwa-v40-involved";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CORE_ASSETS = [
   "./index.html",
   "./index-liquid-glass-functional.html",
   "./training-feature-shell.js?v=3",
-  "./training-app.js?v=6",
-  "./training-app.css?v=4",
+  "./training-app.js?v=7",
+  "./training-app.css?v=5",
   "./training-core.js?v=20261110-sets1",
-  "./training-ui.js?v=4",
+  "./training-ui.js?v=5",
   "./exercise-media.js?v=2",
   "./exercise-media.css?v=4",
   "./训练动作库/media-manifest.json",
