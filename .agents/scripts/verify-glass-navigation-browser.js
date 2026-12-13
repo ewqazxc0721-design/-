@@ -108,24 +108,32 @@ async function run(browser){
   assert.equal(await page.locator(".section.active").getAttribute("id"),"plan");
   await page.evaluate(() => window.scrollTo(0,0));
 
-  // A captured drag keeps the last in-bar target even if the finger drifts
-  // sideways after leaving the bar. Re-entry resumes normal tracking.
-  const dragOutside = async (root, from, to, target, dy, {cancel=false, reenter}={}) => {
+  // Leaving vertically keeps the preview. Once captured, a drag can still
+  // reverse, cross other targets and finish entirely outside the bar.
+  const dragOutside = async (root, from, to, target, dy, {cancel=false, reenter, outside}={}) => {
     const start = await center(from), end = await center(to);
+    const y = end.y + dy;
     await touch("Start", start);
     await touch("Move", end);
     assert.ok(await target.evaluate(b=>b.classList.contains("preview")));
-    await touch("Move",{x:end.x,y:end.y+dy});
-    await touch("Move",{x:start.x,y:end.y+dy});
+    await touch("Move",{x:end.x,y});
     assert.ok(await target.evaluate(b=>b.classList.contains("preview")));
+    for(const fraction of [.35,.8,0,1]){
+      const x = start.x + (end.x-start.x)*fraction;
+      await touch("Move",{x,y});
+      const lens = await center(page.locator(root+" [data-lens]"));
+      assert.ok(Math.abs(lens.x-x)<1.1, JSON.stringify({root,x,y,lens}));
+    }
+    if(outside) await touch("Move",{x:(await center(outside)).x,y});
+    assert.ok(await (outside || target).evaluate(b=>b.classList.contains("preview")));
     if(reenter) await touch("Move",await center(reenter));
     await touch(cancel?"Cancel":"End");
     await layout();
-    const selected = cancel ? from : reenter || target;
+    const selected = cancel ? from : reenter || outside || target;
     assert.equal(await selected.getAttribute("aria-current"),"page");
     assert.equal(await page.locator(root+" .preview").count(),0);
   };
-  await dragOutside(".tabs",tab("plan"),tab("history"),tab("history"),-150);
+  await dragOutside(".tabs",tab("plan"),tab("tools"),tab("tools"),-150,{outside:tab("history")});
   assert.equal(await page.locator(".section.active").getAttribute("id"),"history");
   await dragOutside(".tabs",tab("history"),tab("plan"),tab("plan"),39);
   await dragOutside(".tabs",tab("plan"),tab("tools"),tab("tools"),-135,{reenter:tab("record")});
@@ -205,7 +213,8 @@ async function run(browser){
   await layout();
   const panStart=await center(day(3));
   await touch("Start", panStart);
-  await touch("Move",{x:panStart.x-slot*1.15,y:panStart.y});
+  await touch("Move",{x:panStart.x-slot*.35,y:panStart.y});
+  await touch("Move",{x:panStart.x-slot*1.15,y:panStart.y-130});
   await touch("End");
   await layout();
   assert.deepEqual(await visibleDays(),[1,2,3,4]);
@@ -471,7 +480,7 @@ async function run(browser){
   }
   assert.deepEqual(errors,[]);
   await context.close();
-  console.log("Passed adjacent weekdays, full exercise rows, filtered muscle views, empty ranges, 18 supported regions, stats, front/back selection, touch, rapid taps in simulated iOS mode, Sunday to Monday drag, off-bar release, re-entry, vertical scrolling, cancellation, keyboard, reload, 8 widths, reduced motion, buttons, timer, coach, calendar and set editor.");
+  console.log("Passed adjacent weekdays, full exercise rows, filtered muscle views, empty ranges, 18 supported regions, stats, front/back selection, touch, rapid taps in simulated iOS mode, Sunday to Monday drag, off-bar tracking, reversal, release, re-entry, vertical scrolling, cancellation, keyboard, reload, 8 widths, reduced motion, buttons, timer, coach, calendar and set editor.");
 }
 
 (async () => {
