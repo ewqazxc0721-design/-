@@ -41,6 +41,23 @@ async function verifyLayout(browser){
       const drift = Math.max(...before.map((v,i)=>Math.abs(after[i]-v)));
       console.log({width,drift,shift});
       assert.ok(drift<=1 && shift<0.01, JSON.stringify({width,before,after,shift}));
+      if(width===390){
+        for(const tab of ["record","history","tools","plan"]){
+          await page.locator('[data-tab="'+tab+'"]').tap();
+          for(const y of [0,6,46,0]){
+            await page.evaluate(y=>window.scrollTo(0,y),y);
+            await page.waitForFunction(({tab,y})=>{
+              const panel=document.querySelector(".section.active");
+              const first=[...panel.children].find(el=>el.offsetHeight);
+              const edge=getComputedStyle(document.querySelector(".wrap"),"::after");
+              return panel.id===tab && scrollY===y &&
+                Math.abs(first.getBoundingClientRect().top-(24-y))<0.5 &&
+                (y>8 ? edge.backdropFilter.includes("blur") :
+                  edge.content==="none" && getComputedStyle(first).backdropFilter==="none");
+            },{tab,y},{timeout:3000});
+          }
+        }
+      }
     }finally{release();await context.close();}
   }
 }

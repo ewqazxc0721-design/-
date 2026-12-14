@@ -3,12 +3,13 @@
 .te-map-layout,#planMapContent:empty{display:grid;grid-template-columns:minmax(0,1fr) clamp(96px,30vw,160px);gap:10px;max-width:570px;margin:auto}
 #planMapContent:empty{padding-top:56px}
 #planMapContent:empty::before{content:"";width:100%;aspect-ratio:1/2;max-height:504px;background:var(--soft);border-radius:22px}
-#planContainer .day-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(60px,max-content);gap:5px 9px;align-items:center;min-height:0;padding:8px 12px}
+/* Both controls use the same 12px right inset. Longer labels grow to the left. */
+#planContainer .day-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(44px,max-content);gap:5px 9px;align-items:center;min-height:0;padding:8px 12px}
 #planContainer .day-row .day-item{grid-column:1/-1;min-width:0;width:auto;max-width:none;line-height:1.5;font-size:14px;word-break:normal;overflow-wrap:anywhere}
 #planContainer .day-row>.te-record-open{grid-column:1;grid-row:2;justify-self:start;max-width:none;min-height:44px;padding:8px 12px;margin:0;white-space:nowrap;font-size:12px}
-#planContainer .day-row>.check-btn{grid-column:2;grid-row:2;justify-self:center;flex-shrink:0;margin:0;width:44px;height:44px}
+#planContainer .day-row>.check-btn{grid-column:2;grid-row:2;justify-self:end;flex-shrink:0;margin:0;width:44px;height:44px}
 #planContainer .day-item.has-progress{grid-column:1;grid-row:1}
-#planContainer .day-row>.plan-progress-chip{grid-column:2;grid-row:1;place-self:end center;white-space:nowrap;font-variant-numeric:tabular-nums}
+#planContainer .day-row>.plan-progress-chip{grid-column:2;grid-row:1;place-self:end end;width:max-content;max-width:96px;overflow-wrap:anywhere;text-align:center;font-variant-numeric:tabular-nums}
 @media(max-width:600px){
 #plan .collapsible-card-head{align-items:center;gap:8px}
 #plan .collapsible-card-head h2{font-size:19px;min-width:0;line-height:1.35}
@@ -280,6 +281,10 @@ h2{
 body.standalone .wrap{
       padding-top:calc(env(safe-area-inset-top,0px) + 12px);
       padding-bottom:calc(env(safe-area-inset-bottom,0px) + 112px);
+    }
+/* Keep the first card clear of the Home Screen status bar. Scrolls away with the page. */
+body.ios-standalone .wrap{
+      padding-top:calc(env(safe-area-inset-top,0px) + 24px);
     }
 .collapsible-card-head{
       display:flex;

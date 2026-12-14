@@ -43,9 +43,29 @@ async function verify(browser,width){
     await click(".day-panel.active .check-btn");
     const aligned=await page.locator(".day-panel.active .plan-progress-chip").first().evaluate(chip=>{
       const a=chip.getBoundingClientRect(),b=chip.closest('.day-row').querySelector('.check-btn').getBoundingClientRect();
-      return Math.abs(a.x+a.width/2-b.x-b.width/2)<0.1&&a.bottom<b.top;
+      return Math.abs(a.right-b.right)<0.1&&a.bottom<b.top;
     });
     assert.ok(aligned,"progress above checkbox");
+    const centers=await page.evaluate(()=>{
+      const items=["不进行俯卧撑、引体向上或力竭训练","可轻松散步15-25分钟","胸、背、肩、髋轻度拉伸5-8分钟","未打卡","部分完成"];
+      const progressItems=[[1,1,"项"],[25,25,"分钟"],[8,8,"分钟"],[0,3,"组"],[100,120,"分钟"]]
+        .map(([completedAmount,targetAmount,unit],i)=>({planCheckKey:"d0_i"+i,completedAmount,targetAmount,unit}));
+      const fixture=document.createElement("div");
+      fixture.innerHTML=renderPlanDay({day:"周一",items},0,{activeDay:0,checks:{d0_i0:true,d0_i1:true,d0_i2:true},progressItems});
+      document.getElementById("planContainer").append(fixture);
+      const positions=[...fixture.querySelectorAll(".day-row")].map(row=>{
+        const box=sel=>row.querySelector(sel)?.getBoundingClientRect();
+        const check=box(".check-btn"),chip=box(".plan-progress-chip"),text=box(".day-item");
+        const x=check.x+check.width/2;
+        const right=row.getBoundingClientRect().right-parseFloat(getComputedStyle(row).borderRightWidth)-12;
+        if(Math.abs(check.right-right)>0.1)throw Error("Misplaced check button");
+        if(chip&&(Math.abs(chip.right-right)>0.1||chip.bottom>check.top||chip.left<text.right))throw Error("Misplaced progress label");
+        return x;
+      });
+      fixture.remove();
+      return positions;
+    });
+    assert.ok(centers.length===5&&Math.max(...centers)-Math.min(...centers)<0.1,"check centers at "+width+": "+centers);
     await click(".day-panel.active .check-btn");
     await click(".day-panel.active .te-record-open");
     await check(".te-sheet .te-head","h2",".te-close");

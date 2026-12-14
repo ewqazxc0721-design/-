@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.15-set-counter";
+    const APP_VERSION = "v2026.12.15-ios-inset-alignment";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",

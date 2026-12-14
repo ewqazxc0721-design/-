@@ -289,15 +289,17 @@ function getPlanChecks(){
   return safeJsonParse((window.TrainingRecordStorage || localStorage).getItem(PLAN_CHECKS_KEY), {}) || {};
 }
 
+function isIosDevice(){
+  return /iPad|iPhone|iPod/.test(navigator.userAgent || "") ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
 function isIosDayDockMode(){
   const tabsEl = $("dayTabs");
   if(!tabsEl) return false;
   const smallScreen = window.matchMedia ? window.matchMedia("(max-width: 480px)").matches : window.innerWidth <= 480;
-  const ua = navigator.userAgent || "";
-  const platform = navigator.platform || "";
-  const isiOS = /iPad|iPhone|iPod/.test(ua) || (platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const supportsTouchCallout = !!(window.CSS && CSS.supports && (CSS.supports("-webkit-touch-callout: none") || CSS.supports("-webkit-touch-callout", "none")));
-  return !!(smallScreen && isiOS && supportsTouchCallout);
+  return !!(smallScreen && isIosDevice() && supportsTouchCallout);
 }
 
 function getTodayPlanDayIndex(days = getPlanDays()){
@@ -442,16 +444,19 @@ function paintPageBackground(value){
 }
 
 function syncTopBlur(){
-  document.body.classList.toggle("has-page-scroll",window.scrollY>0);
+  // Ignore slight residual scrolling inside the extra iOS top spacing.
+  const threshold = document.body.classList.contains("ios-standalone") ? 8 : 0;
+  document.body.classList.toggle("has-page-scroll",window.scrollY>threshold);
 }
 
 function startTrainingPlanPreview(){
+  if(window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone === true){
+    document.body.classList.add("standalone");
+    if(navigator.standalone === true || isIosDevice()) document.body.classList.add("ios-standalone");
+  }
   syncTopBlur();
   window.addEventListener("scroll",syncTopBlur,{passive:true});
   window.addEventListener("pageshow",syncTopBlur);
-  if(window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone === true){
-    document.body.classList.add("standalone");
-  }
   paintPageBackground(localStorage.getItem(PAGE_BG_KEY));
   const tabs = $("dayTabs");
   const container = $("planContainer");
