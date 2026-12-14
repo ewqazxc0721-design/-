@@ -4,19 +4,19 @@
 button:is(:disabled,[aria-disabled=true]){opacity:.5;cursor:default;}
 button:focus-visible,[role="button"]:not(svg *):focus-visible{outline:3px solid #1678de;outline-offset:2px;}
 @media (hover:hover){
-button:where(:not(.tab,.day-tab)):enabled:hover{--edge:#35496642;}
+button:where(:not(.tab,.day-tab,.cp-tab)):enabled:hover{--edge:#35496642;}
 }
-button:where(:not(.tab,.day-tab)):enabled:active{
+button:where(:not(.tab,.day-tab,.cp-tab)):enabled:active{
       --depth:0 1px 2px #192d4514;
       scale:.965;
       transition-duration:.08s;
     }
 @media (prefers-reduced-motion:reduce){
-button:where(:not(.tab,.day-tab)):enabled:active{scale:1;}
-button:where(:not(.tab,.day-tab)){transition:none;}
+button:where(:not(.tab,.day-tab,.cp-tab)):enabled:active{scale:1;}
+button:where(:not(.tab,.day-tab,.cp-tab)){transition:none;}
 }
 @media (prefers-contrast:more){
-button:where(:not(.tab,.day-tab)){outline:1px solid currentColor;}
+button:where(:not(.tab,.day-tab,.cp-tab)){outline:1px solid currentColor;}
 }
 .day-row.search-hit{
       outline:2px solid rgba(59,130,246,.20);
@@ -1552,9 +1552,6 @@ input,
 .cp-head span,.cp-row span,.cp-box small,.cp-stack>small,#coachFocus small,.cp-empty{font-size:12px;color:var(--muted);line-height:1.6}
 .cp-head span{flex:none}
 #aiCoachPanelModal #closeAiCoachPanelBtn{margin:0!important;width:38px!important;height:38px;min-height:38px;display:grid;place-items:center;padding:0;background:#eef1f5;color:var(--night);flex:none}
-.cp-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:4px;background:#e9edf2;border-radius:36px;box-shadow:var(--glass-rim)}
-#aiCoachPanelModal .cp-nav button{font-size:14px;font-weight:600;min-height:40px;background:transparent;transition:transform .12s;padding:7px 5px;border:none;box-shadow:none;color:var(--muted)}
-#aiCoachPanelModal .cp-nav button[aria-pressed=true]{background:var(--dark-glass-surface);color:white;box-shadow:0 2px 5px #1f334432,inset 0 1px #ffffff57}
 #coachFocus{padding:0 5px;min-width:0}
 #coachFocus small{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;margin-top:7px}
 .cp-track{display:flex;background:#dfe5ec;overflow:hidden;height:5px;border-radius:10px;margin-top:7px}
@@ -1597,6 +1594,23 @@ input,
 .cp-table div{display:grid;grid-template-columns:.9fr 1fr 1.1fr 1.3fr;align-items:center;gap:4px;line-height:2.3;font-size:12px;border-top:1px solid #ecf0f4;font-variant-numeric:tabular-nums}
 .cp-table div>*:last-child{text-align:right}
 .cp-memo{margin-top:12px;background:#f2f5f8;border-radius:16px;padding:12px}
+.cp-week-preview,.cp-adjust-picker{width:100%;box-sizing:border-box;padding:14px}
+.cp-adjust-picker{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.cp-adjust-picker .cp-row{font-size:16px}
+.cp-swap-pair,.cp-plan-choices{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:8px}
+.cp-swap-pair{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);color:var(--muted)}
+#aiCoachPanelModal .cp-adjust-picker :is(button,select){min-width:0;min-height:44px;margin:0;padding:6px 8px;font-size:14px;line-height:1.2}
+#aiCoachPanelModal .cp-adjust-picker select{border-radius:99px;text-align:center;cursor:pointer;font-size:16px;background-color:#eef2f6}
+#aiCoachPanelModal .cp-adjust-picker [data-cp="dismiss-picker"]{width:44px;min-width:44px;font-size:20px}
+.cp-week-preview .cp-week-row>div{min-width:0}
+.cp-week-preview h3{margin-bottom:4px}
+.cp-week-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;border-top:1px solid #24334812;padding:9px 0;font-size:13px;line-height:1.42}
+.cp-week-row:first-of-type{margin-top:10px}
+.cp-week-row small,.cp-week-row s,.cp-week-row strong{display:block}
+.cp-week-row s{font-size:12px;color:#687585;margin-bottom:3px}
+.cp-week-row.changed strong,.cp-week-row.changed>small{color:#225f57;font-weight:650}
+.cp-week-preview .cp-actions{margin-top:8px}
+#aiCoachPanelModal .cp-week-preview .cp-actions button{min-height:44px;padding-inline:10px}
 .cp-box form{margin-top:14px}
 .cp-empty{padding:16px;text-align:center}
 #coachSaved{font-size:13px;color:#35776e}

@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.14-records";
+    const APP_VERSION = "v2026.12.14-coach-week";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -8698,10 +8698,10 @@
     });
 
     let coachBusy = false;
-    async function sendCharacterChat(){
+    async function sendCharacterChat(shortcut){
       if(coachBusy) return;
       coachBusy = true;
-      try{ await performCharacterChat(); }
+      try{ await performCharacterChat(shortcut); }
       catch(error){
         console.error("训练记录处理失败",error);
         appendCoachReply("处理失败，请核对训练记录和本机存储空间后再试。");
@@ -8747,18 +8747,21 @@
       setCharacterChatHistory([...getCharacterChatHistory(),{role:"assistant",content,...(receipt?{receipt}:{}),at:new Date().toISOString()}]);
     }
 
-    async function performCharacterChat(){
+    async function performCharacterChat(shortcut){
       const input = $("characterChatInput");
       const btn = $("sendCharacterChatBtn");
-      const text = String(input?.value || "").trim();
+      const text = String(shortcut ?? input?.value ?? "").trim();
       if(!text) return;
       const history = getCharacterChatHistory();
       const localMemo=!!window.CoachEngine?.memoryText(text);
       setCharacterChatHistory([...history, { role:"user", content:localMemo?"更新教练记忆":text, ...(localMemo?{localMemo:true}:{}), at:new Date().toISOString() }]);
       const permit=trainingRecords.begin();
-      const {action}=classifyCharacterTrainingIntent(text);
+      // A request to reorder unfinished workouts is a schedule operation.
+      // Resolve it before consuming any pending record or session command.
+      const weekRequest=!localMemo&&window.CoachEngine?.weekRequest?.(text,(new Date().getDay()+6)%7);
+      const {action}=weekRequest?{}:classifyCharacterTrainingIntent(text);
       const sessionCommand=!localMemo && ["start_training_session","finish_training_session","discard_training_session"].includes(action);
-      if(input)input.value="";
+      if(input&&shortcut==null)input.value="";
       if(btn)btn.disabled=true;
       if(sessionCommand){
         if(permit===null)return appendCoachReply("训练自动记录已关闭，请在计划页操作训练会话。");
@@ -8769,7 +8772,7 @@
           if(result.status==="not_found")return appendCoachReply("当前没有进行中的训练会话。");
         }
       }
-      const pendingPlanReply=localMemo||sessionCommand?null:trainingRecords.capture(permit,()=>handlePendingPlanReconciliationChatReply(text));
+      const pendingPlanReply=localMemo||weekRequest||sessionCommand?null:trainingRecords.capture(permit,()=>handlePendingPlanReconciliationChatReply(text));
       if(pendingPlanReply?.handled){
         setRecordProtocolLastDebug({
           rawModelOutput:"",
@@ -8790,7 +8793,7 @@
         return;
       }
       let route;
-      try{route=sessionCommand?null:await window.CoachRuntime?.route(text,permit);}
+      try{route=sessionCommand?null:await window.CoachRuntime?.route(text,permit,weekRequest);}
       catch(error){return appendCoachReply(error.name==="QuotaExceededError"?"本机空间不足，本次未能保存。":error.message||"请核对记录后重试。");}
       if(route?.reply)return appendCoachReply(route.reply,route.receipt);
       // A network failure may use local recognition. A failed commit must
@@ -9045,6 +9048,7 @@
         day_complete: '{"type":"day_complete","title":"今日训练完成","message":"","praise":"","warning":"","recovery":"","durationMs":5000}',
         weekly_analysis: '{"type":"weekly_analysis","title":"本周教练反馈","summary":"","progress":[],"problems":[],"next_week_advice":[],"coach_message":""}',
         next_week_plan: '{"type":"next_week_plan","title":"下周训练计划","plan":{"version":1,"days":[]},"changes":[],"reason":""}',
+        week_order: '{"type":"week_order","order":[2,1,3,4,5,6,7],"reason":""}',
         daily_adjust: '{"type":"daily_adjust","title":"今日训练调整","mode":"normal","message":"","adjustedItems":[],"warnings":[],"recovery":""}',
         natural_language_log: '{"type":"natural_language_log","formPatch":{},"confidence":"medium","missingFields":[],"message":""}',
         trend_analysis: '{"type":"trend_analysis","title":"AI 趋势观察","observations":[],"risks":[],"suggestions":[],"coach_message":""}',
@@ -9054,6 +9058,11 @@
       const taskRules = {
         exercise_completed: "如果 payload.encouragementContext 存在，可以结合计数器、今日体重、今日睡眠和当天计划进度给一句短鼓励；不要机械复述所有数据。",
         day_complete: "结合 payload.encouragementContext 的计数器、今日体重、今日睡眠、当天完成情况给收尾建议；睡眠差或体重持续偏低时优先提醒恢复和进食。",
+        week_order: [
+          "只重新排列本周现有的七个完整训练日。order 从周一到周日逐一填入原训练日编号，1代表原周一，7代表原周日。1到7必须各出现一次。",
+          "locked 为 true 的训练日保留原位。遵循用户指定的时间、休息和器材限制，尽量错开主要肌群相同的训练日。",
+          "禁止生成或修改训练动作、剂量、记录或下周模板。reason 用一句简短中文解释调整依据。没有可行调整时返回原顺序。"
+        ].join("\n"),
         daily_adjust: [
           "今日调整必须真的改变训练：adjustedItems 不能完整照抄原 items；至少减少、替换或重排 1 个动作。",
           "adjustedItems 只放最终执行动作文本数组，不要放对象、解释、原始计划或 Markdown。",
@@ -11372,27 +11381,30 @@
     }
 
     // Replace plans at fixed dates; performed training stays on the date it happened.
-    function applyWeeklyDayOrder(order){
+    function applyWeeklyDayOrder(order,options){
       const before=getPlanDays();
       if(!Array.isArray(order)||order.length!==before.length||new Set(order).size!==before.length||order.some(i=>!Number.isInteger(i)||i<0||i>=before.length))throw new Error('无效的星期顺序');
-      return applyWeeklyDayContents(order.map(i=>({...before[i],items:before[i].items.slice()})));
+      return applyWeeklyDayContents(order.map(i=>({...before[i],items:before[i].items.slice()})),options);
     }
 
-    function applyWeeklyDayContents(contents){
+    function applyWeeklyDayContents(contents,{weekOnly=false}={}){
       const before=getPlanDays();
       if(contents.length!==before.length)throw new Error('星期数量不匹配');
       const keys=[PLAN_TEMPLATE_KEY,TEMP_DAILY_PLAN_OVERRIDES_KEY,PLAN_CHECKS_KEY,PLAN_CHECK_META_KEY,DAILY_LOGS_KEY];
       window.TrainingCore?.persistBackup(localStorage,keys,'gain-plan-editor-v1-backup');
       trainingRecords.run(()=>{
+        const contentKey=day=>JSON.stringify([day.focus,day.items,day.moduleId,day.moduleName,day.moduleType,day.protein]);
         contents.forEach((source,i)=>{
           const target=before[i],next={...source,day:target.day,weekday:target.weekday};
-          if(JSON.stringify([target.focus,target.items,target.moduleId])===JSON.stringify([next.focus,next.items,next.moduleId]))return;
-          persistVisualPlanDay(i,next,'week',next.items.map(text=>target.items.indexOf(text)),target);
+          if(contentKey(target)===contentKey(next))return;
+          persistVisualPlanDay(i,next,weekOnly?'week_order':'week',next.items.map(text=>target.items.indexOf(text)),target);
         });
-        const template=getPlanTemplate();
-        template.modules=getWeeklyTrainingModules();
-        template.schedule={weekStart:getCurrentWeekRange().start,moduleOrder:contents.map((d,i)=>d.moduleId||`day-${i}`),updatedAt:new Date().toISOString()};
-        trainingRecords.save({[PLAN_TEMPLATE_KEY]:template});
+        if(!weekOnly){
+          const template=getPlanTemplate();
+          template.modules=getWeeklyTrainingModules();
+          template.schedule={weekStart:getCurrentWeekRange().start,moduleOrder:contents.map((d,i)=>d.moduleId||`day-${i}`),updatedAt:new Date().toISOString()};
+          trainingRecords.save({[PLAN_TEMPLATE_KEY]:template});
+        }
         trainingRecords.after("reload",()=>appState.load());
         queueAutoSync('本周训练模块顺序调整');
       });
@@ -11482,12 +11494,14 @@
           if(oldMeta[oldKey])meta[newKey]=oldMeta[oldKey];
         }
       });
-      const clean={day:day.day,weekday:original.weekday,focus:day.focus,items:day.items.slice(),protein:day.protein, moduleId:day.moduleId||original.moduleId||"",moduleName:day.moduleName||original.moduleName||"",moduleType:day.moduleType||original.moduleType||""};
+      const moving=scope==="week_order",fallback=moving?{}:original;
+      const clean={day:day.day,weekday:original.weekday,focus:day.focus,items:day.items.slice(),protein:day.protein,
+        moduleId:day.moduleId||fallback.moduleId||"",moduleName:day.moduleName||fallback.moduleName||"",moduleType:day.moduleType||fallback.moduleType||""};
       if(scope==='template' || scope==='base'){
         template.days[dayIndex]=clean;
         if(scope==='template' && clean.moduleId && Array.isArray(template.modules)){const module=template.modules.find(m=>m.id===clean.moduleId);if(module)Object.assign(module,{focus:clean.focus,items:clean.items.slice(),protein:clean.protein});}
       }
-      if(scope!=='base')overrides[String(dayIndex)]={...clean,source:'visual_plan_editor',message:'网页内编辑',createdAt:overrides[String(dayIndex)]?.createdAt||now,updatedAt:now,weekStart};
+      if(scope!=='base')overrides[String(dayIndex)]={...clean,source:moving?'coach_week_order':'visual_plan_editor',message:moving?'本周顺序调整':'网页内编辑',createdAt:overrides[String(dayIndex)]?.createdAt||now,updatedAt:now,weekStart};
       if(prior){
         const idMap=new Map(),oldProgress=prior.planProgressItems||[];
         const progress=day.items.map((text,i)=>{
@@ -11516,7 +11530,8 @@
         if(window.TrainingCore)window.TrainingCore.rebuildSetProgress(logs[date]);
         window.TrainingCore?.projectWeek({[date]:logs[date]},checks,meta,recordWeekDates());
       }
-      const writes={ [PLAN_TEMPLATE_KEY]:template,[TEMP_DAILY_PLAN_OVERRIDES_KEY]:overrides,[PLAN_CHECKS_KEY]:checks,[PLAN_CHECK_META_KEY]:meta,[DAILY_LOGS_KEY]:logs };
+      const writes={ [TEMP_DAILY_PLAN_OVERRIDES_KEY]:overrides,[PLAN_CHECKS_KEY]:checks,[PLAN_CHECK_META_KEY]:meta,[DAILY_LOGS_KEY]:logs };
+      if(scope==='template'||scope==='base')writes[PLAN_TEMPLATE_KEY]=template;
       if(window.TrainingCore){
         window.TrainingCore.persistBackup(localStorage,[PLAN_TEMPLATE_KEY,TEMP_DAILY_PLAN_OVERRIDES_KEY,PLAN_CHECKS_KEY,PLAN_CHECK_META_KEY,DAILY_LOGS_KEY],'gain-plan-editor-v1-backup');
       }
@@ -12004,6 +12019,12 @@
         target.focus({ preventScroll:true });
         select(target);
       });
+      function resize(){
+        if(pointer&&Math.abs(root.getBoundingClientRect().width-pointer.metrics.width)>0.5)finish(false);
+        sync();
+      }
+      if(typeof ResizeObserver==="function")new ResizeObserver(resize).observe(root);
+      else window.addEventListener("resize",resize);
       window.addEventListener("blur", () => finish(false));
       return { sync, cancel:() => finish(false), measure };
     }
@@ -12025,19 +12046,6 @@
         allowVerticalScroll:true
       });
       layoutNavigation();
-      if(typeof ResizeObserver === "function"){
-        const observer = new ResizeObserver(entries => {
-          for(const { target } of entries){
-            const dock = target === tabs ? mainDock : dayDock;
-            dock.cancel();
-            dock.sync();
-          }
-        });
-        observer.observe(tabs);
-        observer.observe(days);
-      }else{
-        window.addEventListener("resize", layoutNavigation);
-      }
     }
 
     let renderedPlanDays = [];
@@ -12969,8 +12977,8 @@
             ...source,
             day: source.day || base.day || `第${index + 1}天`,
             weekday: source.weekday || base.weekday || "",
-            focus: source.focus || base.focus || "",
-            protein: source.protein || base.protein || "",
+            focus: source.source==="coach_week_order" ? source.focus : source.focus || base.focus || "",
+            protein: source.source==="coach_week_order" ? source.protein : source.protein || base.protein || "",
             items,
             isTemporary: !!override,
             baseItems: normalizeItems(base.items),

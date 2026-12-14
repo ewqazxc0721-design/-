@@ -163,6 +163,10 @@ Primary tests:
 
 ### character-chat-and-ai-coach
 
+The three modes in the coach panel use the same liquid dock as the main navigation. In chat, “把周三和周五对调” swaps two days and “帮我重排本周训练顺序” requests a complete seven-day preview. The plan shortcut also offers a weekday picker. DeepSeek can only suggest a permutation of the current week. Direct swaps and explicit orders work offline. The local scheduler can suggest an order for an unconstrained request.
+
+Only “应用到本周” writes the temporary overrides. The app checks the preview against the week, live schedule and workout progress at confirmation. It keeps started days fixed and preserves the long-term template. Run `.agents/scripts/verify-coach-controls-browser.js` with the site URL and `chrome` or `webkit` to check these paths and the dock gestures.
+
 Role chat combines visible character replies with hidden record capture. Coach context includes today's metrics, counter, sleep, plan state, and saved feedback. Hidden protocol content must not leak into the chat bubble.
 
 Regression risks:

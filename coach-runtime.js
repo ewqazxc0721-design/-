@@ -81,7 +81,7 @@ window.CoachRuntime = (function(E,C){
     if(stream){body.stream=true;body.stream_options={include_usage:true};}
     const serialized=JSON.stringify(body);
     const key=url+"\n"+serialized;
-    const reusable=["weekly_analysis","trend_analysis","next_week_plan","daily_adjust"].includes(task);
+    const reusable=["weekly_analysis","trend_analysis","next_week_plan","daily_adjust","week_order"].includes(task);
     const previous=cache.get(key);
     if(reusable&&previous&&Date.now()-previous.time<180000){
       ledger(priceKey(),u=>u.cacheHits++);return {ok:true,json:async()=>previous.data};
@@ -137,8 +137,10 @@ window.CoachRuntime = (function(E,C){
     }
     return commit(E.transact(s.logs,cmd,ref,date));
   }
-  function route(text,permit=trainingRecords.begin()){
-    const s=state(),cmd=E.parse(text,s.library),ref=read(refKey(),null);
+  function route(text,permit=trainingRecords.begin(),week=E.weekRequest(text,(new Date().getDay()+6)%7)){
+    const s=state();
+    if(week&&window.CoachPanel)return window.CoachPanel.adjustWeek(text,s,week);
+    const cmd=E.parse(text,s.library),ref=read(refKey(),null);
     if(cmd.kind==="clarify")return {reply:cmd.reply};
     if(cmd.kind==="memory"){
       saveMemory(cmd.value);return {reply:"已记住。你可以在记忆页编辑或删除。"};

@@ -78,9 +78,12 @@
       $('pe-status').textContent=scope==='template'?'已保存本周当天，并更新后续周模板':'已保存，本周当天的动作和顺序持续生效';
     }catch(error){$('pe-status').textContent=`保存失败，修改仍保留：${error.message}`;}
   }
+  function commitWeeklyChange(action){
+    if([...drafts.values(),current].some(d=>d?.dirty))throw Error('请先保存或放弃计划管理中的未保存修改，再调整本周顺序。');
+    action();drafts.clear();current=null;renderPlan();updateSummary();
+  }
   function finishWeeklyChange(action){
-    if([...drafts.values(),current].some(d=>d?.dirty)){alert('请先保存或放弃计划管理中的未保存修改，再调整本周顺序。');renderWeeklySchedule();return;}
-    try{action();drafts.clear();current=null;renderPlan();updateSummary();}
+    try{commitWeeklyChange(action);}
     catch(error){alert('本周编排未保存：'+error.message);renderWeeklySchedule();}
   }
   function moveWeekDay(from,to){
@@ -106,7 +109,9 @@
   }
   $('weeklyScheduleCollapseBtn').onclick=()=>{const open=$('weeklyScheduleBody').hidden;$('weeklyScheduleBody').hidden=!open;$('weeklyScheduleCollapseBtn').setAttribute('aria-expanded',String(open));$('weeklyScheduleCollapseBtn').textContent=open?'收起':'展开';if(open)renderWeeklySchedule();};
   $('pe-original-modules').onclick=()=>{if(confirm('将本周编排恢复为胸、背、姿态恢复、腿与核心、肩、手臂与腹、完全休息。已记录的实际训练不会删除。'))finishWeeklyChange(()=>{const days=getPlanDays(),modules=getWeeklyTrainingModules(),ids=['chest_strength','back_strength','posture_recovery','legs_core','shoulder_focus','arms_core','full_rest'];applyWeeklyDayContents(days.map((d,i)=>{const m=modules.find(m=>m.id===ids[i]);return {...d,moduleId:m.id,moduleName:m.name,moduleType:m.type,focus:m.focus,items:m.items.slice(),protein:m.protein};}));});};
-  window.PlanEditor={save,refresh:load};
+  window.PlanEditor={save,refresh:load,
+    applyWeekOrder:order=>commitWeeklyChange(()=>applyWeeklyDayOrder(order,{weekOnly:true}))
+  };
   fields.forEach(id=>$(id)?.addEventListener('input',dirty));
   $('savePlanDayBtn').onclick=save;
   window.addEventListener('beforeunload',e=>{if([...drafts.values(),current].some(d=>d?.dirty)){e.preventDefault();e.returnValue='';}});

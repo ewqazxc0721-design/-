@@ -12,21 +12,21 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="format-detection" content="telephone=no" />
 
-  <link rel="preload" href="./training-app.js?v=13" as="script" fetchpriority="low" />
+  <link rel="preload" href="./training-app.js?v=14" as="script" fetchpriority="low" />
   <script id="trainingRuntimeAssets" type="application/json">
     {
-      "styles": ["./training-enhancements.css?v=4","./exercise-media.css?v=4","./plan-editor.css?v=6","./training-app.css?v=8"],
+      "styles": ["./training-enhancements.css?v=4","./exercise-media.css?v=4","./plan-editor.css?v=6","./training-app.css?v=9"],
       "scripts": [
-        "./training-feature-shell.js?v=6",
+        "./training-feature-shell.js?v=7",
         "./training-core.js?v=20261110-sets2",
         "./training-records.js?v=1",
-        "./training-app.js?v=13",
+        "./training-app.js?v=14",
         "./training-ui.js?v=9",
-        "./coach-engine.js?v=3",
-        "./coach-runtime.js?v=3",
-        "./coach-panel.js?v=2",
+        "./coach-engine.js?v=4",
+        "./coach-runtime.js?v=4",
+        "./coach-panel.js?v=3",
         "./exercise-media.js?v=2",
-        "./plan-editor-ui.js?v=4"
+        "./plan-editor-ui.js?v=5"
       ]
     }
   </script>
@@ -95,7 +95,7 @@ user-select:none;
 touch-action:manipulation;
 cursor:pointer;
 }
-button:where(:not(.tab,.day-tab,.ai-coach-avatar)), :where([role="button"]:not(svg *)){
+button:where(:not(.tab,.day-tab,.cp-tab,.ai-coach-avatar)), :where([role="button"]:not(svg *)){
 --surface:rgba(255,255,255,.82);
 --rim:var(--glass-rim);
 --depth:0 2px 5px #172e480d,0 4px 10px #172e4808;
@@ -506,7 +506,7 @@ white-space:normal;
       --dock-edge:max(14px,env(safe-area-inset-left),env(safe-area-inset-right),calc((100% - 604px) / 2));
       --dock-bottom:max(12px,env(safe-area-inset-bottom));
     }
-    .tabs, .day-tabs, .ai-coach-avatar {
+    .tabs, .day-tabs, .cp-nav, .ai-coach-avatar {
       box-sizing:border-box;
       border:0;
       border-radius:999px;
@@ -515,7 +515,7 @@ white-space:normal;
       -webkit-backdrop-filter:blur(14px) saturate(185%);
       backdrop-filter:blur(14px) saturate(185%);
     }
-    .tabs, .day-tabs {
+    .tabs, .day-tabs, .cp-nav {
       --inset:5px;
       display:flex;
       align-items:stretch;
@@ -544,7 +544,12 @@ white-space:normal;
       box-shadow:var(--glass-rim),0 0 0 .5px #26375421,0 3px 12px #16304b0c;
       background-color:#eef2f6;
     }
-    .tab, .day-tab {
+    .cp-nav {
+      position:relative;
+      height:54px;
+      touch-action:none;
+    }
+    .cp-tab, .tab, .day-tab {
       display:grid;
       place-items:center;
       position:relative;
@@ -573,11 +578,11 @@ white-space:normal;
     .day-tab-content, .day-tab-label { display:block; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
     .tab-content { display:grid; justify-items:center; gap:3px; font-size:11px; }
     .tab-icon { display:block; width:24px; height:24px; }
-    .tab-content, .day-tab-content {
+    .cp-tab > span, .tab-content, .day-tab-content {
       pointer-events:none;
       transition:transform .26s var(--glass-spring);
     }
-    [data-lens], :is(.tabs,.day-tabs):not(.ready) .active {
+    [data-lens], :is(.tabs,.day-tabs,.cp-nav):not(.ready) .active {
       border-radius:999px;
       background:var(--dark-glass-surface);
       box-shadow:inset 0 1px 1px #ffffff63,inset 0 -1px 1px #0b172845,
@@ -596,10 +601,10 @@ white-space:normal;
     .day-tabs.ready > [data-lens] { transition-duration:.09s; }
     .day-tabs.tracking > [data-lens], .dragging > [data-lens], .day-tab { transition:none; }
     .tracking > [data-lens] { background-color:#263244; }
-    :is(.tabs,.day-tabs):not(.tracking) .active, .tracking .preview { color:white; }
-    .tabs.tracking > .preview > span { transform:scale(1.04); }
+    :is(.tabs,.day-tabs,.cp-nav):not(.tracking) .active, .tracking .preview { color:white; }
+    :is(.tabs,.cp-nav).tracking > .preview > span { transform:scale(1.04); }
     .dragging > button { transition:none; }
-    .tab:focus-visible, .day-tab:focus-visible { outline:2px solid #1686ff; outline-offset:-2px; }
+    .cp-tab:focus-visible, .tab:focus-visible, .day-tab:focus-visible { outline:2px solid #1686ff; outline-offset:-2px; }
     .ai-coach-pet {
       position:fixed;
       z-index:86;
@@ -625,15 +630,15 @@ white-space:normal;
       .tab-icon { width:22px; height:22px; }
     }
     @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
-      .tabs, .ai-coach-avatar { background-color:#f5f8fc; }
+      .tabs, .cp-nav, .ai-coach-avatar { background-color:#f5f8fc; }
     }
     @media (prefers-reduced-transparency:reduce), (prefers-contrast:more) {
-      .tabs, .day-tabs, .ai-coach-avatar { background-color:#f1f5f9; }
+      .tabs, .day-tabs, .cp-nav, .ai-coach-avatar { background-color:#f1f5f9; }
       :root { --dark-glass-surface:#1f2937; }
     }
     @media (prefers-reduced-motion:reduce) {
-      .day-tabs.ready:not(.tracking) .day-strip, .ready > [data-lens], .day-tabs.ready > [data-lens], .tab, .day-tab, .tab-content, .day-tab-content, .ai-coach-avatar { transition:none; }
-      .tabs.tracking > .preview > span { transform:none; }
+      .day-tabs.ready:not(.tracking) .day-strip, .ready > [data-lens], .day-tabs.ready > [data-lens], .tab, .day-tab, .cp-tab, .cp-tab > span, .tab-content, .day-tab-content, .ai-coach-avatar { transition:none; }
+      :is(.tabs,.cp-nav).tracking > .preview > span { transform:none; }
     }
 
     #trainingStartupStatus:not([hidden]) {position:fixed;bottom:112px;left:50%;transform:translateX(-50%);z-index:30;border-radius:20px;font-size:13px;padding:8px 16px;color:white;background:var(--dark-glass-surface)}
@@ -977,8 +982,8 @@ function getPlanDays(){
       ...override,
       day: override.day || day.day,
       weekday: override.weekday || day.weekday,
-      focus: override.focus || day.focus,
-      protein: override.protein || day.protein,
+      focus: override.source==="coach_week_order" ? override.focus : override.focus || day.focus,
+      protein: override.source==="coach_week_order" ? override.protein : override.protein || day.protein,
       isTemporary: true,
       baseItems: day.items || [],
       baseFocus: day.focus || "",

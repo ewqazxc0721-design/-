@@ -309,9 +309,94 @@
     return {context:{today,current:data.current,previous:data.previous,actions:data.actions.filter(a=>!names.length||a.key===names[0].exerciseKey).slice(0,8),
       body:data.body.slice(0,14),links:data.links,session:session?{day:session.dayIndex,startedAt:session.startedAt}:null}};
   }
+  // Each destination points to one original weekday (Monday = 0).
+  const weekdayNames=["周一","周二","周三","周四","周五","周六","周日"];
+  function weekRequest(text,today){
+    if(memoryText(text))return null;
+    const raw=String(text||"").normalize("NFKC").replace(/(?:星期|礼拜)/g,"周").replace(/周天/g,"周日");
+    const t=raw.replace(/\s+/g,"");
+    const weekly=/(?:本|这|这个|下个?|上个?|下一|上一|整|全|一)周(?![一二三四五六日1-7])|七天|7天/.test(t);
+    if(/完成顺序|顺序(?:是什么|是怎样|如何查看|查询|不变)|动作顺序|假设|举例/.test(t))return null;
+    const names=t.match(/周[一二三四五六日1-7]|今天|明天|后天/g)||[];
+    const index=x=>(Number(x)||"一二三四五六日".indexOf(x)+1)-1;
+    const days=names.map(token=>token[0]==="周"?index(token[1]):today+["今天","明天","后天"].indexOf(token));
+    const swap=/对调|调换|互换|互调|交换|换一下|换一换|换个位置|换到|换成|调一下顺序|换个顺序/.test(t);
+    const move=/挪到|挪至|移到|移至|移动到|提前到|推迟到|延后到|顺延到|调到|改到|放到/.test(t);
+    const arrange=/重排|重新(?:排|安排|编排|规划)|排序|排一下|编排|顺序|调整|换一下|调一下|排布|安排一下/.test(t);
+    const rest=days.length===1&&/(?:周[一二三四五六日1-7]|今天|明天|后天)(?:我|要|想|希望|安排|改成|改为|换成|只能|临时)*(?:休息|没空|没时间|出差|有事|不能练|不训练)/.test(t)&&!/休息了|休息吗|休息多久|休息几|休息[0-9]|休息多长|休息时间/.test(t);
+    if(!(days.length>=2&&(swap||move||arrange))&&!(weekly&&arrange)&&!rest)return null;
+    if(/(?:下|上)(?:一|个)?周/.test(t)||days.some(x=>x<0||x>6))return {error:"只能调整本周一至周日，请选择本周的日期。"};
+    if(/(?:不要|不用|别|不想|取消)(?:再|帮我|给我)?(?:改|调|换|动|重排|交换|对调|本周|这周)|取消.*(?:调换|互换|重排|调整)/.test(t))
+      return {error:"已保留原安排，本周计划未变。"};
+    // Only read a sequence in a scheduling request. A list of reps is a training record.
+    const sequence=raw.match(/(?:周?[一二三四五六日1-7]\s*(?:[、,\/→>\-]\s*|\s+)){2,}周?[一二三四五六日1-7]/);
+    if(sequence&&arrange){
+      const order=sequence[0].match(/[一二三四五六日1-7]/g).map(index);
+      if(order.length!==7)return {error:"请按周一至周日给出完整的七天顺序，每天一次。"};
+      return {order,reason:"按指定的周一至周日顺序排列。"};
+    }
+    const order=weekdayNames.map((_,i)=>i);
+    if(days.length===2&&(swap||move)){
+      const [a,b]=days;
+      if(a===b)return {error:"请选择两个不同的训练日。"};
+      if(move&&!swap)order.splice(b,0,...order.splice(a,1));
+      else [order[a],order[b]]=[b,a];
+      return {order,reason:move&&!swap?"移动训练日，其间的安排依次顺移。":"两天互换，其余日期保持原样。"};
+    }
+    if(days.length>=7)return {order:days,reason:"按指定的周一至周日顺序排列。"};
+    if(rest)return {rest:days[0]};
+    if(days.length>=3&&/顺序|按|依次/.test(t))return {error:"请按周一至周日给出完整的七天顺序，每天一次。"};
+    if(swap&&days.length<2)return {error:"请说明要交换哪两天，例如“周三和周五对调”。"};
+    return {suggest:true,days};
+  }
+  function checkWeekOrder(order,locked){
+    if(!Array.isArray(order)||order.length!==7||new Set(order).size!==7||!order.every(i=>Number.isInteger(i)&&i>=0&&i<7))
+      return "需要完整的七天顺序，每天只能出现一次。原计划未变。";
+    const blocked=order.findIndex((source,i)=>locked[i]&&source!==i);
+    if(blocked>=0)return weekdayNames[blocked]+"已有训练进度或会话，已保留原安排。请只调整尚未开始的日期。";
+    if(order.every((source,i)=>source===i))return "本周已经是这个顺序，无需更改。";
+    return "";
+  }
+
+  function weekProfile(days,library){
+    return days.map(day=>{
+      const label=[day.moduleName,day.focus].filter(Boolean).join(" ");
+      const rest=day.moduleType==="rest"||/完全休息|休息日|^休息$/.test(label);
+      const muscles=new Set();
+      if(!rest)for(const text of day.items){
+        if(/^(?:热身|放松|记录|拉伸|休息)/.test(text))continue;
+        for(const a of identify(text,library))for(const key of list(a.primaryMuscles))muscles.add(key);
+      }
+      return {rest,muscles:[...muscles]};
+    });
+  }
+
+  // At most 7! arrangements. Minimize adjacent muscle overlap, then prefer
+  // the smallest change in weekday positions. Previously started days are fixed.
+  function localWeekOrder(profiles,locked){
+    const slots=profiles.map((_,i)=>i),order=[],used=new Set();
+    const overlap=profiles.map(x=>profiles.map(y=>x.muscles.filter(m=>y.muscles.includes(m)).length));
+    let best=null,cost=Infinity;
+    function search(i,score){
+      if(score>=cost)return;
+      if(i===slots.length){
+        if(order.some((x,k)=>k!==x)){best=order.slice();cost=score;}
+        return;
+      }
+      for(const source of slots){
+        if(used.has(source)||source!==i&&(locked[i]||locked[source]))continue;
+        order[i]=source;used.add(source);
+        search(i+1,score+(i?overlap[order[i-1]][source]*100:0)+Math.abs(source-i));
+        used.delete(source);
+      }
+    }
+    search(0,0);
+    return best;
+  }
+
   function policy(task,settings){
     const pro=["weekly_analysis","next_week_plan","trend_analysis","review"].includes(task);
-    const think=pro||task==="correction"||task==="daily_adjust";
+    const think=pro||task==="correction"||task==="daily_adjust"||task==="week_order";
     const model=settings.autoModel===false?settings.model:pro?"deepseek-v4-pro":"deepseek-flash";
     return {model,thinking:{type:think?"enabled":"disabled"},...(think?{reasoning_effort:task==="next_week_plan"?"max":pro?"high":"low"}:{})};
   }
@@ -322,6 +407,6 @@
     const cached=Math.min(input,Math.max(0,Number(usage.prompt_cache_hit_tokens)||0));
     return ((input-cached)*(pro?9:2)+cached*(pro ? .30 : .04)+out*(pro?27:8))/1e6;
   }
-  return {shift,dateFrom,explicitDate,memoryText,supported,attach,countFact,signature,parse,transact,analyses,query,policy,cost,identify,recalc};
+  return {weekRequest,weekProfile,localWeekOrder,checkWeekOrder,weekdayNames,shift,dateFrom,explicitDate,memoryText,supported,attach,countFact,signature,parse,transact,analyses,query,policy,cost,identify,recalc};
 });
 

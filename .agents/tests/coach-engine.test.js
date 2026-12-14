@@ -94,3 +94,34 @@ test("memory content cannot be mistaken for a set correction",()=>{
   assert.equal(E.memoryText("帮我记住：我家只有哑铃"),"我家只有哑铃");
   assert.equal(E.memoryText("刚才无法记住"),"");
 });
+test("weekly chat distinguishes swaps, moves, rest and explicit weekday order",()=>{
+  const read=text=>E.weekRequest(text,1);
+  const swap=[0,4,2,3,1,5,6];
+  for(const s of ["周二和周五对调一下","把星期二的训练换到星期五","换一下今天和周五","把周二和周五换一下顺序","本周顺序改成 1 5 3 4 2 6 7","本周重新排为一、五、三、四、二、六、日"]){
+    assert.deepEqual(read(s)?.order,swap,s);
+  }
+  assert.deepEqual(read("把周二挪到周五")?.order,[0,2,3,4,1,5,6]);
+  assert.deepEqual(read("周五提前到周二")?.order,[0,4,1,2,3,5,6]);
+  assert.equal(read("明天想休息")?.rest,2);
+  assert.equal(read("帮我重新编排本周未完成的训练")?.suggest,true);
+  assert.equal(read("帮我重排这周训练顺序，周五不要安排腿")?.suggest,true);
+  assert.match(E.weekRequest("今天和明天互换",6).error,/本周/);
+});
+test("weekly intent leaves single-day edits, exercise records and schedule questions alone",()=>{
+  for(const s of ["帮我调整本周三的训练，只有25分钟","本周我练了7组引体，7、6、5、4、3、2、1","本周的训练顺序是什么","周三休息了","本周做完了，周五和周日的完成顺序是什么","今天休息90秒","我本周想调整今天的动作顺序","记住我周三想休息","本周三做了3组深蹲"]){
+    assert.equal(E.weekRequest(s,0),null,s);
+  }
+  for(const s of ["下周二和周五对调","别调整本周训练顺序","把周二和周二互换","本周顺序改成1、2、3、4、5、6、7、1","本周顺序改成3、4、5"]){
+    assert.ok(E.weekRequest(s,0)?.error,s);
+  }
+});
+test("weekly permutation never drops training days or moves a protected session",()=>{
+  const locked=[true,false,false,false,false,false,true];
+  const profiles=["a","a","b","b","c","c",""].map(m=>({muscles:m?[m]:[]}));
+  const order=E.localWeekOrder(profiles,locked);
+  assert.equal(E.checkWeekOrder(order,locked),"");
+  assert.equal(order[0],0);
+  assert.equal(order[6],6);
+  assert.equal(order.some((i,k)=>k&&profiles[i].muscles.includes(profiles[order[k-1]].muscles[0])),false);
+  for(const invalid of [null,[],[1,0,2,3,4,5,6],[0,0,1,2,3,4,6],[0,2,1,3,4,5,7],[0,1,2,3,4,5,6],[0,1,2,3,"5",4,6]])assert.ok(E.checkWeekOrder(invalid,locked));
+});
