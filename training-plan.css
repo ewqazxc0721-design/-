@@ -3,10 +3,12 @@
 .te-map-layout,#planMapContent:empty{display:grid;grid-template-columns:minmax(0,1fr) clamp(96px,30vw,160px);gap:10px;max-width:570px;margin:auto}
 #planMapContent:empty{padding-top:56px}
 #planMapContent:empty::before{content:"";width:100%;aspect-ratio:1/2;max-height:504px;background:var(--soft);border-radius:22px}
-#planContainer .day-row{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:5px 9px;align-items:center;min-height:0;padding:8px 12px}
+#planContainer .day-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(60px,max-content);gap:5px 9px;align-items:center;min-height:0;padding:8px 12px}
 #planContainer .day-row .day-item{grid-column:1/-1;min-width:0;width:auto;max-width:none;line-height:1.5;font-size:14px;word-break:normal;overflow-wrap:anywhere}
 #planContainer .day-row>.te-record-open{grid-column:1;grid-row:2;justify-self:start;max-width:none;min-height:44px;padding:8px 12px;margin:0;white-space:nowrap;font-size:12px}
-#planContainer .day-row>.check-btn{grid-column:2;grid-row:2;justify-self:end;flex-shrink:0;margin:0;width:44px;height:44px}
+#planContainer .day-row>.check-btn{grid-column:2;grid-row:2;justify-self:center;flex-shrink:0;margin:0;width:44px;height:44px}
+#planContainer .day-item.has-progress{grid-column:1;grid-row:1}
+#planContainer .day-row>.plan-progress-chip{grid-column:2;grid-row:1;place-self:end center;white-space:nowrap;font-variant-numeric:tabular-nums}
 @media(max-width:600px){
 #plan .collapsible-card-head{align-items:center;gap:8px}
 #plan .collapsible-card-head h2{font-size:19px;min-width:0;line-height:1.35}
@@ -42,7 +44,7 @@ body{
       overscroll-behavior-y:contain;
       touch-action:manipulation;
     }
-.te-record-open,.exercise-media-toggle,.exercise-media-choices button[aria-pressed=true],
+.exercise-media-toggle,.exercise-media-choices button[aria-pressed=true],
     .te-muscle-list button[aria-pressed=true],.te-block-actions button[aria-pressed=true]{
       --surface:rgba(207,239,228,.68);
       --edge:#22846838;
@@ -244,9 +246,8 @@ h2{
       display:inline-flex;
       align-items:center;
       min-height:24px;
-      margin-top:6px;
       border-radius:999px;
-      padding:3px 9px;
+      padding:3px 6px;
       font-size:12px;
       font-weight:800;
       color:#1f2937;
@@ -392,12 +393,6 @@ body.standalone .wrap{
       }
 .day-item{
         padding-right:2px;
-      }
-.plan-progress-chip{
-        display:inline-flex;
-        width:max-content;
-        margin:6px 0 0;
-        vertical-align:middle;
       }
 .greenbox,
       .softbox,

@@ -184,19 +184,20 @@
     if(!p)throw new Error('找不到该动作的计划记录，请重新打开计划');
     if(!list(specs).length)throw new Error('该计划没有可记录的动作');
     log.exerciseEntries=list(log.exerciseEntries);log.schemaVersion=Math.max(3,Number(log.schemaVersion)||0);
-    p.simpleSetTargets=specs.map(s=>({exerciseKey:s.action.exerciseKey,groups:s.plannedGroups}));
+    p.simpleSetTargets=specs.map(s=>({exerciseKey:s.action.exerciseKey,groups:s.plannedGroups,occurrence:s.occurrence||0}));
     p.setRecordManaged=true;p.setRecordBaseAmount=0;p.groupRecordUpdatedAt=now;p.updatedAt=now;
     for(const spec of specs){
       const a=spec.action;
       if(!a?.exerciseKey||!Number.isInteger(spec.plannedGroups)||spec.plannedGroups<1)throw new Error('计划组数无效');
-      let entries=log.exerciseEntries.filter(e=>e.planItemId===itemId&&e.exerciseKey===a.exerciseKey);
+      const occurrence=spec.occurrence||0;
+      let entries=log.exerciseEntries.filter(e=>e.planItemId===itemId&&e.exerciseKey===a.exerciseKey&&(e.occurrence||0)===occurrence);
       const existing=entries.flatMap(e=>activeSets(e).filter(s=>s.phase!=='warmup'));
       const count=complete?Math.max(spec.plannedGroups,existing.length):Number(spec.count);
       if(!Number.isInteger(count)||count<0||count>200)throw new Error('组数请输入 0–200 的整数');
       if(entries.some(e=>list(e.sets).some(s=>s.conflictVersions)))throw new Error('该动作存在同步冲突，请先在历史记录中处理');
       if(!entries.length){
-        const id='plan_groups_'+log.date+'_'+encodeURIComponent(itemId)+'_'+encodeURIComponent(a.exerciseKey);
-        entries=[{id,exerciseKey:a.exerciseKey,displayNameSnapshot:a.displayName,mode:a.recordingMode||'reps',laterality:a.laterality||'bilateral',planItemId:itemId,planCheckKey:p.planCheckKey,planText:p.snapshotItemText,source,sets:[],createdAt:now}];
+        const id='plan_groups_'+log.date+'_'+encodeURIComponent(itemId)+'_'+encodeURIComponent(a.exerciseKey)+(occurrence?'_part_'+occurrence:'');
+        entries=[{id,occurrence,exerciseKey:a.exerciseKey,displayNameSnapshot:a.displayName,mode:a.recordingMode||'reps',laterality:a.laterality||'bilateral',planItemId:itemId,planCheckKey:p.planCheckKey,planText:p.snapshotItemText,source,sets:[],createdAt:now}];
         log.exerciseEntries.push(entries[0]);
       }
       const rows=entries.flatMap(e=>list(e.sets).filter(s=>s.phase!=='warmup').map(s=>({e,s}))),active=rows.filter(({s})=>s.status==='completed'&&!s.deletedAt);
@@ -226,7 +227,7 @@
   function planGroups(log,p){
     const entries=list(log.exerciseEntries).filter(e=>e.planItemId===p.itemId);
     return list(p.simpleSetTargets).map(target=>{
-      const matching=entries.filter(e=>e.exerciseKey===target.exerciseKey);
+      const matching=entries.filter(e=>e.exerciseKey===target.exerciseKey&&(e.occurrence||0)===(target.occurrence||0));
       let actual=0,accepted=0;
       for(const e of matching){
         const groups=projection(e).groups;

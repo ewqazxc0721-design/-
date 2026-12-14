@@ -309,7 +309,7 @@ function getTodayPlanDayIndex(days = getPlanDays()){
 
 function renderPlanProgressChip(progress){
   if(!progress || !Number(progress.targetAmount)) return "";
-  const completed = Number(progress.completedAmount || 0);
+  const completed = Math.round(Number(progress.completedAmount || 0)*10)/10;
   const target = Number(progress.targetAmount || 0);
   if(!completed && progress.status !== "completed") return "";
   return `<div class="plan-progress-chip">${escapeHtml(`${completed}/${target}${progress.unit || "项"}`)}</div>`;
@@ -390,10 +390,12 @@ function renderPlanDay(d, dayIndex, model){
     const guideActive = guideItem && item === guideItem && d.day === guideDay;
     const progress = progressItems.find(entry => entry?.planCheckKey === key)
       || progressItems.find(entry => entry?.snapshotItemText === item);
+    const chip = renderPlanProgressChip(progress);
     return `
       <div class="day-row guide-clickable ${done ? "done" : ""} ${hit ? "search-hit" : ""} ${guideActive ? "guide-active" : ""}" data-guide-open="${dayIndex}" data-guide-item="${escapeHtml(item)}" data-guide-day="${escapeHtml(d.day)}">
-        <div class="day-item">${escapeHtml(item)}${renderPlanProgressChip(progress)}</div>
-        <button class="te-record-open" type="button" data-te="open-plan" data-day="${dayIndex}" data-text="${escapeHtml(item)}" data-item="${key}">记录组数</button>
+        <div class="day-item${chip ? ' has-progress' : ''}">${escapeHtml(item)}</div>
+        ${chip}
+        <button class="btn-outline te-record-open" type="button" data-te="open-plan" data-day="${dayIndex}" data-text="${escapeHtml(item)}" data-item="${key}">记录组数</button>
         <button class="check-btn ${done ? "done" : ""}" data-check="${key}" aria-label="完成打卡" aria-pressed="${done}">${done ? "✓" : ""}</button>
       </div>
     `;

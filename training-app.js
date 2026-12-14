@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.15-record-sync";
+    const APP_VERSION = "v2026.12.15-set-counter";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -14595,8 +14595,12 @@
       localStorage.setItem(COUNTER_KEY, String(counterValue));
     }
 
+    function stepCounter(value,step,limit=Number.MAX_SAFE_INTEGER){
+      return Math.max(0,Math.min(limit,Number(value)+step));
+    }
+
     function counterAdd(){
-      counterValue += 1;
+      counterValue = stepCounter(counterValue,1);
       renderCounter();
     }
 
@@ -14917,6 +14921,7 @@
       const modal = $("timerDoneModal");
       if(modal){
         modal.style.display = "flex";
+        $("stopAlarmBtn")?.focus?.({preventScroll:true});
       }
     }
 
@@ -15144,6 +15149,7 @@
       };
       const stop = () => stopTimerHoldAdjust();
       button.addEventListener("pointerdown", start);
+      button.addEventListener("click",event=>{if(event.detail===0)onTick();});
       button.addEventListener("pointerup", stop);
       button.addEventListener("pointerleave", stop);
       button.addEventListener("pointercancel", stop);

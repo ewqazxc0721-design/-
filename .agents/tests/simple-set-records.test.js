@@ -54,6 +54,17 @@ test('compound completion uses each action target instead of summing toward the 
  let log=C.recordPlanGroups(fresh(),'p',spec);assert.equal(stats(log).groups,3);assert.equal(log.planProgressItems[0].status,'active');
  log=C.recordPlanGroups(log,'p',spec,{complete:true});assert.equal(stats(log).groups,5);assert.equal(log.planProgressItems[0].status,'completed');assert.equal(stats(log).muscles.quadriceps.primary,2);
 });
+test('two occurrences of the same exercise in a block have independent counters',()=>{
+ const spec=[...specs(3),{action:push,occurrence:1,plannedGroups:2,count:1}];
+ const partial=C.recordPlanGroups(fresh(),'p',spec);
+ assert.equal(partial.completedCount,0);
+ assert.deepEqual(C.planGroups(partial,partial.planProgressItems[0]).map(g=>g.actual),[3,1]);
+ const full=C.recordPlanGroups(partial,'p',spec,{complete:true});
+ assert.equal(full.completedCount,1);
+ assert.equal(stats(full).groups,5);
+ assert.equal(stats(full).muscles.chest.primary,5);
+ assert.equal(new Set(full.exerciseEntries.map(e=>e.id)).size,2);
+});
 test('completion reuses existing detailed sets without changing their recorded quantities',()=>{
  const input=fresh();input.exerciseEntries=[{id:'detail',exerciseKey:'push',planItemId:'p',sets:[{id:'s',revisionId:'r',phase:'work',status:'completed',reps:10,externalLoadKg:5}]}];
  const log=check(input);assert.equal(stats(log).groups,3);assert.equal(stats(log).reps,10);assert.equal(stats(log).volume,50);assert.deepEqual(log.exerciseEntries[0].sets[0],input.exerciseEntries[0].sets[0]);

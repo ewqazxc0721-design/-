@@ -1,3 +1,7 @@
+function renderStepIcon(plus){
+  return `<svg class="step-icon" aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 10H17${plus?' M10 3V17':''}"/></svg>`;
+}
+
 // These sections are mounted once, after the local plan is visible.
 document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
     <section id="record" class="section">
@@ -195,15 +199,15 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
         </div>
       </div>
 
-      <div class="card">
+      <div class="card" id="timerTool">
         <h2>倒计时器</h2>
         <div class="grid2">
           <div>
-            <label class="label">分钟</label>
+            <label class="label" for="timerMinutes">分钟</label>
             <input id="timerMinutes" type="number" min="0" max="99" value="1" />
           </div>
           <div>
-            <label class="label">秒</label>
+            <label class="label" for="timerSeconds">秒</label>
             <input id="timerSeconds" type="number" min="0" max="59" value="0" />
           </div>
         </div>
@@ -215,9 +219,9 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
         </div>
 
         <div class="timer-adjust-row">
-          <button class="timer-adjust-btn" id="timerMinus10Btn" type="button" aria-label="减少10秒">−</button>
+          <button class="timer-adjust-btn" id="timerMinus10Btn" type="button" aria-label="减少10秒">${renderStepIcon(false)}</button>
           <div class="timer-value" id="timerDisplay">01:00</div>
-          <button class="timer-adjust-btn" id="timerPlus10Btn" type="button" aria-label="增加10秒">+</button>
+          <button class="timer-adjust-btn" id="timerPlus10Btn" type="button" aria-label="增加10秒">${renderStepIcon(true)}</button>
         </div>
         <div class="tool-row-3">
           <button class="btn" id="timerStartBtn">开始</button>
@@ -431,7 +435,7 @@ document.body.insertAdjacentHTML("beforeend", String.raw`
     </div>
   </div>
 
-  <div id="timerDoneModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:999;align-items:center;justify-content:center;padding:20px;">
+  <div id="timerDoneModal" role="alertdialog" aria-modal="true" aria-label="倒计时结束" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:10030;align-items:center;justify-content:center;padding:20px;">
     <div style="width:min(420px,100%);background:#fff;border-radius:24px;padding:22px;box-shadow:0 20px 50px rgba(15,23,42,.2);text-align:center;">
       <div style="font-size:24px;font-weight:800;margin-bottom:10px;">倒计时结束</div>
       <div style="font-size:14px;color:#64748b;line-height:1.7;margin-bottom:18px;">

@@ -218,6 +218,17 @@
     if(!session){const day=getPlanDays()[dayIndex]||{},isPlanned=date===getDateForPlanDayInCurrentWeek(day.day,dayIndex);session={id:C.uid('session'),status:'active',dayIndex,date,dayName:isPlanned?(day.day||'训练'):'自由训练 / 补记',focus:isPlanned?(day.focus||''):'',items:isPlanned?C.list(day.items):[],events:[],startedAt:new Date().toISOString()};}
     session.setEntries=C.list(session.setEntries);return session;
   }
+  function planGroupParts(text){
+    const prescription=String(text).split(/[;；]/)[0];
+    const split=value=>value.split(/[+＋]/).map(s=>s.trim()).filter(Boolean);
+    // Imported plans can put the action list before a colon and the doses after it.
+    const paired=prescription.match(/^(.+[+＋].+?)[:：]\s*(各?\d.*)$/);
+    if(paired){
+      const names=split(paired[1]),doses=split(paired[2]);
+      if(doses.length===names.length||doses.length===1)return names.map((name,i)=>name+' '+(doses[i]||doses[0]));
+    }
+    return split(prescription);
+  }
   function planGroupContext(dayIndex,text,key='',logs=getDailyLogs()){
     const day=getPlanDays()[dayIndex];if(!day)throw new Error('找不到训练日');
     const itemIndex=key?Number(key.match(/_i(\d+)$/)?.[1]):day.items.indexOf(text);
@@ -231,36 +242,86 @@
     }
     if(!p||p.snapshotItemText!==text)throw new Error('计划快照已变化，请重新打开训练计划');
     // A plus block contains multiple exercises; "or" names an alternative, not extra work.
-    const alternatives=/或/.test(text),parts=String(text).split(/[+＋]/).filter(Boolean),specs=[];
+    const alternatives=/或/.test(text),parts=planGroupParts(text),specs=[];
     for(const part of parts){
       const segment=alternatives?part.split('或')[0]:part;
       const matches=lib().filter(a=>a.exerciseType!=='choice').flatMap(a=>[a.displayName,...C.list(a.aliases)].filter(Boolean).map(name=>({a,name}))).filter(x=>segment.includes(x.name)).sort((a,b)=>b.name.length-a.name.length);
       const action=matches[0]?.a||getExerciseActionForPlanItem(segment),dose=parsePlanItemTrainingDose(part);
-      const groups=Number(dose.plannedSets)||Number(parsePlanItemTrainingDose(text).plannedSets)||1;
-      const entries=C.list(log.exerciseEntries).filter(e=>e.planItemId===p.itemId&&e.exerciseKey===action.exerciseKey);
+      const groups=Number(dose.plannedSets)||Number(part.match(/(\d+)\s*轮/)?.[1])||
+        (dose.plannedDurationText||dose.plannedRepsText?1:Number(parsePlanItemTrainingDose(text).plannedSets)||1);
+      const occurrence=specs.filter(s=>s.action.exerciseKey===action.exerciseKey).length;
+      const entries=C.list(log.exerciseEntries).filter(e=>e.planItemId===p.itemId&&e.exerciseKey===action.exerciseKey&&(e.occurrence||0)===occurrence);
       const recorded=entries.reduce((n,e)=>n+C.projection(e).groups,0);
-      if(!specs.some(s=>s.action.exerciseKey===action.exerciseKey))specs.push({action,plannedGroups:groups,count:entries.length?recorded:groups,recorded});
+      specs.push({action,occurrence,plannedGroups:groups,count:recorded,recorded});
     }
     return {dayIndex,text,date,log,p,specs,alternatives};
   }
-  let quickContext=null;
-  function openPlan(dayIndex,text,key=''){
-    editor=null;quickContext=planGroupContext(dayIndex,text,key);
+  let quickContext=null,timerHome=null;
+  // Move the live tool, including its input state, audio and hold handlers.
+  function returnTimer(){
+    if(!timerHome)return;
+    stopTimerHoldAdjust();
+    timerHome.replaceWith($('timerTool'));
+    timerHome=null;
+    quickContext=null;
+  }
+  function quickCounter(spec,i){
+    const name=esc(spec.action.displayName)+(spec.occurrence?'（'+(spec.occurrence+1)+'）':'');
+    return `<div class="te-quick-count">
+      <div class="te-quick-label">
+        <label for="quick-count-${i}">${name}</label>
+        <div class="te-note">计划 ${spec.plannedGroups} 组${spec.recorded?` · 已记 ${spec.recorded} 组`:''}</div>
+      </div>
+      <div class="te-quick-input" role="group" aria-label="${name}组数">
+        <button type="button" data-te="step-groups" data-step="-1" aria-label="${name}减少一组">${renderStepIcon(false)}</button>
+        <input id="quick-count-${i}" data-quick-count="${i}" type="number" inputmode="numeric" min="0" max="200" step="1" value="${spec.count}" aria-label="${name}完成组数">
+        <button type="button" class="btn" data-te="step-groups" data-step="1" aria-label="${name}增加一组">${renderStepIcon(true)}</button>
+      </div>
+    </div>`;
+  }
+  function stepGroups(button){
     const q=quickContext;
-    if(!q.p){quickContext=null;alert('这项提醒无需记录组数，勾选即可打卡。');return;}
-    openSheet(`<div class="te-head"><h2>${esc(q.specs.length===1?q.specs[0].action.displayName:'记录本框训练组数')}</h2><button class="te-close" data-te="close" aria-label="关闭">×</button></div><div class="te-note">${esc(q.date)} · 保存后立即计入训练统计</div>`,
-      `<p class="te-note">${esc(text)}</p>${q.alternatives?'<p class="te-note">当前记录计划中的第一个备选动作。</p>':''}${q.specs.map((s,i)=>`<label class="te-quick-count">${esc(s.action.displayName)}<span class="te-note">计划 ${s.plannedGroups} 组${s.recorded?` · 已记录 ${s.recorded} 组`:''}</span><span class="te-quick-input"><input data-quick-count="${i}" type="number" inputmode="numeric" min="0" max="200" step="1" value="${s.count}" aria-label="${esc(s.action.displayName)}完成组数"><span>组</span></span></label>`).join('')}<p class="te-note">填 0 撤回，重复保存会更新原记录。</p><div id="te-status" class="te-status" role="status"></div>`,
+    if(!q||$('te-overlay').hidden)return;
+    const input=button.parentElement.querySelector('[data-quick-count]');
+    const index=Number(input.dataset.quickCount),step=Number(button.dataset.step);
+    if(!input.validity.valid)throw Error('组数请输入 0–200 的整数');
+    const before=Number(input.value);
+    input.value=stepCounter(before,step,Number(input.max));
+    $('te-status').textContent='';
+    // Only the tap that reaches the target submits. Manual edits and extra sets stay editable.
+    if(step!==1||before+1!==q.specs[index].plannedGroups)return;
+    const inputs=$('te-overlay').querySelectorAll('[data-quick-count]');
+    if(q.specs.every((spec,i)=>inputs[i].validity.valid&&Number(inputs[i].value)>=spec.plannedGroups))saveQuickGroups();
+  }
+  function openPlan(dayIndex,text,key=''){
+    const q=planGroupContext(dayIndex,text,key);
+    if(!q.p){alert('这项提醒无需记录组数，勾选即可打卡。');return;}
+    editor=null;
+    openSheet(`<div class="te-head"><h2>${esc(q.specs.length===1?q.specs[0].action.displayName:'组合动作')}</h2><button class="te-close" data-te="close" aria-label="关闭">×</button></div><div class="te-note">${esc(q.date)} · 点击「+」达标后自动保存并打卡</div>`,
+      `<p class="te-note te-quick-plan">${esc(text)}</p>${q.alternatives?'<p class="te-note">当前记录计划中的第一个备选动作。</p>':''}
+      ${q.specs.map(quickCounter).join('')}
+      <div id="te-status" class="te-status" role="status"></div>
+      <div id="quickTimerSlot"></div>
+      <p class="te-note te-quick-help">${q.specs.length>1?'全部动作达标后自动打卡。':''}也可手动保存部分组数，填 0 撤回。</p>`,
       '<button class="btn-outline" data-te="close">取消</button><button class="btn" data-te="save-quick-groups">保存组数</button>');
+    quickContext=q;
+    const timer=$('timerTool');
+    timerHome=document.createComment('timerTool');
+    timer.before(timerHome);
+    $('quickTimerSlot').append(timer);
   }
   function saveQuickGroups(){
     if(!quickContext)return;
     const q=quickContext,counts=[...$('te-overlay').querySelectorAll('[data-quick-count]')].map(input=>input.value);
     // Read fresh saved facts so a stale panel cannot overwrite another edit.
-    const fresh=planGroupContext(q.dayIndex,q.text,q.p.planCheckKey);
+    const logs=getDailyLogs(),fresh=planGroupContext(q.dayIndex,q.text,q.p.planCheckKey,logs);
     if(fresh.date!==q.date||fresh.p?.itemId!==q.p.itemId||fresh.p.snapshotItemText!==q.p.snapshotItemText)throw new Error('计划已修改，请关闭后重新记录');
+    if(fresh.specs.length!==q.specs.length||fresh.specs.some((s,i)=>s.action.exerciseKey!==q.specs[i].action.exerciseKey||s.recorded!==q.specs[i].recorded||s.plannedGroups!==q.specs[i].plannedGroups))throw Error('记录已变化，请关闭后重新记录');
     const specs=fresh.specs.map((s,i)=>({...s,count:counts[i]===''?NaN:Number(counts[i])}));
     const log=C.recordPlanGroups(fresh.log,fresh.p.itemId,specs);
-    commitTrainingEntries({...getDailyLogs(),[q.date]:log},{},{planDates:[q.date]});quickContext=null;closeSheet();
+    logs[q.date]=log;
+    commitTrainingEntries(logs,{},{planDates:[q.date]});
+    closeSheet();
   }
   function savePlanChecks(keys,done,{requireEmpty=false}={}){
     const logs=getDailyLogs(),dates=new Set(),noteChecks={},days=getPlanDays();
@@ -457,15 +518,18 @@
   }
   function openSheet(head,body,foot){
     const overlay=$('te-overlay');if(!overlay)return;
+    returnTimer();
     const wasOpen=!overlay.hidden;
     if(!wasOpen){previousFocus=document.activeElement;document.body.dataset.teOldOverflow=document.body.style.overflow;document.body.style.overflow='hidden';}
     overlay.hidden=false;overlay.querySelector('.te-sheet-head').innerHTML=head;overlay.querySelector('.te-sheet-body').innerHTML=body;overlay.querySelector('.te-sheet-foot').innerHTML=foot;
-    if(!wasOpen)requestAnimationFrame(()=>overlay.querySelector('button,input,select')?.focus());
+    overlay.querySelector('.te-sheet-body').scrollTop=0;
+    if(!wasOpen)requestAnimationFrame(()=>{if(!overlay.hidden)overlay.querySelector('button,input,select')?.focus({preventScroll:true});});
   }
   function closeSheet(){
     const overlay=$('te-overlay');if(!overlay||overlay.hidden)return;
     if(editor?.saved&&editor.original!==JSON.stringify(editor.entry)&&!confirm('放弃尚未保存的逐组修改？'))return;
     if(editor&&!editor.saved){try{storeEditorDraft();}catch(e){notify(e.message);return;}}
+    returnTimer();
     overlay.hidden=true;document.body.style.overflow=document.body.dataset.teOldOverflow||'';editor=null;previousFocus?.focus?.();
   }
   function showGuide(a){
@@ -507,6 +571,10 @@
     if(t.id==='te-rest-auto')localStorage.setItem('gain-set-rest-auto',t.checked?'1':'0');
   });
   document.addEventListener('keydown',event=>{
+    if($('timerDoneModal')?.style.display==='flex'){
+      if(event.key==='Tab'){event.preventDefault();$('stopAlarmBtn').focus();}
+      return;
+    }
     if($('te-overlay')?.hidden||$('planGuideModal')?.style.display==='flex')return;if(event.key==='Escape'){event.preventDefault();closeSheet();}
     if(event.key==='Tab'){const nodes=Array.from($('te-overlay').querySelectorAll('button,input,select,summary,a')).filter(x=>!x.disabled&&x.getClientRects().length);const first=nodes[0],last=nodes[nodes.length-1];if(event.shiftKey&&document.activeElement===first){last?.focus();event.preventDefault();}else if(!event.shiftKey&&document.activeElement===last){first?.focus();event.preventDefault();}}
   });
@@ -520,6 +588,7 @@
       const cmd=b.dataset.te;
       if(cmd==='flip')showMuscleSide(b.closest('#te-plan-map,#te-statistics'));
       if(cmd==='open-plan')openPlan(Number(b.dataset.day),b.dataset.text,b.dataset.item);
+      if(cmd==='step-groups')stepGroups(b);
       if(cmd==='save-quick-groups')saveQuickGroups();
       if(cmd==='bound-action'){
         const plan=editor?.plan,action=plan?.actions.find(a=>a.exerciseKey===b.dataset.key);

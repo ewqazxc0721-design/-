@@ -16,7 +16,7 @@ return await (async()=>{
  check('saved sets keep both actual exercise identities',log.exerciseEntries.length===2&&new Set(log.exerciseEntries.map(e=>e.exerciseKey)).size===2);
  check('one part does not mark the whole compound plan complete',!getPlanChecks().d0_i0);
  document.querySelectorAll('#planContainer .day-panel.active .te-record-open')[1].click();
- check('single timed block opens its own exercise directly',document.querySelector('#te-overlay h2').textContent.includes('平板支撑')&&!document.getElementById('te-picker-action')&&document.querySelector('[data-quick-count]').value==='2');click('[data-te="close"]');setTrainingSession(null);
+ check('a new timed block starts at zero with its own target',document.querySelector('#te-overlay h2').textContent.includes('平板支撑')&&!document.getElementById('te-picker-action')&&document.querySelector('[data-quick-count]').value==='0'&&document.querySelector('.te-quick-label').textContent.includes('计划 2 组'));click('[data-te="close"]');setTrainingSession(null);
  const muscle=document.querySelector('#te-plan-map .te-muscle-list [data-muscle="deltoids"]');muscle.click();
  check('muscle selection preserves the clicked button and readable text',muscle===document.querySelector('#te-plan-map .te-muscle-list [data-muscle="deltoids"]')&&muscle.getAttribute('aria-pressed')==='true'&&getComputedStyle(muscle,'::before').content==='none');
  check('daily AI adjustment feature is removed',!document.getElementById('aiDailyAdjustBtn')&&!document.body.textContent.includes('今天状态不一样'));

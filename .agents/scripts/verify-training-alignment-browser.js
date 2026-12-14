@@ -40,8 +40,20 @@ async function verify(browser,width){
     await ready();
     await check("#plan .collapsible-card-head","h2","button");
     await check(".day-panel.active .day-row",".te-record-open",".check-btn");
+    await click(".day-panel.active .check-btn");
+    const aligned=await page.locator(".day-panel.active .plan-progress-chip").first().evaluate(chip=>{
+      const a=chip.getBoundingClientRect(),b=chip.closest('.day-row').querySelector('.check-btn').getBoundingClientRect();
+      return Math.abs(a.x+a.width/2-b.x-b.width/2)<0.1&&a.bottom<b.top;
+    });
+    assert.ok(aligned,"progress above checkbox");
+    await click(".day-panel.active .check-btn");
     await click(".day-panel.active .te-record-open");
     await check(".te-sheet .te-head","h2",".te-close");
+    const offsets=await page.locator("#te-overlay .step-icon").evaluateAll(icons=>icons.map(icon=>{
+      const a=icon.querySelector("path").getBoundingClientRect(),b=icon.closest("button").getBoundingClientRect();
+      return Math.max(Math.abs(a.x+a.width/2-b.x-b.width/2),Math.abs(a.y+a.height/2-b.y-b.height/2));
+    }));
+    assert.ok(offsets.length>=4&&Math.max(...offsets)<0.1,"step icon offsets "+offsets);
     await click(".te-close");
     await click("#planTemplateCollapseBtn");
     await check(".pe-scope","label","select");

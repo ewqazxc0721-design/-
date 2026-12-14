@@ -81,6 +81,8 @@ Plan checks, group edits and whole-day completion save directly to the selected 
 
 The top edge blur follows positive document scroll offsets on all four screens. The local preview and the interactive plan both omit the web editor notice while keeping the restore action for temporary plans.
 
+The quick group sheet opens with the saved set count for each exercise, or zero for new exercises. Repeated occurrences of one exercise in a combination have separate counters. Pressing plus to reach the final outstanding target uses the normal save path and closes the sheet only after the write succeeds. Typing, decrementing and adding extra groups leave the sheet open for manual saving. The sheet temporarily hosts the live Tools timer. Closing returns it to Tools with its remaining time and alarm intact. Run `.agents/scripts/verify-quick-sets-browser.js` in an isolated localhost session to check completion in both exercise orders. The alignment browser check measures the SVG paths and progress chips against their respective buttons.
+
 Daily logs store structured plan progress, AI capture records, notes, body metrics, feedback, and summaries. Calendar/detail views must read structured daily facts rather than legacy-only capture records.
 
 Regression risks:

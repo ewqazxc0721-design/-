@@ -12,16 +12,16 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="format-detection" content="telephone=no" />
 
-  <link rel="preload" href="./training-app.js?v=17" as="script" fetchpriority="low" />
+  <link rel="preload" href="./training-app.js?v=18" as="script" fetchpriority="low" />
   <script id="trainingRuntimeAssets" type="application/json">
     {
-      "styles": ["./training-enhancements.css?v=5","./exercise-media.css?v=4","./plan-editor.css?v=7","./training-app.css?v=11"],
+      "styles": ["./training-enhancements.css?v=6","./exercise-media.css?v=4","./plan-editor.css?v=7","./training-app.css?v=12"],
       "scripts": [
-        "./training-feature-shell.js?v=8",
-        "./training-core.js?v=20261215-sync",
+        "./training-feature-shell.js?v=9",
+        "./training-core.js?v=20261215-counter",
         "./training-records.js?v=1",
-        "./training-app.js?v=17",
-        "./training-ui.js?v=12",
+        "./training-app.js?v=18",
+        "./training-ui.js?v=13",
         "./coach-engine.js?v=4",
         "./coach-runtime.js?v=4",
         "./coach-panel.js?v=4",
@@ -38,10 +38,12 @@
 .te-map-layout,#planMapContent:empty{display:grid;grid-template-columns:minmax(0,1fr) clamp(96px,30vw,160px);gap:10px;max-width:570px;margin:auto}
 #planMapContent:empty{padding-top:56px}
 #planMapContent:empty::before{content:"";width:100%;aspect-ratio:1/2;max-height:504px;background:var(--soft);border-radius:22px}
-#planContainer .day-row{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:5px 9px;align-items:center;min-height:0;padding:8px 12px}
+#planContainer .day-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(60px,max-content);gap:5px 9px;align-items:center;min-height:0;padding:8px 12px}
 #planContainer .day-row .day-item{grid-column:1/-1;min-width:0;width:auto;max-width:none;line-height:1.5;font-size:14px;word-break:normal;overflow-wrap:anywhere}
 #planContainer .day-row>.te-record-open{grid-column:1;grid-row:2;justify-self:start;max-width:none;min-height:44px;padding:8px 12px;margin:0;white-space:nowrap;font-size:12px}
-#planContainer .day-row>.check-btn{grid-column:2;grid-row:2;justify-self:end;flex-shrink:0;margin:0;width:44px;height:44px}
+#planContainer .day-row>.check-btn{grid-column:2;grid-row:2;justify-self:center;flex-shrink:0;margin:0;width:44px;height:44px}
+#planContainer .day-item.has-progress{grid-column:1;grid-row:1}
+#planContainer .day-row>.plan-progress-chip{grid-column:2;grid-row:1;place-self:end center;white-space:nowrap;font-variant-numeric:tabular-nums}
 @media(max-width:600px){
 #plan .collapsible-card-head{align-items:center;gap:8px}
 #plan .collapsible-card-head h2{font-size:19px;min-width:0;line-height:1.35}
@@ -77,7 +79,7 @@ padding-bottom:env(safe-area-inset-bottom,0px);
 overscroll-behavior-y:contain;
 touch-action:manipulation;
 }
-.te-record-open,.exercise-media-toggle,.exercise-media-choices button[aria-pressed=true],
+.exercise-media-toggle,.exercise-media-choices button[aria-pressed=true],
 .te-muscle-list button[aria-pressed=true],.te-block-actions button[aria-pressed=true]{
 --surface:rgba(207,239,228,.68);
 --edge:#22846838;
@@ -278,9 +280,8 @@ word-break:break-word;
 display:inline-flex;
 align-items:center;
 min-height:24px;
-margin-top:6px;
 border-radius:999px;
-padding:3px 9px;
+padding:3px 6px;
 font-size:12px;
 font-weight:800;
 color:#1f2937;
@@ -425,12 +426,6 @@ border-color:rgba(16,185,129,.18);
 }
 .day-item{
 padding-right:2px;
-}
-.plan-progress-chip{
-display:inline-flex;
-width:max-content;
-margin:6px 0 0;
-vertical-align:middle;
 }
 .greenbox,
 .softbox,
@@ -970,7 +965,7 @@ function getTodayPlanDayIndex(days = getPlanDays()){
 
 function renderPlanProgressChip(progress){
   if(!progress || !Number(progress.targetAmount)) return "";
-  const completed = Number(progress.completedAmount || 0);
+  const completed = Math.round(Number(progress.completedAmount || 0)*10)/10;
   const target = Number(progress.targetAmount || 0);
   if(!completed && progress.status !== "completed") return "";
   return `<div class="plan-progress-chip">${escapeHtml(`${completed}/${target}${progress.unit || "项"}`)}</div>`;
@@ -1051,10 +1046,12 @@ function renderPlanDay(d, dayIndex, model){
     const guideActive = guideItem && item === guideItem && d.day === guideDay;
     const progress = progressItems.find(entry => entry?.planCheckKey === key)
       || progressItems.find(entry => entry?.snapshotItemText === item);
+    const chip = renderPlanProgressChip(progress);
     return `
       <div class="day-row guide-clickable ${done ? "done" : ""} ${hit ? "search-hit" : ""} ${guideActive ? "guide-active" : ""}" data-guide-open="${dayIndex}" data-guide-item="${escapeHtml(item)}" data-guide-day="${escapeHtml(d.day)}">
-        <div class="day-item">${escapeHtml(item)}${renderPlanProgressChip(progress)}</div>
-        <button class="te-record-open" type="button" data-te="open-plan" data-day="${dayIndex}" data-text="${escapeHtml(item)}" data-item="${key}">记录组数</button>
+        <div class="day-item${chip ? ' has-progress' : ''}">${escapeHtml(item)}</div>
+        ${chip}
+        <button class="btn-outline te-record-open" type="button" data-te="open-plan" data-day="${dayIndex}" data-text="${escapeHtml(item)}" data-item="${key}">记录组数</button>
         <button class="check-btn ${done ? "done" : ""}" data-check="${key}" aria-label="完成打卡" aria-pressed="${done}">${done ? "✓" : ""}</button>
       </div>
     `;

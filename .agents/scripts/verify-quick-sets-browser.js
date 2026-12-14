@@ -24,7 +24,15 @@ return await (async()=>{
    check('date details '+n,n?document.querySelector('.te-record-row b')?.textContent===n+'组':!document.querySelector('.te-sheet-body [data-te="edit-entry"],.te-record-row'));
    click('#te-overlay [data-te="close"]');switchTab('plan',false);
  };
- click('[data-check="d0_i0"]');
+ const overlay=document.getElementById('te-overlay'),timer=document.getElementById('timerTool');
+ const counts=()=>Array.from(overlay.querySelectorAll('[data-quick-count]'),input=>Number(input.value));
+ const step=(index,delta=1)=>overlay.querySelectorAll('[data-te="step-groups"][data-step="'+delta+'"]')[index].click();
+ click('[data-item="d0_i0"]');
+ check('new counter starts at zero and uses the live timer',counts()[0]===0&&overlay.contains(timer));
+ step(0,-1);step(0);step(0);step(0,-1);
+ check('counter does not go below zero and stays open before target',counts()[0]===1&&!overlay.hidden&&!getPlanChecks().d0_i0);
+ step(0);step(0);
+ check('last plus saves, checks and returns the timer to Tools',overlay.hidden&&getPlanChecks().d0_i0&&document.getElementById('tools').contains(timer));
  verifyViews(3);
  check('check records the planned three groups immediately',getPlanChecks().d0_i0&&stats().groups===3,{groups:stats().groups,log:getDailyLogs()[date]});
  check('check saves directly without a draft or dialog',!getTrainingSession()&&document.getElementById('te-overlay').hidden);
@@ -71,6 +79,20 @@ return await (async()=>{
  click('[data-item="d0_i2"]');check('zero part stays zero after reopening',document.querySelector('[data-quick-count="0"]').value==='0');
  click('[data-te="save-quick-groups"]');check('no restored deleted groups',stats().groups===7);
  click('#weeklyResetBtn');verifyViews(0);
+ for(const first of [0,1]){
+   const targets=[4,2],last=1-first;
+   click('[data-item="d0_i2"]');
+   check('independent counters begin at zero',counts().join(',')==='0,0');
+   for(let n=0;n<targets[first];n++)step(first);
+   check('one target alone never closes or checks the block',!overlay.hidden&&counts()[last]===0&&counts()[first]===targets[first]&&!getPlanChecks().d0_i2);
+   step(last);click('[data-te="save-quick-groups"]');
+   check('manual partial save keeps the block incomplete',!getPlanChecks().d0_i2&&stats().groups===targets[first]+1);
+   click('[data-item="d0_i2"]');
+   check('reopening resumes each saved counter',counts()[first]===targets[first]&&counts()[last]===1);
+   for(let n=1;n<targets[last];n++)step(last);
+   check('only the final plus submits the whole block',overlay.hidden&&getPlanChecks().d0_i2&&getDailyLogs()[date].completedCount===1&&stats().groups===6);
+   click('[data-check="d0_i2"]');
+ }
  click('[data-day-complete="0"]');check('recheck after reset',stats().groups===11);
  localStorage.setItem('gain-quick-sets-verification',JSON.stringify({results,date,groups:11}));
  return JSON.stringify(results);
