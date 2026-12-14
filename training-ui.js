@@ -11,19 +11,6 @@
   const notify=message=>{if($('te-status'))$('te-status').textContent=message;else alert(message);};
   function backup(){C.persistBackup(localStorage,Object.keys(localStorage));}
   function download(name,data){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-  function persist(logs,extra={}){
-    backup();
-    // Do not clear the draft until all facts and their legacy projections persist.
-    const checks=getPlanChecks(),meta=getPlanCheckMeta();
-    const weekDates=getPlanDays().map((d,i)=>getDateForPlanDayInCurrentWeek(d.day,i));
-    for(const log of Object.values(logs))for(const p of C.list(log.planProgressItems))if(p.setRecordManaged&&weekDates.includes(log.date)){
-      if(p.status==='completed'){checks[p.planCheckKey]=true;meta[p.planCheckKey]={source:'set_records',updatedAt:new Date().toISOString()};}
-      else{delete checks[p.planCheckKey];delete meta[p.planCheckKey];}
-    }
-    C.persistTransaction(localStorage,{...extra,[DAILY_LOGS_KEY]:logs,[PLAN_CHECKS_KEY]:checks,[PLAN_CHECK_META_KEY]:meta});
-    appState.load();
-    queueAutoSync('训练组数更新');renderHistory();renderPlan();updateSummary();renderSessionCard();
-  }
   function refresh(){renderPlanMap();renderStats();renderSessionCard();renderSavedEntries();}
   function refreshHistory(){renderStats();renderSavedEntries();}
   // One half of each anatomical view. Paired regions share a single hit target
@@ -240,14 +227,14 @@
     if(fresh.p.itemId!==q.p.itemId||fresh.p.snapshotItemText!==q.p.snapshotItemText)throw new Error('计划已修改，请关闭后重新记录');
     const specs=fresh.specs.map((s,i)=>({...s,count:counts[i]===''?NaN:Number(counts[i])}));
     const log=C.recordPlanGroups(fresh.log,fresh.p.itemId,specs);
-    persist({...getDailyLogs(),[q.date]:log});quickContext=null;closeSheet();
+    commitTrainingEntries({...getDailyLogs(),[q.date]:log});quickContext=null;closeSheet();
   }
   function recordPlanCheck(key,done){
     const match=String(key).match(/^d(\d+)_i(\d+)$/);if(!match)return;
     const dayIndex=Number(match[1]),text=getPlanDays()[dayIndex]?.items[Number(match[2])];if(text===undefined)return;
     const q=planGroupContext(dayIndex,text,key);
     const specs=q.specs.map(s=>({...s,count:0})),log=C.recordPlanGroups(q.log,q.p.itemId,specs,{complete:done,source:'plan_check'});
-    persist({...getDailyLogs(),[q.date]:log});
+    commitTrainingEntries({...getDailyLogs(),[q.date]:log});
   }
   function toggleQuickPlanCheck(key){
     try{recordPlanCheck(key,!getPlanChecks()[key]);}catch(e){alert('组数未保存：'+e.message);}
@@ -262,7 +249,7 @@
       if(q.specs.some(s=>s.recorded))throw Error("已有逐组记录，请逐项确认。");
       logs[q.date]=C.recordPlanGroups(logs[q.date]||q.log,q.p.itemId,q.specs,{complete:true,source:"plan_check"});
     }
-    persist(logs);
+    commitTrainingEntries(logs);
   }
   function completeQuickDay(dayIndex){
     try{
@@ -273,7 +260,7 @@
         const log=logs[q.date]||q.log;
         logs[q.date]=C.recordPlanGroups(log,q.p.itemId,q.specs,{complete:true,source:'plan_check'});
       }
-      persist(logs);
+      commitTrainingEntries(logs);
     }catch(e){alert('组数未保存：'+e.message);}
   }
   function openDetailedPlan(dayIndex,text){
@@ -366,32 +353,32 @@
       delete e.acceptActualDose;
       if(e.legacyChoice==='replace'){
         e.replacedLegacyProgress=true;
+        e.linkedFactIds=C.list(e.linkedFactIds);
+        for(const record of C.list(log.records))if(!record.revoked&&record.planItemId===p.itemId)e.linkedFactIds.push(record.recordId);
         for(const record of C.list(log.aiCaptureRecords))if(!record.revoked&&record.structuredWrite?.itemId===p.itemId)e.linkedFactIds.push(record.id);
         for(const event of C.list(log.extraTrainingEvents))if(C.list(e.linkedFactIds).includes(event.sourceMessageId))e.linkedFactIds.push(event.id);
       }
     }
     return e;
   }
-  function saveEntries(entries,date){
-    backup();const logs=getDailyLogs();let log=logs[date];
+  function saveEntries(entries,date,extra){
+    const logs=getDailyLogs();let log=logs[date];
     if(!log)log={schemaVersion:3,date,dayType:'training',planProgressItems:[],extraTrainingEvents:[],aiCaptureRecords:[]};
     log=C.copy(log);log.schemaVersion=3;
     const prepared=entries.map(e=>prepareEntry(log,e));
     log.exerciseEntries=C.mergeEntries(C.list(log.exerciseEntries),prepared);
     C.rebuildSetProgress(log);
-    if(log.allItems){const previous=C.list(log.completedItems);log.completedItems=log.allItems.filter((text,i)=>{const p=C.list(log.planProgressItems).find(p=>p.sourcePlanItemIndex===i);return p?.setRecordManaged?p.status==='completed':previous.includes(text);});log.completedCount=log.completedItems.length;}
     log.updatedAtIso=new Date().toISOString();logs[date]=log;
-    persist(logs);return prepared;
+    commitTrainingEntries(logs,extra);return prepared;
   }
-  function finishWithSets(options={}){
-    const session=getTrainingSession();if(!session?.setEntries?.length)return originalFinish(options);
+  function finishWithSets(session,options){
     if(options.save===false){setTrainingSession(null);closeSheet();refresh();return {status:'discarded'};}
     try{
       if(editor&&!editor.saved)storeEditorDraft();
       const current=getTrainingSession(),entries=current.setEntries.filter(e=>C.activeSets(e).length);
       if(!entries.length)throw new Error('尚无完成组。可继续记录，或放弃本次会话。');
-      const prepared=saveEntries(entries.map(e=>({...e,sessionId:current.id})),current.date);
-      setTrainingSession(null);editor=null;closeSheet();refresh();
+      const prepared=saveEntries(entries.map(e=>({...e,sessionId:current.id})),current.date,{[TRAINING_SESSION_KEY]:null});
+      editor=null;closeSheet();refresh();
       const pending=prepared.filter(e=>e.reconciliationState==='needs_confirmation');
       if(pending.length)showPending(pending,current.date);
       return {status:'finished',entries:prepared};
@@ -454,9 +441,7 @@
     const toolbar=document.createElement('div');toolbar.className='te te-toolbar';toolbar.innerHTML=`<label>肌群 <select id="te-library-muscle"><option value="">全部</option>${Object.entries(C.REGIONS).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></label><label>器材 <select id="te-library-equipment"><option value="">全部</option>${Object.entries(equipmentNames).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></label><label>类型 <select id="te-library-type"><option value="">全部</option><option value="reps">次数</option><option value="time">计时</option><option value="recovery">恢复活动</option></select></label>`;$('exerciseLibrarySearch').parentElement.after(toolbar);
     const overlay=document.createElement('div');overlay.id='te-overlay';overlay.className='te te-overlay';overlay.hidden=true;overlay.innerHTML='<div class="te-sheet" role="dialog" aria-modal="true" aria-label="训练记录"><div class="te-sheet-head"></div><div class="te-sheet-body"></div><div class="te-sheet-foot"></div></div>';document.body.append(overlay);
   }
-  const originalSetSession=setTrainingSession;setTrainingSession=function(...args){const result=originalSetSession(...args);appState.load();renderSessionCard();return result;};
-  finishTrainingSession=finishWithSets;
-  window.TrainingEnhancements={persistCoach:persist,checkBatch,refresh,refreshPlan:renderPlanMap,refreshHistory,refreshSession:renderSessionCard,filterLibrary,showGuide,guardIntent,openEditor,openPlan,openDetailedPlan,togglePlanCheck:toggleQuickPlanCheck,completeDay:completeQuickDay};
+  window.TrainingEnhancements={finishWithSets,checkBatch,refresh,refreshPlan:renderPlanMap,refreshHistory,refreshSession:renderSessionCard,filterLibrary,showGuide,guardIntent,openEditor,openPlan,openDetailedPlan,togglePlanCheck:toggleQuickPlanCheck,completeDay:completeQuickDay};
   document.addEventListener('input',event=>{
     try{if(event.target.matches('#te-overlay [data-field]'))updateRow(event.target);if(event.target.id==='te-picker-search')$('te-picker-action').innerHTML=pickerOptions(event.target.value);}catch(e){notify('草稿保存失败：'+e.message);}
   });
@@ -507,14 +492,14 @@
       if(cmd==='copy-set'){const s=editor.entry.sets.find(s=>s.id===b.dataset.id);editor.entry.sets.push({...C.copy(s),id:C.uid('set'),revisionId:C.uid('rev'),revision:1,baseRevisionId:null,status:'pending',deletedAt:null});storeEditorDraft();renderEditor();}
       if(cmd==='toggle-load'){editor.entry.showLoad=!editor.entry.showLoad;storeEditorDraft();renderEditor();}
       if(cmd==='legacy-choice'){editor.entry.legacyChoice=b.dataset.value;storeEditorDraft();renderEditor();}
-      if(cmd==='finish')finishWithSets();
+      if(cmd==='finish')finishTrainingSession();
       if(cmd==='save-edit'){const pending=saveEntries([editor.entry],editor.date),date=editor.date;editor=null;closeSheet();if(pending.some(e=>e.reconciliationState==='needs_confirmation'))showPending(pending,date);}
       if(cmd==='accept-dose'){const e=C.copy(getDailyLogs()[b.dataset.date].exerciseEntries.find(e=>e.id===b.dataset.id));e.acceptActualDose=true;saveEntries([e],b.dataset.date);closeSheet();}
       if(cmd==='resolve'){
         const s=editor.entry.sets.find(s=>s.id===b.dataset.id),chosen=C.copy(s.conflictVersions[Number(b.dataset.version)]),ids=s.conflictVersions.map(v=>v.revisionId);
         Object.assign(s,C.editSet(s,chosen),{id:s.id,revisionId:C.uid('rev'),resolvedRevisionIds:ids,conflictResolvedAt:new Date().toISOString()});delete s.conflictVersions;renderEditor();
       }
-      if(cmd==='discard'){if(confirm('放弃未保存的逐组草稿？以前已保存的训练不会删除。'))finishWithSets({save:false});}
+      if(cmd==='discard'){if(confirm('放弃未保存的逐组草稿？以前已保存的训练不会删除。'))finishTrainingSession({save:false});}
       if(cmd==='close')closeSheet();
       if(cmd==='guide')openExerciseLibraryGuideModal(b.dataset.key);
       if(cmd==='trace'){if(b.dataset.date&&getDailyLogs()[b.dataset.date])showDay(b.dataset.date);else openExerciseLibraryGuideModal(b.dataset.key);}

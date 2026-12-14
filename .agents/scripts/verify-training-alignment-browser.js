@@ -49,6 +49,18 @@ async function verify(browser,width){
     await check(".pe-row","textarea","input");
     await openTab("tools");
     await check("#tools .collapsible-card-head","h2","button");
+    await click("#aiSettingsCollapseBtn");
+    await page.waitForSelector("#aiAutoTrainingCaptureBtn");
+    await check("#tools .ai-settings-head","h2","button");
+    assert.equal(await page.locator("#recordProtocolDebugBtn").isVisible(),false);
+    await click("#recordAdvanced summary");
+    for(const id of ["aiAutoTrainingCaptureBtn","recordProtocolDebugBtn"]){
+      const [w,row,overflow]=await page.locator("#"+id).evaluate(el=>[el.offsetWidth,el.parentElement.clientWidth,el.scrollWidth-el.clientWidth]);
+      assert.ok(w>=row-2&&overflow<=1,id+" width "+width+" "+[w,row,overflow]);
+    }
+    await click("#aiAutoTrainingCaptureBtn");
+    assert.equal(await page.evaluate(()=>getAiSettings().autoTrainingCapture),false);
+    await click("#aiSettingsCollapseBtn");
     await openTab("record");
     await click('[data-te="add-exercise"]');
     await page.locator("#te-picker-action").selectOption("pullup");

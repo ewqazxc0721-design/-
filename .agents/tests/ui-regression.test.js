@@ -300,13 +300,11 @@ test("character chat renderer escapes user and assistant text", () => {
   assert.doesNotMatch(html, /<script>/);
 });
 
-test("AI settings expose record protocol management and debug panel outside chat UI", () => {
+test("AI settings have one capture switch and keep record diagnostics under advanced settings", () => {
   const html = readPageWithAssets();
-
-  assert.match(html, /id="importRecordProtocolBtn"/);
-  assert.match(html, /id="recordProtocolEnabledBtn"/);
-  assert.match(html, /id="recordProtocolDebugBtn"/);
-  assert.match(html, /id="recordProtocolList"/);
+  assert.equal(html.match(/id="aiAutoTrainingCaptureBtn"/g)?.length,1);
+  assert.doesNotMatch(html,/id="(?:aiTrainingIntentTriggerBtn|importRecordProtocolBtn|exportRecordProtocolBtn|recordProtocolEnabledBtn|recordProtocolList)"/);
+  assert.match(html, /<details[^>]*id="recordAdvanced"[^>]*>[\s\S]*?id="recordProtocolDebugBtn"[\s\S]*?<\/details>/);
   assert.match(html, /id="recordProtocolDebugPanel"/);
   assert.match(html, /function renderRecordProtocolUi\(/);
   assert.match(html, /recordProtocolDebugPanel[\s\S]*rawModelOutput/);

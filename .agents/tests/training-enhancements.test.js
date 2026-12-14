@@ -90,7 +90,7 @@ test('backup failure is surfaced and a successful backup is not overwritten',()=
 });
 test('quota failures roll back all facts and plan check writes together',()=>{
  const values={facts:'old facts',checks:'old checks'},storage={getItem:k=>values[k]??null,setItem:(k,v)=>{if(k==='checks'&&v!=='old checks')throw new Error('quota');values[k]=v;},removeItem:k=>delete values[k]};
- assert.throws(()=>C.persistTransaction(storage,{facts:{new:true},checks:{done:true}}),/quota/);assert.deepEqual(values,{facts:'old facts',checks:'old checks'});
+ assert.throws(()=>require('../../training-records.js').create({storage,canCapture:()=>true}).save({facts:{new:true},checks:{done:true}}),/quota/);assert.deepEqual(values,{facts:'old facts',checks:'old checks'});
 });
 test('catalogue has reviewed metadata and exact pinned identities without imported media',()=>{
  const {data}=require('../scripts/audit-exercise-library.js').audit();assert.equal(data.actions.length,110);
@@ -120,4 +120,43 @@ test('cloud daily merge retains tombstones and recalculates the lower managed pr
  const a={date:'2026-05-11',exerciseEntries:[entry('e',[old],{planItemId:'p',reconciliationState:'accepted'})],planProgressItems:[{...p,completedAmount:3,status:'completed'}]};
  const b={date:'2026-05-11',exerciseEntries:[entry('e',[gone],{planItemId:'p',reconciliationState:'accepted'})],planProgressItems:[{...p,completedAmount:0,status:'active'}]};
  const result=api.mergeCloudDailyLog(a,b);assert.equal(result.exerciseEntries[0].sets[0].deletedAt,'now');assert.equal(result.planProgressItems[0].completedAmount,0);assert.equal(result.schemaVersion,3);
+});
+
+const Records=require('../../training-records.js');
+test('record coordinator commits related changes once and discards effects on failure',()=>{
+ const data=new Map([['day','before']]),effects=[],writes=[];
+ const storage={getItem:k=>data.get(k)??null,removeItem:k=>data.delete(k),setItem(k,v){if(k==='bad')throw Error('quota');writes.push(k);data.set(k,v);}};
+ const store=Records.create({storage,canCapture:()=>true});
+ assert.throws(()=>store.run(()=>{
+   store.storage.setItem('day','draft');
+   store.after('sync',()=>effects.push('aborted'));
+   store.save({check:true,bad:2});
+ }),/quota/);
+ assert.deepEqual([...data],[['day','before']]);
+ assert.deepEqual(effects,[]);
+ writes.length=0;
+ store.run(()=>{
+   store.save({day:1});store.after('sync',()=>effects.push(1));
+   assert.equal(store.storage.getItem('day'),'1');
+   assert.equal(data.get('day'),'before');
+   store.save({day:2});store.after('sync',()=>effects.push(2));
+ });
+ assert.deepEqual(writes,['day']);assert.deepEqual(effects,[2]);assert.equal(data.get('day'),'2');
+});
+test('capture consent honors all historical opt outs and invalidates pending requests',()=>{
+ for(const input of [{autoTrainingCapture:false},{trainingIntentTrigger:false},{}]){
+   assert.equal(Records.settings(input,Object.keys(input).length?undefined:'__disabled__').autoTrainingCapture,false);
+ }
+ const store=Records.create({storage:{},canCapture:()=>true});
+ const permit=store.begin();store.cancel();
+ assert.equal(store.capture(permit,()=>{throw Error('revoked');}),null);
+ assert.equal(store.capture(store.begin(),()=>42),42);
+});
+test('aggregate undo does not restore a stale snapshot over newer manual changes',()=>{
+ const after={d:{planProgressItems:[{itemId:'p',completedAmount:1,targetAmount:2}],records:[{recordId:'r'}]}};
+ const time='2026-12-14T09:10:00Z';
+ const ref=Records.receipt({},after,'完成一组','id',time,{});
+ after.d.planProgressItems[0].completedAmount=2;
+ assert.throws(()=>Records.reverse(C.copy(after),ref,time),/变更/);
+ assert.equal(after.d.planProgressItems[0].completedAmount,2);
 });

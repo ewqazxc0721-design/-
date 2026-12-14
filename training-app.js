@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.14-alignment";
+    const APP_VERSION = "v2026.12.14-records";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -80,6 +80,7 @@
     const LAST_CLOUD_SYNC_AT_KEY = "gain-last-cloud-sync-at";
     const FORM_KEY = "gain-tracker-form";
     const HISTORY_KEY = "gain-tracker-history";
+    const RECORD_DELETIONS_KEY = "gain-record-deletions-v1";
 
     const COUNTER_KEY = "portable-counter-value";
     const TIMER_REMAINING_KEY = "portable-timer-remaining-ms";
@@ -1559,499 +1560,8 @@
 
 
 
-    const RECORD_PROTOCOL_DISABLED_ID = "__disabled__";
-    const DEFAULT_RECORD_PROTOCOL_ID = "default-training-capture-v1";
-    const RECORD_PROTOCOL_SUPPORTED_CANDIDATE_TYPES = [
-      "plan_progress",
-      "extra_training",
-      "body_state",
-      "feedback",
-      "note",
-      "correction",
-      "revoke",
-      "exercise_template_draft",
-      "consultation_request"
-    ];
-    const RECORD_CANDIDATE_ALLOWED_FIELDS = [
-      "candidateType",
-      "intent",
-      "rawText",
-      "evidenceText",
-      "targetDate",
-      "targetDateText",
-      "targetDateIso",
-      "dateSource",
-      "exerciseRef",
-      "exerciseKey",
-      "amount",
-      "unit",
-      "duration",
-      "durationUnit",
-      "sets",
-      "reps",
-      "repsPerSet",
-      "bestSetReps",
-      "currentValue",
-      "completedExplicit",
-      "needsConfirmation",
-      "confidence",
-      "evidenceSource",
-      "riskLevel",
-      "scope",
-      "reason",
-      "writeIntent",
-      "correction",
-      "text",
-      "feedbackType",
-      "bodyState",
-      "note"
-    ];
-    function createRecordProtocol(deps = {}){
-      const supportedTypes = Array.isArray(deps.supportedTypes) ? deps.supportedTypes.slice() : [];
-      const allowedFields = Array.isArray(deps.allowedFields) ? deps.allowedFields.slice() : [];
-      const normalizeProtocol = typeof deps.normalizeProtocol === "function" ? deps.normalizeProtocol : (value) => value;
-      const validateProtocol = typeof deps.validateProtocol === "function" ? deps.validateProtocol : () => ({ ok:true });
-      const cleanText = typeof deps.cleanText === "function" ? deps.cleanText : (value) => String(value || "").trim();
-      const parseJson = typeof deps.parseJson === "function" ? deps.parseJson : JSON.parse;
-
-      function buildPrompt(protocol, context = {}){
-        if(!protocol) return "";
-        const prompt = protocol.prompt || {};
-        const allowed = Array.isArray(protocol.candidateSchema?.allowedTypes)
-          ? protocol.candidateSchema.allowedTypes
-          : supportedTypes;
-        const lines = [
-          "记录协议输出格式（优先级高于角色卡）：",
-          `协议：${protocol.name} v${protocol.version}`,
-          protocol.description ? `说明：${protocol.description}` : "",
-          prompt.system || "",
-          "必须返回严格 JSON，不要返回 Markdown、代码块或解释文字。JSON 结构必须是：",
-          prompt.outputContract || '{"reply":"","record_candidates":[]}',
-          "record_candidates 只给网页端校验写入，默认绝不能在 reply 里展示。",
-          "候选类型只允许：" + allowed.join(", "),
-          ...(Array.isArray(prompt.rules) ? prompt.rules : []),
-          context.trainingMode ? `训练上下文模式：${context.trainingMode}` : "",
-          "如果没有训练事实，只返回自然 reply 和空 record_candidates。",
-          "如果上下文不明确，reply 追问用户，候选设置 needsConfirmation=true。"
-        ].filter(Boolean);
-        return lines.join("\n");
-      }
-
-      function validateCandidate(candidate, options = {}){
-        if(!candidate || typeof candidate !== "object" || Array.isArray(candidate)){
-          return { ok:false, reason:"invalid_candidate", candidate:null };
-        }
-        const protocol = options.protocol || null;
-        const allowedTypes = Array.isArray(protocol?.candidateSchema?.allowedTypes)
-          ? protocol.candidateSchema.allowedTypes
-          : supportedTypes;
-        const candidateType = String(candidate.candidateType || candidate.type || "").trim();
-        if(!candidateType){
-          return { ok:false, reason:"missing_candidate_type", candidate:null };
-        }
-        if(!supportedTypes.includes(candidateType) || !allowedTypes.includes(candidateType)){
-          return { ok:false, reason:"unsupported_candidate_type", candidate:null };
-        }
-
-        const aliasedCandidate = { ...candidate };
-        const sourceTextForAliases = String(candidate.evidenceText || candidate.rawText || candidate.text || "");
-        const asPlainCandidateObject = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : null;
-        const targetDateObject = asPlainCandidateObject(candidate.targetDate) || {};
-        const nestedRecord = [
-          candidate.record,
-          candidate.recordData,
-          candidate.exerciseTemplateDraft,
-          candidate.exerciseTemplate,
-          candidate.trainingData,
-          candidate.recordFields,
-          candidate.fields,
-          candidate.currentValue
-        ]
-          .find((value) => value && typeof value === "object" && !Array.isArray(value)) || {};
-        const nestedGuard = [
-          candidate.v2,
-          candidate.v2Guard,
-          candidate.guard,
-          candidate.guardFields,
-          candidate.guards,
-          candidate.evidence
-        ]
-          .find((value) => value && typeof value === "object" && !Array.isArray(value)) || {};
-        const hasTopLevelDurationAlias = candidate.duration != null || candidate.durationSeconds != null || candidate.durationMinutes != null;
-        const readEvidenceNumber = (pattern) => {
-          const match = sourceTextForAliases.match(pattern);
-          if(!match) return null;
-          try{
-            return parseChineseTrainingNumber(match[1]);
-          }catch(_err){
-            return null;
-          }
-        };
-        const readDurationValue = (value) => {
-          if(value == null) return null;
-          if(Number.isFinite(Number(value)) && Number(value) > 0){
-            return { amount:Number(value), unit:"" };
-          }
-          const isoMatch = String(value || "").trim().match(/^PT(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?$/i);
-          if(isoMatch){
-            const minutes = Number(isoMatch[1] || 0);
-            const seconds = Number(isoMatch[2] || 0);
-            if(seconds > 0) return { amount:(minutes * 60) + seconds, unit:"second" };
-            if(minutes > 0) return { amount:minutes, unit:"minute" };
-          }
-          const match = String(value || "").match(/(\d+(?:\.\d+)?)\s*(秒|s|sec|seconds?|分钟|分|min|minutes?)/i);
-          if(!match) return null;
-          return {
-            amount:Number(match[1]),
-            unit:/分钟|分|min|minute/i.test(match[2]) ? "minute" : "second"
-          };
-        };
-        const normalizeDurationUnitAlias = (value) => {
-          const raw = String(value || "").trim().toLowerCase();
-          if(!raw) return "";
-          if(["秒", "s", "sec", "secs", "second", "seconds"].includes(raw)) return "second";
-          if(["分", "分钟", "min", "mins", "minute", "minutes"].includes(raw)) return "minute";
-          return raw;
-        };
-        if(!aliasedCandidate.evidenceText && candidate.rawText) aliasedCandidate.evidenceText = candidate.rawText;
-        if(!aliasedCandidate.evidenceText && nestedGuard.evidenceText) aliasedCandidate.evidenceText = nestedGuard.evidenceText;
-        ["evidenceSource", "riskLevel", "scope"].forEach((field) => {
-          if(aliasedCandidate[field] == null && nestedGuard[field] != null) aliasedCandidate[field] = nestedGuard[field];
-        });
-        ["sets", "repsPerSet", "bestSetReps", "amount", "unit", "durationUnit"].forEach((field) => {
-          if(aliasedCandidate[field] == null && nestedRecord[field] != null) aliasedCandidate[field] = nestedRecord[field];
-        });
-        if(aliasedCandidate.repsPerSet == null && nestedRecord.reps != null && nestedRecord.sets != null){
-          aliasedCandidate.repsPerSet = nestedRecord.reps;
-        }else if(aliasedCandidate.reps == null && nestedRecord.reps != null){
-          aliasedCandidate.reps = nestedRecord.reps;
-        }
-        if(aliasedCandidate.duration == null){
-          aliasedCandidate.duration = nestedRecord.duration ??
-            nestedRecord.durationPerSet ??
-            nestedRecord.perSetDuration ??
-            nestedRecord.durationSecondsPerSet ??
-            nestedRecord.durationMinutesPerSet ??
-            nestedRecord.durationSeconds ??
-            nestedRecord.durationMinutes ??
-            nestedRecord.durationIso;
-        }
-        if(aliasedCandidate.durationUnit == null && (nestedRecord.durationMinutes != null || nestedRecord.durationMinutesPerSet != null)) aliasedCandidate.durationUnit = "minute";
-        if(aliasedCandidate.durationUnit == null && (nestedRecord.durationSeconds != null || nestedRecord.durationSecondsPerSet != null)) aliasedCandidate.durationUnit = "second";
-        const resolveCandidateExercise = (query, sourceText = sourceTextForAliases) => {
-          const combined = [query, sourceText].map((item) => String(item || "").trim()).filter(Boolean).join(" ");
-          try{
-            return resolveExerciseMention(combined || query || sourceText, { preferActiveReference:false });
-          }catch(_err){
-            return { status:"no_match" };
-          }
-        };
-        const shouldCanonicalizeResolvedExercise = (query, resolved) => {
-          if(!resolved || resolved.status !== "matched") return false;
-          if(resolved.source === "custom") return true;
-          const rawQuery = String(query || "").trim();
-          if(!rawQuery) return true;
-          const matchedText = String(resolved.matchedText || "").trim();
-          return !!(matchedText && rawQuery !== matchedText && rawQuery.includes(matchedText));
-        };
-        if(!aliasedCandidate.exerciseRef || typeof aliasedCandidate.exerciseRef !== "object" || Array.isArray(aliasedCandidate.exerciseRef)){
-          let displayName = String(
-            candidate.exerciseName ||
-            candidate.movement ||
-            candidate.exercise ||
-            candidate.action ||
-            candidate.description ||
-            nestedRecord.exerciseName ||
-            nestedRecord.exerciseType ||
-            nestedRecord.exerciseDisplayName ||
-            nestedRecord.movement ||
-            nestedRecord.exercise ||
-            ""
-          ).trim();
-          const resolvedExercise = resolveCandidateExercise(displayName, sourceTextForAliases);
-          if(resolvedExercise.status === "matched"){
-            if(shouldCanonicalizeResolvedExercise(displayName, resolvedExercise)) displayName = resolvedExercise.displayName;
-            aliasedCandidate.exerciseKey = aliasedCandidate.exerciseKey || resolvedExercise.exerciseKey || "";
-          }else if(resolvedExercise.status === "ambiguous"){
-            displayName = displayName || resolvedExercise.matchedText || "";
-            aliasedCandidate.needsConfirmation = true;
-            aliasedCandidate.reason = aliasedCandidate.reason || `动作不明确：${resolvedExercise.candidates.map((item) => item.displayName).join(" / ")}`;
-          }else{
-            displayName = displayName || "";
-          }
-          if(displayName) aliasedCandidate.exerciseRef = { type:"mentioned", displayName, exerciseKey:aliasedCandidate.exerciseKey || "" };
-        }else if(String(aliasedCandidate.exerciseRef.type || "") !== "activeTrainingReference"){
-          const rawRef = aliasedCandidate.exerciseRef || {};
-          const refQuery = String(rawRef.displayName || rawRef.name || rawRef.exerciseName || rawRef.subjectText || rawRef.exerciseKey || "").trim();
-          const resolvedExercise = resolveCandidateExercise(refQuery, sourceTextForAliases);
-          if(resolvedExercise.status === "matched"){
-            aliasedCandidate.exerciseRef = {
-              ...rawRef,
-              type:String(rawRef.type || "mentioned").trim() || "mentioned",
-              displayName:shouldCanonicalizeResolvedExercise(refQuery, resolvedExercise) ? resolvedExercise.displayName : refQuery,
-              exerciseKey:resolvedExercise.exerciseKey || String(rawRef.exerciseKey || "").trim()
-            };
-            aliasedCandidate.exerciseKey = aliasedCandidate.exerciseKey || resolvedExercise.exerciseKey || "";
-          }else if(resolvedExercise.status === "ambiguous"){
-            aliasedCandidate.exerciseRef = {
-              ...rawRef,
-              type:String(rawRef.type || "mentioned").trim() || "mentioned",
-              displayName:refQuery || resolvedExercise.matchedText || "",
-              exerciseKey:""
-            };
-            aliasedCandidate.needsConfirmation = true;
-            aliasedCandidate.reason = aliasedCandidate.reason || `动作不明确：${resolvedExercise.candidates.map((item) => item.displayName).join(" / ")}`;
-          }
-        }
-        if(!aliasedCandidate.targetDateText){
-          const dateText = String(
-            candidate.dateText ||
-            candidate.targetDateText ||
-            (typeof candidate.targetDate === "string" ? candidate.targetDate : "") ||
-            targetDateObject.text ||
-            targetDateObject.weekday ||
-            targetDateObject.label ||
-            ""
-          ).trim();
-          const evidenceDateText = (
-            /今天|today/i.test(sourceTextForAliases) ? "today" :
-            (/昨天|昨日|yesterday/i.test(sourceTextForAliases) ? "昨天" :
-            (/前天/i.test(sourceTextForAliases) ? "前天" :
-            ((sourceTextForAliases.match(/周[一二三四五六日天]/) || [])[0] || "")))
-          );
-          if(dateText && !/^\d{4}-\d{2}-\d{2}$/.test(dateText)) aliasedCandidate.targetDateText = dateText;
-          else if(evidenceDateText) aliasedCandidate.targetDateText = evidenceDateText;
-        }
-        if(aliasedCandidate.targetDateText && typeof aliasedCandidate.targetDate !== "string"){
-          aliasedCandidate.targetDate = aliasedCandidate.targetDateText;
-        }
-        const nestedDateIso = String(
-          candidate.date ||
-          candidate.record_date ||
-          candidate.dateIso ||
-          targetDateObject.iso ||
-          targetDateObject.dateIso ||
-          nestedRecord.date ||
-          nestedRecord.record_date ||
-          nestedRecord.dateIso ||
-          ""
-        ).trim();
-        if(!aliasedCandidate.targetDateIso && /^\d{4}-\d{2}-\d{2}$/.test(nestedDateIso)){
-          aliasedCandidate.targetDateIso = nestedDateIso;
-        }
-        if(aliasedCandidate.duration == null && candidate.durationSeconds != null){
-          aliasedCandidate.duration = candidate.durationSeconds;
-          aliasedCandidate.durationUnit = aliasedCandidate.durationUnit || "second";
-        }
-        if(aliasedCandidate.duration == null && candidate.durationMinutes != null){
-          aliasedCandidate.duration = candidate.durationMinutes;
-          aliasedCandidate.durationUnit = aliasedCandidate.durationUnit || "minute";
-        }
-        const explicitDuration = readDurationValue(aliasedCandidate.duration);
-        if(explicitDuration){
-          aliasedCandidate.duration = explicitDuration.amount;
-          if(!aliasedCandidate.durationUnit && explicitDuration.unit) aliasedCandidate.durationUnit = explicitDuration.unit;
-        }
-        if(aliasedCandidate.durationUnit != null){
-          aliasedCandidate.durationUnit = normalizeDurationUnitAlias(aliasedCandidate.durationUnit);
-        }
-        if(aliasedCandidate.sets == null && ["plan_progress", "extra_training"].includes(candidateType)){
-          const setCount = readEvidenceNumber(/(\d+(?:\.\d+)?|[零一二两三四五六七八九十]+)\s*组/);
-          if(Number.isFinite(setCount) && setCount > 0) aliasedCandidate.sets = setCount;
-        }
-        if(aliasedCandidate.amount == null && aliasedCandidate.sets != null && ["plan_progress", "extra_training"].includes(candidateType)){
-          aliasedCandidate.amount = aliasedCandidate.sets;
-          aliasedCandidate.unit = aliasedCandidate.unit || "set";
-        }
-        if(aliasedCandidate.duration == null){
-          const durationMatch = sourceTextForAliases.match(/(?:每组|每次|每一组|一组)\s*(\d+(?:\.\d+)?|[零一二两三四五六七八九十]+)\s*(秒|s|sec|seconds?|分钟|分|min|minutes?)/i);
-          if(durationMatch){
-            const duration = readEvidenceNumber(/(?:每组|每次|每一组|一组)\s*(\d+(?:\.\d+)?|[零一二两三四五六七八九十]+)\s*(?:秒|s|sec|seconds?|分钟|分|min|minutes?)/i);
-            if(Number.isFinite(duration) && duration > 0){
-              aliasedCandidate.duration = duration;
-              aliasedCandidate.durationUnit = /分钟|分|min|minute/i.test(durationMatch[2]) ? "minute" : "second";
-            }
-          }
-        }
-        const perSetDurationMatch = sourceTextForAliases.match(/(?:每组|每次|每一组|一组)\s*(\d+(?:\.\d+)?|[零一二两三四五六七八九十]+)\s*(秒|s|sec|seconds?|分钟|分|min|minutes?)/i);
-        if(perSetDurationMatch && (!hasTopLevelDurationAlias || aliasedCandidate.duration == null)){
-          const duration = readEvidenceNumber(/(?:每组|每次|每一组|一组)\s*(\d+(?:\.\d+)?|[零一二两三四五六七八九十]+)\s*(?:秒|s|sec|seconds?|分钟|分|min|minutes?)/i);
-          if(Number.isFinite(duration) && duration > 0){
-            aliasedCandidate.duration = duration;
-            aliasedCandidate.durationUnit = /分钟|分|min|minute/i.test(perSetDurationMatch[2]) ? "minute" : "second";
-          }
-        }
-        if(aliasedCandidate.repsPerSet == null){
-          const repsPerSet = readEvidenceNumber(/(?:每组|每次|每一组|一组)\s*(\d+(?:\.\d+)?|[零一二两三四五六七八九十]+)\s*(?:次|个|下|reps?)/i);
-          if(Number.isFinite(repsPerSet) && repsPerSet > 0) aliasedCandidate.repsPerSet = repsPerSet;
-        }
-        if(aliasedCandidate.amount == null && aliasedCandidate.reps == null && aliasedCandidate.repsPerSet == null){
-          const reps = readEvidenceNumber(/(\d+(?:\.\d+)?|[零一二两三四五六七八九十]+)\s*(?:次|个|下|reps?)/i);
-          if(Number.isFinite(reps) && reps > 0){
-            aliasedCandidate.reps = reps;
-            aliasedCandidate.amount = reps;
-            aliasedCandidate.unit = aliasedCandidate.unit || "rep";
-          }
-        }
-        if(aliasedCandidate.confidence == null){
-          const normalizedEvidenceSource = String(aliasedCandidate.evidenceSource || "").trim();
-          const normalizedRiskLevel = String(aliasedCandidate.riskLevel || "").trim();
-          const normalizedScope = String(aliasedCandidate.scope || "").trim();
-          const currentEvidence = normalizedEvidenceSource === "current_user_message";
-          const lowRisk = normalizedRiskLevel === "low";
-          const singleRecord = normalizedScope === "single_record";
-          const ref = aliasedCandidate.exerciseRef || {};
-          const hasExerciseReference = !!(ref.exerciseKey || ref.displayName);
-          const hasQuantitySignal = ["amount", "sets", "reps", "repsPerSet", "bestSetReps", "duration"]
-            .some((field) => Number.isFinite(Number(aliasedCandidate[field])) && Number(aliasedCandidate[field]) > 0);
-          const hasDateSignal = !!String(
-            aliasedCandidate.targetDateIso ||
-            aliasedCandidate.targetDateText ||
-            candidate.date ||
-            candidate.dateText ||
-            candidate.dateIso ||
-            targetDateObject.iso ||
-            targetDateObject.text ||
-            nestedRecord.date ||
-            nestedRecord.dateIso ||
-            nestedRecord.record_date ||
-            ""
-          ).trim();
-          const safeMissingGuardCandidate = ["plan_progress", "extra_training"].includes(candidateType) &&
-            !normalizedEvidenceSource &&
-            !normalizedRiskLevel &&
-            !normalizedScope &&
-            !!String(aliasedCandidate.evidenceText || "").trim() &&
-            hasExerciseReference &&
-            hasQuantitySignal &&
-            hasDateSignal &&
-            String(aliasedCandidate.writeIntent || "").trim() !== "ignore" &&
-            !aliasedCandidate.needsConfirmation;
-          if((currentEvidence && lowRisk && singleRecord) || safeMissingGuardCandidate) aliasedCandidate.confidence = 0.9;
-        }
-        const clean = {};
-        allowedFields.forEach((field) => {
-          if(aliasedCandidate[field] != null) clean[field] = aliasedCandidate[field];
-        });
-        clean.candidateType = candidateType;
-        clean.rawText = String(clean.rawText || candidate.text || clean.evidenceText || "");
-        ["evidenceText", "targetDateText", "targetDateIso", "dateSource", "writeIntent", "evidenceSource", "riskLevel", "scope", "exerciseKey"].forEach((field) => {
-          if(clean[field] != null) clean[field] = String(clean[field] || "").trim();
-        });
-        clean.intent = String(clean.intent || "");
-        clean.targetDate = String(clean.targetDate || clean.targetDateText || "today");
-        clean.needsConfirmation = !!clean.needsConfirmation;
-        clean.completedExplicit = clean.completedExplicit === true;
-        clean.confidence = Number.isFinite(Number(clean.confidence)) ? Number(clean.confidence) : null;
-        ["amount","duration","sets","reps","repsPerSet","bestSetReps"].forEach((field) => {
-          if(clean[field] != null){
-            clean[field] = Number(clean[field]);
-            if(!Number.isFinite(clean[field]) || clean[field] <= 0) delete clean[field];
-          }
-        });
-        if(clean.amount != null && (!Number.isFinite(clean.amount) || clean.amount <= 0)) clean.amount = 1;
-        if(clean.durationUnit != null) clean.durationUnit = String(clean.durationUnit || "").trim();
-        if(clean.currentValue && (typeof clean.currentValue !== "object" || Array.isArray(clean.currentValue))){
-          delete clean.currentValue;
-        }
-        if(clean.exerciseRef && typeof clean.exerciseRef === "object" && !Array.isArray(clean.exerciseRef)){
-          clean.exerciseRef = {
-            type: String(clean.exerciseRef.type || "").trim(),
-            displayName: String(clean.exerciseRef.displayName || clean.exerciseRef.name || "").trim(),
-            exerciseKey: String(clean.exerciseRef.exerciseKey || clean.exerciseKey || "").trim()
-          };
-        }else{
-          clean.exerciseRef = { type:"unknown", displayName:"", exerciseKey:"" };
-        }
-        if(clean.bodyState && typeof clean.bodyState === "object" && !Array.isArray(clean.bodyState)){
-          clean.bodyState = {
-            weight: clean.bodyState.weight != null ? String(clean.bodyState.weight) : "",
-            sleep: clean.bodyState.sleep != null ? String(clean.bodyState.sleep) : "",
-            fatigueScore: clean.bodyState.fatigueScore != null ? clean.bodyState.fatigueScore : ""
-          };
-        }
-        if(clean.correction && (typeof clean.correction !== "object" || Array.isArray(clean.correction))){
-          delete clean.correction;
-        }
-        if(needsConfirmation(clean)){
-          clean.needsConfirmation = true;
-        }
-        return { ok:true, reason:"", candidate:clean };
-      }
-
-      function needsConfirmation(candidate = {}){
-        if(candidate.needsConfirmation) return true;
-        const confidence = Number(candidate.confidence);
-        if(Number.isFinite(confidence) && confidence > 0 && confidence < 0.55) return true;
-        if(["plan_progress", "extra_training", "feedback"].includes(candidate.candidateType)){
-          const ref = candidate.exerciseRef || {};
-          const hasReference = !!(ref.exerciseKey || ref.displayName || ref.type === "activeTrainingReference");
-          if(!hasReference && !String(candidate.rawText || candidate.text || "").trim()) return true;
-        }
-        return false;
-      }
-
-      function parseModelResponse(text, options = {}){
-        const protocol = options.protocol || null;
-        const rawModelOutput = String(text || "");
-        const raw = rawModelOutput.trim();
-        let parsed = null;
-        let parseError = "";
-        const tryParse = (candidateText) => {
-          try{
-            return parseJson(candidateText);
-          }catch(err){
-            parseError = err.message || "JSON parse error";
-            return null;
-          }
-        };
-
-        if(raw){
-          parsed = tryParse(raw);
-          if(!parsed){
-            const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
-            if(fenced) parsed = tryParse(fenced[1].trim());
-          }
-          if(!parsed){
-            const start = raw.indexOf("{");
-            const end = raw.lastIndexOf("}");
-            if(start >= 0 && end > start) parsed = tryParse(raw.slice(start, end + 1));
-          }
-        }
-
-        if(parsed && typeof parsed === "object" && !Array.isArray(parsed) && typeof parsed.reply === "string"){
-          const candidates = Array.isArray(parsed.record_candidates) ? parsed.record_candidates : [];
-          const validationResults = candidates.map((candidate) => validateCandidate(candidate, { protocol }));
-          return {
-            ok:true,
-            rawModelOutput,
-            reply: cleanText(parsed.reply),
-            record_candidates: validationResults.filter((item) => item.ok).map((item) => item.candidate),
-            rejected_candidates: validationResults.filter((item) => !item.ok).map((item) => ({ reason:item.reason })),
-            parseError:""
-          };
-        }
-
-        return {
-          ok:false,
-          rawModelOutput,
-          reply: cleanText(rawModelOutput),
-          record_candidates: [],
-          rejected_candidates: [],
-          parseError: parseError || "missing reply envelope"
-        };
-      }
-
-      return Object.freeze({
-        normalizeProtocol,
-        validateProtocol,
-        buildPrompt,
-        parseModelResponse,
-        validateCandidate,
-        needsConfirmation
-      });
-    }
-
+    const RECORD_PROTOCOL_DISABLED_ID = TrainingRecords.legacyOff;
+    const {DEFAULT_RECORD_PROTOCOL_ID}=TrainingRecords;
     function createAiCoach(deps = {}){
       const protocolModule = deps.recordProtocol;
       const aiAdapter = deps.aiAdapter;
@@ -2178,7 +1688,11 @@
       });
     }
 
-    const domainPersistence = createDomainPersistenceAdapter(localStorage);
+    const trainingRecords = TrainingRecords.create({
+      storage:localStorage, canCapture:()=>getAiSettings().autoTrainingCapture
+    });
+    window.TrainingRecordStorage = trainingRecords.storage;
+    const domainPersistence = createDomainPersistenceAdapter(trainingRecords.storage);
 
     function cloneAppStateValue(value){
       if(value === undefined) return undefined;
@@ -2232,6 +1746,7 @@
         form: { ...defaultForm },
         history: [],
         dailyLogs: {},
+        recordDeletions: {},
         lastCloudSyncAt: "",
         planChecks: {},
         planCheckMeta: {},
@@ -2328,6 +1843,7 @@
         form: jsonField(FORM_KEY, defaultForm, normalizeAppStateForm),
         history: jsonField(HISTORY_KEY, [], (value) => asArray(value, [])),
         dailyLogs: jsonField(DAILY_LOGS_KEY, {}, (value) => asPlainObject(value, {})),
+        recordDeletions: jsonField(RECORD_DELETIONS_KEY, {}, value=>asPlainObject(value,{})),
         lastCloudSyncAt: stringField(LAST_CLOUD_SYNC_AT_KEY, ""),
         planChecks: jsonField(PLAN_CHECKS_KEY, {}, (value) => asPlainObject(value, {})),
         planCheckMeta: jsonField(PLAN_CHECK_META_KEY, {}, (value) => asPlainObject(value, {})),
@@ -2377,6 +1893,7 @@
       const embeddedMap = {
         __pageBackground: "pageBackground",
         __dailyLogs: "dailyLogs",
+        __recordDeletions: "recordDeletions",
         __planChecks: "planChecks",
         __planCheckMeta: "planCheckMeta",
         __planTemplate: "planTemplate",
@@ -2421,6 +1938,7 @@
         form: normalizeAppStateForm(form),
         history: asArray(source.history, defaults.history),
         dailyLogs: asPlainObject(source.dailyLogs, defaults.dailyLogs),
+        recordDeletions: asPlainObject(source.recordDeletions,{}),
         lastCloudSyncAt: normalizeAppStateString(source.lastCloudSyncAt, defaults.lastCloudSyncAt),
         planChecks: asPlainObject(source.planChecks, defaults.planChecks),
         planCheckMeta: asPlainObject(source.planCheckMeta, defaults.planCheckMeta),
@@ -2435,7 +1953,7 @@
         timerAlarmPending: normalizeAppStateBoolean(source.timerAlarmPending),
         localStateMeta: asPlainObject(source.localStateMeta, defaults.localStateMeta),
         pageBackground: normalizeAppStateString(source.pageBackground, defaults.pageBackground),
-        aiSettings: normalizeAiSettings(source.aiSettings || defaults.aiSettings),
+        aiSettings: normalizeAiSettings(source.aiSettings || defaults.aiSettings,source.activeRecordProtocolId),
         aiFeedbackHistory: asArray(source.aiFeedbackHistory, defaults.aiFeedbackHistory).slice(0, 50),
         aiLastFeedback: source.aiLastFeedback && typeof source.aiLastFeedback === "object" ? source.aiLastFeedback : defaults.aiLastFeedback,
         aiWeeklySummaries: asPlainObject(source.aiWeeklySummaries, defaults.aiWeeklySummaries),
@@ -2463,7 +1981,7 @@
       }
 
       const recordProtocolIds = new Set([DEFAULT_RECORD_PROTOCOL_ID, RECORD_PROTOCOL_DISABLED_ID, ...next.recordProtocols.map((protocol) => protocol.id)]);
-      if(!recordProtocolIds.has(next.activeRecordProtocolId)){
+      if(next.activeRecordProtocolId===RECORD_PROTOCOL_DISABLED_ID || !recordProtocolIds.has(next.activeRecordProtocolId)){
         next.activeRecordProtocolId = DEFAULT_RECORD_PROTOCOL_ID;
       }
 
@@ -2511,6 +2029,7 @@
       }
 
       function persist(nextState, fields = Object.keys(schema)){
+        if(storage===trainingRecords.storage&&!trainingRecords.busy)return trainingRecords.run(()=>persist(nextState,fields));
         fields.forEach((name) => {
           const field = schema[name];
           if(!field) return;
@@ -2553,14 +2072,18 @@
           reason: meta.reason || candidate.localStateMeta?.reason || "AppState patch"
         };
 
+        persist(candidate, Array.from(new Set([...changedFields, "localStateMeta"])));
         state = candidate;
-        persist(state, Array.from(new Set([...changedFields, "localStateMeta"])));
         notify({ type:"patch", reason: meta.reason || "", changedFields });
         return getState();
       }
 
       function resetLocal(meta = {}){
-        managedKeys.forEach((key) => storage.removeItem(key));
+        const clear=()=>managedKeys.forEach((key)=>storage.removeItem(key));
+        if(storage===trainingRecords.storage){
+          trainingRecords.cancel();
+          trainingRecords.run(clear);
+        }else clear();
         state = createAppStateDefaults();
         notify({ type:"resetLocal", reason: meta.reason || "" });
         return getState();
@@ -2585,6 +2108,7 @@
           form: snapshot.form,
           history: snapshot.history,
           dailyLogs: snapshot.dailyLogs,
+          recordDeletions: snapshot.recordDeletions,
           lastCloudSyncAt: snapshot.lastCloudSyncAt,
           planChecks: snapshot.planChecks,
           planCheckMeta: snapshot.planCheckMeta,
@@ -2632,8 +2156,9 @@
           updated_at: updatedAt,
           reason: meta.reason || meta.source || "importSnapshot"
         };
+        persist(next);
+        if(storage===trainingRecords.storage&&(!next.aiSettings?.autoTrainingCapture||meta.source==="导入本地备份"))trainingRecords.cancel();
         state = next;
-        persist(state);
         notify({ type:"importSnapshot", reason: meta.reason || meta.source || "", source: meta.source || "" });
         return getState();
       }
@@ -2796,6 +2321,10 @@
         asArray(list, []).forEach((item, index) => {
           const key = getCloudPlanProgressIdentity(item, index);
           const existing = map.get(key);
+          if(existing&&!item?.setRecordManaged&&!existing.setRecordManaged&&(item?.recordRevision||existing.recordRevision)){
+            if((Number(item.recordRevision)||0)>=(Number(existing.recordRevision)||0))map.set(key,cloneAppStateValue(item));
+            return;
+          }
           if(item?.groupRecordUpdatedAt || existing?.groupRecordUpdatedAt){
             if(String(item?.groupRecordUpdatedAt||"") >= String(existing?.groupRecordUpdatedAt||""))map.set(key,cloneAppStateValue(item));
             return;
@@ -2816,6 +2345,14 @@
       return result;
     }
 
+    function mergeTrainingFacts(first,second){
+      const removed=new Map();
+      for(const item of [...asArray(second),...asArray(first)]){
+        if(item?.revoked||item?.deletedAt)removed.set(getCloudMergeIdentity(item),item);
+      }
+      return mergeCloudUniqueArray(first,second).map(row=>cloneAppStateValue(removed.get(getCloudMergeIdentity(row))||row));
+    }
+
     function mergeCloudDailyLog(preferredLog = {}, secondaryLog = {}){
       const preferred = asPlainObject(preferredLog, {});
       const secondary = asPlainObject(secondaryLog, {});
@@ -2827,10 +2364,11 @@
         merged.exerciseEntries = window.TrainingCore.mergeEntries(preferred.exerciseEntries, secondary.exerciseEntries);
         if(merged.exerciseEntries.length) merged.schemaVersion = Math.max(3, Number(merged.schemaVersion) || 0);
       }
-      merged.records = mergeCloudUniqueArray(preferred.records, secondary.records);
-      merged.aiCaptureRecords = mergeCloudUniqueArray(preferred.aiCaptureRecords, secondary.aiCaptureRecords);
+      merged.records = mergeTrainingFacts(preferred.records, secondary.records);
+      merged.aiCaptureRecords = mergeTrainingFacts(preferred.aiCaptureRecords, secondary.aiCaptureRecords);
       merged.captureAttempts = mergeCloudUniqueArray(preferred.captureAttempts, secondary.captureAttempts);
-      merged.extraTrainingEvents = mergeCloudUniqueArray(preferred.extraTrainingEvents, secondary.extraTrainingEvents);
+      merged.extraTrainingEvents = mergeTrainingFacts(preferred.extraTrainingEvents, secondary.extraTrainingEvents);
+      merged.feedbackEvents = mergeTrainingFacts(preferred.feedbackEvents,secondary.feedbackEvents);
       merged.planProgressItems = mergeCloudPlanProgressItems(preferred.planProgressItems, secondary.planProgressItems);
 
       const planWinner=String(preferred.planEditedAt||"")>=String(secondary.planEditedAt||"")?preferred:secondary;
@@ -2851,12 +2389,11 @@
           return {...e,planItemId:next?.itemId||null,previousPlanItemId:e.planItemId};
         });
       }
-      if(window.TrainingCore) window.TrainingCore.rebuildSetProgress(merged);
       merged.completedItems = mergeCloudUniqueArray(preferred.completedItems, secondary.completedItems, (item) => `completed:${String(item)}`);
       merged.completedCount = Math.max(Number(preferred.completedCount) || 0, Number(secondary.completedCount) || 0, Number(merged.completedCount) || 0);
       merged.totalItems = Math.max(Number(preferred.totalItems) || 0, Number(secondary.totalItems) || 0, Number(merged.totalItems) || 0);
       if(planWinner.planEditedAt){ merged.completedItems=(merged.planProgressItems||[]).filter(p=>p.status==="completed").map(p=>p.snapshotItemText);merged.completedCount=merged.completedItems.length;merged.totalItems=(merged.allItems||[]).length; }
-      return merged;
+      return window.TrainingCore?window.TrainingCore.rebuildSetProgress(merged):merged;
     }
 
     function mergeCloudDailyLogs(preferred = {}, secondary = {}){
@@ -2871,8 +2408,8 @@
     }
 
     function mergeCloudAppStateSnapshots(localSnapshot, remoteSnapshot, updatedAt, options = {}){
-      const local = normalizeAppStateSnapshot(localSnapshot);
-      const remote = normalizeAppStateSnapshot(remoteSnapshot);
+      const [local,remote]=TrainingRecords.reconcileDeletions(
+        normalizeAppStateSnapshot(localSnapshot),normalizeAppStateSnapshot(remoteSnapshot),recordWeekDates());
       const localMs = parseTimeMs(getSnapshotUpdatedAt(local));
       const remoteMs = parseTimeMs(getSnapshotUpdatedAt(remote));
       const preferred = options.preferLocalSnapshot === true || localMs >= remoteMs ? local : remote;
@@ -2904,22 +2441,7 @@
         lastCloudSyncAt: updatedAt || preferred.lastCloudSyncAt || secondary.lastCloudSyncAt,
         updatedAt: updatedAt || preferred.updatedAt || secondary.updatedAt
       });
-      if(window.TrainingCore){
-        const weekDates = getPlanDays().map((day, index) => getDateForPlanDayInCurrentWeek(day.day, index));
-        for(const log of Object.values(mergedSnapshot.dailyLogs || {})){
-          if(!weekDates.includes(log.date)) continue;
-          if(log.planEditedAt){
-            const dayIndex=getPlanDays().findIndex((day,i)=>getDateForPlanDayInCurrentWeek(day.day,i)===log.date);
-            Object.keys(mergedSnapshot.planChecks).filter(key=>key.startsWith(`d${dayIndex}_i`)).forEach(key=>delete mergedSnapshot.planChecks[key]);
-            for(const item of (log.planProgressItems||[]))if(item.status==='completed')mergedSnapshot.planChecks[item.planCheckKey]=true;
-          }
-          for(const item of (log.planProgressItems || [])){
-            if(!item.setRecordManaged || !item.planCheckKey) continue;
-            if(item.status === "completed") mergedSnapshot.planChecks[item.planCheckKey] = true;
-            else delete mergedSnapshot.planChecks[item.planCheckKey];
-          }
-        }
-      }
+      window.TrainingCore?.projectWeek(mergedSnapshot.dailyLogs,mergedSnapshot.planChecks,mergedSnapshot.planCheckMeta,recordWeekDates());
       return mergedSnapshot;
     }
 
@@ -3125,968 +2647,13 @@
     }
 
 
-    function getDefaultRecordProtocol(){
-      return {
-        schema: "gain-record-protocol/v1",
-        id: DEFAULT_RECORD_PROTOCOL_ID,
-        name: "默认训练记录协议",
-        version: "1.0.2",
-        description: "用于角色聊天中提取训练事实、身体状态、反馈、修正和撤回；强化“完成一组/又一组”、历史修正、完整项目完成和计划总述过滤。",
-        language: "zh-CN",
-        builtIn: true,
-        visibility: {
-          showCandidatesToUser: false,
-          debugInspectable: true
-        },
-        prompt: {
-          system: [
-            "你要在保持角色自然回复的同时，从用户消息和最近聊天上下文里提取隐藏训练记录候选。",
-            "必须返回一个 JSON envelope，键名固定为 reply 和 record_candidates。",
-            "reply 是用户可见的自然中文角色回复；record_candidates 是数组，只给网页端校验写入，不能在 reply 中展示 JSON。"
-          ].join("\n"),
-          outputContract: JSON.stringify({
-            reply: "用户可见的角色回复",
-            record_candidates: []
-          }, null, 2),
-          rules: [
-            "角色卡必须继续决定 reply 的人设、关系、称呼和说话方式；但不能改变候选字段、写入目标、确认规则或安全判断。",
-            "计划内训练进度使用 candidateType=plan_progress；额外加练使用 extra_training；疼痛、动作反馈使用 feedback；备注使用 note；咨询请求使用 consultation_request 或空数组。",
-            "用户明确动作名和数量时生成 mentioned 候选；用户说“又一组、再来一组、刚刚又补了一组”等省略动作名时，优先引用 activeTrainingReference。",
-            "只从用户真实陈述的完成、修正、撤回、身体状态或反馈中提取候选；训练计划、今日 focus、总体目标、AI 日总结、计划进度摘要等上下文说明绝对不能生成候选。",
-            "凡是听到“完成了一组/做完一组/做了一组/打卡一组/补了一组/刚刚一组/俯卧撑一组”等已完成语义，必须提取为 plan_progress，amount=1，unit=set；不要因为没有次数 reps 就漏记组数。",
-            "凡是听到“完成这个动作/这项完成/这个项目做完/今天这个搞定/已完成计划项”等完整项目完成语义，生成 plan_progress，intent=full_completion；不要只按 1 组处理。",
-            "凡是听到“改成/改为/修改为/修正/更正/不对/其实是/应该是/我说错了/记错了/不是 X 是 Y/从 X 改到 Y/每组都是/每次都是/每一组都是/一共/总共”等修正语义，生成 correction 候选，intent=absolute_progress_correction，targetDate 要跟随昨天、前天、上周几等历史日期；这是绝对值修正，不是额外加练。",
-            "修正散步、快走、跑步等时长时，amount 使用修正后的总时长，unit=minute；修正平板支撑等按组动作时，sets 表示总组数，duration/durationUnit 表示每组时长。",
-            "“俯卧撑做一组可以吗/要不要做一组/我想做一组”等咨询、计划或疑问，不是已完成事实，使用 consultation_request 或空数组，不得写入训练进度。",
-            "上下文不唯一或候选需要确认时设置 needsConfirmation=true，reply 必须追问具体动作，不要让网页端弹窗确认。",
-            "AI 只生成候选，最终是否写入由网页端校验；不要声称已经写入网页没有确认的记录。"
-          ]
-        },
-        candidateSchema: {
-          allowedTypes: RECORD_PROTOCOL_SUPPORTED_CANDIDATE_TYPES.slice()
-        },
-        examples: [
-          {
-            user: "我完成了一组深蹲",
-            output: {
-              reply: "收到，先按深蹲 1 组记上。",
-              record_candidates: [{
-                candidateType: "plan_progress",
-                intent: "new_fact",
-                rawText: "我完成了一组深蹲",
-                targetDate: "today",
-                exerciseRef: { type: "mentioned", displayName: "深蹲" },
-                amount: 1,
-                unit: "set",
-                needsConfirmation: false,
-                confidence: 0.9
-              }]
-            }
-          },
-          {
-            user: "我又做完一组",
-            output: {
-              reply: "好，接着上一项继续记 1 组。",
-              record_candidates: [{
-                candidateType: "plan_progress",
-                intent: "additional_volume",
-                rawText: "我又做完一组",
-                targetDate: "today",
-                exerciseRef: { type: "activeTrainingReference" },
-                amount: 1,
-                unit: "set",
-                needsConfirmation: false,
-                confidence: 0.92
-              }]
-            }
-          },
-          {
-            user: "我完成了一组俯卧撑",
-            output: {
-              reply: "收到，俯卧撑先按 1 组推进。",
-              record_candidates: [{
-                candidateType: "plan_progress",
-                intent: "new_fact",
-                rawText: "我完成了一组俯卧撑",
-                targetDate: "today",
-                exerciseRef: { type: "mentioned", displayName: "俯卧撑" },
-                amount: 1,
-                unit: "set",
-                needsConfirmation: false,
-                confidence: 0.94
-              }]
-            }
-          },
-          {
-            user: "俯卧撑做一组可以吗？",
-            output: {
-              reply: "可以，但这句是在问建议，不自动记训练。做完后告诉我“完成一组俯卧撑”。",
-              record_candidates: [{
-                candidateType: "consultation_request",
-                intent: "training_question",
-                rawText: "俯卧撑做一组可以吗？",
-                targetDate: "today",
-                needsConfirmation: false,
-                confidence: 0.86
-              }]
-            }
-          },
-          {
-            user: "昨天的平板支撑每次都是60s，一共3组",
-            output: {
-              reply: "收到，我按昨天平板支撑每组 60 秒、共 3 组修正。",
-              record_candidates: [{
-                candidateType: "correction",
-                intent: "absolute_progress_correction",
-                rawText: "昨天的平板支撑每次都是60s，一共3组",
-                targetDate: "yesterday",
-                exerciseRef: { type: "mentioned", displayName: "平板支撑" },
-                sets: 3,
-                duration: 60,
-                durationUnit: "second",
-                needsConfirmation: false,
-                confidence: 0.93
-              }]
-            }
-          },
-          {
-            user: "不对，散步其实是30分钟，一共3km",
-            output: {
-              reply: "好，我把散步按 30 分钟修正，不当成额外加练。",
-              record_candidates: [{
-                candidateType: "correction",
-                intent: "absolute_progress_correction",
-                rawText: "不对，散步其实是30分钟，一共3km",
-                targetDate: "today",
-                exerciseRef: { type: "mentioned", displayName: "散步" },
-                amount: 30,
-                unit: "minute",
-                needsConfirmation: false,
-                confidence: 0.9
-              }]
-            }
-          },
-          {
-            user: "全身补强 + 肩中束泵感 + 核心",
-            output: {
-              reply: "这看起来是计划重点，不是完成事实，我不会自动记录。",
-              record_candidates: []
-            }
-          }
-        ]
-      };
-    }
+    const getDefaultRecordProtocol = TrainingRecords.getDefaultRecordProtocol;
 
-    function normalizeRecordProtocol(raw, fileName = ""){
-      const root = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-      const prompt = root.prompt && typeof root.prompt === "object" && !Array.isArray(root.prompt)
-        ? {
-            system: String(root.prompt.system || ""),
-            outputContract: String(root.prompt.outputContract || ""),
-            rules: Array.isArray(root.prompt.rules) ? root.prompt.rules.map((item) => String(item || "").trim()).filter(Boolean) : []
-          }
-        : null;
-      const rawAllowedTypes = Array.isArray(root.candidateSchema?.allowedTypes) ? root.candidateSchema.allowedTypes : [];
-      const allowedTypes = rawAllowedTypes
-        .map((type) => String(type || "").trim())
-        .filter((type, index, arr) => RECORD_PROTOCOL_SUPPORTED_CANDIDATE_TYPES.includes(type) && arr.indexOf(type) === index);
-      return {
-        schema: String(root.schema || ""),
-        id: String(root.id || "").trim() || String(fileName || "").replace(/\.[^.]+$/, "").trim(),
-        name: String(root.name || "").trim(),
-        version: String(root.version || "").trim(),
-        description: String(root.description || "").trim(),
-        language: String(root.language || "zh-CN").trim() || "zh-CN",
-        builtIn: !!root.builtIn,
-        visibility: {
-          showCandidatesToUser: false,
-          debugInspectable: root.visibility?.debugInspectable !== false
-        },
-        prompt,
-        candidateSchema: root.candidateSchema && typeof root.candidateSchema === "object" && !Array.isArray(root.candidateSchema)
-          ? { allowedTypes: allowedTypes.length ? allowedTypes : RECORD_PROTOCOL_SUPPORTED_CANDIDATE_TYPES.slice() }
-          : null,
-        examples: Array.isArray(root.examples) ? root.examples.slice(0, 20) : [],
-        importedAt: root.importedAt || new Date().toISOString()
-      };
-    }
-
-    function validateRecordProtocol(protocol){
-      if(!protocol || typeof protocol !== "object"){
-        return { ok:false, reason:"invalid_json", message:"记录协议导入失败：JSON 格式不对" };
-      }
-      if(protocol.schema !== "gain-record-protocol/v1"){
-        return { ok:false, reason:"unsupported_schema", message:"记录协议导入失败：schema 不支持" };
-      }
-      const missing = [];
-      ["id","name","version"].forEach((field) => {
-        if(!String(protocol[field] || "").trim()) missing.push(field);
+    const {normalizeRecordProtocol,validateRecordProtocol,recordProtocol,hashRecordProtocolText,
+      adaptAiRecordEnvelope,applyRecordProtocol}=TrainingRecords.createInterpreter({
+        parseChineseTrainingNumber,resolveExerciseMention,cleanAiDisplayText,
+        guardIntent:(intent)=>window.TrainingEnhancements?.guardIntent(intent)
       });
-      if(!protocol.prompt || typeof protocol.prompt !== "object") missing.push("prompt");
-      if(!protocol.candidateSchema || typeof protocol.candidateSchema !== "object") missing.push("candidateSchema");
-      if(missing.length){
-        return { ok:false, reason:"missing_required_fields", missing, message:"记录协议导入失败：缺少必要字段" };
-      }
-      const allowed = Array.isArray(protocol.candidateSchema.allowedTypes) ? protocol.candidateSchema.allowedTypes : [];
-      const unsupported = allowed.filter((type) => !RECORD_PROTOCOL_SUPPORTED_CANDIDATE_TYPES.includes(type));
-      if(unsupported.length){
-        return { ok:false, reason:"unsupported_candidate_type", unsupported, message:"记录协议导入失败：schema 不支持" };
-      }
-      return { ok:true };
-    }
-
-    const recordProtocol = createRecordProtocol({
-      supportedTypes: RECORD_PROTOCOL_SUPPORTED_CANDIDATE_TYPES,
-      allowedFields: RECORD_CANDIDATE_ALLOWED_FIELDS,
-      normalizeProtocol: normalizeRecordProtocol,
-      validateProtocol: validateRecordProtocol,
-      cleanText: cleanAiDisplayText
-    });
-
-    function hashRecordProtocolText(text = ""){
-      const raw = String(text || "");
-      let hash = 2166136261;
-      for(let index = 0; index < raw.length; index += 1){
-        hash ^= raw.charCodeAt(index);
-        hash = Math.imul(hash, 16777619);
-      }
-      return `fnv1a-${(hash >>> 0).toString(16)}`;
-    }
-
-    function normalizeRecordProtocolSource(source = {}){
-      const rawTextPreview = String(source.rawTextPreview || source.rawText || "").slice(0, 80);
-      const rawTextHash = String(source.rawTextHash || hashRecordProtocolText(rawTextPreview || source.messageId || ""));
-      return {
-        kind:String(source.kind || "chat"),
-        messageId:String(source.messageId || rawTextHash),
-        capturedAtIso:String(source.capturedAtIso || new Date().toISOString()),
-        rawTextHash,
-        rawTextPreview
-      };
-    }
-
-    function makeRecordProtocolCandidateId(candidate = {}, index = 0, source = {}){
-      if(candidate.candidateId) return String(candidate.candidateId);
-      const sourceId = String(source.messageId || source.rawTextHash || "candidate");
-      return `${sourceId}:candidate-${index + 1}`;
-    }
-
-    function resolveRecordProtocolCandidateDate(candidate = {}, context = {}, currentState = {}){
-      const targetDateText = String(candidate.targetDateText || "").trim();
-      if(!targetDateText) return { resolved:false, attempted:false };
-      const normalizedTargetDateText = targetDateText
-        .replace(/^(?:这周|本周|这个周|这一周)/, "周")
-        .replace(/^星期/, "周")
-        .replace(/^礼拜/, "周");
-      const todayIso = String(context.todayIso || "").trim();
-      const shiftIsoDate = (days) => {
-        if(!/^\d{4}-\d{2}-\d{2}$/.test(todayIso)) return "";
-        const [year, month, day] = todayIso.split("-").map((part) => Number(part));
-        const date = new Date(Date.UTC(year, month - 1, day + days));
-        return date.toISOString().slice(0, 10);
-      };
-      if(["today", "今天"].includes(normalizedTargetDateText) && todayIso){
-        return {
-          resolved:true,
-          attempted:true,
-          targetDateIso:todayIso
-        };
-      }
-      const relativeDateOffsets = {
-        yesterday:-1,
-        "昨天":-1,
-        "昨日":-1,
-        "前天":-2,
-        tomorrow:1,
-        "明天":1
-      };
-      if(Object.prototype.hasOwnProperty.call(relativeDateOffsets, normalizedTargetDateText)){
-        const targetDateIso = shiftIsoDate(relativeDateOffsets[normalizedTargetDateText]);
-        if(targetDateIso){
-          return {
-            resolved:true,
-            attempted:true,
-            targetDateIso
-          };
-        }
-      }
-      const visibleWeekDates = [
-        ...(Array.isArray(context.visibleWeekDates) ? context.visibleWeekDates : []),
-        ...(Array.isArray(currentState.visibleWeekDates) ? currentState.visibleWeekDates : [])
-      ];
-      const weekdayMatch = visibleWeekDates.find((day) => (
-        day &&
-        String(day.weekday || "").trim() === normalizedTargetDateText &&
-        String(day.iso || "").trim()
-      ));
-      if(weekdayMatch){
-        return {
-          resolved:true,
-          attempted:true,
-          targetDateIso:String(weekdayMatch.iso).trim()
-        };
-      }
-      return { resolved:false, attempted:true };
-    }
-
-    function adaptAiRecordEnvelope(input = {}){
-      const envelope = input.envelope && typeof input.envelope === "object" ? input.envelope : {};
-      const source = normalizeRecordProtocolSource(input.source || envelope.source || {});
-      const rawCandidates = Array.isArray(envelope.candidates)
-        ? envelope.candidates
-        : (Array.isArray(envelope.record_candidates) ? envelope.record_candidates : []);
-      return {
-        protocolVersion:"record-protocol/v1",
-        source,
-        reply:String(envelope.reply || ""),
-        candidates:rawCandidates.map((candidate, index) => {
-          const clean = candidate && typeof candidate === "object" && !Array.isArray(candidate) ? { ...candidate } : {};
-          if(!String(clean.evidenceText || "").trim() && String(clean.rawText || "").trim()){
-            clean.evidenceText = String(clean.rawText || "").trim();
-          }
-          if(!String(clean.targetDateText || "").trim() && String(clean.targetDate || "").trim()){
-            clean.targetDateText = String(clean.targetDate || "").trim();
-          }
-          if(!String(clean.dateSource || "").trim() && String(clean.targetDateText || "").trim()){
-            clean.dateSource = clean.targetDateText === "today" ? "default_today" : "explicit";
-          }
-          const candidateId = makeRecordProtocolCandidateId(clean, index, source);
-          const validation = recordProtocol.validateCandidate(clean);
-          const normalized = validation.ok ? validation.candidate : clean;
-          return {
-            ...normalized,
-            candidateId
-          };
-        })
-      };
-    }
-
-    function normalizeRecordProtocolEngineDurationUnit(unit = ""){
-      const raw = String(unit || "").trim().toLowerCase();
-      if(!raw) return "";
-      if(["second", "seconds", "sec", "secs", "s", "\u79d2"].includes(raw)) return "second";
-      if(["minute", "minutes", "min", "mins", "\u5206\u949f", "\u5206"].includes(raw)) return "minute";
-      return raw;
-    }
-
-    function normalizeRecordProtocolEngineUnit(unit = ""){
-      const raw = String(unit || "").trim().toLowerCase();
-      if(!raw) return "";
-      if(["set", "sets", "\u7ec4", "\u7ec4\u6570", "\u5957", "\u8f6e"].includes(raw)) return "set";
-      if(["rep", "reps", "\u6b21", "\u4e2a", "\u4e0b"].includes(raw)) return "rep";
-      return normalizeRecordProtocolEngineDurationUnit(raw) || raw;
-    }
-
-    function readRecordProtocolNumberAlias(source = {}, keys = []){
-      for(const key of keys){
-        if(source[key] != null && Number.isFinite(Number(source[key])) && Number(source[key]) > 0){
-          return Number(source[key]);
-        }
-      }
-      return undefined;
-    }
-
-    function normalizeRecordProtocolCorrectionFields(candidate = {}, correction = {}){
-      const fieldSources = [
-        correction.fields,
-        correction.updates,
-        correction.newFields,
-        correction.fieldsToModify,
-        correction.record,
-        correction.recordFields,
-        candidate.fields,
-        candidate.updates,
-        candidate.currentValue
-      ].filter((value) => value && typeof value === "object" && !Array.isArray(value));
-      const merged = Object.assign({}, ...fieldSources);
-      const fields = {};
-      const exerciseName = String(
-        merged.exerciseName ||
-        merged.displayName ||
-        merged.newExerciseName ||
-        merged.name ||
-        ""
-      ).trim();
-      if(exerciseName) fields.exerciseName = exerciseName;
-      const exerciseKey = String(merged.exerciseKey || "").trim();
-      if(exerciseKey) fields.exerciseKey = exerciseKey;
-
-      const sets = readRecordProtocolNumberAlias(merged, ["sets", "setCount", "groupCount", "groups"]);
-      const reps = readRecordProtocolNumberAlias(merged, ["reps", "repCount", "count", "totalReps"]);
-      const repsPerSet = readRecordProtocolNumberAlias(merged, ["repsPerSet", "perSetReps", "repPerSet", "countPerSet"]);
-      const bestSetReps = readRecordProtocolNumberAlias(merged, ["bestSetReps"]);
-      const amount = readRecordProtocolNumberAlias(merged, ["amount", "value", "quantity"]);
-      let duration = readRecordProtocolNumberAlias(merged, [
-        "duration",
-        "durationPerSet",
-        "perSetDuration",
-        "minutesPerGroup",
-        "secondsPerGroup",
-        "durationMinutes",
-        "durationSeconds",
-        "durationMinutesPerSet",
-        "durationSecondsPerSet"
-      ]);
-      let unit = normalizeRecordProtocolEngineUnit(merged.unit || "");
-      let durationUnit = normalizeRecordProtocolEngineDurationUnit(merged.durationUnit || merged.duration_unit || "");
-
-      if(!durationUnit && (merged.durationMinutes != null || merged.durationMinutesPerSet != null || merged.minutesPerGroup != null)) durationUnit = "minute";
-      if(!durationUnit && (merged.durationSeconds != null || merged.durationSecondsPerSet != null || merged.secondsPerGroup != null)) durationUnit = "second";
-      if(!duration && amount && (unit === "minute" || unit === "second")){
-        duration = amount;
-        durationUnit = durationUnit || unit;
-      }
-      if(!unit && sets) unit = "set";
-      if(!unit && reps && !repsPerSet) unit = "rep";
-      if(!unit && durationUnit) unit = durationUnit;
-
-      if(sets != null) fields.sets = sets;
-      if(reps != null) fields.reps = reps;
-      if(repsPerSet != null) fields.repsPerSet = repsPerSet;
-      if(bestSetReps != null) fields.bestSetReps = bestSetReps;
-      if(amount != null) fields.amount = amount;
-      if(unit) fields.unit = unit;
-      if(duration != null) fields.duration = duration;
-      if(durationUnit) fields.durationUnit = durationUnit;
-
-      ["sets", "reps", "repsPerSet", "bestSetReps", "amount", "duration"].forEach((field) => {
-        const topLevel = readRecordProtocolNumberAlias(candidate, [field]);
-        if(fields[field] == null && topLevel != null) fields[field] = topLevel;
-      });
-      if(!fields.unit) fields.unit = normalizeRecordProtocolEngineUnit(candidate.unit || "");
-      if(!fields.durationUnit) fields.durationUnit = normalizeRecordProtocolEngineDurationUnit(candidate.durationUnit || "");
-      if(!fields.duration && fields.amount && (fields.unit === "minute" || fields.unit === "second")){
-        fields.duration = fields.amount;
-        fields.durationUnit = fields.durationUnit || fields.unit;
-      }
-      if(fields.duration && !fields.amount && (fields.durationUnit === "minute" || fields.durationUnit === "second")){
-        fields.amount = fields.duration;
-        fields.unit = fields.unit || fields.durationUnit;
-      }
-      return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== "" && value != null));
-    }
-
-    function describeRecordProtocolCorrection(candidate = {}, context = {}, currentState = {}){
-      const correction = candidate.correction && typeof candidate.correction === "object" && !Array.isArray(candidate.correction)
-        ? candidate.correction
-        : {};
-      const targetRecordRef = correction.targetRecordRef && typeof correction.targetRecordRef === "object" && !Array.isArray(correction.targetRecordRef)
-        ? { ...correction.targetRecordRef }
-        : {};
-      const targetSubject = String(targetRecordRef.subjectText || targetRecordRef.exerciseName || targetRecordRef.displayName || "").trim();
-      if(targetSubject){
-        const resolved = resolveExerciseMention(targetSubject, { preferActiveReference:false });
-        if(resolved.status === "matched"){
-          targetRecordRef.subjectText = resolved.displayName;
-          targetRecordRef.exerciseKey = targetRecordRef.exerciseKey || resolved.exerciseKey || "";
-        }
-      }
-      const newDate = correction.newDate && typeof correction.newDate === "object" && !Array.isArray(correction.newDate)
-        ? correction.newDate
-        : {};
-      const newDateResolution = resolveRecordProtocolCandidateDate(newDate, context, currentState);
-      return {
-        operation:String(correction.operation || ""),
-        targetRecordRef,
-        previousDateIso:String(targetRecordRef.previousDateIso || ""),
-        fields:normalizeRecordProtocolCorrectionFields(candidate, correction),
-        ...(newDate.targetDateText ? { targetDateText:String(newDate.targetDateText || "") } : {}),
-        ...(newDateResolution.targetDateIso ? { targetDateIso:newDateResolution.targetDateIso } : {})
-      };
-    }
-
-    function isRecordProtocolEngineCandidateType(candidateType = ""){
-      return [
-        "plan_progress",
-        "extra_training",
-        "feedback",
-        "body_state",
-        "note",
-        "correction",
-        "consultation_request"
-      ].includes(String(candidateType || ""));
-    }
-
-    function decideRecordProtocolCandidate(candidate = {}, context = {}, currentState = {}){
-      const candidateId = candidate.candidateId;
-      const dateResolution = resolveRecordProtocolCandidateDate(candidate, context, currentState);
-      const withResolvedDate = (decision) => dateResolution.targetDateIso
-        ? { ...decision, targetDateIso:dateResolution.targetDateIso }
-        : decision;
-      if(!String(candidate.evidenceText || "").trim()){
-        return withResolvedDate({
-          candidateId,
-          decision:"ignored",
-          reason:"missing_evidence_text"
-        });
-      }
-      if(candidate.candidateType === "consultation_request"){
-        return withResolvedDate({
-          candidateId,
-          decision:"ignored",
-          reason:"consultation_request"
-        });
-      }
-      if(String(candidate.evidenceSource || "").trim() && String(candidate.evidenceSource || "").trim() !== "current_user_message"){
-        return withResolvedDate({
-          candidateId,
-          decision:"pending",
-          reason:"non_current_user_evidence"
-        });
-      }
-      if(String(candidate.riskLevel || "").trim() === "high"){
-        return withResolvedDate({
-          candidateId,
-          decision:"pending",
-          reason:"high_risk_candidate"
-        });
-      }
-      if(String(candidate.scope || "").trim() && String(candidate.scope || "").trim() !== "single_record"){
-        return withResolvedDate({
-          candidateId,
-          decision:"pending",
-          reason:"non_single_record_scope"
-        });
-      }
-      if(candidate.candidateType === "correction"){
-        return withResolvedDate({
-          candidateId,
-          decision:"pending",
-          reason:"correction_requires_confirmation",
-          correction:describeRecordProtocolCorrection(candidate, context, currentState)
-        });
-      }
-      if(!isRecordProtocolEngineCandidateType(candidate.candidateType)){
-        return withResolvedDate({
-          candidateId,
-          decision:"ignored",
-          reason:"unknown_candidate_type"
-        });
-      }
-      if(Number(candidate.confidence) < 0.85){
-        return withResolvedDate({
-          candidateId,
-          decision:"pending",
-          reason:"low_confidence"
-        });
-      }
-      if(candidate.writeIntent === "ignore"){
-        return withResolvedDate({
-          candidateId,
-          decision:"ignored",
-          reason:"write_intent_ignore"
-        });
-      }
-      if(candidate.needsConfirmation){
-        return withResolvedDate({
-          candidateId,
-          decision:"pending",
-          reason:"needs_confirmation"
-        });
-      }
-      if(dateResolution.attempted && !dateResolution.targetDateIso && candidate.dateSource === "explicit"){
-        return {
-          candidateId,
-          decision:"pending",
-          reason:"unresolved_target_date"
-        };
-      }
-      return withResolvedDate({
-        candidateId,
-        decision:"written",
-        reason:"eligible_for_write"
-      });
-    }
-
-    function cloneRecordProtocolDailyLogs(dailyLogs = {}){
-      const safeLogs = dailyLogs && typeof dailyLogs === "object" && !Array.isArray(dailyLogs) ? dailyLogs : {};
-      return Object.fromEntries(Object.entries(safeLogs).map(([dateIso, log]) => {
-        if(!log || typeof log !== "object" || Array.isArray(log)) return [dateIso, {}];
-        return [dateIso, {
-          ...log,
-          records:Array.isArray(log.records) ? log.records.map((record) => ({ ...record })) : []
-        }];
-      }));
-    }
-
-    function makeRecordProtocolWrittenRecordId(candidate = {}){
-      return `record:${String(candidate.candidateId || hashRecordProtocolText(candidate.evidenceText || "")).trim()}`;
-    }
-
-    function makeRecordProtocolPlanProgressRecord(candidate = {}, decision = {}, attemptId = ""){
-      return {
-        recordId:decision.writtenRecordId || makeRecordProtocolWrittenRecordId(candidate),
-        type:String(candidate.candidateType || "plan_progress"),
-        candidateId:String(candidate.candidateId || ""),
-        targetDateIso:String(decision.targetDateIso || ""),
-        exerciseName:String(candidate.exerciseRef?.displayName || candidate.exerciseName || "").trim(),
-        exerciseKey:String(candidate.exerciseRef?.exerciseKey || candidate.exerciseKey || "").trim(),
-        amount:Number.isFinite(Number(candidate.amount)) ? Number(candidate.amount) : undefined,
-        unit:String(candidate.unit || ""),
-        sets:Number.isFinite(Number(candidate.sets)) ? Number(candidate.sets) : undefined,
-        reps:Number.isFinite(Number(candidate.reps)) ? Number(candidate.reps) : undefined,
-        repsPerSet:Number.isFinite(Number(candidate.repsPerSet)) ? Number(candidate.repsPerSet) : undefined,
-        bestSetReps:Number.isFinite(Number(candidate.bestSetReps)) ? Number(candidate.bestSetReps) : undefined,
-        duration:Number.isFinite(Number(candidate.duration)) ? Number(candidate.duration) : undefined,
-        durationUnit:String(candidate.durationUnit || ""),
-        ...(candidate.currentValue && typeof candidate.currentValue === "object" && !Array.isArray(candidate.currentValue)
-          ? { currentValue:{ ...candidate.currentValue } }
-          : {}),
-        evidenceText:String(candidate.evidenceText || ""),
-        ...(candidate.feedbackType ? { feedbackType:String(candidate.feedbackType || "") } : {}),
-        ...((candidate.text || candidate.note) ? { text:String(candidate.text || candidate.note || "") } : {}),
-        ...(candidate.bodyState && typeof candidate.bodyState === "object" && !Array.isArray(candidate.bodyState)
-          ? { bodyState:{ ...candidate.bodyState } }
-          : {}),
-        aiCapture:{
-          attemptId:String(attemptId || ""),
-          candidateId:String(candidate.candidateId || ""),
-          evidenceText:String(candidate.evidenceText || ""),
-          confidence:Number(candidate.confidence || 0)
-        }
-      };
-    }
-
-    function applyRecordProtocolWrittenDecisions(nextDailyLogs, candidates = [], decisions = [], attemptId = ""){
-      const nextDecisions = decisions.slice();
-      candidates.forEach((candidate, index) => {
-        const decision = nextDecisions[index];
-        if(
-          !decision ||
-          decision.decision !== "written" ||
-          !["plan_progress", "extra_training", "feedback", "body_state", "note"].includes(candidate.candidateType) ||
-          !decision.targetDateIso
-        ) return;
-
-        if(window.TrainingEnhancements && ["plan_progress","extra_training"].includes(candidate.candidateType)){
-          const detailGuard = window.TrainingEnhancements.guardIntent({
-            action:"write", recordType:"training_fact", date:decision.targetDateIso,
-            currentValue:{exerciseKey:candidate.exerciseRef?.exerciseKey || candidate.exerciseKey, exercise:candidate.exerciseName || candidate.exerciseRef?.displayName || candidate.subjectText, sets:candidate.sets || (candidate.unit === "set" ? candidate.amount : null), reps:candidate.reps},
-            originalText:candidate.evidenceText || candidate.rawText || ""
-          });
-          if(detailGuard){
-            nextDecisions[index] = {...decision, decision:detailGuard.status === "duplicate" ? "ignored" : "pending", reason:"existing_set_details", prompt:detailGuard.prompt};
-            return;
-          }
-        }
-        const writtenRecordId = makeRecordProtocolWrittenRecordId(candidate);
-        const targetDateIso = decision.targetDateIso;
-        const previousLog = nextDailyLogs[targetDateIso] && typeof nextDailyLogs[targetDateIso] === "object" && !Array.isArray(nextDailyLogs[targetDateIso])
-          ? nextDailyLogs[targetDateIso]
-          : {};
-        const records = Array.isArray(previousLog.records) ? previousLog.records.slice() : [];
-        const duplicate = records.find((record) => (
-          record &&
-          (
-            String(record.candidateId || "") === String(candidate.candidateId || "") ||
-            String(record.recordId || "") === writtenRecordId
-          )
-        ));
-        if(duplicate){
-          nextDecisions[index] = {
-            ...decision,
-            decision:"ignored",
-            reason:"duplicate_candidate",
-            existingRecordId:String(duplicate.recordId || writtenRecordId),
-            targetDateIso
-          };
-          return;
-        }
-        const writtenDecision = { ...decision, writtenRecordId };
-        records.push(makeRecordProtocolPlanProgressRecord(candidate, writtenDecision, attemptId));
-        nextDailyLogs[targetDateIso] = {
-          ...previousLog,
-          date:previousLog.date || targetDateIso,
-          records
-        };
-        nextDecisions[index] = writtenDecision;
-      });
-      return nextDecisions;
-    }
-
-    function getRecordProtocolConfirmedCandidateIds(input = {}){
-      return new Set((Array.isArray(input.confirmedCandidateIds) ? input.confirmedCandidateIds : [])
-        .map((candidateId) => String(candidateId || "").trim())
-        .filter(Boolean));
-    }
-
-    function findRecordProtocolReferencedRecord(dailyLogs = {}, targetRecordRef = {}){
-      const recordId = String(targetRecordRef.recordId || "").trim();
-      const previousDateIso = String(targetRecordRef.previousDateIso || "").trim();
-      const originalEvidenceText = String(targetRecordRef.originalEvidenceText || "").trim();
-      const subjectText = String(targetRecordRef.subjectText || "").trim();
-      const exerciseKey = String(targetRecordRef.exerciseKey || "").trim();
-      const dateEntries = previousDateIso && dailyLogs[previousDateIso]
-        ? [[previousDateIso, dailyLogs[previousDateIso]]]
-        : Object.entries(dailyLogs);
-      for(const [dateIso, log] of dateEntries.slice().reverse()){
-        const records = Array.isArray(log?.records) ? log.records : [];
-        let recordIndex = -1;
-        for(let index = records.length - 1; index >= 0; index -= 1){
-          const record = records[index];
-          if(!record) continue;
-          if(!recordId && record.revoked) continue;
-          if(recordId && String(record.recordId || "") === recordId){
-            recordIndex = index;
-            break;
-          }
-          if(originalEvidenceText && String(record.evidenceText || "") === originalEvidenceText){
-            recordIndex = index;
-            break;
-          }
-          if(exerciseKey && String(record.exerciseKey || "") === exerciseKey){
-            recordIndex = index;
-            break;
-          }
-          if(subjectText && String(record.exerciseName || record.subjectText || "").includes(subjectText)){
-            recordIndex = index;
-            break;
-          }
-        }
-        if(recordIndex >= 0){
-          return { dateIso, log, records, recordIndex, record:records[recordIndex] };
-        }
-      }
-      return null;
-    }
-
-    function applyRecordProtocolRecordFieldUpdates(record = {}, fields = {}, candidate = {}, correction = {}){
-      const next = { ...record };
-      const previousFields = {};
-      const assign = (field, value) => {
-        if(value == null || value === "") return;
-        previousFields[field] = next[field];
-        next[field] = value;
-      };
-      const assignNumber = (field, value) => {
-        if(value == null || !Number.isFinite(Number(value)) || Number(value) <= 0) return;
-        assign(field, Number(value));
-      };
-
-      if(fields.exerciseName) assign("exerciseName", String(fields.exerciseName || "").trim());
-      if(fields.exerciseKey) assign("exerciseKey", String(fields.exerciseKey || "").trim());
-      assignNumber("amount", fields.amount);
-      if(fields.unit) assign("unit", normalizeRecordProtocolEngineUnit(fields.unit));
-      assignNumber("sets", fields.sets);
-      assignNumber("reps", fields.reps);
-      assignNumber("repsPerSet", fields.repsPerSet);
-      assignNumber("bestSetReps", fields.bestSetReps);
-      assignNumber("duration", fields.duration);
-      if(fields.durationUnit) assign("durationUnit", normalizeRecordProtocolEngineDurationUnit(fields.durationUnit));
-      if(next.duration && !next.amount && (next.durationUnit === "minute" || next.durationUnit === "second")){
-        previousFields.amount = next.amount;
-        previousFields.unit = next.unit;
-        next.amount = next.duration;
-        next.unit = next.unit || next.durationUnit;
-      }
-
-      if(next.currentValue && typeof next.currentValue === "object" && !Array.isArray(next.currentValue)){
-        const currentValue = { ...next.currentValue };
-        if(fields.exerciseName) currentValue.exercise = String(fields.exerciseName || "").trim();
-        ["sets", "reps", "repsPerSet", "bestSetReps", "duration"].forEach((field) => {
-          if(next[field] != null) currentValue[field] = next[field];
-        });
-        if(next.durationUnit) currentValue.durationUnit = next.durationUnit;
-        next.currentValue = currentValue;
-      }
-
-      const correctionEntry = {
-        candidateId:String(candidate.candidateId || ""),
-        evidenceText:String(candidate.evidenceText || ""),
-        operation:String(correction.operation || ""),
-        previousFields,
-        updatedFields:{ ...fields },
-        correctedAtIso:new Date().toISOString()
-      };
-      next.lastCorrectionCandidateId = String(candidate.candidateId || "");
-      next.lastCorrectionEvidenceText = String(candidate.evidenceText || "");
-      next.correctionHistory = [
-        ...(Array.isArray(record.correctionHistory) ? record.correctionHistory.slice(-9) : []),
-        correctionEntry
-      ];
-      if(next.aiCapture && typeof next.aiCapture === "object" && !Array.isArray(next.aiCapture)){
-        next.aiCapture = {
-          ...next.aiCapture,
-          correctedByCandidateId:String(candidate.candidateId || ""),
-          correctedEvidenceText:String(candidate.evidenceText || "")
-        };
-      }
-      return next;
-    }
-
-    function applyRecordProtocolConfirmedCorrections(nextDailyLogs, candidates = [], decisions = [], context = {}, currentState = {}, confirmedCandidateIds = new Set()){
-      const nextDecisions = decisions.slice();
-      candidates.forEach((candidate, index) => {
-        if(candidate.candidateType !== "correction") return;
-        if(!confirmedCandidateIds.has(String(candidate.candidateId || ""))) return;
-        const correction = describeRecordProtocolCorrection(candidate, context, currentState);
-        if(!["move_record_to_date", "modify_record_fields", "delete_record"].includes(correction.operation)){
-          return;
-        }
-        const found = findRecordProtocolReferencedRecord(nextDailyLogs, correction.targetRecordRef);
-        if(!found){
-          nextDecisions[index] = {
-            candidateId:String(candidate.candidateId || ""),
-            decision:"pending",
-            reason:"target_record_not_found",
-            correction
-          };
-          return;
-        }
-        if(correction.operation === "modify_record_fields"){
-          const updatedRecord = applyRecordProtocolRecordFieldUpdates(found.record, correction.fields || {}, candidate, correction);
-          found.records.splice(found.recordIndex, 1, updatedRecord);
-          nextDailyLogs[found.dateIso] = {
-            ...(found.log || {}),
-            date:(found.log && found.log.date) || found.dateIso,
-            records:found.records
-          };
-          nextDecisions[index] = {
-            candidateId:String(candidate.candidateId || ""),
-            decision:"written",
-            reason:"confirmed_correction_applied",
-            correction,
-            updatedRecordId:String(updatedRecord.recordId || ""),
-            targetDateIso:found.dateIso,
-            writtenRecordId:String(updatedRecord.recordId || "")
-          };
-          return;
-        }
-        if(correction.operation === "delete_record"){
-          const deletedRecord = {
-            ...found.record,
-            revoked:true,
-            revokedByCandidateId:String(candidate.candidateId || ""),
-            revokeEvidenceText:String(candidate.evidenceText || ""),
-            revokedAtIso:new Date().toISOString()
-          };
-          found.records.splice(found.recordIndex, 1, deletedRecord);
-          nextDailyLogs[found.dateIso] = {
-            ...(found.log || {}),
-            date:(found.log && found.log.date) || found.dateIso,
-            records:found.records
-          };
-          nextDecisions[index] = {
-            candidateId:String(candidate.candidateId || ""),
-            decision:"written",
-            reason:"confirmed_correction_applied",
-            correction,
-            deletedRecordId:String(deletedRecord.recordId || ""),
-            targetDateIso:found.dateIso,
-            writtenRecordId:String(deletedRecord.recordId || "")
-          };
-          return;
-        }
-        if(correction.operation !== "move_record_to_date" || !correction.targetDateIso){
-          return;
-        }
-        const movedRecord = {
-          ...found.record,
-          targetDateIso:correction.targetDateIso,
-          movedFromDateIso:found.dateIso
-        };
-        found.records.splice(found.recordIndex, 1);
-        nextDailyLogs[found.dateIso] = {
-          ...(found.log || {}),
-          date:(found.log && found.log.date) || found.dateIso,
-          records:found.records
-        };
-        const targetLog = nextDailyLogs[correction.targetDateIso] && typeof nextDailyLogs[correction.targetDateIso] === "object" && !Array.isArray(nextDailyLogs[correction.targetDateIso])
-          ? nextDailyLogs[correction.targetDateIso]
-          : {};
-        const targetRecords = Array.isArray(targetLog.records) ? targetLog.records.slice() : [];
-        targetRecords.push(movedRecord);
-        nextDailyLogs[correction.targetDateIso] = {
-          ...targetLog,
-          date:targetLog.date || correction.targetDateIso,
-          records:targetRecords
-        };
-        nextDecisions[index] = {
-          candidateId:String(candidate.candidateId || ""),
-          decision:"written",
-          reason:"confirmed_correction_applied",
-          correction,
-          movedRecordId:String(movedRecord.recordId || ""),
-          targetDateIso:correction.targetDateIso
-        };
-      });
-      return nextDecisions;
-    }
-
-    function cloneRecordProtocolCaptureAttempts(captureAttempts = []){
-      return Array.isArray(captureAttempts)
-        ? captureAttempts.map((attempt) => ({
-            ...(attempt && typeof attempt === "object" && !Array.isArray(attempt) ? attempt : {}),
-            source:attempt && typeof attempt.source === "object" && !Array.isArray(attempt.source) ? { ...attempt.source } : {},
-            candidates:Array.isArray(attempt?.candidates) ? attempt.candidates.map((candidate) => ({ ...candidate })) : []
-          }))
-        : [];
-    }
-
-    function makeRecordProtocolAttemptId(source = {}, existingAttempts = []){
-      const sourceId = String(source.messageId || source.rawTextHash || "record-protocol").trim();
-      return `${sourceId}:attempt-${existingAttempts.length + 1}`;
-    }
-
-    function makeRecordProtocolCaptureAttempt(normalizedOutput = {}, decisions = [], attemptId = ""){
-      const source = normalizedOutput.source && typeof normalizedOutput.source === "object" ? normalizedOutput.source : {};
-      return {
-        attemptId,
-        protocolVersion:"record-protocol/v1",
-        capturedAtIso:String(source.capturedAtIso || ""),
-        source:{
-          kind:String(source.kind || "chat"),
-          messageId:String(source.messageId || ""),
-          rawTextHash:String(source.rawTextHash || ""),
-          rawTextPreview:String(source.rawTextPreview || "")
-        },
-        candidates:(Array.isArray(normalizedOutput.candidates) ? normalizedOutput.candidates : []).map((candidate, index) => {
-          const decision = decisions[index] || {};
-          return {
-            candidateId:String(candidate.candidateId || ""),
-            candidateType:String(candidate.candidateType || ""),
-            confidence:Number(candidate.confidence || 0),
-            evidenceText:String(candidate.evidenceText || ""),
-            decision:String(decision.decision || ""),
-            decisionReason:String(decision.reason || ""),
-            ...(decision.writtenRecordId ? { writtenRecordId:String(decision.writtenRecordId) } : {})
-          };
-        })
-      };
-    }
-
-    function limitRecordProtocolCaptureAttempts(captureAttempts = [], limit = 100){
-      const safeLimit = Math.max(1, Number(limit || 100));
-      return Array.isArray(captureAttempts) ? captureAttempts.slice(-safeLimit) : [];
-    }
-
-    function applyRecordProtocol(input = {}){
-      const currentState = input.currentState && typeof input.currentState === "object" ? input.currentState : {};
-      const protocolOutput = input.protocolOutput && typeof input.protocolOutput === "object" ? input.protocolOutput : {};
-      const source = protocolOutput.source && typeof protocolOutput.source === "object"
-        ? protocolOutput.source
-        : (input.context?.source && typeof input.context.source === "object" ? input.context.source : {});
-      const normalizedOutput = protocolOutput.protocolVersion === "record-protocol/v1"
-        ? adaptAiRecordEnvelope({ envelope:protocolOutput, source:protocolOutput.source || source })
-        : adaptAiRecordEnvelope({ envelope:protocolOutput, source });
-      const context = input.context && typeof input.context === "object" ? input.context : {};
-      const nextDailyLogs = cloneRecordProtocolDailyLogs(currentState.dailyLogs);
-      const nextCaptureAttempts = cloneRecordProtocolCaptureAttempts(currentState.captureAttempts);
-      const attemptId = makeRecordProtocolAttemptId(normalizedOutput.source, nextCaptureAttempts);
-      const confirmedCandidateIds = getRecordProtocolConfirmedCandidateIds(input);
-      const baseDecisions = normalizedOutput.candidates.map((candidate) => decideRecordProtocolCandidate(candidate, context, currentState));
-      const correctionDecisions = applyRecordProtocolConfirmedCorrections(nextDailyLogs, normalizedOutput.candidates, baseDecisions, context, currentState, confirmedCandidateIds);
-      const decisions = applyRecordProtocolWrittenDecisions(nextDailyLogs, normalizedOutput.candidates, correctionDecisions, attemptId);
-      nextCaptureAttempts.push(makeRecordProtocolCaptureAttempt(normalizedOutput, decisions, attemptId));
-      return {
-        nextState:{
-          dailyLogs: nextDailyLogs,
-          captureAttempts: limitRecordProtocolCaptureAttempts(nextCaptureAttempts, 100)
-        },
-        decisions,
-        assistantFollowUp:undefined
-      };
-    }
 
     function getRecordProtocols(){
       const stored = safeJsonParse(localStorage.getItem(RECORD_PROTOCOLS_KEY) || "[]", []);
@@ -4119,22 +2686,14 @@
     }
 
     function isRecordProtocolEnabled(){
-      return localStorage.getItem(ACTIVE_RECORD_PROTOCOL_ID_KEY) !== RECORD_PROTOCOL_DISABLED_ID;
+      return getAiSettings().autoTrainingCapture;
     }
 
-    function setRecordProtocolEnabled(enabled){
-      if(enabled){
-        const current = localStorage.getItem(ACTIVE_RECORD_PROTOCOL_ID_KEY);
-        if(!current || current === RECORD_PROTOCOL_DISABLED_ID){
-          domainPersistence.setString(ACTIVE_RECORD_PROTOCOL_ID_KEY, DEFAULT_RECORD_PROTOCOL_ID);
-        }
-      }else{
-        domainPersistence.setString(ACTIVE_RECORD_PROTOCOL_ID_KEY, RECORD_PROTOCOL_DISABLED_ID);
-      }
-      renderRecordProtocolUi();
-      queueAutoSync("记录协议启用状态更新");
+    function recordExtractionRules(){
+      return isRecordProtocolEnabled()?getDefaultRecordProtocol():null;
     }
 
+    // Compatibility reader for backups. Historical imports never control new captures.
     function getActiveRecordProtocol(){
       if(!isRecordProtocolEnabled()) return null;
       const protocols = getRecordProtocols();
@@ -4197,7 +2756,12 @@
         safe.rawModelOutput = rawModelOutputSummary.text;
         safe.rawModelOutputTruncated = rawModelOutputSummary.truncated;
         safe.rawModelOutputOriginalLength = rawModelOutputSummary.originalLength;
-        domainPersistence.setJson(RECORD_PROTOCOL_LAST_DEBUG_KEY, safe);
+        if(safe.engineResult?.nextState){
+          const attempts=safe.engineResult.nextState.captureAttempts||[];
+          safe.engineResult={...safe.engineResult,nextState:{captureAttempts:attempts.slice(-10)}};
+        }
+        try{domainPersistence.setJson(RECORD_PROTOCOL_LAST_DEBUG_KEY,safe);}
+        catch(error){console.warn("未保存记录调试信息",error);}
       }else{
         domainPersistence.remove(RECORD_PROTOCOL_LAST_DEBUG_KEY);
       }
@@ -4224,7 +2788,6 @@
         autoWeeklyAnalysis: true,
         autoPlanGeneration: false,
         autoTrainingCapture: true,
-        trainingIntentTrigger: true,
         coachTone: "direct_warm",
         feedbackLength: "short",
         quietMode: false,
@@ -4233,9 +2796,9 @@
       };
     }
 
-    function normalizeAiSettings(raw){
+    function normalizeAiSettings(raw, legacyProtocolId){
       const defaults = getDefaultAiSettings();
-      const next = { ...defaults, ...(raw && typeof raw === "object" ? raw : {}) };
+      const next = TrainingRecords.settings({ ...defaults, ...(raw && typeof raw === "object" ? raw : {}) },legacyProtocolId);
       next.enabled = !!next.enabled;
       next.deskPetEnabled = next.deskPetEnabled !== false;
       next.bubbleEnabled = next.bubbleEnabled !== false;
@@ -4243,8 +2806,6 @@
       next.autoFeedbackOnCheck = next.autoFeedbackOnCheck !== false;
       next.autoFeedbackOnDayComplete = next.autoFeedbackOnDayComplete !== false;
       next.autoWeeklyAnalysis = next.autoWeeklyAnalysis !== false;
-      next.autoTrainingCapture = next.autoTrainingCapture !== false;
-      next.trainingIntentTrigger = next.trainingIntentTrigger !== false;
       next.syncApiKeyToCloud = next.syncApiKeyToCloud === true;
       next.apiMode = next.apiMode === "proxy" ? "proxy" : "direct";
       next.apiBaseUrl = String(next.apiBaseUrl || defaults.apiBaseUrl).trim() || defaults.apiBaseUrl;
@@ -4260,7 +2821,7 @@
     }
 
     function getAiSettings(){
-      return normalizeAiSettings(safeJsonParse(localStorage.getItem(AI_SETTINGS_KEY) || "{}", {}));
+      return normalizeAiSettings(safeJsonParse(localStorage.getItem(AI_SETTINGS_KEY) || "{}", {}),localStorage.getItem(ACTIVE_RECORD_PROTOCOL_ID_KEY));
     }
 
     function getAiSettingsForBackup(){
@@ -4272,7 +2833,12 @@
     }
 
     function saveAiSettings(settings, options = {}){
-      domainPersistence.setJson(AI_SETTINGS_KEY, normalizeAiSettings(settings));
+      const normalized=normalizeAiSettings(settings);
+      if(!normalized.autoTrainingCapture)trainingRecords.cancel();
+      domainPersistence.setJson(AI_SETTINGS_KEY, normalized);
+      if(localStorage.getItem(ACTIVE_RECORD_PROTOCOL_ID_KEY)===RECORD_PROTOCOL_DISABLED_ID){
+        domainPersistence.setString(ACTIVE_RECORD_PROTOCOL_ID_KEY,DEFAULT_RECORD_PROTOCOL_ID);
+      }
       updateAiSettingsUi();
       updateAiPetVisibility();
       queueAutoSync("AI 设置更新");
@@ -5385,7 +3951,7 @@
       const lines = [
         "record-protocol/v2 compact extraction.",
         "Return strict JSON only, no analysis or markdown: {\"reply\":\"\",\"record_candidates\":[]}.",
-        "Use only existing v1 candidateType values: " + RECORD_PROTOCOL_SUPPORTED_CANDIDATE_TYPES.join(", ") + ".",
+        "Use only existing v1 candidateType values: " + TrainingRecords.RECORD_PROTOCOL_SUPPORTED_CANDIDATE_TYPES.join(", ") + ".",
         "Each candidate should include evidenceText from the current user message.",
         "For v2 guard fields include evidenceSource, riskLevel, and scope when known.",
         "Prefer evidenceSource=current_user_message, riskLevel=low, scope=single_record for self-contained facts.",
@@ -5726,7 +4292,7 @@
 
     function shouldAttachTrainingContextToCharacterChat(userText){
       const settings = getAiSettings();
-      if(!settings.trainingIntentTrigger) return false;
+      if(!settings.autoTrainingCapture) return false;
       const intent = classifyCharacterTrainingIntent(userText);
       return ["capture","follow_up","safety","start_training_session","finish_training_session","discard_training_session"].includes(intent.action);
     }
@@ -5934,7 +4500,7 @@
     }
 
     function getPendingTrainingCaptureContext(){
-      const ctx = safeJsonParse(localStorage.getItem(TRAINING_CAPTURE_PENDING_KEY) || "null", null);
+      const ctx = safeJsonParse(trainingRecords.storage.getItem(TRAINING_CAPTURE_PENDING_KEY) || "null", null);
       if(!ctx || typeof ctx !== "object") return null;
       if(ctx.roleKey && ctx.roleKey !== getCurrentCaptureRoleKey()) return null;
       const ageMs = Date.now() - Date.parse(ctx.updatedAt || ctx.createdAt || "");
@@ -5957,12 +4523,12 @@
         updatedAt:new Date().toISOString(),
         ...ctx
       };
-      localStorage.setItem(TRAINING_CAPTURE_PENDING_KEY, JSON.stringify(next));
+      trainingRecords.storage.setItem(TRAINING_CAPTURE_PENDING_KEY, JSON.stringify(next));
       return next;
     }
 
     function clearPendingTrainingCaptureContext(){
-      localStorage.removeItem(TRAINING_CAPTURE_PENDING_KEY);
+      trainingRecords.storage.removeItem(TRAINING_CAPTURE_PENDING_KEY);
     }
 
     function buildMergedIntentFromPending(pending, text, options = {}){
@@ -5999,7 +4565,7 @@
     }
 
     function getTrainingCaptureRecentSession(){
-      const rec = safeJsonParse(localStorage.getItem(TRAINING_CAPTURE_RECENT_KEY) || "null", null);
+      const rec = safeJsonParse(trainingRecords.storage.getItem(TRAINING_CAPTURE_RECENT_KEY) || "null", null);
       if(!rec || typeof rec !== "object") return { roleKey:getCurrentCaptureRoleKey(), records:[] };
       if(rec.roleKey && rec.roleKey !== getCurrentCaptureRoleKey()) return { roleKey:getCurrentCaptureRoleKey(), records:[] };
       return { roleKey:getCurrentCaptureRoleKey(), records:Array.isArray(rec.records) ? rec.records.slice(0, 8) : [] };
@@ -6007,13 +4573,13 @@
 
     function setTrainingCaptureRecentSession(rec){
       const safe = { roleKey:getCurrentCaptureRoleKey(), records:Array.isArray(rec?.records) ? rec.records.slice(0, 8) : [] };
-      localStorage.setItem(TRAINING_CAPTURE_RECENT_KEY, JSON.stringify(safe));
+      trainingRecords.storage.setItem(TRAINING_CAPTURE_RECENT_KEY, JSON.stringify(safe));
       renderTrainingCaptureCards();
       return safe;
     }
 
     function clearTrainingCaptureRecentSession(){
-      localStorage.removeItem(TRAINING_CAPTURE_RECENT_KEY);
+      trainingRecords.storage.removeItem(TRAINING_CAPTURE_RECENT_KEY);
       renderTrainingCaptureCards();
     }
 
@@ -6207,11 +4773,11 @@
     }
 
     function getTrainingCaptureCards(){
-      const list = safeJsonParse(localStorage.getItem(TRAINING_CAPTURE_CARDS_KEY) || "[]", []);
+      const list = safeJsonParse(trainingRecords.storage.getItem(TRAINING_CAPTURE_CARDS_KEY) || "[]", []);
       const safe = normalizeTrainingCaptureToasts(list);
       const safeJson = JSON.stringify(safe);
       if(!Array.isArray(list) || JSON.stringify(list) !== safeJson){
-        localStorage.setItem(TRAINING_CAPTURE_CARDS_KEY, safeJson);
+        trainingRecords.storage.setItem(TRAINING_CAPTURE_CARDS_KEY, safeJson);
       }
       return safe;
     }
@@ -6226,9 +4792,9 @@
     }
 
     function expireTrainingCaptureToasts(nowMs = Date.now()){
-      const list = safeJsonParse(localStorage.getItem(TRAINING_CAPTURE_CARDS_KEY) || "[]", []);
+      const list = safeJsonParse(trainingRecords.storage.getItem(TRAINING_CAPTURE_CARDS_KEY) || "[]", []);
       const safe = normalizeTrainingCaptureToasts(list, nowMs);
-      localStorage.setItem(TRAINING_CAPTURE_CARDS_KEY, JSON.stringify(safe));
+      trainingRecords.storage.setItem(TRAINING_CAPTURE_CARDS_KEY, JSON.stringify(safe));
       renderTrainingCaptureCards();
       return safe;
     }
@@ -6253,7 +4819,7 @@
 
     function setTrainingCaptureCards(cards){
       const safe = normalizeTrainingCaptureToasts(cards);
-      localStorage.setItem(TRAINING_CAPTURE_CARDS_KEY, JSON.stringify(safe));
+      trainingRecords.storage.setItem(TRAINING_CAPTURE_CARDS_KEY, JSON.stringify(safe));
       renderTrainingCaptureCards();
       scheduleTrainingCaptureToastExpiry(safe);
       return safe;
@@ -6266,7 +4832,7 @@
     }
 
     function clearTrainingCaptureCards(){
-      localStorage.removeItem(TRAINING_CAPTURE_CARDS_KEY);
+      trainingRecords.storage.removeItem(TRAINING_CAPTURE_CARDS_KEY);
       renderTrainingCaptureCards();
     }
 
@@ -6282,6 +4848,7 @@
     }
 
     function renderTrainingCaptureCards(){
+      if(trainingRecords.busy)return trainingRecords.after("renderTrainingCaptureCards",renderTrainingCaptureCards);
       const stack = $("trainingCaptureToastStack");
       if(!stack) return;
       const cards = getTrainingCaptureCards();
@@ -6309,18 +4876,39 @@
     }
 
     function getAiWeeklySummaries(){
-      const map = safeJsonParse(localStorage.getItem(AI_WEEKLY_SUMMARIES_KEY) || "{}", {});
+      const map = safeJsonParse(trainingRecords.storage.getItem(AI_WEEKLY_SUMMARIES_KEY) || "{}", {});
       return map && typeof map === "object" && !Array.isArray(map) ? map : {};
     }
 
     function setAiWeeklySummaries(map){
-      localStorage.setItem(AI_WEEKLY_SUMMARIES_KEY, JSON.stringify(map || {}));
+      trainingRecords.storage.setItem(AI_WEEKLY_SUMMARIES_KEY, JSON.stringify(map || {}));
       queueAutoSync("AI 周总结更新");
       return map || {};
     }
 
+    function recordWeekDates(){
+      const week=getCurrentWeekRange();
+      return getPlanDays().map((day,index)=>week.dates[inferPlanWeekday(day,index)-1]);
+    }
+
+    function commitTrainingEntries(logs,extra={}){
+      const core=window.TrainingCore;
+      core.persistBackup(localStorage,Object.keys(localStorage));
+      const checks=getPlanChecks(),meta=getPlanCheckMeta();
+      core.projectWeek(logs,checks,meta,recordWeekDates());
+      trainingRecords.run(()=>{
+        trainingRecords.save({...extra,[DAILY_LOGS_KEY]:logs,[PLAN_CHECKS_KEY]:checks,[PLAN_CHECK_META_KEY]:meta});
+        trainingRecords.after("entries",()=>{
+          appState.load();
+          renderHistory();renderPlan();updateSummary();renderTrainingCaptureCards();
+          window.TrainingEnhancements?.refreshSession();
+        });
+        queueAutoSync("训练记录更新");
+      });
+    }
+
     function getPlanCheckMeta(){
-      const map = safeJsonParse(localStorage.getItem(PLAN_CHECK_META_KEY) || "{}", {});
+      const map = safeJsonParse(trainingRecords.storage.getItem(PLAN_CHECK_META_KEY) || "{}", {});
       return map && typeof map === "object" && !Array.isArray(map) ? map : {};
     }
 
@@ -6357,16 +4945,17 @@
       return `d${dayIndex}_i${itemIndex}_${exerciseKey}`;
     }
 
-    function buildPlanProgressItem(dayIndex, itemIndex, itemText, previousItems = [], checks = getPlanChecks()){
+    function buildPlanProgressItem(dayIndex, itemIndex, itemText, previousItems = [], checks = getPlanChecks(),mappedItem=null){
       const action = getExerciseActionForPlanItem(itemText);
       const dose = getPlanItemTargetDose(itemText);
       const itemId = makePlanProgressItemId(dayIndex, itemIndex, itemText, action);
-      const previous = previousItems.find((item) => item?.itemId === itemId)
-        || previousItems.find((item) => item?.exerciseKey === action.exerciseKey && item?.snapshotDisplayName === action.displayName)
+      const previous = mappedItem || previousItems.find((item) => item?.itemId === itemId)
+        || previousItems.find((item) => item?.exerciseKey === action.exerciseKey && item?.snapshotDisplayName === action.displayName
+          && (item.sourcePlanItemIndex===itemIndex||item.sourcePlanItemIndex==null))
         || null;
       const checkKey = `d${dayIndex}_i${itemIndex}`;
       const checked = !!checks[checkKey];
-      const completedAmount = previous?.setRecordManaged ? Number(previous.completedAmount || 0) : checked
+      const completedAmount = previous?.setRecordManaged || previous?.recordRevision ? Number(previous.completedAmount || 0) : checked
         ? dose.targetAmount
         : Math.min(Number(previous?.completedAmount || 0), dose.targetAmount);
       return {
@@ -6397,10 +4986,23 @@
       return !!(readExerciseLibraryAction(name) || readExerciseLibraryAction(text));
     }
 
+    function checksForLogDate(dateKey,log={}){
+      const dayIndex=getPlanDayIndexForDate(dateKey);
+      if(recordWeekDates()[dayIndex]===dateKey)return getPlanChecks();
+      const checks={};
+      for(const p of log.planProgressItems||[]){
+        if(p.status==="completed")checks[p.planCheckKey]=true;
+      }
+      (log.allItems||[]).forEach((text,index)=>{
+        if(log.completedItems?.includes(text))checks[`d${dayIndex}_i${index}`]=true;
+      });
+      return checks;
+    }
+
     function buildPlanProgressItemsForDate(dateKey, day, previous = {}){
       const dayIndex = getPlanDayIndexForDate(dateKey);
       const previousItems = Array.isArray(previous.planProgressItems) ? previous.planProgressItems : [];
-      const checks = getPlanChecks();
+      const checks = checksForLogDate(dateKey,previous);
       const dayType = previous.dayType || getPlanDayType(day);
       const sourceItems = normalizePlanItemsList((Array.isArray(previous.allItems) && previous.allItems.length) ? previous.allItems : (day.items || []));
       const indexedItems = sourceItems.map((item, itemIndex) => ({ item, itemIndex }));
@@ -6446,7 +5048,7 @@
     function buildDailyLogShell(dateKey, previous = {}){
       const dayIndex = getPlanDayIndexForDate(dateKey);
       const day = getPlanDays()[dayIndex] || {};
-      const checks = getPlanChecks();
+      const checks = checksForLogDate(dateKey,previous);
       const items = normalizePlanItemsList((Array.isArray(previous.allItems) && previous.allItems.length) ? previous.allItems : (day.items || []));
       const completedItems = items.filter((_, itemIndex) => checks[`d${dayIndex}_i${itemIndex}`]);
       const dayType = previous.dayType || getPlanDayType(day);
@@ -6494,7 +5096,7 @@
     function syncDailyLogCompletionFromPlan(log, dateKey){
       const dayIndex = getPlanDayIndexForDate(dateKey);
       const day = getPlanDays()[dayIndex] || {};
-      const checks = getPlanChecks();
+      const checks = checksForLogDate(dateKey,log);
       const items = normalizePlanItemsList(log.allItems?.length ? log.allItems : day.items || []);
       log.allItems = items;
       log.totalItems = items.length;
@@ -6515,7 +5117,7 @@
       const next = needsBuild ? buildDailyLogShell(dateKey, previous) : syncDailyLogCompletionFromPlan({ ...previous }, dateKey);
       logs[dateKey] = next;
       if(needsBuild || options.persist !== false){
-        setDailyLogs(logs, { syncToCloud: !!options.syncToCloud });
+        setDailyLogs(logs);
       }
       return next;
     }
@@ -6525,11 +5127,11 @@
     }
 
     function getActiveTrainingReference(){
-      const ref = safeJsonParse(localStorage.getItem(ACTIVE_TRAINING_REFERENCE_KEY) || "null", null);
+      const ref = safeJsonParse(trainingRecords.storage.getItem(ACTIVE_TRAINING_REFERENCE_KEY) || "null", null);
       if(!ref || typeof ref !== "object") return null;
       const ageMs = Date.now() - Date.parse(ref.lastUpdatedAt || "");
       if(!Number.isFinite(ageMs) || ageMs > 5 * 60 * 1000){
-        localStorage.removeItem(ACTIVE_TRAINING_REFERENCE_KEY);
+        trainingRecords.storage.removeItem(ACTIVE_TRAINING_REFERENCE_KEY);
         return null;
       }
       return ref;
@@ -6537,16 +5139,16 @@
 
     function setActiveTrainingReference(ref){
       if(!ref){
-        localStorage.removeItem(ACTIVE_TRAINING_REFERENCE_KEY);
+        trainingRecords.storage.removeItem(ACTIVE_TRAINING_REFERENCE_KEY);
         return null;
       }
       const next = { ...ref, lastUpdatedAt:new Date().toISOString() };
-      localStorage.setItem(ACTIVE_TRAINING_REFERENCE_KEY, JSON.stringify(next));
+      trainingRecords.storage.setItem(ACTIVE_TRAINING_REFERENCE_KEY, JSON.stringify(next));
       return next;
     }
 
     function clearActiveTrainingReference(){
-      localStorage.removeItem(ACTIVE_TRAINING_REFERENCE_KEY);
+      trainingRecords.storage.removeItem(ACTIVE_TRAINING_REFERENCE_KEY);
     }
 
     function isShortTrainingReferenceText(text){
@@ -6711,7 +5313,7 @@
         }
       });
       if(changed){
-        setDailyLogs(logs, { syncToCloud:false });
+        setDailyLogs(logs);
       }
       return changed;
     }
@@ -6814,6 +5416,8 @@
         extraTraining:Array.isArray(facts.extraTraining) ? facts.extraTraining.slice() : []
       };
       (Array.isArray(log?.records) ? log.records : [])
+        .filter(record=>!record.planItemId||!merged.planProgress.some(p=>p.itemId===record.planItemId))
+        .filter(record=>!record.extraEventId||!merged.extraTraining.some(e=>e.id===record.extraEventId))
         .map((record) => recordProtocolRecordToDailyFact(record, log))
         .filter(Boolean)
         .forEach((fact) => {
@@ -6970,6 +5574,7 @@
     }
 
     function refreshAiWeeklySummaryDraftForDate(dateKey){
+      if(trainingRecords.busy)return trainingRecords.after("week:"+dateKey,()=>refreshAiWeeklySummaryDraftForDate(dateKey));
       const date = parseDateKey(dateKey);
       const summary = generateAiWeeklySummaryDraft(date || new Date());
       renderAiWeeklySummaryDraftCard(date || new Date());
@@ -7201,7 +5806,7 @@
     }
 
     function getPendingPlanReconciliation(){
-      const pending = safeJsonParse(localStorage.getItem(PLAN_RECONCILIATION_PENDING_KEY) || "null", null);
+      const pending = safeJsonParse(trainingRecords.storage.getItem(PLAN_RECONCILIATION_PENDING_KEY) || "null", null);
       if(!pending || typeof pending !== "object") return null;
       const ageMs = Date.now() - Date.parse(pending.updatedAt || pending.createdAt || "");
       if(!Number.isFinite(ageMs) || ageMs > 10 * 60 * 1000){
@@ -7222,12 +5827,12 @@
         updatedAt: new Date().toISOString(),
         ...pending
       };
-      localStorage.setItem(PLAN_RECONCILIATION_PENDING_KEY, JSON.stringify(next));
+      trainingRecords.storage.setItem(PLAN_RECONCILIATION_PENDING_KEY, JSON.stringify(next));
       return next;
     }
 
     function clearPendingPlanReconciliation(){
-      localStorage.removeItem(PLAN_RECONCILIATION_PENDING_KEY);
+      trainingRecords.storage.removeItem(PLAN_RECONCILIATION_PENDING_KEY);
     }
 
     function normalizePlanDoseUnit(unit, fallback = "组"){
@@ -7405,8 +6010,9 @@
       progressItem.completedAmount = nextAmount;
       progressItem.status = nextAmount >= target ? "completed" : "active";
       progressItem.updatedAt = new Date().toISOString();
+      progressItem.recordRevision=(Number(progressItem.recordRevision)||0)+1;
       let extraEventId = "";
-      if(nextAmount >= target && progressItem.planCheckKey){
+      if(nextAmount>=target&&progressItem.planCheckKey&&recordWeekDates()[getPlanDayIndexForDate(dateKey)]===dateKey){
         const checks = getPlanChecks();
         const meta = getPlanCheckMeta();
         checks[progressItem.planCheckKey] = true;
@@ -7863,7 +6469,9 @@
         originalText:candidate.rawText || context.userText || "",
         currentValue:{ ...value, exercise:value.exercise || displayName, text:value.text || candidate.rawText || context.userText || "" }
       };
-      const event = createExtraTrainingEvent(intent, progressItem, info, intent.id);
+      const event = createExtraTrainingEvent(intent,progressItem,info,candidate.recordId||intent.id);
+      const source=candidate.recordId&&(log.records||[]).find(r=>r.recordId===candidate.recordId);
+      if(source)source.extraEventId=event.id;
       log.extraTrainingEvents = [...(Array.isArray(log.extraTrainingEvents) ? log.extraTrainingEvents : []), event];
       log.aiDailySummary = generateAiDailySummaryForLog(log);
       log.updatedAt = new Date().toLocaleString("zh-CN");
@@ -8182,7 +6790,7 @@
       return { status, date:dateKey, recordId, record };
     }
 
-    function sanitizeRecordCandidate(candidate, protocol = getActiveRecordProtocol()){
+    function sanitizeRecordCandidate(candidate, protocol = recordExtractionRules()){
       const validation = recordProtocol.validateCandidate(candidate, { protocol });
       if(!validation.ok) return null;
       const safe = normalizeRecordCandidateForApp(validation.candidate);
@@ -8190,7 +6798,7 @@
       return safe;
     }
 
-    function parseCharacterRecordEnvelope(modelText, protocol = getActiveRecordProtocol()){
+    function parseCharacterRecordEnvelope(modelText, protocol = recordExtractionRules()){
       return recordProtocol.parseModelResponse(modelText, { protocol });
     }
 
@@ -8396,6 +7004,8 @@
         return { status:"ignored", reason:amountInfo.durationOnly ? "duration_without_sets_for_set_based_item" : "invalid_amount", date:dateKey };
       }
       const structured = planReconciliationWriter.applyDecision(log, dateKey, decision, fact, candidate.recordId || candidate.candidateId || "", "record_protocol");
+      const source=candidate.recordId&&(log.records||[]).find(r=>r.recordId===candidate.recordId);
+      if(source)source.planItemId=progressItem.itemId;
       syncDailyLogCompletionFromPlan(log, dateKey);
       const updatedItem = (Array.isArray(log.planProgressItems) ? log.planProgressItems : [])
         .find((item) => item.itemId === progressItem.itemId) || progressItem;
@@ -8508,9 +7118,18 @@
         ignored: [],
         assistantFollowUp: ""
       };
-      const protocol = getActiveRecordProtocol();
+      const protocol = recordExtractionRules();
+      if(!protocol)return result;
+      if(!trainingRecords.busy)return trainingRecords.run(()=>processRecordCandidates(candidates,context));
       const safeCandidates = (Array.isArray(candidates) ? candidates : [])
-        .map((candidate) => sanitizeRecordCandidate(candidate, protocol))
+        .map(candidate=>{
+          const clean=sanitizeRecordCandidate(candidate,protocol);
+          if(clean&&context.projectWritten){
+            clean.recordId=candidate.recordId;
+            clean.candidateId=candidate.candidateId;
+          }
+          return clean;
+        })
         .filter(Boolean);
       safeCandidates.forEach((candidate) => {
         let processed;
@@ -8547,7 +7166,7 @@
     }
 
     function persistDailyLogsAfterTrainingCapture(logs, options = {}){
-      setDailyLogs(logs, { syncToCloud: options.syncToCloud });
+      setDailyLogs(logs);
       renderCalendar();
       renderCalendarDetail();
       updateSummary();
@@ -8630,6 +7249,7 @@
     }
 
     function writeTrainingCaptureIntent(intent, options = {}){
+      if(!trainingRecords.busy)return trainingRecords.run(()=>writeTrainingCaptureIntent(intent,options));
       if(window.TrainingEnhancements){
         const duplicateDetail = window.TrainingEnhancements.guardIntent(intent);
         if(duplicateDetail) return duplicateDetail;
@@ -8765,6 +7385,7 @@
             ? Number(structured.previousAmount)
             : Math.max(0, Number(item.completedAmount || 0) - Number(structured.amount || record.currentValue?.sets || 1));
           item.completedAmount = Math.max(0, previousAmount);
+          item.recordRevision=(Number(item.recordRevision)||0)+1;
           item.status = item.completedAmount >= Number(item.targetAmount || 0) && Number(item.targetAmount || 0) > 0 ? "completed" : "active";
           item.updatedAt = new Date().toISOString();
           const checks = getPlanChecks();
@@ -8827,8 +7448,9 @@
     }
 
     function undoTrainingCaptureRecord(recordId){
+      if(!trainingRecords.busy)return trainingRecords.run(()=>undoTrainingCaptureRecord(recordId));
       const found = findTrainingCaptureRecord(recordId);
-      if(!found) return { status:"not_found" };
+      if(!found||found.record.revoked) return { status:"not_found" };
       const { logs, dateKey, log, records, index, record } = found;
       rollbackStructuredWriteForRecord(log, record);
       records[index] = {
@@ -8866,6 +7488,7 @@
     }
 
     function modifyTrainingCaptureRecord(recordId, patch = {}){
+      if(!trainingRecords.busy)return trainingRecords.run(()=>modifyTrainingCaptureRecord(recordId,patch));
       const found = findTrainingCaptureRecord(recordId);
       if(!found) return { status:"not_found" };
       const { logs, dateKey, log, records, index, record } = found;
@@ -8973,7 +7596,8 @@
     }
 
     function handleCharacterTrainingCapture(text, options = {}){
-      const settings = getAiSettings();
+      if(!getAiSettings().autoTrainingCapture)return {status:"disabled",reason:"autoTrainingCapture"};
+      if(!trainingRecords.busy)return trainingRecords.run(()=>handleCharacterTrainingCapture(text,options));
       const classified = classifyCharacterTrainingIntent(text, options);
       if(classified.action === "none") return { status:"ignored", reason:classified.reason };
       if(classified.action === "no_record"){
@@ -8981,15 +7605,6 @@
         const latest = findLatestRelatedTrainingCaptureRecord();
         if(latest) return undoTrainingCaptureRecord(latest.id);
         return { status:"declined", reason:"user_declined_recording" };
-      }
-      if(!settings.trainingIntentTrigger){
-        if(classified.action === "safety"){
-          return { status:"safety_minimum", reason:"trainingIntentTrigger" };
-        }
-        return { status:"disabled", reason:"trainingIntentTrigger" };
-      }
-      if(!settings.autoTrainingCapture){
-        return { status:"disabled", reason:"autoTrainingCapture" };
       }
       const corrected = handleTrainingCaptureCorrection(text);
       if(corrected) return corrected;
@@ -9019,7 +7634,11 @@
         domainPersistence.remove(TRAINING_SESSION_KEY);
       }
       queueAutoSync("训练会话状态更新");
-      renderTrainingCaptureCards();
+      trainingRecords.after("session",()=>{
+        appState.load();
+        renderTrainingCaptureCards();
+        window.TrainingEnhancements?.refreshSession();
+      });
       return session;
     }
 
@@ -9035,6 +7654,7 @@
     }
 
     function startTrainingSession(dayIndex = activePlanDay){
+      if(!trainingRecords.busy)return trainingRecords.run(()=>startTrainingSession(dayIndex));
       const existing = getTrainingSession();
       if(isOpenTrainingSession(existing)){
         pushTrainingCaptureCard({
@@ -9081,6 +7701,10 @@
     function finishTrainingSession(options = {}){
       const session = getTrainingSession();
       if(!isOpenTrainingSession(session)) return { status:"not_found" };
+      if(session.setEntries?.length && window.TrainingEnhancements?.finishWithSets){
+        return window.TrainingEnhancements.finishWithSets(session,options);
+      }
+      if(!trainingRecords.busy)return trainingRecords.run(()=>finishTrainingSession(options));
       const save = options.save !== false;
       const finished = {
         ...session,
@@ -9116,7 +7740,7 @@
         canUndo:false,
         canModify:false
       });
-      renderPlan();
+      trainingRecords.after("plan",renderPlan);
       return { status:finished.status, session:finished };
     }
 
@@ -9252,55 +7876,11 @@
     }
 
     function renderRecordProtocolUi(){
-      const protocols = getRecordProtocols();
-      const active = getActiveRecordProtocol();
-      const enabled = isRecordProtocolEnabled();
-      const status = $("recordProtocolStatus");
-      if(status){
-        status.textContent = enabled && active
-          ? `当前协议：${active.name} v${active.version}`
-          : "当前协议：已停用";
-      }
-      const enabledBtn = $("recordProtocolEnabledBtn");
-      if(enabledBtn){
-        enabledBtn.textContent = `记录协议：${enabled ? "开启" : "关闭"}`;
-        enabledBtn.className = enabled ? "btn" : "btn-outline";
-      }
       const debugBtn = $("recordProtocolDebugBtn");
       if(debugBtn){
         const debugEnabled = isRecordProtocolDebugEnabled();
-        debugBtn.textContent = `调试模式：${debugEnabled ? "开启" : "关闭"}`;
+        debugBtn.textContent = `记录调试：${debugEnabled ? "开启" : "关闭"}`;
         debugBtn.className = debugEnabled ? "btn" : "btn-outline";
-      }
-      const listEl = $("recordProtocolList");
-      if(listEl){
-        listEl.innerHTML = protocols.map((protocol) => {
-          const isActive = enabled && active?.id === protocol.id;
-          const canDelete = protocol.id !== DEFAULT_RECORD_PROTOCOL_ID;
-          return `
-            <div class="character-card-item">
-              <div class="character-card-avatar" aria-hidden="true">协</div>
-              <div>
-                <div class="character-card-title">
-                  <span>${escapeHtml(protocol.name)}</span>
-                  <span class="character-card-badge">v${escapeHtml(protocol.version)}</span>
-                  ${isActive ? `<span class="character-card-badge">使用中</span>` : ""}
-                </div>
-                <div class="character-card-summary">${escapeHtml(protocol.description || "未填写描述")}</div>
-                <div class="character-card-actions">
-                  <button class="${isActive ? "btn" : "btn-outline"}" type="button" data-record-protocol-select="${escapeHtml(protocol.id)}">${isActive ? "已选择" : "选择"}</button>
-                  ${canDelete ? `<button class="btn-danger" type="button" data-record-protocol-delete="${escapeHtml(protocol.id)}">删除</button>` : `<button class="btn-outline" type="button" disabled>默认协议</button>`}
-                </div>
-              </div>
-            </div>
-          `;
-        }).join("");
-        listEl.querySelectorAll("[data-record-protocol-select]").forEach((btn) => {
-          btn.onclick = () => setActiveRecordProtocolId(btn.getAttribute("data-record-protocol-select") || "");
-        });
-        listEl.querySelectorAll("[data-record-protocol-delete]").forEach((btn) => {
-          btn.onclick = () => deleteRecordProtocol(btn.getAttribute("data-record-protocol-delete") || "");
-        });
       }
       const debugPanel = $("recordProtocolDebugPanel");
       if(debugPanel){
@@ -9330,62 +7910,12 @@
       }
     }
 
-    function deleteRecordProtocol(id){
-      const target = String(id || "").trim();
-      if(!target || target === DEFAULT_RECORD_PROTOCOL_ID) return;
-      const next = getRecordProtocols().filter((protocol) => protocol.id !== target);
-      setRecordProtocols(next);
-      if(getActiveRecordProtocol()?.id === target){
-        setActiveRecordProtocolId(DEFAULT_RECORD_PROTOCOL_ID);
-      }
-    }
-
-    function importRecordProtocol(file){
-      if(!file) return;
-      if(!/\.json$/i.test(file.name || "")){
-        alert("记录协议导入失败：JSON 格式不对");
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        try{
-          const raw = JSON.parse(event.target.result);
-          const protocol = normalizeRecordProtocol(raw, file.name);
-          const validation = validateRecordProtocol(protocol);
-          if(!validation.ok){
-            alert(validation.message);
-            return;
-          }
-          const next = [protocol, ...getRecordProtocols().filter((item) => item.id !== protocol.id)];
-          setRecordProtocols(next);
-          setActiveRecordProtocolId(protocol.id);
-          alert(`已导入记录协议：${protocol.name}`);
-        }catch(err){
-          alert("记录协议导入失败：JSON 格式不对");
-        }
-      };
-      reader.readAsText(file);
-    }
-
-    function exportActiveRecordProtocol(){
-      const protocol = getActiveRecordProtocol() || getDefaultRecordProtocol();
-      downloadJson(`记录协议_${protocol.id}.json`, protocol);
-    }
-
-    function restoreDefaultRecordProtocol(){
-      const next = getRecordProtocols().filter((protocol) => protocol.id !== DEFAULT_RECORD_PROTOCOL_ID);
-      setRecordProtocols(next);
-      setActiveRecordProtocolId(DEFAULT_RECORD_PROTOCOL_ID);
-      setRecordProtocolEnabled(true);
-      alert("已恢复默认记录协议");
-    }
-
     function buildRecordProtocolPrompt(protocol, context = {}){
       return recordProtocol.buildPrompt(protocol, context);
     }
 
     function buildCharacterChatSystemPrompt(card, trainingContext = null, recordProtocolOverride = undefined){
-      const recordProtocol = recordProtocolOverride === undefined ? getActiveRecordProtocol() : recordProtocolOverride;
+      const recordProtocol = recordProtocolOverride === undefined ? recordExtractionRules() : recordProtocolOverride;
       const hasActiveTrainingSession = trainingContext && isOpenTrainingSession(trainingContext.activeTrainingSession);
       const trainingModeLines = trainingContext ? [
         ...(hasActiveTrainingSession ? [
@@ -9486,7 +8016,7 @@
       if(settings.apiMode === "direct" && !settings.apiKey) throw new Error("请先在 AI 设置里填写 API Key");
       if(settings.apiMode === "proxy" && !settings.proxyUrl) throw new Error("请先在 AI 设置里填写代理 URL");
 
-      const activeProtocol = getActiveRecordProtocol();
+      const activeProtocol = recordExtractionRules();
       const characterTrainingIntent = classifyCharacterTrainingIntent(userText);
       const chatHistory = getCharacterChatHistory().filter(item=>!item.localMemo &&
         !(item.role==="user"&&window.CoachEngine?.memoryText(item.content))).slice(-12);
@@ -9566,12 +8096,7 @@
             : "not_training_or_already_handled"
         };
       }
-      try{
-        return handleCharacterTrainingCapture(text, { ...options, sourceType:options.sourceType || "character_chat" });
-      }catch(err){
-        console.warn("deterministic training capture fallback failed", err);
-        return { status:"error", reason:err.message || "fallback_failed" };
-      }
+      return handleCharacterTrainingCapture(text,{...options,sourceType:options.sourceType||"character_chat"});
     }
 
     function isDeterministicCharacterCaptureHandled(result = {}){
@@ -9962,7 +8487,7 @@
       return {
         writes:[
           ...(Array.isArray(base.writes) ? base.writes : []),
-          ...(Array.isArray(extra.writes) ? extra.writes : [])
+          ...(extra.writes||[]).filter(row=>!base.writes?.some(w=>w.writtenRecordId===row.candidate?.recordId))
         ],
         pending:[
           ...(Array.isArray(base.pending) ? base.pending : []),
@@ -9985,41 +8510,44 @@
       return decisions[index] || {};
     }
 
-    function shouldReplayProtocolCandidateThroughPlanReconciliation(candidate = {}, decision = {}, context = {}){
+    function hasPlanProjection(candidate = {}, decision = {}, context = {}){
       const type = String(candidate.candidateType || "");
       if(!["plan_progress", "extra_training"].includes(type)) return false;
-      if(!["written", "pending"].includes(String(decision.decision || ""))) return false;
-      const replayCandidate = {
+      if(decision.decision!=="written")return false;
+      const projectionCandidate = {
         ...candidate,
         targetDate:decision.targetDateIso || candidate.targetDateIso || candidate.targetDate || candidate.targetDateText || "today"
       };
-      const dateKey = resolveRecordCandidateDate(replayCandidate, context);
+      const dateKey = resolveRecordCandidateDate(projectionCandidate, context);
       const logs = getDailyLogs();
       const log = buildDailyLogShell(dateKey, logs[dateKey] || {});
-      return !!findPlanProgressItemForRecordCandidate(log, replayCandidate);
+      return type==="extra_training"||!!findPlanProgressItemForRecordCandidate(log, projectionCandidate);
     }
 
-    function replayRecordProtocolCandidatesThroughPlanReconciliation(protocolOutput = {}, engineResult = {}, context = {}){
+    function projectWrittenTrainingFacts(protocolOutput = {}, engineResult = {}, context = {}){
       const candidates = Array.isArray(protocolOutput?.candidates) ? protocolOutput.candidates : [];
       const decisions = Array.isArray(engineResult?.decisions) ? engineResult.decisions : [];
-      const replayCandidates = candidates
+      const projectionCandidates = candidates
         .map((candidate, index) => {
           const decision = getRecordProtocolDecisionForCandidate(decisions, candidate, index);
-          if(!shouldReplayProtocolCandidateThroughPlanReconciliation(candidate, decision, context)) return null;
+          if(!hasPlanProjection(candidate, decision, context)) return null;
           const evidenceText = String(candidate.evidenceText || candidate.rawText || context.userText || "").trim();
           return {
             ...candidate,
+            recordId:decision.writtenRecordId,
             targetDate:decision.targetDateIso || candidate.targetDateIso || candidate.targetDate || candidate.targetDateText || "today",
             rawText:candidate.rawText || evidenceText,
             text:candidate.text || evidenceText
           };
         })
         .filter(Boolean);
-      if(!replayCandidates.length) return makeEmptyRecordProtocolProcessResult();
-      return processRecordCandidates(replayCandidates, context);
+      if(!projectionCandidates.length) return makeEmptyRecordProtocolProcessResult();
+      return processRecordCandidates(projectionCandidates, context);
     }
 
     function runRecordProtocolEngineForCharacterChat(userText = "", coachResult = {}){
+      if(!isRecordProtocolEnabled())return {engineResult:{decisions:[]},aiCandidateCount:0,usedProtocolLocalFallback:false};
+      if(!trainingRecords.busy)return trainingRecords.run(()=>runRecordProtocolEngineForCharacterChat(userText,coachResult));
       const now = new Date();
       const visibleWeekDates = getRecordProtocolVisibleWeekDates(now);
       const context = {
@@ -10030,9 +8558,17 @@
       };
       const proposed = Array.isArray(coachResult.record_candidates) ? coachResult.record_candidates : [];
       const library = proposed.length && window.CoachEngine ? getExerciseLibrary() : null;
-      const originalCandidates = library
-        ? proposed.filter(c=>c&&window.CoachEngine.supported(c,userText,library,context.todayIso))
-        : proposed;
+      const seen=new Set();
+      const originalCandidates=proposed.filter(candidate=>{
+        if(!candidate||library&&!window.CoachEngine.supported(candidate,userText,library,context.todayIso))return false;
+        if(!["plan_progress","extra_training"].includes(candidate.candidateType))return true;
+        const ref=candidate.exerciseRef||{};
+        const key=JSON.stringify([ref.exerciseKey||candidate.exerciseKey||ref.displayName,
+          candidate.targetDateText||candidate.targetDate,candidate.evidenceText||candidate.rawText,
+          candidate.amount,candidate.unit,candidate.sets,candidate.reps,candidate.duration]);
+        if(seen.has(key))return false;
+        seen.add(key);return true;
+      });
       const useProtocolLocalFallback = shouldUseRecordProtocolLocalFallback(userText, coachResult, originalCandidates);
       const fallbackEnvelope = useProtocolLocalFallback
         ? buildRecordProtocolLocalFallbackEnvelope(userText, {
@@ -10062,10 +8598,11 @@
         }
       });
       if(JSON.stringify(engineResult.nextState.dailyLogs || {}) !== JSON.stringify(currentDailyLogs || {})){
-        setDailyLogs(engineResult.nextState.dailyLogs, { syncToCloud:true });
+        setDailyLogs(engineResult.nextState.dailyLogs);
       }
-      const appReconciliationResult = replayRecordProtocolCandidatesThroughPlanReconciliation(protocolOutput, engineResult, {
+      const appReconciliationResult = projectWrittenTrainingFacts(protocolOutput, engineResult, {
         userText,
+        projectWritten:true,
         now
       });
       return {
@@ -10130,101 +8667,86 @@
       };
     }
 
-    function createCharacterChatCaptureOrchestrator(){
-      function runSuccess(text, coachResult = {}){
-        const protocolRun = runRecordProtocolEngineForCharacterChat(text, coachResult);
-        const processResult = mergeRecordProtocolProcessResults(
-          recordProtocolEngineResultToProcessResult(protocolRun.engineResult),
-          protocolRun.appReconciliationResult
-        );
-        const deterministicCaptureResult = maybeRunDeterministicCharacterCaptureFallback(text, processResult, {
-          sourceType:"character_chat",
-          aiCandidateCount:protocolRun.aiCandidateCount,
-          usedProtocolLocalFallback:protocolRun.usedProtocolLocalFallback
-        });
-        return {
-          reply:composeCharacterChatReply(coachResult, processResult, deterministicCaptureResult),
-          debug:buildCharacterChatCaptureDebugPayload({
-            rawModelOutput:coachResult.rawModelOutput,
-            reply:coachResult.reply,
-            record_candidates:coachResult.record_candidates,
-            protocolOutput:protocolRun.protocolOutput,
-            engineResult:protocolRun.engineResult,
-            appReconciliationResult:protocolRun.appReconciliationResult,
-            aiCandidateCount:protocolRun.aiCandidateCount,
-            usedProtocolLocalFallback:protocolRun.usedProtocolLocalFallback,
-            rejected_candidates:coachResult.rejected_candidates || [],
-            parseError:coachResult.parseError,
-            processResult,
-            deterministicCaptureResult
-          })
-        };
-      }
-
-      function runFailure(text, err){
-        let protocolFallback = null;
-        let processResult = { writes:[], pending:[], ignored:[] };
-        try{
-          protocolFallback = runRecordProtocolEngineForCharacterChat(text, {
-            reply:"",
-            rawModelOutput:"",
-            record_candidates:[],
-            rejected_candidates:[],
-            parseError:err?.message || "AI call failed"
-          });
-          processResult = mergeRecordProtocolProcessResults(
-            recordProtocolEngineResultToProcessResult(protocolFallback.engineResult),
-            protocolFallback.appReconciliationResult
-          );
-        }catch(protocolErr){
-          console.error("记录协议本地兜底失败", protocolErr);
-        }
-        let deterministicCaptureResult = maybeRunDeterministicCharacterCaptureFallback(text, processResult, {
-          sourceType:"character_chat",
-          aiCandidateCount:protocolFallback?.aiCandidateCount || 0,
-          usedProtocolLocalFallback:!!protocolFallback?.usedProtocolLocalFallback
-        });
-        if(!isDeterministicCharacterCaptureHandled(deterministicCaptureResult) && !["follow_up", "pending_correction", "pending_confirmation"].includes(String(deterministicCaptureResult?.status || ""))){
-          deterministicCaptureResult = maybeBuildLocalDateCorrectionFallback(text) || deterministicCaptureResult;
-        }
-        const reply = (processResult.writes.length || processResult.pending.length)
-          ? buildRecordProtocolParseFailureReply(processResult, deterministicCaptureResult)
-          : buildCharacterChatAiFailureReply(err, deterministicCaptureResult);
-        return {
-          reply,
-          debug:buildCharacterChatCaptureDebugPayload({
-            protocolOutput:protocolFallback?.protocolOutput,
-            engineResult:protocolFallback?.engineResult,
-            appReconciliationResult:protocolFallback?.appReconciliationResult,
-            aiCandidateCount:protocolFallback?.aiCandidateCount || 0,
-            usedProtocolLocalFallback:!!protocolFallback?.usedProtocolLocalFallback,
-            parseError:err?.message || "AI call failed",
-            processResult,
-            deterministicCaptureResult
-          })
-        };
-      }
-
-      return Object.freeze({
-        runSuccess,
-        runFailure,
-        composeReply:composeCharacterChatReply
+    // Local and remote proposals share one decision and projection path.
+    function resolveChatRecording(text,coachResult={},networkError=null){
+      const run=runRecordProtocolEngineForCharacterChat(text,coachResult);
+      const processResult=mergeRecordProtocolProcessResults(
+        recordProtocolEngineResultToProcessResult(run.engineResult),run.appReconciliationResult);
+      let deterministicCaptureResult=maybeRunDeterministicCharacterCaptureFallback(text,processResult,{
+        sourceType:"character_chat",aiCandidateCount:run.aiCandidateCount,usedProtocolLocalFallback:run.usedProtocolLocalFallback
       });
+      let reply;
+      if(networkError){
+        if(!isDeterministicCharacterCaptureHandled(deterministicCaptureResult)&&
+          !["follow_up","pending_correction","pending_confirmation"].includes(deterministicCaptureResult?.status)){
+          deterministicCaptureResult=maybeBuildLocalDateCorrectionFallback(text)||deterministicCaptureResult;
+        }
+        reply=hasRecordProtocolWriteOrPending(processResult)
+          ?buildRecordProtocolParseFailureReply(processResult,deterministicCaptureResult)
+          :buildCharacterChatAiFailureReply(networkError,deterministicCaptureResult);
+      }else reply=composeCharacterChatReply(coachResult,processResult,deterministicCaptureResult);
+      return {reply,debug:buildCharacterChatCaptureDebugPayload({
+        ...run,rawModelOutput:coachResult.rawModelOutput,reply:coachResult.reply,
+        record_candidates:coachResult.record_candidates,rejected_candidates:coachResult.rejected_candidates||[],
+        parseError:coachResult.parseError,processResult,deterministicCaptureResult
+      })};
     }
-
-    const characterChatCaptureOrchestrator = createCharacterChatCaptureOrchestrator();
+    const characterChatCaptureOrchestrator=Object.freeze({
+      runSuccess:resolveChatRecording,
+      runFailure:(text,error)=>resolveChatRecording(text,{reply:"",record_candidates:[],parseError:error?.message||"AI call failed"},error),
+      composeReply:composeCharacterChatReply
+    });
 
     let coachBusy = false;
     async function sendCharacterChat(){
       if(coachBusy) return;
       coachBusy = true;
       try{ await performCharacterChat(); }
-      finally{
+      catch(error){
+        console.error("训练记录处理失败",error);
+        appendCoachReply("处理失败，请核对训练记录和本机存储空间后再试。");
+      }finally{
         coachBusy=false;
         const button=$("sendCharacterChatBtn");
         if(button)button.disabled=false;
       }
     }
+    function coachRecordRefKey(){
+      return "coach-last-sets-v1:"+(getActiveCharacterCard()?.id||"default");
+    }
+
+    function recordChatTurn(permit,text,recognize){
+      return trainingRecords.capture(permit,()=>{
+        const before=getDailyLogs(),checks=getPlanChecks();
+        const result=recognize();
+        const receipt=TrainingRecords.receipt(before,getDailyLogs(),text,makeTrainingCaptureRecordId(),new Date().toISOString(),checks);
+        if(receipt){
+          trainingRecords.save({[coachRecordRefKey()]:receipt});
+          result.receipt=receipt.id;
+        }
+        return result;
+      });
+    }
+
+    function undoChatTurn(ref){
+      return trainingRecords.run(()=>{
+        const logs=TrainingRecords.reverse(getDailyLogs(),ref,new Date().toISOString());
+        for(const {date} of ref.changes){
+          const log=logs[date];
+          log.aiDailySummary=generateAiDailySummaryForLog(log);
+          trainingRecords.after("week:"+date,()=>refreshAiWeeklySummaryDraftForDate(date));
+        }
+        clearActiveTrainingReference();
+        clearPendingPlanReconciliation();
+        commitTrainingEntries(logs,{[coachRecordRefKey()]:null});
+        return {reply:"已撤销上一条训练记录，同步更新了计划和统计。"};
+      });
+    }
+
+    function appendCoachReply(content,receipt){
+      setCharacterChatHistory([...getCharacterChatHistory(),{role:"assistant",content,...(receipt?{receipt}:{}),at:new Date().toISOString()}]);
+    }
+
     async function performCharacterChat(){
       const input = $("characterChatInput");
       const btn = $("sendCharacterChatBtn");
@@ -10233,17 +8755,21 @@
       const history = getCharacterChatHistory();
       const localMemo=!!window.CoachEngine?.memoryText(text);
       setCharacterChatHistory([...history, { role:"user", content:localMemo?"更新教练记忆":text, ...(localMemo?{localMemo:true}:{}), at:new Date().toISOString() }]);
-      const characterTrainingIntent = classifyCharacterTrainingIntent(text);
-      if(!localMemo && characterTrainingIntent.action === "start_training_session"){
-        startTrainingSession(getTodayTrainingSessionDayIndex());
-      }else if(!localMemo && characterTrainingIntent.action === "finish_training_session"){
-        finishTrainingSession({ save:true });
-      }else if(!localMemo && characterTrainingIntent.action === "discard_training_session"){
-        finishTrainingSession({ save:false });
+      const permit=trainingRecords.begin();
+      const {action}=classifyCharacterTrainingIntent(text);
+      const sessionCommand=!localMemo && ["start_training_session","finish_training_session","discard_training_session"].includes(action);
+      if(input)input.value="";
+      if(btn)btn.disabled=true;
+      if(sessionCommand){
+        if(permit===null)return appendCoachReply("训练自动记录已关闭，请在计划页操作训练会话。");
+        if(action==="start_training_session")startTrainingSession(getTodayTrainingSessionDayIndex());
+        else{
+          const result=finishTrainingSession({save:action==="finish_training_session"});
+          if(result.status==="error")return appendCoachReply("未能保存，草稿已保留。"+result.error);
+          if(result.status==="not_found")return appendCoachReply("当前没有进行中的训练会话。");
+        }
       }
-      if(input) input.value = "";
-      if(btn) btn.disabled = true;
-      const pendingPlanReply = localMemo ? null : handlePendingPlanReconciliationChatReply(text);
+      const pendingPlanReply=localMemo||sessionCommand?null:trainingRecords.capture(permit,()=>handlePendingPlanReconciliationChatReply(text));
       if(pendingPlanReply?.handled){
         setRecordProtocolLastDebug({
           rawModelOutput:"",
@@ -10264,42 +8790,28 @@
         return;
       }
       let route;
-      if(window.CoachRuntime && (localMemo||!["start_training_session","finish_training_session","discard_training_session"].includes(characterTrainingIntent.action))){
-        try{
-          route=await window.CoachRuntime.route(text);
-          if(route?.reply){
-            setCharacterChatHistory([...getCharacterChatHistory(), {role:"assistant",content:route.reply,receipt:route.receipt,at:new Date().toISOString()}]);
-            return;
-          }
-        }catch(error){
-          setCharacterChatHistory([...getCharacterChatHistory(),{role:"assistant",content:error.message||"请核对记录后重试。",at:new Date().toISOString()}]);
-          return;
-        }
+      try{route=sessionCommand?null:await window.CoachRuntime?.route(text,permit);}
+      catch(error){return appendCoachReply(error.name==="QuotaExceededError"?"本机空间不足，本次未能保存。":error.message||"请核对记录后重试。");}
+      if(route?.reply)return appendCoachReply(route.reply,route.receipt);
+      // A network failure may use local recognition. A failed commit must
+      // never be retried via a second recognition path.
+      let result,networkError;
+      try{result=route?.localEnvelope||await callCharacterChat(text,route);}
+      catch(error){networkError=error;}
+      if(route?.readOnly||permit===null){
+        if(networkError)return appendCoachReply(/预算|API Key|代理 URL/.test(networkError.message)?networkError.message:"暂时无法连接教练，仍可查询本地记录。");
+        const reply=String(result.reply||"").replace(/[^。！？\n]*(?:已经?|帮你)(?:记录|保存|打卡|删除|记下|写入)[^。！？\n]*[。！？]?/g,"").trim();
+        return appendCoachReply(reply||"这次没有更改训练记录。");
       }
-      try{
-        const coachResult = await callCharacterChat(text,route);
-        if(route?.readOnly){
-          const reply=String(coachResult.reply||"").replace(/[^。！？\n]*(?:已经?|帮你)(?:记录|保存|打卡|删除|记下|写入)[^。！？\n]*[。！？]?/g,"").trim();
-          setCharacterChatHistory([...getCharacterChatHistory(),{role:"assistant",content:reply||"这次没有更改训练记录。",at:new Date().toISOString()}]);
-          return;
-        }
-        const capture = characterChatCaptureOrchestrator.runSuccess(text, coachResult);
-        setRecordProtocolLastDebug(capture.debug);
-        setCharacterChatHistory([...getCharacterChatHistory(), { role:"assistant", content:capture.reply || "（没有返回内容）", at:new Date().toISOString() }]);
-      }catch(err){
-        if(route?.readOnly){
-          setCharacterChatHistory([...getCharacterChatHistory(),{role:"assistant",content:/预算|API Key|代理 URL/.test(err.message)?err.message:"暂时无法连接教练，仍可查询本地记录。",at:new Date().toISOString()}]);
-          return;
-        }
-        const capture = characterChatCaptureOrchestrator.runFailure(text, err);
-        if(/^发送失败/.test(capture.reply)){
-          console.error(err);
-        }
-        setRecordProtocolLastDebug(capture.debug);
-        setCharacterChatHistory([...getCharacterChatHistory(), { role:"assistant", content:capture.reply, at:new Date().toISOString() }]);
-      }finally{
-        if(btn) btn.disabled = false;
+      if(sessionCommand&&networkError){
+        return appendCoachReply(action==="start_training_session"?"已开始训练。":action==="finish_training_session"?"已保存本次训练。":"已放弃本次训练。");
       }
+      const capture=recordChatTurn(permit,text,()=>networkError
+        ?characterChatCaptureOrchestrator.runFailure(text,networkError)
+        :characterChatCaptureOrchestrator.runSuccess(text,result));
+      if(!capture)return appendCoachReply("自动记录设置已变更，本条消息未写入训练日志。");
+      setRecordProtocolLastDebug(capture.debug);
+      appendCoachReply(capture.reply||"（没有返回内容）",capture.receipt);
     }
 
     function getAiFeedbackHistory(){
@@ -10453,7 +8965,6 @@
       setBtn("aiBubbleEnabledBtn", "聊天气泡", settings.bubbleEnabled);
       setBtn("aiQuietModeBtn", "安静模式", settings.quietMode);
       setBtn("aiAutoTrainingCaptureBtn", "训练自动记录", settings.autoTrainingCapture);
-      setBtn("aiTrainingIntentTriggerBtn", "训练意图触发", settings.trainingIntentTrigger);
       const syncBtn = $("aiSyncKeyBtn");
       if(syncBtn){
         syncBtn.textContent = `同步key：${settings.syncApiKeyToCloud ? "开启" : "关闭"}`;
@@ -12055,6 +10566,7 @@
     }
 
     function queueAutoSync(reason = "本机数据变化"){
+      if(trainingRecords.busy)return trainingRecords.after("sync",()=>queueAutoSync(reason));
       autoSyncReason = reason || autoSyncReason || "本机数据变化";
       if(suppressAutoSync) return;
       markLocalStateChanged(autoSyncReason);
@@ -12208,6 +10720,7 @@
       const richForm = {
         ...normalized.form,
         __dailyLogs: normalized.dailyLogs,
+        __recordDeletions: normalized.recordDeletions,
         __planChecks: normalized.planChecks,
         __planCheckMeta: normalized.planCheckMeta,
         __planTemplate: normalized.planTemplate,
@@ -12869,8 +11382,8 @@
       const before=getPlanDays();
       if(contents.length!==before.length)throw new Error('星期数量不匹配');
       const keys=[PLAN_TEMPLATE_KEY,TEMP_DAILY_PLAN_OVERRIDES_KEY,PLAN_CHECKS_KEY,PLAN_CHECK_META_KEY,DAILY_LOGS_KEY];
-      const saved=Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)]));
-      try{
+      window.TrainingCore?.persistBackup(localStorage,keys,'gain-plan-editor-v1-backup');
+      trainingRecords.run(()=>{
         contents.forEach((source,i)=>{
           const target=before[i],next={...source,day:target.day,weekday:target.weekday};
           if(JSON.stringify([target.focus,target.items,target.moduleId])===JSON.stringify([next.focus,next.items,next.moduleId]))return;
@@ -12879,8 +11392,10 @@
         const template=getPlanTemplate();
         template.modules=getWeeklyTrainingModules();
         template.schedule={weekStart:getCurrentWeekRange().start,moduleOrder:contents.map((d,i)=>d.moduleId||`day-${i}`),updatedAt:new Date().toISOString()};
-        localStorage.setItem(PLAN_TEMPLATE_KEY,JSON.stringify(template));appState.load();queueAutoSync('本周训练模块顺序调整');
-      }catch(error){Object.entries(saved).forEach(([k,v])=>v===null?localStorage.removeItem(k):localStorage.setItem(k,v));appState.load();throw error;}
+        trainingRecords.save({[PLAN_TEMPLATE_KEY]:template});
+        trainingRecords.after("reload",()=>appState.load());
+        queueAutoSync('本周训练模块顺序调整');
+      });
       return getPlanDays();
     }
 
@@ -12899,21 +11414,17 @@
       const normalized = normalizePlanTemplate(template);
       const previousDays=getPlanDays();
       const keys=[PLAN_TEMPLATE_KEY,TEMP_DAILY_PLAN_OVERRIDES_KEY,PLAN_CHECKS_KEY,PLAN_CHECK_META_KEY,DAILY_LOGS_KEY];
-      const before=Object.fromEntries(keys.map(key=>[key,localStorage.getItem(key)]));
-      if(window.TrainingCore)window.TrainingCore.persistBackup(localStorage,keys,'gain-plan-editor-v1-backup');
-      try{
-        localStorage.setItem(PLAN_TEMPLATE_KEY, JSON.stringify(normalized));
+      window.TrainingCore?.persistBackup(localStorage,keys,'gain-plan-editor-v1-backup');
+      trainingRecords.run(()=>{
+        trainingRecords.save({[PLAN_TEMPLATE_KEY]:normalized});
         // Single-day adjustments are independent of the reusable weekly template.
         normalized.days.forEach((day,i)=>{
           if(previousDays[i] && !isActivePlanOverride(getTempDailyPlanOverrides()[String(i)]) && JSON.stringify(previousDays[i])!==JSON.stringify(day)){
             persistVisualPlanDay(i,day,'base',day.items.map(text=>previousDays[i].items.indexOf(text)),previousDays[i]);
           }
         });
-        appState.load();
-      }catch(error){
-        Object.entries(before).forEach(([key,value])=>value===null?localStorage.removeItem(key):localStorage.setItem(key,value));
-        appState.load();throw error;
-      }
+        trainingRecords.after("reload",()=>appState.load());
+      });
       queueAutoSync(clearChecks ? "导入或重置训练模板" : "训练模板更新");
     }
 
@@ -12982,7 +11493,8 @@
         const progress=day.items.map((text,i)=>{
           const candidate=oldProgress.find(p=>p.sourcePlanItemIndex===origins[i] || p.planCheckKey===`d${dayIndex}_i${origins[i]}`);
           const old=candidate?.exerciseKey===getExerciseActionForPlanItem(text).exerciseKey?candidate:null;
-          const next=buildPlanProgressItem(dayIndex,i,text,old?[old]:[],checks);
+          // The editor already verified the row origin before renumbering it.
+          const next=buildPlanProgressItem(dayIndex,i,text,[],checks,old);
           if(old && JSON.stringify(getPlanItemTargetDose(old.snapshotItemText))!==JSON.stringify(getPlanItemTargetDose(text))){
             next.completedAmount=0;next.status='active';next.setRecordBaseAmount=0;
           }
@@ -13002,16 +11514,14 @@
           completedItems:clean.items.filter((_,i)=>checks[`d${dayIndex}_i${i}`]),totalItems:clean.items.length,isTemporaryPlan:true};
         logs[date].completedCount=logs[date].completedItems.length;
         if(window.TrainingCore)window.TrainingCore.rebuildSetProgress(logs[date]);
-        for(const item of progress)if(item.setRecordManaged){if(item.status==='completed')checks[item.planCheckKey]=true;else delete checks[item.planCheckKey];}
-        logs[date].completedItems=clean.items.filter((_,i)=>checks[`d${dayIndex}_i${i}`]);
-        logs[date].completedCount=logs[date].completedItems.length;
+        window.TrainingCore?.projectWeek({[date]:logs[date]},checks,meta,recordWeekDates());
       }
       const writes={ [PLAN_TEMPLATE_KEY]:template,[TEMP_DAILY_PLAN_OVERRIDES_KEY]:overrides,[PLAN_CHECKS_KEY]:checks,[PLAN_CHECK_META_KEY]:meta,[DAILY_LOGS_KEY]:logs };
       if(window.TrainingCore){
         window.TrainingCore.persistBackup(localStorage,[PLAN_TEMPLATE_KEY,TEMP_DAILY_PLAN_OVERRIDES_KEY,PLAN_CHECKS_KEY,PLAN_CHECK_META_KEY,DAILY_LOGS_KEY],'gain-plan-editor-v1-backup');
-        window.TrainingCore.persistTransaction(localStorage,writes);
-      }else Object.entries(writes).forEach(([key,value])=>localStorage.setItem(key,JSON.stringify(value)));
-      appState.load();queueAutoSync("可视化训练计划编辑");
+      }
+      trainingRecords.save(writes);
+      trainingRecords.after("reload",()=>appState.load());queueAutoSync("可视化训练计划编辑");
       return getPlanDays()[dayIndex];
     }
 
@@ -13029,13 +11539,13 @@
           persistVisualPlanDay(i,{...old,...next},"week",next.items.map(text=>old.items.indexOf(text)));
         }
       });
-      localStorage.setItem(TEMP_DAILY_PLAN_OVERRIDES_KEY, JSON.stringify(normalized));
+      trainingRecords.storage.setItem(TEMP_DAILY_PLAN_OVERRIDES_KEY, JSON.stringify(normalized));
       if(options.sync !== false) queueAutoSync("AI 临时训练计划更新");
       return normalized;
     }
 
     function clearTempDailyPlanOverrides(options = {}){
-      localStorage.removeItem(TEMP_DAILY_PLAN_OVERRIDES_KEY);
+      trainingRecords.storage.removeItem(TEMP_DAILY_PLAN_OVERRIDES_KEY);
       if(options.sync) queueAutoSync("清空 AI 临时训练计划");
     }
 
@@ -14063,10 +12573,11 @@
     }
 
     function persistTrainingPlanStatePatch(nextState, changedFields = []){
+      if(!trainingRecords.busy)return trainingRecords.run(()=>persistTrainingPlanStatePatch(nextState,changedFields));
       if(changedFields.includes("planCheckMeta")) setPlanCheckMeta(nextState.planCheckMeta || {});
       if(changedFields.includes("planChecks")) setPlanChecks(nextState.planChecks || {});
       if(changedFields.includes("tempDailyPlanOverrides")) setTempDailyPlanOverrides(nextState.tempDailyPlanOverrides || {}, { sync:true });
-      if(changedFields.includes("dailyLogs")) setDailyLogs(nextState.dailyLogs || {}, { syncToCloud:true });
+      if(changedFields.includes("dailyLogs")) setDailyLogs(nextState.dailyLogs || {});
       if(changedFields.includes("activePlanDay")){
         activePlanDay = Number(nextState.activePlanDay || 0);
         localStorage.setItem(ACTIVE_PLAN_DAY_KEY, String(activePlanDay));
@@ -14119,6 +12630,7 @@
     }
 
     function renderPlan(){
+      if(trainingRecords.busy)return trainingRecords.after("renderPlan",renderPlan);
       const days = getPlanDays();
       const checks = getPlanChecks();
       const tabs = $("dayTabs");
@@ -14340,6 +12852,7 @@
     }
 
     function updateSummary(){
+      if(trainingRecords.busy)return trainingRecords.after("updateSummary",updateSummary);
       const data = getForm();
       const weights = [
         data.weight1,data.weight2,data.weight3,data.weight4,data.weight5,data.weight6,data.weight7
@@ -15221,7 +13734,7 @@
     }
 
 
-    const appState = createAppState({ storage: localStorage });
+    const appState = createAppState({ storage: trainingRecords.storage });
     const trainingPlan = createTrainingPlan();
     const trainingCapture = createTrainingCapture({ trainingPlan });
     const cloudSync = createCloudSync({
@@ -15261,15 +13774,12 @@
     }
 
 
-    function setDailyLogs(logs, options = {}){
+    function setDailyLogs(logs){
       domainPersistence.setJson(DAILY_LOGS_KEY, logs || {});
-      if($("history")?.classList.contains("active")) renderHistory();
+      trainingRecords.after("history",()=>{
+        if($("history")?.classList.contains("active"))renderHistory();
+      });
       queueAutoSync("日历日志更新");
-      if(options.syncToCloud){
-        syncToCloud(false).catch((err) => {
-          console.error("日历日志静默同步失败", err);
-        });
-      }
     }
 
     function getLastCloudSyncAt(){
@@ -15306,6 +13816,7 @@
     }
 
     function renderCalendar(){
+      if(trainingRecords.busy)return trainingRecords.after("renderCalendar",renderCalendar);
       const grid = $("calendarGrid");
       const monthLabel = $("calendarMonthLabel");
       if(!grid || !monthLabel) return;
@@ -15419,6 +13930,7 @@
     }
 
     function renderCalendarDetail(){
+      if(trainingRecords.busy)return trainingRecords.after("renderCalendarDetail",renderCalendarDetail);
       const box = $("calendarDetail");
       if(!box) return;
       const logs = getDailyLogs();
@@ -15504,22 +14016,22 @@
         if(!current) return;
         current.weight = $("calendarWeightInput").value.trim();
         current.sleep = $("calendarSleepInput").value.trim();
+        current.bodyState={...current.bodyState,weight:current.weight,sleep:current.sleep};
         current.note = $("calendarNoteInput").value.trim();
         current.updatedAtIso = new Date().toISOString();
         current.updatedAt = new Date().toLocaleString("zh-CN");
         nextLogs[selectedCalendarDate] = current;
-        setDailyLogs(nextLogs, { syncToCloud: true });
-        refreshAiWeeklySummaryDraftForDate(selectedCalendarDate);
+        trainingRecords.run(()=>{
+          current.aiDailySummary=generateAiDailySummaryForLog(current);
+          setDailyLogs(nextLogs);
+          refreshAiWeeklySummaryDraftForDate(selectedCalendarDate);
+        });
       };
 
       $("deleteCalendarDetailBtn").onclick = () => {
         const ok = confirm("确定删除这一天的训练日志吗？");
         if(!ok) return;
-        const deletedDate = selectedCalendarDate;
-        const nextLogs = getDailyLogs();
-        delete nextLogs[deletedDate];
-        setDailyLogs(nextLogs, { syncToCloud: true });
-        refreshAiWeeklySummaryDraftForDate(deletedDate);
+        removeDailyRecord(selectedCalendarDate);
       };
     }
 
@@ -15544,8 +14056,10 @@
       logs[dateKey] = shell;
 
       selectedCalendarDate = dateKey;
-      setDailyLogs(logs, { syncToCloud: true });
-      refreshAiWeeklySummaryDraftForDate(dateKey);
+      trainingRecords.run(()=>{
+        setDailyLogs(logs);
+        refreshAiWeeklySummaryDraftForDate(dateKey);
+      });
       if(!options.silent){
         switchTab("history");
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -15554,16 +14068,53 @@
       return dateKey;
     }
 
+    function markRemoved(key){
+      const marks=safeJsonParse(trainingRecords.storage.getItem(RECORD_DELETIONS_KEY)||"{}",{})||{};
+      marks[key]=(Number(marks[key])||0)+1;
+      trainingRecords.save({[RECORD_DELETIONS_KEY]:marks});
+    }
+
+    function removeDailyRecord(date){
+      const logs=getDailyLogs();
+      if(!logs[date])return;
+      const index=recordWeekDates().indexOf(date);
+      trainingRecords.run(()=>{
+        delete logs[date];
+        markRemoved("day:"+date);
+        if(index>=0){
+          const checks=getPlanChecks(),meta=getPlanCheckMeta();
+          for(const values of [checks,meta]){
+            for(const key of Object.keys(values))if(key.startsWith("d"+index+"_i"))delete values[key];
+          }
+          setPlanChecks(checks);setPlanCheckMeta(meta);
+        }
+        if(getActiveTrainingReference()?.targetDate===date)clearActiveTrainingReference();
+        if(getPendingPlanReconciliation()?.date===date)clearPendingPlanReconciliation();
+        const ref=safeJsonParse(trainingRecords.storage.getItem(coachRecordRefKey()),null);
+        if(ref?.date===date||ref?.changes?.some(c=>c.date===date))trainingRecords.storage.removeItem(coachRecordRefKey());
+        setDailyLogs(logs);
+        refreshAiWeeklySummaryDraftForDate(date);
+        trainingRecords.after("plan",()=>{appState.load();renderPlan();updateSummary();});
+      });
+    }
+
+    function removeWeeklyRecord(id){
+      trainingRecords.run(()=>{
+        markRemoved("week:"+id);
+        setHistory(getHistory().filter(entry=>String(entry.id)!==String(id)));
+      });
+    }
+
     function getHistory(){
       try{
-        return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+        return JSON.parse(trainingRecords.storage.getItem(HISTORY_KEY) || "[]");
       }catch(e){
         return [];
       }
     }
 
     function setHistory(list){
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(list));
+      trainingRecords.save({[HISTORY_KEY]:list});
       renderHistory();
       queueAutoSync("历史记录更新");
     }
@@ -15580,10 +14131,9 @@
       const totalPlanItems = countTotalPlanItems(days);
       const completionPercent = calcPlanPercent(checks, days);
       const planSummary = buildPlanSummary(checks, days);
-      const aiWeeklySummaryDraft = generateAiWeeklySummaryDraft();
-
+      const list=getHistory();
       const entry = {
-        id: Date.now(),
+        id:Math.max(Date.now(),(Number(list[0]?.id)||0)+1),
         createdAt: new Date().toLocaleString("zh-CN"),
         ...data,
         avgWeight,
@@ -15591,14 +14141,14 @@
         totalPlanItems,
         completionPercent,
         planSummary,
-        aiWeeklySummaryDraft,
         planChecksSnapshot: checks,
         tempDailyPlanOverridesSnapshot: getTempDailyPlanOverrides()
       };
 
-      const list = getHistory();
-      list.unshift(entry);
-      setHistory(list);
+      trainingRecords.run(()=>{
+        entry.aiWeeklySummaryDraft=generateAiWeeklySummaryDraft();
+        setHistory([entry,...list]);
+      });
       $("summaryPreview").textContent = [
         `每周反馈：${entry.weekLabel || "未填写周次"}`,
         `7天空腹体重：${weights.map((v) => v || "-").join(" / ")}`,
@@ -15620,7 +14170,6 @@
       if(getAiSettings().enabled && getAiSettings().autoWeeklyAnalysis){
         generateAiWeeklyAnalysis().catch((err) => console.error("AI 周反馈失败", err));
       }
-      syncToCloud(false).catch(() => {});
     }
 
     function clearForm(){
@@ -15744,11 +14293,12 @@
       if(!entry) return;
       const ok = confirm("确定删除这条历史周记录吗？不会影响当前正在填写的记录。");
       if(!ok) return;
-      setHistory(getHistory().filter((x) => Number(x.id) !== Number(entry.id)));
+      removeWeeklyRecord(entry.id);
       closeHistoryRecordModal();
     }
 
     function renderHistory(){
+      if(trainingRecords.busy)return trainingRecords.after("renderHistory",renderHistory);
       renderCalendar();
       renderCalendarDetail();
       window.TrainingEnhancements?.refreshHistory();
@@ -15805,7 +14355,7 @@
       box.querySelectorAll("[data-del]").forEach((btn) => {
         btn.onclick = () => {
           const id = Number(btn.getAttribute("data-del"));
-          setHistory(list.filter((x) => x.id !== id));
+          removeWeeklyRecord(id);
         };
       });
     }
@@ -16660,7 +15210,6 @@
       if($("aiBubbleEnabledBtn")) $("aiBubbleEnabledBtn").onclick = () => toggle("bubbleEnabled");
       if($("aiQuietModeBtn")) $("aiQuietModeBtn").onclick = () => toggle("quietMode");
       if($("aiAutoTrainingCaptureBtn")) $("aiAutoTrainingCaptureBtn").onclick = () => toggle("autoTrainingCapture");
-      if($("aiTrainingIntentTriggerBtn")) $("aiTrainingIntentTriggerBtn").onclick = () => toggle("trainingIntentTrigger");
       if($("aiSettingsCollapseBtn")) $("aiSettingsCollapseBtn").onclick = () => setAiSettingsCollapsed(!isAiSettingsCollapsed());
       if($("aiSyncKeyBtn")) $("aiSyncKeyBtn").onclick = () => toggle("syncApiKeyToCloud");
       if($("aiSaveSettingsBtn")) $("aiSaveSettingsBtn").onclick = () => saveAiSettings(collectAiSettingsFromUi(), { bubble:true });
@@ -16727,27 +15276,8 @@
           }
         };
       }
-      if($("importRecordProtocolBtn")){
-        $("importRecordProtocolBtn").onclick = () => $("recordProtocolFileInput")?.click();
-      }
-      if($("recordProtocolFileInput")){
-        $("recordProtocolFileInput").addEventListener("change", (event) => {
-          const file = event.target.files && event.target.files[0];
-          if(file) importRecordProtocol(file);
-          event.target.value = "";
-        });
-      }
-      if($("recordProtocolEnabledBtn")){
-        $("recordProtocolEnabledBtn").onclick = () => setRecordProtocolEnabled(!isRecordProtocolEnabled());
-      }
       if($("recordProtocolDebugBtn")){
         $("recordProtocolDebugBtn").onclick = () => setRecordProtocolDebugEnabled(!isRecordProtocolDebugEnabled());
-      }
-      if($("exportRecordProtocolBtn")){
-        $("exportRecordProtocolBtn").onclick = exportActiveRecordProtocol;
-      }
-      if($("restoreDefaultRecordProtocolBtn")){
-        $("restoreDefaultRecordProtocolBtn").onclick = restoreDefaultRecordProtocol;
       }
       if($("characterChatInput")){
         $("characterChatInput").addEventListener("keydown", (event) => {

@@ -152,7 +152,7 @@ function safeJsonParse(text, fallback){
 }
 
 function getTrainingSession(){
-  const session = safeJsonParse(localStorage.getItem(TRAINING_SESSION_KEY) || "null", null);
+  const session = safeJsonParse((window.TrainingRecordStorage || localStorage).getItem(TRAINING_SESSION_KEY) || "null", null);
   return session && typeof session === "object" ? session : null;
 }
 
@@ -197,7 +197,7 @@ function normalizePlanTemplate(raw){
 
 function getPlanTemplate(){
   try{
-    const raw = JSON.parse(localStorage.getItem(PLAN_TEMPLATE_KEY) || "null");
+    const raw = JSON.parse((window.TrainingRecordStorage || localStorage).getItem(PLAN_TEMPLATE_KEY) || "null");
     return normalizePlanTemplate(raw || DEFAULT_PLAN_TEMPLATE);
   }catch(e){
     return normalizePlanTemplate(DEFAULT_PLAN_TEMPLATE);
@@ -261,7 +261,7 @@ function normalizeTempDailyPlanOverrides(raw = {}){
 }
 
 function getTempDailyPlanOverrides(){
-  return normalizeTempDailyPlanOverrides(safeJsonParse(localStorage.getItem(TEMP_DAILY_PLAN_OVERRIDES_KEY) || "{}", {}));
+  return normalizeTempDailyPlanOverrides(safeJsonParse((window.TrainingRecordStorage || localStorage).getItem(TEMP_DAILY_PLAN_OVERRIDES_KEY) || "{}", {}));
 }
 
 function getPlanDays(){
@@ -286,7 +286,7 @@ function getPlanDays(){
 }
 
 function getPlanChecks(){
-  return safeJsonParse(localStorage.getItem(PLAN_CHECKS_KEY), {}) || {};
+  return safeJsonParse((window.TrainingRecordStorage || localStorage).getItem(PLAN_CHECKS_KEY), {}) || {};
 }
 
 function isIosDayDockMode(){
@@ -352,7 +352,7 @@ function inferPlanWeekday(day, index = 0){
 }
 
 function getDailyLogs(){
-  return safeJsonParse(localStorage.getItem(DAILY_LOGS_KEY), {}) || {};
+  return safeJsonParse((window.TrainingRecordStorage || localStorage).getItem(DAILY_LOGS_KEY), {}) || {};
 }
 
 function getPlanDayProgressItems(day, index, week, logs){

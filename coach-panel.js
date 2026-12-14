@@ -32,8 +32,12 @@ window.CoachPanel=(function(R,C){
     const ref=R.reference(),s=R.state();
     for(const el of log.querySelectorAll("[data-coach-receipt]")){
       const entry=ref&&s.logs[ref.date]?.exerciseEntries?.find(e=>e.id===el.dataset.coachReceipt&&e.id===ref.id);
-      if(!entry||el!==[...log.querySelectorAll("[data-coach-receipt]")].at(-1)||Date.now()-Date.parse(ref.at)>1800000)continue;
-      el.innerHTML=`<div class="cp-set-row">${C.activeSets(entry).map((t,i)=>`<button data-coach-set="${i+1}" aria-label="修改第 ${i+1} 组" type="button">${t.phase==="warmup"?"热身":i+1+"组"} · ${fmt(t.reps)}</button>`).join("")}${action("undo","撤销")}</div>`;
+      if(!ref||el!==[...log.querySelectorAll("[data-coach-receipt]")].at(-1)||Date.now()-Date.parse(ref.at)>1800000)continue;
+      if(ref.kind==="aggregate"&&ref.id===el.dataset.coachReceipt){
+        el.innerHTML=action("undo","撤销本条记录");continue;
+      }
+      if(!entry)continue;
+      el.innerHTML=`<div class="cp-set-row">${C.activeSets(entry).map((t,i)=>`<button data-coach-set="${i+1}" aria-label="修改第 ${i+1} 组" type="button">${t.phase==="warmup"?"热身":i+1+"组"}${t.reps==null?"":" · "+fmt(t.reps)}</button>`).join("")}${action("undo","撤销")}</div>`;
     }
   }
   function trend(a){
