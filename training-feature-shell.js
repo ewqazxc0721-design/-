@@ -224,7 +224,7 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
             </div>
             <div>
               <label class="label">模型名称</label>
-              <select id="aiModel"><option value="deepseek-v4-flash">deepseek-v4-flash</option><option value="deepseek-v4-pro">deepseek-v4-pro</option></select>
+              <select id="aiModel"><option value="deepseek-flash">deepseek-flash</option><option value="deepseek-v4-pro">deepseek-v4-pro</option></select>
             </div>
           </div>
           <label class="label ai-direct-field">API Base URL</label>
