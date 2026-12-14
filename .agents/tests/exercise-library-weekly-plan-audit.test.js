@@ -8,8 +8,6 @@ const vm = require("node:vm");
 const ROOT = path.resolve(__dirname, "..", "..");
 const WEEKLY_JSON_DIR = path.join(ROOT, "每周训练json");
 
-const NON_EXERCISE_ITEMS = new Set(["多吃，多睡", "记录本周平均体重"]);
-
 function createElement(id, value = "") {
   return {
     id,
@@ -36,22 +34,20 @@ function createElement(id, value = "") {
   };
 }
 
-function cleanPlanExerciseName(item) {
-  return String(item || "")
-    .replace(/^可选[:：]\s*/, "")
-    .replace(/[（(].*?[）)]/g, "")
-    .split(/\s+\d| \d|×/)[0]
-    .trim();
-}
-
-function getWeeklyPlanExerciseNames() {
+function getWeeklyPlanExerciseNames(api) {
   const names = new Set();
   for(const file of fs.readdirSync(WEEKLY_JSON_DIR).filter((name) => name.endsWith(".json"))){
-    const data = JSON.parse(fs.readFileSync(path.join(WEEKLY_JSON_DIR, file), "utf8"));
+    const data = require("./webapp-sources").readWeeklyPlan(path.join(WEEKLY_JSON_DIR, file));
     for(const day of data.days || []){
       for(const item of day.items || []){
-        const name = cleanPlanExerciseName(item);
-        if(name && !NON_EXERCISE_ITEMS.has(name)) names.add(name);
+        const text = item.replace(/^\[[^\]]*\]\s*/, "");
+        if(/^(记录|多吃|多睡|拍同角度)/.test(text)) continue;
+        for(const part of text.split(/[;；]/)[0].split(/[+＋]/)){
+          if(/^\s*\d+/.test(part)) continue; // dose continuation, e.g. "+ 3分钟活动"
+          const name = api.getPlanItemExerciseName(part);
+          assert.ok(name, item);
+          for(const alternative of name.split("或")) names.add(alternative.trim());
+        }
       }
     }
   }
@@ -103,7 +99,7 @@ function loadApp() {
   vm.runInContext(readAppBeforeDom(), context, { filename: "training-app.js" });
   vm.runInContext(`
     globalThis.__testApi = {
-      readExerciseLibraryAction,
+      getPlanItemExerciseName, readExerciseLibraryAction,
       getExerciseLibrary
     };
   `, context);
@@ -115,7 +111,7 @@ test("exercise library covers every real exercise found in weekly training JSON 
   const missing = [];
   const missingMedia = [];
 
-  for(const name of getWeeklyPlanExerciseNames()){
+  for(const name of getWeeklyPlanExerciseNames(api)){
     const action = api.readExerciseLibraryAction(name);
     if(!action){
       missing.push(name);

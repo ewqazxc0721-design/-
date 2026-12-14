@@ -354,7 +354,7 @@ test("safety feedback is recorded but does not auto-complete a matching plan ite
 test("quantified completion can auto-complete a matching item, and undo only rolls back that automatic check", () => {
   const { api } = loadApp({
     now: new Date(2026, 4, 14, 12, 0, 0),
-    localStorageValues: {
+    localStorageValues: { "gain-plan-template": require("./webapp-sources").historicalPlan,
       "gain-plan-checks": JSON.stringify({ d3_i0: true })
     }
   });
@@ -573,7 +573,7 @@ test("training sessions expose continue, finish-save, and discard exits", () => 
 });
 
 test("active training session chat records quantified completion against the selected plan day and auto-checks that page", () => {
-  const { api, localStorage } = loadApp({ now: new Date(2026, 4, 12, 12, 0, 0) });
+  const { api, localStorage } = loadApp({ localStorageValues:{ "gain-plan-template": require("./webapp-sources").historicalPlan }, now: new Date(2026, 4, 12, 12, 0, 0) });
   const session = api.startTrainingSession(3);
 
   const result = api.handleCharacterTrainingCapture("我做完了4组侧平举，每组15次", {
@@ -593,7 +593,7 @@ test("active training session chat records quantified completion against the sel
 });
 
 test("active training session records one completed set with planned reps from the matched item", () => {
-  const { api } = loadApp({ now: new Date(2026, 4, 12, 12, 0, 0) });
+  const { api } = loadApp({ localStorageValues:{ "gain-plan-template": require("./webapp-sources").historicalPlan }, now: new Date(2026, 4, 12, 12, 0, 0) });
   const session = api.startTrainingSession(1);
 
   const result = api.handleCharacterTrainingCapture("我完成了一组单臂哑铃划船", {

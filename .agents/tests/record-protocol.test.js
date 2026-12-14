@@ -139,7 +139,7 @@ function getWeeklyPlanChatCompletionCases() {
   const cases = [];
   const files = fs.readdirSync(WEEKLY_JSON_DIR).filter((name) => name.endsWith(".json")).sort();
   for(const file of files) {
-    const plan = JSON.parse(fs.readFileSync(path.join(WEEKLY_JSON_DIR, file), "utf8"));
+    const plan = require("./webapp-sources").readWeeklyPlan(path.join(WEEKLY_JSON_DIR, file));
     const start = parseWeeklyPlanStartDate(file);
     (plan.days || []).forEach((day, dayIndex) => {
       const date = addDaysLocal(start, dayIndex);

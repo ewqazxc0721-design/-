@@ -60,7 +60,13 @@ function main(argv = process.argv.slice(2)) {
   const sourceHtml = fs.readFileSync(SOURCE_HTML, "utf8");
   if (!PLAN_VIEW_SLOT.test(sourceHtml)) throw new Error("Missing plan-view script slot in index.html");
   const planView = fs.readFileSync(PLAN_VIEW_JS, "utf8").trimEnd().replace(/<\/script/gi, "<\\/script");
-  const production = sourceHtml.replace(PLAN_VIEW_SLOT, (_, start, end) => `${start}${planView}\n${end}`);
+  // Render the same cascade on the very first frame. No startup-only copy of the layout.
+  const layout = ["training-enhancements.css","exercise-media.css","plan-editor.css","training-app.css"]
+    .map(file => fs.readFileSync(path.join(ROOT,file),"utf8").replace(/\/\*[\s\S]*?\*\//g,"").split(/\r?\n/).map(line=>line.trim()).filter(Boolean).join("\n"))
+    .join("\n");
+  const layoutSlot = /<style id="trainingLayout">[\s\S]*?<\/style>/;
+  if (!layoutSlot.test(sourceHtml)) throw new Error("Missing layout slot");
+  const production = sourceHtml.replace(layoutSlot,()=>`<style id="trainingLayout">\n${layout}\n  </style>`).replace(PLAN_VIEW_SLOT, (_, start, end) => `${start}${planView}\n${end}`);
   const generated = buildFunctionalHtml(production);
 
   if (checkOnly) {

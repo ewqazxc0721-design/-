@@ -243,7 +243,7 @@ test("exercise library actions open the shared guide modal card instead of rende
 });
 
 test("training capture updates plan progress first and writes extra events only after target is met", () => {
-  const { api } = loadApp({ now: new Date(2026, 4, 11, 12, 0, 0) });
+  const { api } = loadApp({ localStorageValues:{ "gain-plan-template": require("./webapp-sources").historicalPlan }, now: new Date(2026, 4, 11, 12, 0, 0) });
   api.ensureDailyLogSnapshot("2026-05-11");
 
   api.handleCharacterTrainingCapture("今天侧平举一组", { now: new Date(2026, 4, 11, 12, 0, 0) });
@@ -315,7 +315,7 @@ test("daily facts and calendar detail include record protocol writes", () => {
 });
 
 test("training calendar detail shows completed and unfinished amounts for every planned action", () => {
-  const { api } = loadApp({ now: new Date(2026, 4, 14, 12, 0, 0) });
+  const { api } = loadApp({ localStorageValues:{ "gain-plan-template": require("./webapp-sources").historicalPlan }, now: new Date(2026, 4, 14, 12, 0, 0) });
   api.ensureDailyLogSnapshot("2026-05-14");
 
   api.handleCharacterTrainingCapture("今天侧平举一组", { now: new Date(2026, 4, 14, 12, 0, 0) });
@@ -344,7 +344,7 @@ test("short training reference only binds while the active v2 snapshot reference
 });
 
 test("undo rolls back structured plan progress and revokes linked extra events", () => {
-  const { api } = loadApp({ now: new Date(2026, 4, 11, 12, 0, 0) });
+  const { api } = loadApp({ localStorageValues:{ "gain-plan-template": require("./webapp-sources").historicalPlan }, now: new Date(2026, 4, 11, 12, 0, 0) });
   api.ensureDailyLogSnapshot("2026-05-11");
 
   const first = api.handleCharacterTrainingCapture("今天侧平举一组", { now: new Date(2026, 4, 11, 12, 0, 0) });
