@@ -62,3 +62,35 @@ test("budget and reasoning modes follow request type",()=>{
   assert.equal(E.cost("deepseek-flash",{prompt_tokens:1000,completion_tokens:500}),0.006);
 });
 
+
+test("require the user's evidence, activity, amount and date to agree",()=>{
+  const item=library.find(a=>a.displayName==="引体向上");
+  const text="我昨天完成了三组引体向上";
+  const candidate={candidateType:"plan_progress",evidenceText:"完成了三组引体向上",targetDateText:"昨天",
+    amount:3,unit:"set",exerciseRef:{displayName:item.displayName,exerciseKey:item.exerciseKey}};
+  const check=delta=>E.supported({...candidate,...delta},text,library,date);
+  assert.ok(check({}));
+  for(const delta of [{amount:8},{unit:"rep"},{targetDateText:"今天"},{targetDateIso:"2026-12-01"},
+      {evidenceText:"我今天做了8组"},{exerciseRef:{displayName:"标准深蹲"}},{evidenceSource:"model_guess"}]){
+    assert.equal(check(delta),false);
+  }
+});
+test("handle last night and weekdays including Sundays without writing in the future",()=>{
+  for(const [label,expected] of [["昨晚","2026-12-13"],["上星期天","2026-12-13"],["星期一",date],["上周二","2026-12-08"],["2026-13-30",null]]){
+    assert.ok(E.explicitDate(label));assert.equal(E.dateFrom(label,date),expected);
+  }
+});
+test("never apply a speculative statement or a stale set edit",()=>{
+  for(const msg of ["我还没练引体向上三组，8、7、6","不要帮我记引体向上三组，8、7、6","只是讨论做了三组引体向上，8、7、6"]){
+    assert.equal(parse(msg).kind,"discussion");
+  }
+  const a=run({},"引体向上三组，8、7、6","stale");
+  for(const at of ["","invalid","2026-12-14T11:01:00","2026-12-14T12:05:00"]){
+    assert.throws(()=>run({...a,ref:{...a.ref,at}},"最后一组其实是5个"),/请先指定/);
+  }
+});
+test("memory content cannot be mistaken for a set correction",()=>{
+  assert.equal(parse("记住我喜欢在晚上训练").kind,"memory");
+  assert.equal(E.memoryText("帮我记住：我家只有哑铃"),"我家只有哑铃");
+  assert.equal(E.memoryText("刚才无法记住"),"");
+});

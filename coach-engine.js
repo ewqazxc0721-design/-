@@ -40,14 +40,48 @@
     const distinct=hits.filter(h=>!hits.some(x=>x.i<=h.i&&x.end>=h.end&&x.name.length>h.name.length));
     return [...new Map(distinct.map(h=>[h.a.exerciseKey,h.a])).values()];
   }
+  const memoryCommand = /^(?:请|帮我)?(?:记住|记一下我的)[：:,，\s]*(.+)$/s;
+  function memoryText(text){return String(text||"").trim().match(memoryCommand)?.[1]?.trim()||"";}
+  function explicitDate(text){return /今天|昨天|昨晚|前天|(?:星期|周)[一二三四五六日天]|20\d\d-\d\d-\d\d/.test(text);}
+  // An extraction is only a proposal. Match every quoted fact against this turn,
+  // before the protocol can persist or reconcile it with a plan row.
+  function supported(candidate,raw,library,today){
+    const clean=x=>String(x||"").normalize("NFKC").toLowerCase().replace(/[\s,，、。！!]/g,"");
+    const quote=clean(candidate.evidenceText||candidate.rawText);
+    if(!quote||!clean(raw).includes(quote))return false;
+    if(candidate.evidenceSource&&candidate.evidenceSource!=="current_user_message")return false;
+    if(!["plan_progress","extra_training"].includes(candidate.candidateType))return true;
+    const date=explicitDate(raw)?dateFrom(raw,today):today;
+    if(!date||date>today)return false;
+    const target=candidate.targetDateIso||candidate.targetDate||candidate.targetDateText;
+    if(target){
+      const relative={yesterday:"昨天",today:"今天",day_before_yesterday:"前天"}[target]||target;
+      if((explicitDate(relative)&&dateFrom(relative,today)!==date)||/明天|后天|tomorrow/.test(relative))return false;
+    }
+    const ref=candidate.exerciseRef||{};
+    const key=ref.exerciseKey||candidate.exerciseKey,name=ref.displayName||candidate.exerciseName;
+    const names=identify(quote,library),item=library.find(a=>a.exerciseKey===key);
+    if(key&&(!item||!names.some(a=>a.exerciseKey===key)))return false;
+    if(name&&!quote.includes(clean(name))&&!names.some(a=>a.displayName===name||list(a.aliases).includes(name)))return false;
+    if(!key&&!name&&!candidate.needsConfirmation)return false;
+    const unit=String(candidate.unit||"").toLowerCase();
+    const category=u=>/^(组|轮|套|sets?)$/.test(u)?"sets":/^(次|个|下|reps?)$/.test(u)?"reps":/^(分|分钟|mins?|minutes?)$/.test(u)?"minutes":/^(秒|s|seconds?)$/.test(u)?"seconds":"";
+    const quantities=[...quote.matchAll(/(\d+(?:\.\d+)?|[零一二三四五六七八九十两]+)(组|轮|套|次|个|下|分钟?|秒|sets?|reps?|minutes?|mins?|seconds?|s)/g)]
+      .map(m=>[category(m[2]),Number(m[1])||integer(m[1])]);
+    for(const [field,value] of [[category(unit),candidate.amount],["sets",candidate.sets],["reps",candidate.reps]]){
+      if(value==null||value==="")continue;
+      if(!quantities.some(([k,n])=>k===field&&n===Number(value)))return false;
+    }
+    return true;
+  }
   function parse(text,library){
     const raw=String(text||"").trim(), t=raw.replace(/\s+/g,"").replace(/[！。!]+$/,"");
     if(!t)return {kind:"empty"};
     if(/(不要|别|不许)(?:记录|记下|写入|打卡)|^我没|未做|假设|举例|只是例子/.test(t))return {kind:"discussion"};
-    if(/^(?:请|帮我)?(?:记住|记一下我的)(?:我)?[：:,，]?./.test(t)){
-      return {kind:"memory",value:raw.replace(/^(?:请|帮我)?(?:记住|记一下我的)[：:,，\s]*/,"").slice(0,240)};
-    }
+    const memo=memoryText(raw);
+    if(memo)return {kind:"memory",value:memo.slice(0,240)};
     if(/^(?:刚才|刚刚|上次|上一条|刚才那条|刚才那个|刚才的记录)?(?:取消|撤回|撤销)(?:刚才(?:那个|那条|的记录)?|上一条)?$/.test(t))return {kind:"undo"};
+    if(/别帮我记|无需记录|不要帮我记|不需要记录|不打卡|还未完成|没练|没有练|下次再练|不是真的|只是讨论/.test(t))return {kind:"discussion"};
     if(safety.test(t)) return {kind:"safety"};
     if(/(?:只有|还有|只剩|改为|改成|调整).*(分钟|器材|弹力|哑铃|徒手|杠铃)|(?:调整|重排|缩短).*(训练|计划)|(?:训练|计划).*(怎么调|调整)/.test(t)&&!/做了|练了|完成了/.test(t))return {kind:"adjust"};
     if(/^(?:我)?(?:今天)?除了最后一(?:个|项|个动作)(?:之外|以外)?[，,]?(?:其他|其余|剩下的)?都(?:做完|完成|练完)了?$/.test(t))return {kind:"exceptLast"};
@@ -114,7 +148,8 @@
         date,createdAt:now,reconciliationState:"extra",sets:cmd.reps.map(reps=>validSet({reps,externalLoadKg:cmd.load},now))};
       attach(log,e);log.exerciseEntries.push(e);
     }else{
-      if(!ref||Date.parse(now)-Date.parse(ref.at)>1800000)throw Error("请先指定最近的逐组记录。");
+      const elapsed=Date.parse(now)-Date.parse(ref?.at);
+      if(!ref||!Number.isFinite(elapsed)||elapsed<0||elapsed>1800000)throw Error("请先指定最近的逐组记录。");
       e=log.exerciseEntries.find(x=>x.id===ref.id);
       if(!e||signature(e)!==ref.signature||e.sets.some(s=>s.conflictVersions))throw Error("记录有变化，请重新核对。");
       before=copy(e.sets);
@@ -161,7 +196,7 @@
       maxLoad:best("load"),left:sum("leftReps"),right:sum("rightReps"),
       maxSet:best("setReps"),partial:counts.length!==completed.length||values("reps").length!==completed.length};
   }
-  function analyses(logs,library,today=dayKey(new Date())){
+  function analyses(logs,library,today=dayKey(new Date()),parseSleep=Number){
     const now=new Date(today+"T12:00:00"), week=range("week",now),last=range("lastWeek",now);
     const rows=C.observations(logs,library).filter(r=>r.date<=today&&r.phase!=="warmup").map(r=>({...r,setReps:r.source==="sets"?r.reps:null}));
     const grouped=new Map();
@@ -190,7 +225,11 @@
         muscles:Object.entries(stats.muscles).filter(([,m])=>m.rows.length).map(([key,m])=>({name:C.REGIONS[key],primary:m.primary,secondary:m.secondary,unknown:m.unknown}))};
     };
     const body=Object.entries(logs).filter(([d])=>d<=today&&d>=shift(today,-89)).map(([date,l])=>{
-      const metric=k=>{const n=parseFloat(l.bodyState?.[k]||l[k]);return Number.isFinite(n)&&n>0?n:null;};
+      const metric=k=>{
+        const raw=l.bodyState?.[k]||l[k];
+        const n=k==="sleep"?parseSleep(raw):parseFloat(raw);
+        return Number.isFinite(n)&&n>0?n:null;
+      };
       return {date,sleep:metric("sleep"),weight:metric("weight"),reps:aggregate(rows.filter(r=>r.date===date)).reps};
     }).filter(x=>x.sleep||x.weight).sort((a,b)=>b.date.localeCompare(a.date));
     const links={};
@@ -265,6 +304,6 @@
     const cached=Math.min(input,Math.max(0,Number(usage.prompt_cache_hit_tokens)||0));
     return ((input-cached)*(pro?9:2)+cached*(pro ? .30 : .04)+out*(pro?27:8))/1e6;
   }
-  return {shift,dateFrom,attach,parse,transact,analyses,query,policy,cost,identify,recalc};
+  return {shift,dateFrom,explicitDate,memoryText,supported,attach,parse,transact,analyses,query,policy,cost,identify,recalc};
 });
 

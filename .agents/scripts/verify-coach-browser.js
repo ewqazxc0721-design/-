@@ -27,8 +27,11 @@ const useWebkit=process.argv[3]==="webkit";
  const page=await c.newPage();
  page.on("pageerror",e=>errors.push(e.message));
  page.on("dialog",d=>d.accept());
+ await page.clock.setFixedTime(new Date(2026,11,14,12));
  await page.goto(base,{waitUntil:"domcontentloaded"});
  await page.waitForSelector("body:not([data-training-starting]) .tabs.ready");
+ const icon="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
+ await page.evaluate(img=>{applyPageBackground(img);applyAiPetIcon(img);counterAdd();},icon);
  await page.evaluate(()=>openAiCoachPanel());
  const send=async text=>{
    await page.locator("#characterChatInput").fill(text);
@@ -46,11 +49,21 @@ const useWebkit=process.argv[3]==="webkit";
  await send("刚才那个取消");assert.deepEqual(await rows(),[8,7,5,4]);
  assert.match(await send("上次引体向上做了几次？"),/24/);
  await send("记住我只有弹力绳");
+ assert.ok(!await page.evaluate(()=>JSON.stringify(getCharacterChatHistory()).includes("只有弹力绳")));
  await page.reload({waitUntil:"domcontentloaded"});
  await page.waitForSelector("body:not([data-training-starting]) .tabs.ready");
  await page.evaluate(()=>openAiCoachPanel());
  assert.deepEqual(await rows(),[8,7,5,4]);
  assert.equal(await page.evaluate(()=>CoachRuntime.memory()[0]?.value),"我只有弹力绳");
+ assert.equal(await page.locator("#aiCoachAvatar img").getAttribute("src"),icon);
+ assert.ok(await page.evaluate(img=>document.body.classList.contains("has-custom-bg")&&document.querySelector("#pageBgLayer").style.backgroundImage.includes(img),icon));
+ assert.equal(await page.evaluate(()=>buildAiCoachEncouragementContext().counter.value),1);
+ const sleep=await page.evaluate(()=>{
+   const s=CoachRuntime.state();
+   s.logs[s.today].sleep="7小时30分";
+   return CoachRuntime.analysis(s).body[0]?.sleep;
+ });
+ assert.equal(sleep,7.5);
  assert.equal(calls.length,0);
  assert.match(await send("准备做三组深蹲，8、7、6"),/训练反馈/);
  assert.deepEqual(await rows(),[8,7,5,4]);
@@ -68,6 +81,65 @@ const useWebkit=process.argv[3]==="webkit";
  await page.evaluate(()=>CoachRuntime.setPrefs({limit:0}));
  assert.match(await send("你好"),/预算/);
  assert.equal(calls.length,count+1);
+ assert.equal(await page.locator(".cp-nav").count(),1);
+ {
+   const tab=async key=>page.locator('[data-mode="'+key+'"]').click();
+   for(const width of [320,390,430,1024]){
+     await page.setViewportSize({width,height:width===320?620:844});
+     for(const key of ["analytics","memory","chat"]){
+       await tab(key);
+       assert.ok(await page.evaluate(()=>{
+         const card=document.querySelector(".ai-coach-panel-card"),r=card.getBoundingClientRect();
+         const hints=document.querySelector(".character-chat-actions"),input=document.querySelector("#characterChatInput");
+         if(!hints.hidden){
+           const list=[...hints.querySelectorAll("button")].map(b=>b.getBoundingClientRect());
+           if(list.length!==3||list.some(b=>b.height<44||b.bottom>input.getBoundingClientRect().top))return false;
+         }
+         const content=document.querySelector("#aiCoachPanelContent");
+         return r.x>=0&&r.y>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1&&card.scrollWidth<=card.clientWidth+1&&content.scrollWidth<=content.clientWidth+1;
+       }),key+" layout "+width);
+     }
+   }
+   await tab("analytics");
+   assert.match(await page.locator("#coachDetail").textContent(),/24 次/);
+   await page.locator('[data-cp="history"]').click();
+   await page.locator('[data-cp="back"]').click();
+   await tab("memory");
+   await page.locator('[data-edit-memo]').click();await page.fill("#coachMemo","哑铃两只");
+   await page.locator("#coachMemoryForm button[type=submit]").click();
+   assert.equal(await page.evaluate(()=>CoachRuntime.memory()[0].value),"哑铃两只");
+   await page.locator('[data-delete-memo]').click();
+   assert.equal(await page.evaluate(()=>CoachRuntime.memory().length),0);
+   await page.fill("#coachLimit","1.50");
+   await page.selectOption("#coachAlerts","weekly");
+   await page.locator("#coachPrefs button").click();
+   assert.equal(await page.evaluate(()=>CoachRuntime.prefs().limit),1.5);
+   await tab("chat");
+   await send("我准备做三组引体向上，8、7、6");
+   assert.ok(!JSON.stringify(calls.at(-1).messages).includes("我只有弹力绳"));
+   assert.ok(!JSON.stringify(calls.at(-1).messages).includes("哑铃两只"));
+   const guard=await page.evaluate(()=>{
+     const prior=JSON.stringify(getDailyLogs());
+     const forged={candidateType:"plan_progress",confidence:1,evidenceText:"深蹲8组",amount:8,unit:"set",
+       exerciseRef:{displayName:"标准深蹲"},evidenceSource:"current_user_message",writeIntent:"auto"};
+     const result=runRecordProtocolEngineForCharacterChat("早上好",{record_candidates:[forged]});
+     return [JSON.stringify(getDailyLogs())===prior,result.aiCandidateCount];
+   });
+   assert.deepEqual(guard,[true,0]);
+   const readPlan=()=>page.evaluate(()=>JSON.stringify([getPlanTemplate(),getPlanDays(),getPlanChecks()]));
+   const plan=await readPlan();
+   await send("今天只有25分钟，而且家里只有弹力绳");
+   await page.waitForSelector(".cp-preview");
+   assert.equal(await readPlan(),plan);
+   await page.locator('[data-cp="cancel"]').click();assert.equal(await readPlan(),plan);
+   await send("今天只有25分钟，而且家里只有弹力绳");
+   await page.locator('[data-cp="apply"]').click();
+   assert.notEqual(await readPlan(),plan);
+   assert.equal(JSON.parse(await readPlan())[0].days[0].items[0],JSON.parse(plan)[0].days[0].items[0]);
+   assert.deepEqual(await rows(),[8,7,5,4]);
+   await page.locator("#closeAiCoachPanelBtn").click();
+   assert.ok(!await page.locator("#aiCoachPanelModal").isVisible());
+ }
  assert.deepEqual(errors,[]);
  console.log("PASS",useWebkit?"WebKit":"Chromium",await page.evaluate(()=>APP_VERSION),usage.calls);
  }finally{await browser.close();}

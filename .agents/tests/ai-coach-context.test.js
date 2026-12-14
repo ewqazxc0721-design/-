@@ -123,7 +123,24 @@ function loadApp({ formValues = {}, localStorageValues = {} } = {}) {
       buildAiDayCompletePayload,
       getPlanDays,
       saveAiFeedback,
-      getCharacterChatHistory
+      getCharacterChatHistory,
+      getAiMilestones,handleAiMilestone,maybeTriggerLateNightSleepReminder,
+      getAiPetIconData,applyAiPetIcon,getPageBackgroundData,applyPageBackground,
+      counterAdd,counterReset,getCounterSnapshotValue,
+      applyTimerPreset,timerStart,timerPause,handleTimerWakeCheck,timerReset,stopAlarmLoop,
+      syncTimerInputsFromInitial,
+      readTimer:()=>({running:timerRunning,remaining:timerRemainingMs,pending:timerAlarmPending}),
+      snapshot:()=>({...localStorage._store}),
+      simulateHardware(time){
+        // Keep the app timer state machine and persistence, replace the clock and audio hardware.
+        Date.now=()=>time;
+        unlockTimerAudio=()=>{};
+        ensureAlarmPlayback=()=>{};
+        setInterval=()=>1;
+        clearInterval=()=>{};
+        showCoachBubble=()=>{};
+        generateLateNightSleepReminder=async()=>true;
+      }
     };
   `, context);
   return context.__testApi;
@@ -245,4 +262,71 @@ test("saved AI coach feedback is mirrored into the active character chat", () =>
   assert.equal(latest.aiFeedbackType, "exercise_completed");
   assert.match(latest.content, /Action done/);
   assert.match(latest.content, /Good set/);
+});
+
+test("running, paused, finished and dismissed timers survive reload",()=>{
+  function at(ms,previous){
+    const a=loadApp({localStorageValues:previous?.snapshot()});
+    a.simulateHardware(ms);a.syncTimerInputsFromInitial();a.handleTimerWakeCheck();
+    return a;
+  }
+  let a=at(100000);
+  a.applyTimerPreset(45);a.timerStart();
+  a=at(113000,a);
+  assert.equal(a.readTimer().running,true);
+  assert.equal(a.readTimer().remaining,32000);
+  a.timerPause();
+  a=at(200000,a);
+  assert.equal(a.readTimer().running,false);
+  assert.equal(a.readTimer().remaining,32000);
+  a.timerStart();
+  a=at(233000,a);
+  assert.equal(a.readTimer().remaining,0);
+  assert.ok(a.readTimer().pending);
+  a=at(234000,a);assert.ok(a.readTimer().pending);
+  a.stopAlarmLoop();
+  a=at(235000,a);assert.equal(a.readTimer().pending,false);
+  a.timerReset();assert.equal(a.readTimer().remaining,45000);
+});
+
+test("counter, background and coach icon persist independently across reload",()=>{
+  const initial=loadApp();
+  const background="data:image/png;base64,AAAA",icon="data:image/gif;base64,BBBB";
+  initial.counterAdd();initial.counterAdd();
+  initial.applyPageBackground(background);initial.applyAiPetIcon(icon);
+  const next=loadApp({localStorageValues:initial.snapshot()});
+  assert.equal(next.getPageBackgroundData(),background);
+  assert.equal(next.getAiPetIconData(),icon);
+  assert.equal(next.buildAiCoachEncouragementContext(0).counter.value,2);
+  next.applyPageBackground("");next.counterReset();
+  const final=loadApp({localStorageValues:next.snapshot()});
+  assert.equal(final.getPageBackgroundData(),"");
+  assert.equal(final.getAiPetIconData(),icon);assert.equal(final.getCounterSnapshotValue(),0);
+});
+
+test("milestones only fire once at each threshold for the same plan day", async()=>{
+  const a=loadApp({localStorageValues:{"gain-ai-settings":JSON.stringify({enabled:true,autoFeedbackOnCheck:true})}});
+  a.simulateHardware(10000);
+  for(const progress of [0,30,49,50,50,51,78,80,89,100,100])await a.handleAiMilestone(0,progress,a.getPlanDays()[0]);
+  assert.equal(Object.keys(a.getAiMilestones()).length,3);
+  await a.handleAiMilestone(1,50,a.getPlanDays()[1]);
+  assert.equal(Object.keys(a.getAiMilestones()).length,4);
+});
+
+test("late-night reminders respect local dates, quiet mode and disabled bubbles",async()=>{
+  const check=(a,d,h,m)=>a.maybeTriggerLateNightSleepReminder(new Date(2026,11,d,h,m));
+  const setup=options=>{
+    const a=loadApp({localStorageValues:{"gain-ai-settings":JSON.stringify({enabled:true,...options})}});
+    a.simulateHardware(10000);return a;
+  };
+  for(const settings of [{quietMode:true},{enabled:false},{deskPetEnabled:false},{bubbleEnabled:false}]){
+    assert.equal(await check(setup(settings),14,1,30),false);
+  }
+  const a=setup({});
+  assert.equal(await check(a,14,1,29),false);
+  assert.equal(await check(a,14,1,30),true);
+  const b=loadApp({localStorageValues:a.snapshot()});b.simulateHardware(20000);
+  assert.equal(await check(b,14,5,59),false);
+  assert.equal(await check(b,15,5,59),true);
+  assert.equal(await check(b,16,6,0),false);
 });

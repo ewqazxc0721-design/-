@@ -238,7 +238,11 @@
           "tests": [
             "factual lookups preserve missing values and never infer a load",
             "week boundary, latest date and totals come from active sets",
-            "budget and reasoning modes follow request type"
+            "budget and reasoning modes follow request type",
+            "require the user's evidence, activity, amount and date to agree",
+            "handle last night and weekdays including Sundays without writing in the future",
+            "never apply a speculative statement or a stale set edit",
+            "memory content cannot be mistaken for a set correction"
           ]
         },
         {
@@ -369,18 +373,23 @@
     {
       "id": "timer-counter-background-and-pet",
       "name": "Timer, counter, custom background, AI pet, milestones, and reminders",
-      "status": "gap",
-      "changeRisk": "Support widgets are persistent and user-visible but currently have partial automated coverage.",
-      "coverage": [],
+      "status": "covered",
+      "changeRisk": "The counter, custom background and icon persist across reloads. Resuming timers or reminders must not duplicate alarms or bypass quiet mode.",
+      "coverage": [
+        {
+          "testFile": ".agents/tests/ai-coach-context.test.js",
+          "tests": [
+            "running, paused, finished and dismissed timers survive reload",
+            "counter, background and coach icon persist independently across reload",
+            "milestones only fire once at each threshold for the same plan day",
+            "late-night reminders respect local dates, quiet mode and disabled bubbles"
+          ]
+        }
+      ],
       "manualChecks": [
         "Increment the counter, reload, and verify AI coach context includes it.",
         "Start, pause, resume, and finish the timer; reload while running if possible.",
         "Set a custom background and AI pet icon, reload, and verify both remain visible."
-      ],
-      "recommendedTests": [
-        "Add timer persistence tests for running and paused states.",
-        "Add AI pet/background hydration tests.",
-        "Add late-night sleep reminder date gating tests."
       ]
     },
     {
