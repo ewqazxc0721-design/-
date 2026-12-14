@@ -104,8 +104,6 @@
       handle.onpointerup=end;handle.onpointercancel=()=>{target=from;end();};
     });
   }
-  const weekly=document.createElement('div');weekly.className='card';weekly.id='weeklyScheduleCard';weekly.innerHTML='<div class="collapsible-card-head"><h2>本周训练顺序</h2><button type="button" class="btn-outline" id="weeklyScheduleCollapseBtn" aria-expanded="false" aria-controls="weeklyScheduleBody">展开</button></div><div id="weeklyScheduleBody" hidden><p class="help">调整顺序后，已完成记录保留在原日期。</p><div id="weeklyScheduleList"></div><button type="button" class="btn-outline full" id="pe-original-modules">恢复原按部位训练安排</button></div>';
-  document.querySelector('#plan>.card')?.before(weekly);
   $('weeklyScheduleCollapseBtn').onclick=()=>{const open=$('weeklyScheduleBody').hidden;$('weeklyScheduleBody').hidden=!open;$('weeklyScheduleCollapseBtn').setAttribute('aria-expanded',String(open));$('weeklyScheduleCollapseBtn').textContent=open?'收起':'展开';if(open)renderWeeklySchedule();};
   $('pe-original-modules').onclick=()=>{if(confirm('将本周编排恢复为胸、背、姿态恢复、腿与核心、肩、手臂与腹、完全休息。已记录的实际训练不会删除。'))finishWeeklyChange(()=>{const days=getPlanDays(),modules=getWeeklyTrainingModules(),ids=['chest_strength','back_strength','posture_recovery','legs_core','shoulder_focus','arms_core','full_rest'];applyWeeklyDayContents(days.map((d,i)=>{const m=modules.find(m=>m.id===ids[i]);return {...d,moduleId:m.id,moduleName:m.name,moduleType:m.type,focus:m.focus,items:m.items.slice(),protein:m.protein};}));});};
   window.PlanEditor={save,refresh:load};

@@ -2,7 +2,7 @@
 
 This document maps the training tracker features and their regression checks.
 
-The two entry pages share the same runtime. Run `node .agents/scripts/generate-liquid-glass-functional.js` after changing the page shell or `training-plan-view.js`. The generator embeds the plan view in the two entry pages so it can render as the HTML arrives.
+The two entry pages share the same runtime. Run `node .agents/scripts/generate-liquid-glass-functional.js` after changing the page shell or `training-plan-view.js`. The generator embeds the plan view and the final layout styles in both entry pages so the first frame has the same dimensions as the interactive view. Run it after changing CSS as well. Keep the schedule card in the initial markup and attach the muscle view after the plan container. Check first-frame geometry with `node .agents/scripts/verify-training-startup-browser.js`.
 
 ## Source Files
 

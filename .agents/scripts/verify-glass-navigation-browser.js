@@ -20,8 +20,8 @@ async function run(browser){
   page.setDefaultTimeout(10000);
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
-  const midday = new Date();
-  midday.setHours(12,0,0,0);
+  // Thursday check below must be on or before today in the week-to-date stats.
+  const midday = new Date(2026,11,13,12);
   await page.clock.setFixedTime(midday);
   const ready = () => page.waitForSelector("body:not([data-training-starting]) .tabs.ready");
   const shot = async name => {

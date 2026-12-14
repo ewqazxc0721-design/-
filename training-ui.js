@@ -431,7 +431,7 @@
     return {status:same?'duplicate':'pending_confirmation',reason:'existing_set_details',prompt,entryIds:entries.map(e=>e.id)};
   }
   function mount(){
-    const plan=document.querySelector('#plan>.card');if(!plan)return;
+    const plan=$('planContainer')?.closest('.card');if(!plan)return;
     const map=document.createElement('div');map.id='te-plan-map';map.className='card te';plan.after(map);
     const record=document.createElement('div');record.id='te-session-card';record.className='card te';$('record').prepend(record);
     const history=$('history'),controls=document.createElement('div');controls.className='card te';controls.innerHTML='<div class="te-segment"><button data-te="history-mode" data-value="logs" aria-pressed="true">训练日志</button><button data-te="history-mode" data-value="stats" aria-pressed="false">训练统计</button></div>';history.prepend(controls);

@@ -522,28 +522,22 @@ function startTrainingPlanPreview(){
 }
 
 async function loadTrainingRuntime(){
-  const { scripts, styles } = JSON.parse($("trainingRuntimeAssets").textContent);
+  const { scripts } = JSON.parse($("trainingRuntimeAssets").textContent);
   const libraryRequest = fetch(EXERCISE_LIBRARY_FILE, { cache:"no-cache" }).catch(() => null);
-  function load(element, url, before = null){
+  function load(element, url){
     return new Promise((resolve, reject) => {
       element.onload = resolve;
       element.onerror = () => reject(new Error(`加载失败 ${url}`));
-      document.head.insertBefore(element, before);
+      document.head.appendChild(element);
     });
   }
-  const stylesReady = styles.map(url => {
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = url;
-    return load(link, url, $("trainingStartupStyles"));
-  });
   const scriptsReady = scripts.map(url => {
     const script = document.createElement("script");
     script.async = false;
     script.src = url;
     return load(script, url);
   });
-  await Promise.all([...scriptsReady, ...stylesReady]);
+  await Promise.all(scriptsReady);
   await startTrainingApp(libraryRequest);
 }
 

@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.13-continuous-drag";
+    const APP_VERSION = "v2026.12.14-stable";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -548,7 +548,7 @@
       {
         id:"goblet-squat",
         title:"哑铃杯式深蹲",
-        keywords:["哑铃杯式深蹲","杯式深蹲","深蹲"],
+        keywords:["哑铃杯式深蹲","杯式深蹲"],
         focus:["股四头","臀","核心"],
         diagram:"起始：哑铃抱胸前，脚略宽于肩\n下蹲：臀向后下坐，膝盖跟脚尖同向\n站起：全脚掌发力站回",
         cautions:["不要塌腰含胸","膝盖不要内扣","蹲不深先保证稳定和中立位"]
@@ -596,7 +596,7 @@
       {
         id:"bodyweight-squat",
         title:"标准深蹲",
-        keywords:["标准深蹲","徒手深蹲","深蹲","全深蹲"],
+        keywords:["标准深蹲","徒手深蹲","深蹲","全深蹲","squat"],
         focus:["股四头","臀","髋膝踝协调"],
         diagram:"起始：双脚约肩宽或略宽，脚尖略微外转\n下蹲：背部保持挺直，髋和膝同时弯曲\n底部：有控制地下到足够深，大腿后侧接近小腿\n站起：只靠腿部力量站起，不用摇晃反弹",
         cautions:["膝盖不要内扣","脚跟不要抬起","窄距深蹲不稳时用它作为安全回退"]
@@ -1024,7 +1024,7 @@
 
     function getCustomExerciseLibraryActions(){
       const list = safeJsonParse(localStorage.getItem(CUSTOM_EXERCISE_LIBRARY_KEY) || "[]", []);
-      return Array.isArray(list) ? list : [];
+      return Array.isArray(list) ? list.filter(a => a && a.exerciseKey && a.displayName).map(a => ({ ...a, userCreated:true })) : [];
     }
 
     function setCustomExerciseLibraryActions(actions){
@@ -1100,7 +1100,11 @@
         "single-arm-db-row":["单臂划船"],
         "band-face-pull":["面拉","弹力带面拉"],
         "reverse-fly":["反向飞鸟","后束飞鸟"],
-        "side-plank":["侧平板","侧向平板支撑"]
+        "side-plank":["侧平板","侧向平板支撑"],
+        "general-stretch":["胸、背、髋、肩轻拉伸","轻拉伸"],
+        "db-calf-raise":["小腿提踵","提踵"],
+        "short-bridge":["臀桥","臀桥热身"],
+        "assisted-single-leg-squat-box":["辅助单腿深蹲到底箱/椅"]
       };
     }
 
@@ -1158,15 +1162,15 @@
           normalizationTags:["capture_alias"]
         });
       });
+      [...externalExerciseLibraryActions, ...getCustomExerciseLibraryActions()].forEach((action) => {
+        addExerciseLibraryAction(map, action);
+      });
       const patches = getExerciseLibraryAliasPatches();
       Object.entries(patches).forEach(([exerciseKey, aliases]) => {
         const existing = map.get(exerciseKey);
         if(existing){
           map.set(exerciseKey, mergeExerciseLibraryAction(existing, { exerciseKey, aliases }));
         }
-      });
-      [...externalExerciseLibraryActions, ...getCustomExerciseLibraryActions()].forEach((action) => {
-        addExerciseLibraryAction(map, action);
       });
       return Array.from(map.values())
         .filter((action) => OFFICIAL_EXERCISE_LIBRARY_KEYS.has(action.exerciseKey) || action.userCreated)
@@ -1198,13 +1202,26 @@
       });
     }
 
+    // Preserve lookup for old plan names without presenting reference images as approved exercises.
+    function findLegacyMediaAction(name, library){
+      const media = Object.hasOwn(EXERCISE_GIF_MAP, name) && EXERCISE_GIF_MAP[name];
+      if(!media) return null;
+      const guide = findExerciseGuideForName(name);
+      if(!guide) return null;
+      return library.find(a => a.exerciseKey === guide.id) || normalizeExerciseLibraryAction({
+        exerciseKey:guide.id, displayName:getExerciseGuideDisplayName(guide),
+        aliases:guide.keywords, muscleGroups:guide.focus, guide, status:"reference",
+        media:{ ...media, path:media.path || "gifs/" + media.gif }
+      });
+    }
+
     function readExerciseLibraryAction(query){
       const raw = String(query || "").trim();
       if(!raw) return null;
       const library = getExerciseLibrary();
       const exact = library.find((entry) => uniqueCleanList([entry.displayName, entry.aliases]).some((name) => name === raw));
       if(exact) return exact;
-      return library.find((entry) => isExerciseLibraryMatch(entry, raw)) || null;
+      return findLegacyMediaAction(raw, library) || library.find((entry) => isExerciseLibraryMatch(entry, raw)) || null;
     }
 
     function getExerciseMentionResolverSource(action = {}, matchedName = ""){
@@ -5492,7 +5509,7 @@
       { canonical:"俯身反向飞鸟", aliases:["俯身反向飞鸟","反向飞鸟","reverse fly","rear delt fly"] },
       { canonical:"哑铃肩推", aliases:["哑铃肩推","肩推","shoulder press"] },
       { canonical:"哑铃地板卧推", aliases:["哑铃地板卧推","地板卧推","卧推","bench press","floor press"] },
-      { canonical:"哑铃杯式深蹲", aliases:["哑铃杯式深蹲","杯式深蹲","深蹲","squat","goblet squat"] },
+      { canonical:"哑铃杯式深蹲", aliases:["哑铃杯式深蹲","杯式深蹲","goblet squat"] },
       { canonical:"哑铃罗马尼亚硬拉", aliases:["哑铃罗马尼亚硬拉","罗马尼亚硬拉","硬拉","rdl","deadlift"] },
       { canonical:"单臂哑铃划船", aliases:["单臂哑铃划船","单臂划船","single arm dumbbell row","single-arm dumbbell row"] },
       { canonical:"俯身双哑铃划船", aliases:["俯身双哑铃划船","双哑铃划船","bent over dumbbell row","bent-over dumbbell row"] },
@@ -6371,7 +6388,7 @@
     function isTrackablePlanProgressItemText(itemText){
       const text = String(itemText || "").trim();
       if(!text || !/\d/.test(text)) return false;
-      if(/记录|体重|睡眠|多吃|多睡|喝水|热量|蛋白/.test(text)) return false;
+      if(/^(?:\[[^\]]*\]\s*)?(?:记录|拍照|拍同角度|体重|睡眠|多吃|多睡|喝水|热量|蛋白)/.test(text)) return false;
       const name = getPlanItemExerciseName(text).replace(/^(?:可选|选做|轻度|轻)\s*[:：]?\s*/, "").trim();
       return !!(readExerciseLibraryAction(name) || readExerciseLibraryAction(text));
     }
@@ -6956,10 +6973,12 @@
     }
 
     function getPlanItemExerciseName(itemText){
-      const text = String(itemText || "").trim();
-      if(!text) return "";
-      const doseIndex = text.search(/\s*\d/);
-      return (doseIndex >= 0 ? text.slice(0, doseIndex) : text).trim();
+      // Bracketed progression labels can contain numbers unrelated to the dose.
+      const text = String(itemText || "").trim().replace(/^\[[^\]]*\]\s*/, "")
+        .replace(/^(?:可选|选做|热身|放松)\s*[:：]\s*/, "")
+        .replace(/^如果[^：]+：[^，]+，只/, "");
+      const doseIndex = text.search(/\s*\d+(?:[.\d–—-]*)\s*(?:组|轮|秒|分钟|次|个|下|min|reps?)/i);
+      return (doseIndex >= 0 ? text.slice(0, doseIndex) : text).replace(/[：:\s]+$/, "");
     }
 
     function getPlanItemExerciseAliases(itemText){
@@ -9749,6 +9768,24 @@
       const hasRecordAction = hasMutationAction || hasContextSupplement || options.forceRecordAction === true || (options.allowSelfContainedFacts === true && hasSelfContainedFact);
       const consultationOnly = /应该|建议|怎么|如何|可以吗|要不要|能不能|\?|？/.test(raw) && !hasRecordAction;
       if(consultationOnly || !hasRecordAction) return null;
+      // Match an explicitly completed whole row before parsing individual clauses.
+      // A compound warm-up and its embedded coaching notes form one plan item.
+      const completeLine = raw.match(/^(?:我)?(?:今天)?(?:已(?:经)?)?(?:完成了?|做完了?|练完了?)\s*[:：]?\s*(.+)$/);
+      if(completeLine){
+        const log = getDailyLogs()[formatDateKey(options.context?.now || new Date())];
+        const rows = (log?.planProgressItems || []).filter(item => item.snapshotItemText === completeLine[1]);
+        if(rows.length === 1){
+          const item = rows[0];
+          const amount = Number(item.targetAmount) - Number(item.completedAmount || 0);
+          const unit = ({"组":"set","分钟":"minute","秒":"second","次":"rep","个":"rep"})[item.unit];
+          if(amount > 0 && unit) return {reply:"",record_candidates:[{
+            candidateType:"plan_progress", evidenceText:raw, evidenceSource:"current_user_message",
+            targetDateText:"today", dateSource:"default_today", itemId:item.itemId,
+            exerciseRef:{type:"exerciseKey",exerciseKey:item.exerciseKey,displayName:item.snapshotDisplayName},
+            confidence:1, riskLevel:"low", scope:"single_record", amount, unit, writeIntent:"auto"
+          }]};
+        }
+      }
       if(!options.skipMultiFactSplit && !hasMutationAction && !hasContextSupplement){
         const splitSegments = splitLocalTrainingFactSegments(raw, options);
         if(splitSegments.length > 1){
@@ -10048,6 +10085,10 @@
         : ((jsonish || protocolReasoningLeak) ? buildRecordProtocolParseFailureReply(processResult, deterministicCaptureResult) : coachResult.reply);
       if(looksLikeRecordProtocolReasoningLeak(reply)){
         reply = buildRecordProtocolParseFailureReply(processResult, deterministicCaptureResult);
+      }
+      if((processResult.pending?.length || (!processResult.writes?.length && !isDeterministicCharacterCaptureHandled(deterministicCaptureResult))) &&
+         /(?:已|给你|帮你|先|刚才)(?:经)?(?:帮你|为你)?(?:记录|记下|记上|记入|记好|打卡|保存|登记|写入|记\s*\d)/.test(reply)){
+        reply = processResult.assistantFollowUp || getDeterministicCapturePrompt(deterministicCaptureResult) || "还没有写入，请确认动作和实际完成量。";
       }
       [processResult.assistantFollowUp, getDeterministicCapturePrompt(deterministicCaptureResult)].filter(Boolean).forEach((followUp) => {
         if(followUp && !reply.includes(followUp)) reply = [reply, followUp].filter(Boolean).join("\n");

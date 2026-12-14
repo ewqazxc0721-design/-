@@ -3,6 +3,41 @@ const { chromium } = require("../skills/gstack/node_modules/playwright");
 
 const base = "http://127.0.0.1:8765/";
 
+async function verifyLayout(browser){
+  for(const width of [320,360,390,430,600,1024]){
+    const context = await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block"});
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    try {
+      await context.addInitScript(()=>{
+        localStorage.setItem("supabase-auto-sync-enabled","0");
+        localStorage.setItem("active-plan-day","3");
+        window.shifts = [];
+        new PerformanceObserver(list => list.getEntries().forEach(e=>{
+          if(!e.hadRecentInput) window.shifts.push(e.value);
+        })).observe({type:"layout-shift",buffered:true});
+      });
+      await context.route("**/training-app.js?*",async route=>{await gate;await route.continue();});
+      const page = await context.newPage();
+      await page.goto(base,{waitUntil:"domcontentloaded"});
+      const boxes = () => page.evaluate(()=>["#weeklyScheduleCard","#dayTabs",".day-panel.active .day-row",".day-panel.active .check-btn",".tabs"].flatMap(sel=>{
+        const {x,y,width,height}=document.querySelector(sel).getBoundingClientRect();
+        return [x,y,width,height];
+      }));
+      await page.waitForTimeout(180);
+      const before = await boxes();
+      release();
+      await page.waitForSelector("body:not([data-training-starting]) .tabs.ready");
+      await page.waitForTimeout(200);
+      const after = await boxes();
+      const shift = await page.evaluate(()=>window.shifts.reduce((a,b)=>a+b,0));
+      const drift = Math.max(...before.map((v,i)=>Math.abs(after[i]-v)));
+      console.log({width,drift,shift});
+      assert.ok(drift<=1 && shift<0.01, JSON.stringify({width,before,after,shift}));
+    }finally{release();await context.close();}
+  }
+}
+
 async function verifyPreview(browser){
   const context = await browser.newContext({ serviceWorkers:"block" });
   try{
@@ -120,6 +155,7 @@ async function verifyOffline(browser){
     executablePath:"C:/Program Files/Google/Chrome/Application/chrome.exe"
   });
   try{
+    await verifyLayout(browser);
     await verifyPreview(browser);
     await verifyQueuedNavigation(browser);
     await verifyOffline(browser);

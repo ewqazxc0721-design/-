@@ -1,19 +1,15 @@
-const CACHE_NAME = "gain-tracker-pwa-v41-continuous-drag";
+const CACHE_NAME = "gain-tracker-pwa-v42-stable";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CORE_ASSETS = [
   "./index.html",
   "./index-liquid-glass-functional.html",
   "./training-feature-shell.js?v=3",
-  "./training-app.js?v=8",
-  "./training-app.css?v=5",
+  "./training-app.js?v=9",
   "./training-core.js?v=20261110-sets1",
-  "./training-ui.js?v=5",
+  "./training-ui.js?v=6",
   "./exercise-media.js?v=2",
-  "./exercise-media.css?v=4",
   "./训练动作库/media-manifest.json",
-  "./plan-editor-ui.js?v=3",
-  "./plan-editor.css?v=4",
-  "./training-enhancements.css?v=4",
+  "./plan-editor-ui.js?v=4",
   "./训练动作库/muscle-regions.json",
   "./训练动作库/actions.json",
   "./manifest.webmanifest",
