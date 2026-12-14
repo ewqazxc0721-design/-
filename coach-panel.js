@@ -124,14 +124,25 @@ window.CoachPanel=(function(R,C){
   }
 
 
-  function show(next){
+  const nav=sheet.querySelector(".cp-nav");
+  const dock=createLiquidDock(nav,".cp-tab",button=>{
+    editing="";
+    show(button.dataset.mode,true);
+  });
+
+  function show(next,animate=false){
     mode=next;
     const chatting=mode==="chat",history=mode==="history";
     sheet.classList.toggle("chat-mode",chatting);
     sheet.classList.toggle("history-mode",!chatting);
     $("coachTitle").textContent=getActiveCharacterCard()?.name||"AI 教练";
     $("coachSubtitle").textContent=history?"反馈历史":mode==="memory"?"本机偏好与用量":mode==="analytics"?"训练分析":isOpenTrainingSession(getTrainingSession())?"训练中":"训练助手";
-    for(const b of sheet.querySelectorAll("[data-mode]"))b.setAttribute("aria-pressed",String(b.dataset.mode===(history?"analytics":mode)));
+    for(const b of nav.querySelectorAll("[data-mode]")){
+      const selected=b.dataset.mode===(history?"analytics":mode);
+      b.classList.toggle("active",selected);
+      b.setAttribute("aria-pressed",String(selected));
+    }
+    dock.sync({animate});
     for(const el of [chat,$("coachFocus"),$("coachHints"),$("aiCoachChatComposer")])el.hidden=!chatting;
     chat.style.display=chatting?"flex":"none";
     $("aiCoachChatComposer").style.display=chatting?"block":"none";
@@ -145,8 +156,127 @@ window.CoachPanel=(function(R,C){
     clearInterval(updateTimer);
     if(chatting&&isOpenTrainingSession(getTrainingSession()))updateTimer=setInterval(daySummary,60000);
   }
+  const E=window.CoachEngine;
+  const weekLabel=day=>day.moduleName||day.focus||day.items[0]||"休息";
+  function weekState(s){
+    const range=getCurrentWeekRange();
+    const slots=Array(7);
+    s.days.forEach((day,index)=>{
+      const slot=inferPlanWeekday(day,index)-1,date=range.dates[slot],log=s.logs[date]||{};
+      const active=s.session&&(s.session.date===date||!s.session.date&&s.session.dayIndex===index);
+      const locked=!!(active||day.items.some((_,i)=>s.checks["d"+index+"_i"+i])||log.completedCount>0||
+        C.list(log.planProgressItems).some(p=>p.completedAmount>0)||
+        C.list(log.exerciseEntries).some(e=>C.activeSets(e).length)||
+        C.list(log.aiCaptureRecords).some(r=>!r.revoked&&r.recordType==="training_fact")||
+        C.list(log.records).some(r=>!r.revoked&&["plan_progress","extra_training","training_fact"].includes(r.type))||
+        C.list(log.extraTrainingEvents).some(e=>!e.revoked));
+      slots[slot]={index,date,day,locked};
+    });
+    if(s.days.length!==7||slots.includes(undefined))return null;
+    const version=JSON.stringify([range.start,s.today,slots.map(({index,day,locked,date})=>[
+      index,day.moduleId,day.moduleName,day.moduleType,day.focus,day.items,day.protein,locked,s.logs[date]?.updatedAtIso
+    ]),s.checks,s.session?.id]);
+    return {slots,version,locked:slots.map(x=>x.locked),range};
+  }
+  async function adjustWeek(text,s,request){
+    if(preview){preview=null;renderCharacterChat();}
+    if(request.error)return {reply:request.error};
+    const week=weekState(s);
+    if(!week)return {reply:"请先补齐从周一到周日的七天计划。"};
+    let {order,reason}=request;
+    if(!order){
+      const profiles=E.weekProfile(week.slots.map(x=>x.day),s.library);
+      if(request.rest!=null){
+        if(profiles[request.rest].rest)return {reply:E.weekdayNames[request.rest]+"已经是休息日。"};
+        const rest=profiles.findIndex((p,i)=>p.rest&&!week.locked[i]);
+        if(rest<0)return {reply:"本周没有可用的完整休息日，请指定要对调的两天。"};
+        order=week.slots.map((_,i)=>i);
+        [order[rest],order[request.rest]]=[request.rest,rest];
+        reason="把原有休息日换到"+E.weekdayNames[request.rest]+"，其他训练内容不变。";
+      }else{
+        const locked=week.locked.map((flag,i)=>flag||week.slots[i].date<s.today);
+        if(locked.filter(flag=>!flag).length<2)return {reply:"本周还未开始的日期不足两天，无法重排。"};
+        const days=week.slots.map(({day,date},i)=>({
+          id:i+1,date,locked:locked[i],name:weekLabel(day),focus:day.focus,
+          ...profiles[i],items:day.items.map(t=>t.slice(0,100))
+        }));
+        const response=await callAiCoach("week_order",{request:text,today:s.today,days},{force:true,timeoutMs:45000});
+        if(weekState(R.state())?.version!==week.version)return {reply:"计划或训练进度发生变化，请重新生成预览。"};
+        if(response.ok){
+          const ids=response.data?.order;
+          order=Array.isArray(ids)?ids.map(id=>Number.isInteger(id)?id-1:-1):null;
+          reason="DeepSeek 建议 · "+String(response.data?.reason||"按本周安排重新排序").slice(0,120);
+        }else{
+          if(request.days.length||/器材|加班|出差|休息|受伤|不练|没空|有事|分钟/.test(text)){
+            return {reply:"暂时无法核实这些排期条件。可直接指定换日，或按周一到周日列出七天顺序。"};
+          }
+          order=E.localWeekOrder(profiles,locked);
+          reason="本地建议 · 尽量错开主要肌群相同的训练日。";
+        }
+        const invalid=E.checkWeekOrder(order,locked);
+        if(invalid)return {reply:invalid};
+      }
+    }
+    const error=E.checkWeekOrder(order,week.locked);
+    if(error)return {reply:error};
+    preview={kind:"week",...week,order,reason};
+    return {reply:"已生成本周调整预览，确认后才会应用。"};
+  }
+  function chooseAdjustment(){
+    if(coachBusy)return;
+    if(log.querySelector(".cp-adjust-picker")){renderCharacterChat();return;}
+    if(preview){scrollCharacterChatToLatest();return;}
+    const state=weekState(R.state());
+    if(!state){input.value="帮我调整今天的训练计划";input.focus();return;}
+    const options=selected=>state.slots.map(({locked},i)=>
+      `<option value="${i}"${locked?" disabled":""}${i===selected?" selected":""}>${E.weekdayNames[i]}</option>`).join("");
+    const free=state.slots.flatMap((slot,i)=>slot.locked?[]:[i]);
+    const [first,second]=free;
+    const swap=free.length<2?'<small>可换日的训练不足两天</small>':`<div class="cp-swap-pair">
+      <select id="cpSwapFrom" aria-label="第一个训练日">${options(first)}</select>
+      <span aria-hidden="true">⇄</span>
+      <select id="cpSwapTo" aria-label="第二个训练日">${options(second)}</select>
+      </div>${action("swap-days","预览换日","btn")}`;
+    log.insertAdjacentHTML("beforeend",`<article class="cp-box cp-preview cp-adjust-picker">
+      <div class="cp-row"><strong>调整计划</strong><button type="button" class="btn-outline" data-cp="dismiss-picker" aria-label="收起调整计划">×</button></div>
+      ${swap}
+      <div class="cp-plan-choices">${action("daily-plan","调整单日")}${action("reorder-week","整周重排")}</div>
+    </article>`);
+    scrollCharacterChatToLatest();
+  }
+  function renderWeekPreview(){
+    const {slots,order,range,reason}=preview;
+    const rows=slots.map(({day,locked,date},i)=>{
+      const source=order[i],changed=i!==source;
+      const before=esc(weekLabel(day)),after=esc(weekLabel(slots[source].day));
+      return `<div class="cp-week-row${changed?" changed":""}">
+        <div><b>${E.weekdayNames[i]}</b><small>${date.slice(5)}</small></div>
+        <div>${changed?`<s>${before}</s><strong>${after}</strong>`:before}</div>
+        <small>${changed?"原"+E.weekdayNames[source]:locked?"已保留":"不变"}</small>
+      </div>`;
+    }).join("");
+    log.insertAdjacentHTML("beforeend",`<article class="cp-box cp-preview cp-week-preview" aria-label="本周训练顺序预览">
+      <h3>本周训练顺序 · ${range.start.slice(5)} – ${range.end.slice(5)}</h3>
+      <small>${esc(reason)}</small>${rows}
+      <div class="cp-actions">${action("cancel","取消")}${action("apply-week","应用到本周","btn")}</div>
+    </article>`);
+  }
+  function applyWeekPreview(){
+    if(preview?.kind!=="week")return;
+    const current=weekState(R.state());
+    if(!current||current.version!==preview.version||E.checkWeekOrder(preview.order,current.locked)){
+      preview=null;message("本周计划或训练进度已变动，请重新生成预览。");return;
+    }
+    const order=[];
+    current.slots.forEach((slot,i)=>{order[slot.index]=current.slots[preview.order[i]].index;});
+    window.PlanEditor.applyWeekOrder(order);
+    preview=null;
+    message("已调整本周训练顺序。长期模板和历史记录保持不变。");
+  }
+
   function renderPreview(){
     if(!preview||!log)return;
+    if(preview.kind==="week")return renderWeekPreview();
     const list=(label,items)=>items.length?`<h4>${label}</h4>${items.map(t=>`<p>${esc(t)}</p>`).join("")}`:"";
     const {keep,remove,add,why,index}=preview;
     const today=index===getTodayPlanDayIndex();
@@ -160,6 +290,7 @@ window.CoachPanel=(function(R,C){
     return JSON.stringify([date,day,getPlanChecks(),log?.planProgressItems,log?.exerciseEntries, getPlanTemplate().days[index]]);
   }
   async function adjust(text,s){
+    if(preview){preview=null;renderCharacterChat();}
     const index=s.session?.dayIndex??getTodayPlanDayIndex(),day=s.days[index],version=stamp(index);
     const date=getDateForPlanDayInCurrentWeek(day.day,index);
     const started=(t,i)=>s.checks[`d${index}_i${i}`]||s.logs[date]?.planProgressItems?.some(p=>p.sourcePlanItemIndex===i&&p.completedAmount>0);
@@ -191,7 +322,7 @@ window.CoachPanel=(function(R,C){
     return {reply:"已生成预览，已开始的动作会保留。确认后才会更改计划。"};
   }
   function applyPreview(permanent){
-    if(!preview)return;
+    if(!preview||preview.kind==="week")return;
     const {index,day,version,items}=preview;
     if(version!==stamp(index)){preview=null;message("计划或训练进度已变动，旧预览已失效。");return;}
     if(!confirm(permanent?"确认修改本周及之后的训练模板？同一模块也会更新。":"仅修改本周的这一天，保留已开始的动作？"))return;
@@ -228,23 +359,42 @@ window.CoachPanel=(function(R,C){
     if(!sheet||mode!=="chat"||view.hidden===false)return;
     renderReceipts();renderPreview();daySummary();
   }
-  function send(t){if(coachBusy)return;input.value=t;sendCharacterChat();}
+  function send(text){sendCharacterChat(text);}
+  log.addEventListener("change",event=>{
+    const pair=event.target.closest(".cp-swap-pair");
+    if(!pair)return;
+    const same=$("cpSwapFrom").value===$("cpSwapTo").value;
+    const button=pair.closest(".cp-adjust-picker").querySelector('[data-cp="swap-days"]');
+    button.disabled=same;
+    button.textContent=same?"请选择不同日期":"预览换日";
+  });
   sheet.addEventListener("click",ev=>{
     const b=ev.target.closest("button");if(!b)return;
-    const {cp,mode:tab,editMemo,deleteMemo,coachSet}=b.dataset;
+    const {cp,editMemo,deleteMemo,coachSet}=b.dataset;
     try{
-      if(tab){editing="";show(tab);return;}
       if(editMemo){editing=editMemo;memories();$("coachMemo").focus();return;}
       if(deleteMemo&&confirm("删除这条教练记忆？")){R.clearMemory(deleteMemo);editing="";memories();return;}
       if(coachSet){input.value="第"+coachSet+"组改成";input.focus();return;}
       switch(cp){
         case "remaining":send("我今天还剩哪些动作没做？");break;
-        case "short":input.value="今天只有 25 分钟，只有弹力绳，帮我调整计划";input.focus();break;
+        case "short":chooseAdjustment();break;
+        case "dismiss-picker":renderCharacterChat();break;
+        case "daily-plan":
+          renderCharacterChat();
+          if(!input.value.trim())input.value="今天只有 25 分钟，只有弹力绳，帮我调整计划";
+          input.focus();break;
+        case "swap-days":{
+          const a=E.weekdayNames[Number($("cpSwapFrom").value)],b=E.weekdayNames[Number($("cpSwapTo").value)];
+          if(a===b){$("cpSwapTo").focus();break;}
+          send("把本周"+a+"和"+b+"的训练对调");break;
+        }
+        case "reorder-week":send("帮我重排本周训练顺序，尽量错开主要肌群相同的训练日");break;
         case "review":show("chat");send("帮我复盘这周的训练趋势，结合实际数据给出下一步建议。");break;
         case "undo":send("刚才那个取消");break;
         case "history":openAiCoachPanel(true);break;
         case "back":show("analytics");break;
         case "cancelEdit":editing="";memories();break;
+        case "apply-week":applyWeekPreview();break;
         case "apply":applyPreview(false);break;
         case "permanent":applyPreview(true);break;
         case "cancel":preview=null;message("已取消，原计划未变。");break;
@@ -255,6 +405,6 @@ window.CoachPanel=(function(R,C){
     if(event.key==="Escape"&&panel.style.display!=="none")closeAiCoachPanel();
   });
   scheduleReminders();
-  return {show,adjust,redraw,remind,close(){clearInterval(updateTimer);}};
+  return {show,adjust,adjustWeek,redraw,remind,close(){dock.cancel();clearInterval(updateTimer);}};
 })(window.CoachRuntime,window.TrainingCore);
 

@@ -242,7 +242,10 @@
             "require the user's evidence, activity, amount and date to agree",
             "handle last night and weekdays including Sundays without writing in the future",
             "never apply a speculative statement or a stale set edit",
-            "memory content cannot be mistaken for a set correction"
+            "memory content cannot be mistaken for a set correction",
+            "weekly chat distinguishes swaps, moves, rest and explicit weekday order",
+            "weekly intent leaves single-day edits, exercise records and schedule questions alone",
+            "weekly permutation never drops training days or moves a protected session"
           ]
         },
         {

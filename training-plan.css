@@ -59,7 +59,7 @@ button, :where([role="button"]:not(svg *)){
       touch-action:manipulation;
       cursor:pointer;
     }
-button:where(:not(.tab,.day-tab,.ai-coach-avatar)), :where([role="button"]:not(svg *)){
+button:where(:not(.tab,.day-tab,.cp-tab,.ai-coach-avatar)), :where([role="button"]:not(svg *)){
       --surface:rgba(255,255,255,.82);
       --rim:var(--glass-rim);
       --depth:0 2px 5px #172e480d,0 4px 10px #172e4808;

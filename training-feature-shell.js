@@ -354,11 +354,12 @@ document.body.insertAdjacentHTML("beforeend", String.raw`
         <div><b id="coachTitle">AI 教练</b><span id="coachSubtitle">训练助手</span></div>
         <button id="closeAiCoachPanelBtn" aria-label="关闭教练" type="button"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button>
       </header>
-      <div class="cp-nav" role="group" aria-label="教练功能">
-        <button type="button" data-mode="chat" id="aiPanelChatBtn" aria-pressed="true">聊天</button>
-        <button type="button" data-mode="analytics" aria-pressed="false">分析</button>
-        <button type="button" data-mode="memory" aria-pressed="false">记忆</button>
-      </div>
+      <nav class="cp-nav" aria-label="教练功能">
+        <span data-lens aria-hidden="true"></span>
+        <button type="button" class="cp-tab active" data-mode="chat" id="aiPanelChatBtn" aria-pressed="true"><span>聊天</span></button>
+        <button type="button" class="cp-tab" data-mode="analytics" aria-pressed="false"><span>分析</span></button>
+        <button type="button" class="cp-tab" data-mode="memory" aria-pressed="false"><span>记忆</span></button>
+      </nav>
       <div id="coachFocus"></div>
       <div id="aiCoachPanelContent"></div>
       <div id="aiCoachChatBox" class="ai-coach-chat-box">
