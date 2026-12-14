@@ -61,7 +61,7 @@ function main(argv = process.argv.slice(2)) {
   if (!PLAN_VIEW_SLOT.test(sourceHtml)) throw new Error("Missing plan-view script slot in index.html");
   const planView = fs.readFileSync(PLAN_VIEW_JS, "utf8").trimEnd().replace(/<\/script/gi, "<\\/script");
   // Render the same cascade on the very first frame. No startup-only copy of the layout.
-  const layout = ["training-enhancements.css","exercise-media.css","plan-editor.css","training-app.css"]
+  const layout = ["training-plan.css"]
     .map(file => fs.readFileSync(path.join(ROOT,file),"utf8").replace(/\/\*[\s\S]*?\*\//g,"").split(/\r?\n/).map(line=>line.trim()).filter(Boolean).join("\n"))
     .join("\n");
   const layoutSlot = /<style id="trainingLayout">[\s\S]*?<\/style>/;

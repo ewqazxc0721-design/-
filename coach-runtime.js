@@ -12,7 +12,7 @@ window.CoachRuntime = (function(E,C){
     const value=text.trim().slice(0,240);
     if(!value||/api[_ -]?key|sk-[A-Za-z0-9]{12,}|密码|私钥|Bearer /i.test(value))throw Error("请填写训练相关内容，勿保存密钥。");
     const rows=memory().filter(x=>x.id!==id&&x.value!==value);
-    write(memoryKey(),[{value,id,category,at:C.dayKey(new Date())},...rows].slice(0,50));
+    write(memoryKey(),[{value,id,category,at:C.dayKey(new Date())},...rows].slice(0,50));cache.clear();
   }
   function facts(){
     return memory().slice(0,12).map(({value,category,at})=>({value,category,at}));
@@ -22,7 +22,7 @@ window.CoachRuntime = (function(E,C){
     const session=getTrainingSession();
     return {days,logs,library,today,checks:getPlanChecks(),session:isOpenTrainingSession(session)?session:null};
   }
-  function analysis(s=state()){return E.analyses(s.logs,s.library,s.today);}
+  function analysis(s=state()){return E.analyses(s.logs,s.library,s.today,parseTrendSleepHours);}
   function insights(){
     const r=analysis();
     return {today:r.today,week:r.current,previous:r.previous,correlations:r.links,
@@ -61,7 +61,7 @@ window.CoachRuntime = (function(E,C){
   }
   function streaming(text){
     const log=document.getElementById("characterChatLog");
-    if(!log||/^[{\x5b`]/.test(text.trimStart()))return;
+    if(!log||/(?:已|帮你|为你)(?:经)?(?:记录|保存|打卡|写入|删除|记下)/.test(text)||/^[{\x5b`]/.test(text.trimStart()))return;
     let node=log.querySelector("[data-stream]");
     if(!node){node=document.createElement("div");node.dataset.stream="";node.className="character-chat-msg assistant";log.append(node);}
     node.textContent=text;log.scrollTop=log.scrollHeight;
@@ -145,7 +145,7 @@ window.CoachRuntime = (function(E,C){
     }
     if(!getAiSettings().autoTrainingCapture && !["query","discussion","adjust"].includes(cmd.kind))return {readOnly:true};
     if(cmd.kind==="series"){
-      const date=/今天|昨天|前天|周[一二三四五六日]|20\d\d-/.test(text)?E.dateFrom(text,s.today):s.session?.date||s.today;
+      const date=E.explicitDate(text)?E.dateFrom(text,s.today):s.session?.date||s.today;
       if(!date||date>s.today)return {reply:"请确认实际完成日期，未来的训练不会提前打卡。"};
       if(!s.logs[date]&&date===s.today)s.logs[date]=buildDailyLogShell(date);
       if(s.logs[date]?.planProgressItems?.filter(p=>p.exerciseKey===cmd.action.exerciseKey&&p.unit==="组").length>1){
@@ -155,7 +155,7 @@ window.CoachRuntime = (function(E,C){
       if(old&&Date.now()-Date.parse(ref.at)<120000&&JSON.stringify(C.activeSets(old).map(x=>[x.reps,x.externalLoadKg]))===JSON.stringify(cmd.reps.map(x=>[x,cmd.load])))
         return {reply:"刚刚已经保存过相同组数和次数，没有重复累计。"};
       const tx=E.transact(s.logs,cmd,null,date);
-      if(s.session)tx.logs[date].exerciseEntries.at(-1).sessionId=s.session.id;
+      if(s.session?.date===date)tx.logs[date].exerciseEntries.at(-1).sessionId=s.session.id;
       return commit(tx);
     }
     if(["move","replace","warmup","append","undo"].includes(cmd.kind)){
@@ -186,7 +186,7 @@ window.CoachRuntime = (function(E,C){
       E.recalc(dest,now);s.logs[s.today]=dest;
       return commit({logs:s.logs,ref:null,reply:"已按确认内容保存今天的 "+entries.length+" 个动作。"});
     }
-    if(cmd.kind==="safety"&&!/做了|做完|完成|练了|[？?]|假如|如果|建议/.test(text)){
+    if(cmd.kind==="safety"&&!/打算|准备|计划|举例|昨天|前天|做了|做完|完成|练了|[？?]|假如|如果|建议/.test(text)){
       const feedback=handleCharacterTrainingCapture(text,{sourceType:"character_chat",createCard:true});
       return {reply:feedback.status==="recorded"?"已保存身体反馈，未打卡。先暂停引起不适的动作。":"先暂停引起不适的动作。请补充动作和不适部位，暂未打卡。"};
     }

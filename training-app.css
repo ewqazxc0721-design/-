@@ -1,117 +1,59 @@
-    :root{
-      --bg:#f6f8fb;
-      --card:#ffffff;
-      --text:#0f172a;
-      --muted:#64748b;
-      --line:#e2e8f0;
-      --soft:#f1f5f9;
-      --accent-text:#065f46;
-      --shadow:0 8px 24px rgba(15,23,42,.08);
-      --glass-line:rgba(148,163,184,.20);
+/* Deferred styles. Shared page styles live in training-plan.css. */
+.mini-btn{font-size:12px;padding:8px 13px;}
+#planEditDaySelect{max-width:100%;text-overflow:ellipsis}
+button:is(:disabled,[aria-disabled=true]){opacity:.5;cursor:default;}
+button:focus-visible,[role="button"]:not(svg *):focus-visible{outline:3px solid #1678de;outline-offset:2px;}
+@media (hover:hover){
+button:where(:not(.tab,.day-tab)):enabled:hover{--edge:#35496642;}
+}
+button:where(:not(.tab,.day-tab)):enabled:active{
+      --depth:0 1px 2px #192d4514;
+      scale:.965;
+      transition-duration:.08s;
     }
-
-    *{
-      box-sizing:border-box;
-      -webkit-tap-highlight-color:transparent;
+@media (prefers-reduced-motion:reduce){
+button:where(:not(.tab,.day-tab)):enabled:active{scale:1;}
+button:where(:not(.tab,.day-tab)){transition:none;}
+}
+@media (prefers-contrast:more){
+button:where(:not(.tab,.day-tab)){outline:1px solid currentColor;}
+}
+.day-row.search-hit{
+      outline:2px solid rgba(59,130,246,.20);
+      box-shadow:0 8px 18px rgba(59,130,246,.08);
+      background:#eff6ff;
     }
-
-    html{
-      -webkit-text-size-adjust:100%;
-      text-size-adjust:100%;
-      touch-action:manipulation;
+.day-row.guide-active{
+      outline:2px solid rgba(16,185,129,.18);
+      box-shadow:0 8px 18px rgba(16,185,129,.08);
+      background:#ecfdf5;
     }
-
-    body{
-      margin:0;
-      position:relative;
-      font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
-      background:var(--bg);
-      color:var(--text);
-      padding-bottom:env(safe-area-inset-bottom,0px);
-      overscroll-behavior-y:contain;
-      touch-action:manipulation;
-    }
-
-    /* One material for native buttons, including controls created by the feature modules.
-       Dense lists get their translucency from the card to avoid a blur layer per row. */
-    button, :where([role="button"]:not(svg *)){
-      box-sizing:border-box;
-      font-family:inherit;
-      -webkit-appearance:none;
-      -webkit-touch-callout:none;
-      -webkit-user-select:none;
-      user-select:none;
-      touch-action:manipulation;
+.day-row.guide-clickable{
       cursor:pointer;
     }
-    button:where(:not(.tab,.day-tab,.ai-coach-avatar)), :where([role="button"]:not(svg *)){
-      --surface:rgba(255,255,255,.82);
-      --rim:var(--glass-rim);
-      --depth:0 2px 5px #172e480d,0 4px 10px #172e4808;
-      --edge:#2945691c;
-      border:0;
-      border-radius:var(--control-radius,999px);
-      color:var(--text);
-      background:var(--surface);
-      box-shadow:var(--rim),0 0 0 .65px var(--edge),var(--depth);
-      transition:scale .23s var(--glass-spring),box-shadow .2s ease,background-color .2s ease;
-    }
-    .btn,.btn-outline,.btn-danger,.mini-btn{
-      min-height:44px;
-      font-size:15px;
-      font-weight:600;
-      line-height:1.35;
-      padding:13px 15px;
-    }
-    .mini-btn{font-size:12px;padding:8px 13px;}
-    .btn,.check-btn.done{
-      --surface:var(--dark-glass-surface);
-      --rim:inset 0 0 0 .65px #ffffff1f;
-      --edge:#14223b38;
-      --depth:0 2px 4px #0d1b3314,0 5px 12px #14213a17;
-      color:white;
-    }
-    .btn-danger, .pe-remove{
-      --surface:#fff0efc9;
-      --edge:#db45372b;
-      color:#b32126;
-    }
-    .check-btn{
-      display:grid;
-      place-items:center;
-      flex-shrink:0;
-      width:36px;
-      height:36px;
-      padding:0;
-      font-size:18px;
-      font-weight:700;
-      --surface:#ffffffae;
-      --edge:#34496040;
-    }
-    .te-record-open,.exercise-media-toggle,.exercise-media-choices button[aria-pressed=true],
-    .te-muscle-list button[aria-pressed=true],.te-block-actions button[aria-pressed=true]{
-      --surface:rgba(207,239,228,.68);
-      --edge:#22846838;
-      color:#106451;
-    }
-    .te-record-open,.te-inline-button,.te-close,.te-muscle-list button,.te-trace button,
-    .te-segment button,.exercise-media-choices button,.exercise-media-toggle,.pe-week-drag{
-      min-height:44px;
-      font-weight:600;
-    }
-    .te-close { width:44px; height:44px; padding:0; }
-    .te-trace button,.exercise-library-entry,.te-muscle-list button{
+@media (max-width:480px){
+.calendar-toolbar .badge{
+        min-height:48px;
+        justify-content:center;
+        border-radius:18px;
+        padding:0 10px;
+        font-size:14px;
+      }
+}
+:root{--lg-modal-radius:30px;--lg-modal-padding:22px;--lg-modal-mobile-radius:26px;--lg-modal-mobile-padding:18px}
+.te-close{ width:44px; height:44px; padding:0; }
+.te-trace button,.exercise-library-entry,.te-muscle-list button{
       --control-radius:16px;
       --depth:0 1px 2px #23344b09;
     }
-    .te-segment{
+.te-segment{
       display:flex;
       border-radius:26px;
       background:rgba(226,232,240,.72);
       padding:4px;
       box-shadow:inset 0 1px 3px #132b4912,inset 0 -1px 1px #ffffffb3;
     }
-    .te-segment button{
+.te-segment button{
       flex:1;
       --surface:transparent;
       --rim:0 0 transparent;
@@ -119,257 +61,55 @@
       --edge:transparent;
       color:#455467;
     }
-    .te-segment button[aria-pressed=true]{
+.te-segment button[aria-pressed=true]{
       --surface:#ffffffcf;
       --rim:var(--glass-rim);
       --depth:0 2px 6px #0d214219;
       color:var(--text);
     }
-    .te-calendar button,.calendar-cell{
+.te-calendar button,.calendar-cell{
       --control-radius:14px;
       --depth:0 1px 2px #132b4909;
     }
-    .te-calendar button[data-level="1"]{--surface:#ceebdb;}
-    .te-calendar button[data-level="2"]{--surface:#8bc9b0;color:#103d2c;}
-    .te-calendar button[data-level="3"]{--surface:#137b62;color:#fff;}
-    .te-calendar button[data-recovery=true]{border:2px solid #7794c5;}
-    button:is(:disabled,[aria-disabled=true]){opacity:.5;cursor:default;}
-    button:focus-visible,[role="button"]:not(svg *):focus-visible{outline:3px solid #1678de;outline-offset:2px;}
-    @media (hover:hover){
-      button:where(:not(.tab,.day-tab)):enabled:hover{--edge:#35496642;}
-    }
-    button:where(:not(.tab,.day-tab)):enabled:active{
-      --depth:0 1px 2px #192d4514;
-      scale:.965;
-      transition-duration:.08s;
-    }
-    @media (prefers-reduced-motion:reduce){
-      button:where(:not(.tab,.day-tab)):enabled:active{scale:1;}
-      button:where(:not(.tab,.day-tab)){transition:none;}
-    }
-    @media (prefers-contrast:more){
-      button:where(:not(.tab,.day-tab)){outline:1px solid currentColor;}
-    }
-
-    #pageBgLayer{
-      position:fixed;
-      left:-24px;
-      right:-24px;
-      top:calc(-80px - env(safe-area-inset-top,0px));
-      bottom:calc(-40px - env(safe-area-inset-bottom,0px));
-      min-height:calc(100dvh + 120px);
-      z-index:0;
-      pointer-events:none;
-      opacity:0;
-      background-position:center top;
-      background-repeat:no-repeat;
-      background-size:cover;
-      transition:opacity .24s ease;
-      transform:translateZ(0);
-      will-change:transform;
-    }
-
-    #pageBgLayer::after{
-      content:"";
-      position:absolute;
-      inset:0;
-      background:rgba(246,248,251,.75);
-    }
-
-    body.has-custom-bg #pageBgLayer{
-      opacity:.92;
-    }
-
-    .wrap{
-      position:relative;
-      z-index:1;
-      max-width:720px;
-      margin:0 auto;
-      padding:18px 14px 128px;
-    }
-
-    .card{
-      position:relative;
-      overflow:hidden;
-      background:rgba(255,255,255,.84);
-      border-radius:28px;
-      border:1px solid rgba(148,163,184,.18);
-      box-shadow:
-        var(--shadow),
-        0 0 0 1px rgba(255,255,255,.20);
-      backdrop-filter:blur(18px) saturate(150%);
-      -webkit-backdrop-filter:blur(18px) saturate(150%);
-      padding:18px;
-      margin-bottom:14px;
-    }
-
-    .card::before{
-      content:"";
-      position:absolute;
-      inset:0;
-      border-radius:inherit;
-      pointer-events:none;
-      background:transparent;
-      border:1px solid rgba(255,255,255,.24);
-      box-shadow:inset 0 1px 0 rgba(255,255,255,.20);
-      z-index:0;
-    }
-
-    .card > *{
-      position:relative;
-      z-index:1;
-    }
-
-    .hero h1{
-      margin:0;
-      font-size:28px;
-      line-height:1.1;
-    }
-
-    .badge{
-      display:inline-flex;
-      align-items:center;
-      gap:6px;
-      background:var(--soft);
-      color:var(--text);
-      border-radius:999px;
-      padding:8px 12px;
-      font-size:12px;
-      white-space:nowrap;
-    }
-
-    .topline{
-      display:flex;
-      justify-content:space-between;
-      align-items:center;
-      gap:12px;
-    }
-
-    .stats{
-      display:grid;
-      grid-template-columns:repeat(3,1fr);
-      gap:10px;
-      margin-top:14px;
-    }
-
-    .stat{
-      background:rgba(241,245,249,.94);
-      border:1px solid rgba(148,163,184,.18);
-      box-shadow:inset 0 1px 0 rgba(255,255,255,.30);
-      border-radius:20px;
-      padding:14px 10px;
-      text-align:center;
-      font-size:13px;
-    }
-
-    .section{display:none;}
-    .section.active{display:block;}
-
-    h2{
-      margin:0 0 12px;
-      font-size:20px;
-    }
-
-    .muted{color:var(--muted);}
-
-    .softbox{
-      background:rgba(241,245,249,.94);
-      border:1px solid rgba(148,163,184,.18);
-      box-shadow:inset 0 1px 0 rgba(255,255,255,.30);
-      border-radius:18px;
-      padding:12px 14px;
-      font-size:14px;
-      line-height:1.6;
-      margin-top:10px;
-    }
-
-    .greenbox{
-      background:rgba(236,253,245,.95);
-      color:var(--accent-text);
-      border:1px solid rgba(16,185,129,.16);
-      box-shadow:inset 0 1px 0 rgba(255,255,255,.28);
-      border-radius:18px;
-      padding:12px 14px;
-      font-size:14px;
-      line-height:1.6;
-      margin-top:12px;
-    }
-
-    .day-row{
-      display:grid;
-      grid-template-columns:1fr auto;
-      gap:10px;
-      align-items:center;
-      background:var(--soft);
-      border-radius:16px;
-      padding:10px 12px;
-      margin-top:8px;
-    }
-
-    .day-item{
-      font-size:14px;
-      line-height:1.5;
-      word-break:break-word;
-    }
-
-    .day-row.done{background:#ecfdf5;}
-
-    .day-row.search-hit{
-      outline:2px solid rgba(59,130,246,.20);
-      box-shadow:0 8px 18px rgba(59,130,246,.08);
-      background:#eff6ff;
-    }
-
-    .day-row.guide-active{
-      outline:2px solid rgba(16,185,129,.18);
-      box-shadow:0 8px 18px rgba(16,185,129,.08);
-      background:#ecfdf5;
-    }
-
-    .day-row.guide-clickable{
-      cursor:pointer;
-    }
-
-    .guide-result{
+.te-calendar button[data-level="1"]{--surface:#ceebdb;}
+.te-calendar button[data-level="2"]{--surface:#8bc9b0;color:#103d2c;}
+.te-calendar button[data-level="3"]{--surface:#137b62;color:#fff;}
+.te-calendar button[data-recovery=true]{border:2px solid #7794c5;}
+.muted{color:var(--muted);}
+.guide-result{
       background:rgba(255,255,255,.62);
       border:1px solid rgba(148,163,184,.16);
       border-radius:20px;
       padding:14px;
       margin-top:10px;
     }
-
-    .guide-top{
+.guide-top{
       display:flex;
       justify-content:space-between;
       align-items:flex-start;
       gap:10px;
       flex-wrap:wrap;
     }
-
-    .guide-title{
+.guide-title{
       font-size:18px;
       font-weight:800;
       line-height:1.2;
     }
-
-    .guide-meta{
+.guide-meta{
       color:var(--muted);
       font-size:13px;
       line-height:1.5;
       margin-top:6px;
     }
-
-    .guide-source-link{
+.guide-source-link{
       color:#2563eb;
       font-weight:700;
       text-decoration:none;
     }
-
-    .guide-source-link:hover{
+.guide-source-link:hover{
       text-decoration:underline;
     }
-
-    .guide-diagram{
+.guide-diagram{
       margin-top:10px;
       background:rgba(241,245,249,.88);
       border-radius:16px;
@@ -379,56 +119,51 @@
       white-space:pre-wrap;
       word-break:break-word;
     }
-
-    .guide-list{
+.guide-list{
       margin:10px 0 0;
       padding-left:18px;
       font-size:14px;
       line-height:1.7;
     }
-
-    .guide-list li + li{
+.guide-list li + li{
       margin-top:4px;
     }
-
-    .guide-actions{
+.guide-actions{
       display:flex;
       flex-wrap:wrap;
       gap:8px;
       margin-top:12px;
     }
-
-    .exercise-library-toolbar{
+.exercise-library-toolbar{
       display:grid;
       grid-template-columns:minmax(0,1fr) auto;
       gap:10px;
       align-items:center;
       margin-top:12px;
     }
-
-    #exerciseLibraryBody .te-toolbar{
+#exerciseLibraryBody .te-toolbar{
       display:grid;
       grid-template-columns:repeat(3,minmax(0,1fr));
       gap:8px;
       margin:8px 0;
     }
-    #exerciseLibraryBody .te-toolbar label{
+#exerciseLibraryBody .te-toolbar label{
       display:grid;
       gap:5px;
       font-size:13px;
     }
-    #exerciseLibraryBody .te-toolbar select{
+#exerciseLibraryBody .te-toolbar select{
       width:100%;
       min-width:0;
       height:44px;
       padding:0 6px;
       font-size:16px;
     }
-    #exerciseLibraryBody .help{
+#exerciseLibraryBody .help{
       padding-left:4px;
       overflow-wrap:anywhere;
     }
-    .exercise-library-list{
+.exercise-library-list{
       --row-size:72px;
       --row-count:4;
       --gap:8px;
@@ -436,20 +171,20 @@
       grid-template-columns:minmax(0,1fr);
       gap:var(--gap);
       margin-top:8px;
-      /* Two half-gutters leave space for the outline and one full row gap. */
+      
       padding:calc(var(--gap) / 2);
       max-height:calc((var(--row-size) + var(--gap)) * var(--row-count));
       overflow-y:auto;
       scroll-snap-type:y mandatory;
       scroll-padding-block:calc(var(--gap) / 2);
     }
-    @media (min-width:600px){
-      .exercise-library-list{--row-size:62px;--row-count:5;}
-    }
-    @media (max-height:649px){
-      .exercise-library-list{--row-count:3;}
-    }
-    .exercise-library-entry{
+@media (min-width:600px){
+.exercise-library-list{--row-size:62px;--row-count:5;}
+}
+@media (max-height:649px){
+.exercise-library-list{--row-count:3;}
+}
+.exercise-library-entry{
       min-width:0;
       min-height:var(--row-size);
       padding:6px 12px;
@@ -458,29 +193,27 @@
       overflow-wrap:anywhere;
       scroll-snap-align:start;
     }
-    .exercise-library-entry.active{
+.exercise-library-entry.active{
       --surface:#e0edffcc;
       --edge:#4674b495;
     }
-    .exercise-library-entry-title{
+.exercise-library-entry-title{
       font-size:14px;
       font-weight:700;
       line-height:20px;
     }
-    .exercise-library-entry-meta{
+.exercise-library-entry-meta{
       word-break:keep-all;
       margin-top:4px;
       color:var(--muted);
       font-size:12px;
       line-height:18px;
     }
-    .exercise-library-detail{
+.exercise-library-detail{
       margin-top:6px;
     }
-    .exercise-library-detail:empty{display:none;}
-
-
-    .exercise-library-media{
+.exercise-library-detail:empty{display:none;}
+.exercise-library-media{
       width:100%;
       max-height:280px;
       object-fit:contain;
@@ -488,40 +221,13 @@
       background:#fff;
       margin-top:10px;
     }
-
-    .plan-progress-chip{
-      display:inline-flex;
-      align-items:center;
-      min-height:24px;
-      margin-top:6px;
-      border-radius:999px;
-      padding:3px 9px;
-      font-size:12px;
-      font-weight:800;
-      color:#1f2937;
-      background:rgba(226,232,240,.9);
-    }
-
-    .day-row.done .plan-progress-chip{
-      color:#065f46;
-      background:rgba(187,247,208,.82);
-    }
-
-    .plan-actions{
-      display:grid;
-      grid-template-columns:1fr;
-      gap:10px;
-      margin-top:12px;
-    }
-
-    .label{
+.label{
       display:block;
       margin:12px 0 8px;
       font-size:14px;
       font-weight:700;
     }
-
-    input,textarea{
+input,textarea{
       width:100%;
       border:1px solid var(--line);
       background:#fff;
@@ -531,37 +237,31 @@
       font-size:16px;
       outline:none;
     }
-
-    textarea{
+textarea{
       min-height:92px;
       resize:vertical;
       line-height:1.5;
     }
-
-    .grid2{
+.grid2{
       display:grid;
       grid-template-columns:repeat(2,1fr);
       gap:10px;
     }
-
-    .grid7{
+.grid7{
       display:grid;
       grid-template-columns:repeat(2,1fr);
       gap:10px;
     }
-
-    .btns{
+.btns{
       display:grid;
       grid-template-columns:repeat(2,1fr);
       gap:10px;
       margin-top:14px;
     }
-
-    .daily-adjust-actions{
+.daily-adjust-actions{
       grid-template-columns:repeat(3,minmax(0,1fr));
     }
-
-    .daily-adjust-actions .btn,
+.daily-adjust-actions .btn,
     .daily-adjust-actions .btn-outline,
     .daily-adjust-actions .btn-danger{
       min-width:0;
@@ -571,19 +271,12 @@
       white-space:normal;
       line-height:1.25;
     }
-
-    @media (max-width:480px){
-      .daily-adjust-actions{
+@media (max-width:480px){
+.daily-adjust-actions{
         grid-template-columns:1fr;
       }
-    }
-
-    .full{
-      width:100%;
-      margin-top:10px;
-    }
-
-    pre{
+}
+pre{
       white-space:pre-wrap;
       word-break:break-word;
       margin:0;
@@ -591,32 +284,28 @@
       font-size:13px;
       line-height:1.65;
     }
-
-    .calendar-toolbar{
+.calendar-toolbar{
       display:grid;
       grid-template-columns:auto 1fr auto;
       gap:10px;
       align-items:center;
       margin-top:12px;
     }
-
-    .calendar-weekdays,
+.calendar-weekdays,
     .calendar-grid{
       display:grid;
       grid-template-columns:repeat(7, minmax(0,1fr));
       gap:8px;
       margin-top:10px;
     }
-
-    .calendar-weekday{
+.calendar-weekday{
       text-align:center;
       font-size:12px;
       color:var(--muted);
       font-weight:700;
       padding:6px 0;
     }
-
-    .calendar-cell{
+.calendar-cell{
       min-height:92px;
       padding:10px 8px;
       text-align:left;
@@ -626,33 +315,27 @@
       flex-direction:column;
       gap:6px;
     }
-
-    .calendar-cell.empty{
+.calendar-cell.empty{
       cursor:default;
       background:rgba(255,255,255,.36);
       opacity:.5;
     }
-
-    .calendar-cell.has-log{
+.calendar-cell.has-log{
       --surface:#e4efffc9;
       --edge:#427eca45;
     }
-
-    .calendar-cell.selected{
+.calendar-cell.selected{
       outline:2px solid rgba(59,130,246,.28);
     }
-
-    .calendar-cell.today .calendar-day-num{
+.calendar-cell.today .calendar-day-num{
       color:#2563eb;
     }
-
-    .calendar-day-num{
+.calendar-day-num{
       font-size:14px;
       font-weight:800;
       line-height:1;
     }
-
-    .calendar-day-tag{
+.calendar-day-tag{
       font-size:11px;
       line-height:1.35;
       color:#0f172a;
@@ -662,74 +345,63 @@
       align-self:flex-start;
       border:1px solid rgba(148,163,184,.16);
     }
-
-    .calendar-day-sub{
+.calendar-day-sub{
       font-size:11px;
       color:var(--muted);
       line-height:1.35;
     }
-
-    .calendar-detail-card{
+.calendar-detail-card{
       margin-top:14px;
       background:rgba(255,255,255,.82);
       border:1px solid rgba(148,163,184,.16);
       border-radius:20px;
       padding:14px;
     }
-
-    .calendar-detail-actions{
+.calendar-detail-actions{
       display:grid;
       grid-template-columns:repeat(2,1fr);
       gap:10px;
       margin-top:12px;
     }
-
-    .calendar-items{
+.calendar-items{
       margin:10px 0 0;
       padding-left:18px;
       line-height:1.7;
       font-size:14px;
     }
-
-    .calendar-progress-list{
+.calendar-progress-list{
       display:grid;
       gap:8px;
       padding-left:0;
       list-style:none;
     }
-
-    .calendar-progress-item{
+.calendar-progress-item{
       border:1px solid rgba(148,163,184,.18);
       border-radius:14px;
       padding:10px 12px;
       background:rgba(248,250,252,.78);
     }
-
-    .calendar-progress-item.completed{
+.calendar-progress-item.completed{
       background:rgba(236,253,245,.82);
       border-color:rgba(16,185,129,.24);
     }
-
-    .calendar-progress-name{
+.calendar-progress-name{
       font-weight:800;
       line-height:1.45;
     }
-
-    .calendar-progress-meta{
+.calendar-progress-meta{
       margin-top:5px;
       color:var(--muted);
       font-size:12px;
       line-height:1.5;
     }
-
-    .calendar-progress-badges{
+.calendar-progress-badges{
       display:flex;
       flex-wrap:wrap;
       gap:6px;
       margin-top:8px;
     }
-
-    .calendar-progress-badge{
+.calendar-progress-badge{
       display:inline-flex;
       align-items:center;
       min-height:24px;
@@ -740,45 +412,38 @@
       color:#334155;
       background:rgba(226,232,240,.86);
     }
-
-    .calendar-progress-badge.done{
+.calendar-progress-badge.done{
       color:#047857;
       background:rgba(187,247,208,.78);
     }
-
-    .calendar-progress-badge.todo{
+.calendar-progress-badge.todo{
       color:#92400e;
       background:rgba(254,243,199,.86);
     }
-
-    .history-card{
+.history-card{
       background:var(--soft);
       border-radius:18px;
       padding:14px;
       margin-top:10px;
     }
-
-    .history-top{
+.history-top{
       display:flex;
       justify-content:space-between;
       gap:10px;
       align-items:flex-start;
     }
-
-    .history-meta{
+.history-meta{
       font-size:12px;
       color:var(--muted);
       margin-top:4px;
     }
-
-    .mini-grid{
+.mini-grid{
       display:grid;
       grid-template-columns:repeat(2,1fr);
       gap:8px;
       margin-top:10px;
     }
-
-    .mini{
+.mini{
       background:rgba(255,255,255,.92);
       border:1px solid rgba(148,163,184,.16);
       box-shadow:inset 0 1px 0 rgba(255,255,255,.32);
@@ -787,31 +452,17 @@
       font-size:12px;
       color:var(--muted);
     }
-
-    .help{
-      font-size:12px;
-      color:var(--muted);
-      margin-top:8px;
-      line-height:1.55;
-      padding-left:12px;
-    }
-
-    #appVersionText{
+#appVersionText{
       padding-left:0;
     }
-
-    .day-panel{display:none;}
-    .day-panel.active{display:block;}
-
-    .counter-value{
+.counter-value{
       text-align:center;
       font-size:44px;
       font-weight:800;
       line-height:1;
       margin:8px 0 14px;
     }
-
-    .timer-value{
+.timer-value{
       text-align:center;
       font-size:40px;
       font-weight:800;
@@ -819,22 +470,19 @@
       margin:10px 0 14px;
       letter-spacing:1px;
     }
-
-    .tool-row{
+.tool-row{
       display:grid;
       grid-template-columns:1fr 1fr;
       gap:10px;
       margin-top:10px;
     }
-
-    .tool-row-3{
+.tool-row-3{
       display:grid;
       grid-template-columns:1fr 1fr 1fr;
       gap:10px;
       margin-top:10px;
     }
-
-    select{
+select{
       width:100%;
       border:1px solid var(--line);
       background:#fff;
@@ -844,22 +492,17 @@
       font-size:16px;
       outline:none;
     }
-
-    .timer-adjust-row{
+.timer-adjust-row{
       display:grid;
       grid-template-columns:52px 1fr 52px;
       align-items:center;
       gap:6px;
       margin:10px 0 14px;
     }
-
-    .timer-adjust-row .timer-value{
+.timer-adjust-row .timer-value{
       margin:0;
     }
-
-    #planContainer{touch-action:pan-y;}
-
-    .ai-coach-bubble{
+.ai-coach-bubble{
       position:absolute;
       right:0;
       bottom:calc(100% + 12px);
@@ -881,71 +524,43 @@
       cursor:pointer;
       transition:opacity .22s ease, transform .22s var(--glass-spring);
     }
-
-    .ai-coach-bubble.show{
+.ai-coach-bubble.show{
       opacity:1;
       transform:translateY(0) scale(1);
     }
-
-    .footer-space{height:12px;}
-
-    body.standalone .wrap{
-      padding-top:calc(env(safe-area-inset-top,0px) + 12px);
-      padding-bottom:calc(env(safe-area-inset-bottom,0px) + 112px);
-    }
-
-    @media (max-width:480px){
-      .wrap{
-        padding-left:12px;
-        padding-right:12px;
-        padding-bottom:112px;
-      }
-
-      .calendar-toolbar{
+.footer-space{height:12px;}
+@media (max-width:480px){
+.calendar-toolbar{
         grid-template-columns:64px minmax(0,1fr) 64px;
         gap:8px;
         margin-top:12px;
       }
-
-      .calendar-toolbar .btn-outline{
+.calendar-toolbar .btn-outline{
         min-height:48px;
         padding:0 10px;
         font-size:15px;
       }
-
-      .calendar-toolbar .badge{
-        min-height:48px;
-        justify-content:center;
-        border-radius:18px;
-        padding:0 10px;
-        font-size:14px;
-      }
-
-      .calendar-weekdays,
+.calendar-weekdays,
       .calendar-grid{
         gap:6px;
         margin-top:8px;
       }
-
-      .calendar-weekday{
+.calendar-weekday{
         padding:4px 0;
         font-size:12px;
       }
-
-      .calendar-cell{
+.calendar-cell{
         --control-radius:13px;
         padding:8px 2px;
         min-height:52px;
         align-items:center;
         gap:4px;
       }
-
-      .calendar-day-num{
+.calendar-day-num{
         font-size:14px;
         line-height:1;
       }
-
-      .calendar-day-tag{
+.calendar-day-tag{
         max-width:100%;
         padding:2px 5px;
         font-size:10px;
@@ -954,23 +569,19 @@
         text-overflow:ellipsis;
         white-space:nowrap;
       }
-
-      .calendar-day-sub{
+.calendar-day-sub{
         display:none;
       }
-
-      .calendar-detail-card{
+.calendar-detail-card{
         margin-top:12px;
         border-radius:18px;
         padding:14px;
       }
-    }
-
-    @media (min-width:640px){
-      .grid7{grid-template-columns:repeat(4,1fr);}
-    }
-
-    .timer-adjust-btn{
+}
+@media (min-width:640px){
+.grid7{grid-template-columns:repeat(4,1fr);}
+}
+.timer-adjust-btn{
       width:52px;
       height:52px;
       padding:0;
@@ -981,30 +592,26 @@
       text-align:center;
       font-size:26px;
     }
-
-    #timerMinus10Btn{
+#timerMinus10Btn{
       font-size:30px;
       padding-bottom:2px;
     }
-
-    @media (max-width:480px){
-      .timer-adjust-row{
+@media (max-width:480px){
+.timer-adjust-row{
         grid-template-columns:48px 1fr 48px;
         gap:4px;
       }
-      .timer-adjust-btn{
+.timer-adjust-btn{
         width:48px;
         height:48px;
         font-size:24px;
       }
-      #timerMinus10Btn{ font-size:28px; }
-    }
-
-    .ai-coach-avatar{
+#timerMinus10Btn{ font-size:28px; }
+}
+.ai-coach-avatar{
       overflow:hidden;
     }
-
-    .ai-coach-face{
+.ai-coach-face{
       width:100%;
       height:100%;
       display:flex;
@@ -1015,26 +622,22 @@
       border-radius:inherit;
       overflow:hidden;
     }
-
-    .ai-coach-face.has-image{
+.ai-coach-face.has-image{
       font-size:0;
     }
-
-    .ai-coach-face img{
+.ai-coach-face img{
       width:100%;
       height:100%;
       object-fit:cover;
       display:block;
       border-radius:inherit;
     }
-
-    .character-card-list{
+.character-card-list{
       display:grid;
       gap:10px;
       margin-top:12px;
     }
-
-    .character-card-item{
+.character-card-item{
       display:grid;
       grid-template-columns:auto 1fr;
       gap:10px;
@@ -1045,8 +648,7 @@
       border:1px solid var(--glass-line);
       box-shadow:0 10px 22px rgba(15,23,42,.08), inset 0 1px 0 rgba(255,255,255,.78);
     }
-
-    .character-card-avatar{
+.character-card-avatar{
       width:44px;
       height:44px;
       border-radius:999px;
@@ -1061,15 +663,13 @@
       line-height:1;
       box-shadow:0 10px 22px rgba(15,23,42,.14);
     }
-
-    .character-card-avatar img{
+.character-card-avatar img{
       width:100%;
       height:100%;
       object-fit:cover;
       display:block;
     }
-
-    .character-card-title{
+.character-card-title{
       display:flex;
       align-items:center;
       gap:8px;
@@ -1078,8 +678,7 @@
       font-weight:800;
       color:#0f172a;
     }
-
-    .character-card-badge{
+.character-card-badge{
       padding:3px 8px;
       border-radius:999px;
       background:#dcfce7;
@@ -1088,23 +687,20 @@
       font-weight:800;
       white-space:nowrap;
     }
-
-    .character-card-summary{
+.character-card-summary{
       margin-top:4px;
       font-size:12px;
       line-height:1.5;
       color:var(--muted);
       word-break:break-word;
     }
-
-    .character-card-actions{
+.character-card-actions{
       display:flex;
       gap:8px;
       flex-wrap:wrap;
       margin-top:8px;
     }
-
-    .character-chat-log{
+.character-chat-log{
       display:grid;
       gap:10px;
       overflow:auto;
@@ -1114,8 +710,7 @@
       background:rgba(248,250,252,.72);
       border:1px solid var(--glass-line);
     }
-
-    .character-chat-msg{
+.character-chat-msg{
       max-width:90%;
       padding:10px 12px;
       border-radius:18px;
@@ -1124,71 +719,35 @@
       white-space:pre-wrap;
       word-break:break-word;
     }
-
-    .character-chat-msg.user{
+.character-chat-msg.user{
       justify-self:end;
       background:rgba(31,41,55,.88);
       color:#fff;
     }
-
-    .character-chat-msg.assistant{
+.character-chat-msg.assistant{
       justify-self:start;
       background:rgba(255,255,255,.86);
       color:#0f172a;
       box-shadow:inset 0 1px 0 rgba(255,255,255,.8);
     }
-
-    .ai-settings-head{
+.ai-settings-head{
       display:flex;
       align-items:center;
       justify-content:space-between;
       gap:12px;
       margin-bottom:0;
     }
-
-    .collapsible-card-head{
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap:12px;
-    }
-
-    .ai-settings-head h2,
-    .collapsible-card-head h2{
-      margin:0;
-    }
-
-    .ai-settings-collapse-btn,
-    .collapsible-toggle-btn{
-      width:auto;
-      min-width:74px;
-      padding:9px 12px;
-      white-space:nowrap;
-    }
-
-    .ai-settings-body,
-    .collapsible-card-body{
-      display:block;
-    }
-
-    .ai-settings-body.collapsed,
-    .collapsible-card-body.collapsed{
-      display:none;
-    }
-
-    .ai-settings-subsection{
+.ai-settings-subsection{
       margin-top:16px;
       padding-top:14px;
       border-top:1px solid rgba(148,163,184,.18);
     }
-
-    .ai-settings-subsection h3{
+.ai-settings-subsection h3{
       margin:0 0 10px;
       font-size:18px;
       color:#0f172a;
     }
-
-    .ai-coach-chat-box{
+.ai-coach-chat-box{
       margin-top:12px;
       padding-top:12px;
       border-top:1px solid rgba(148,163,184,.18);
@@ -1197,16 +756,14 @@
       display:flex;
       flex-direction:column;
     }
-
-    .ai-coach-chat-title{
+.ai-coach-chat-title{
       flex:0 0 auto;
       font-size:18px;
       font-weight:800;
       color:#0f172a;
       margin-bottom:6px;
     }
-
-    .training-capture-toast-stack{
+.training-capture-toast-stack{
       position:fixed;
       left:50%;
       top:calc(24px + env(safe-area-inset-top, 0px));
@@ -1217,12 +774,12 @@
       gap:10px;
       pointer-events:none;
     }
-    .training-capture-card-stack{
+.training-capture-card-stack{
       display:grid;
       gap:10px;
       margin:4px 0 12px;
     }
-    .training-capture-card{
+.training-capture-card{
       border:1px solid rgba(20,184,166,.22);
       background:rgba(236,253,245,.86);
       border-radius:16px;
@@ -1230,7 +787,7 @@
       color:#0f172a;
       box-shadow:0 10px 24px rgba(15,23,42,.08);
     }
-    .training-capture-toast-stack .training-capture-card{
+.training-capture-toast-stack .training-capture-card{
       pointer-events:auto;
       position:relative;
       border-radius:18px;
@@ -1240,7 +797,7 @@
       -webkit-backdrop-filter:blur(18px) saturate(150%);
       animation:training-capture-toast-in .22s var(--glass-spring);
     }
-    .training-capture-toast-close{
+.training-capture-toast-close{
       position:absolute;
       right:12px;
       top:50%;
@@ -1254,66 +811,65 @@
       line-height:1;
       font-weight:600;
     }
-    @keyframes training-capture-toast-in{
+@keyframes training-capture-toast-in{
       from{ opacity:0; transform:translateY(-10px) scale(.98); }
       to{ opacity:1; transform:translateY(0) scale(1); }
     }
-    .training-capture-card.warn{
+.training-capture-card.warn{
       border-color:rgba(245,158,11,.28);
       background:rgba(255,251,235,.9);
     }
-    .training-capture-card.error{
+.training-capture-card.error{
       border-color:rgba(239,68,68,.28);
       background:rgba(254,242,242,.92);
     }
-    .training-capture-card-title{
+.training-capture-card-title{
       font-size:13px;
       font-weight:900;
       margin-bottom:4px;
     }
-    .training-capture-card-message{
+.training-capture-card-message{
       font-size:13px;
       line-height:1.55;
       color:#334155;
     }
-    .training-capture-card.is-collapsed{
+.training-capture-card.is-collapsed{
       display:grid;
       grid-template-columns:minmax(0,1fr) auto;
       align-items:center;
       gap:10px;
       padding:10px 12px;
     }
-    .training-capture-card.is-collapsed .training-capture-card-compact-copy{
+.training-capture-card.is-collapsed .training-capture-card-compact-copy{
       min-width:0;
     }
-    .training-capture-card.is-collapsed .training-capture-card-title{
+.training-capture-card.is-collapsed .training-capture-card-title{
       margin-bottom:2px;
     }
-    .training-capture-card.is-collapsed .training-capture-card-message{
+.training-capture-card.is-collapsed .training-capture-card-message{
       white-space:nowrap;
       overflow:hidden;
       text-overflow:ellipsis;
     }
-    .training-capture-card-expand-btn{
+.training-capture-card-expand-btn{
       min-height:34px;
       padding:7px 14px;
       font-size:12px;
       flex:0 0 auto;
     }
-    .training-capture-card-actions{
+.training-capture-card-actions{
       display:flex;
       gap:8px;
       flex-wrap:wrap;
       margin-top:10px;
     }
-    .training-capture-card-actions button{
+.training-capture-card-actions button{
       min-height:34px;
       padding:7px 12px;
       font-size:12px;
       flex:0 0 auto;
     }
-
-    .training-capture-recent-entry{
+.training-capture-recent-entry{
       display:flex;
       align-items:center;
       justify-content:space-between;
@@ -1325,104 +881,92 @@
       box-shadow:0 8px 18px rgba(15,23,42,.06), inset 0 1px 0 rgba(255,255,255,.72);
       color:#0f172a;
     }
-
-    .training-capture-recent-text{
+.training-capture-recent-text{
       min-width:0;
       font-size:13px;
       line-height:1.45;
       color:#334155;
     }
-
-    .training-capture-recent-text b{
+.training-capture-recent-text b{
       display:block;
       color:#0f172a;
       font-size:13px;
     }
-
-    .training-capture-recent-actions{
+.training-capture-recent-actions{
       display:flex;
       align-items:center;
       gap:8px;
       flex:0 0 auto;
     }
-
-    .training-capture-recent-actions button{
+.training-capture-recent-actions button{
       min-height:34px;
       padding:7px 11px;
       font-size:12px;
     }
-
-    @media (max-width:480px){
-      .training-capture-toast-stack{
+@media (max-width:480px){
+.training-capture-toast-stack{
         top:calc(70px + env(safe-area-inset-top, 0px));
         width:calc(100vw - 48px);
       }
-      .training-capture-card-actions,
+.training-capture-card-actions,
       .training-capture-recent-entry,
       .training-capture-recent-actions{
         gap:7px;
       }
-      .training-capture-recent-entry{
+.training-capture-recent-entry{
         align-items:stretch;
         flex-direction:column;
       }
-      .training-capture-recent-actions{
+.training-capture-recent-actions{
         display:grid;
         grid-template-columns:repeat(3, minmax(0,1fr));
       }
-      .training-capture-recent-actions button,
+.training-capture-recent-actions button,
       .training-capture-card-actions button{
         width:100%;
         min-height:38px;
       }
-      .training-capture-card.is-collapsed{
+.training-capture-card.is-collapsed{
         gap:8px;
         padding:9px 10px;
         border-radius:14px;
       }
-      .training-capture-card-expand-btn{
+.training-capture-card-expand-btn{
         min-height:36px;
         padding:7px 12px;
       }
-    }
-
-    .ai-coach-panel-modal{
+}
+.ai-coach-panel-modal{
       align-items:center;
       justify-content:center;
       padding:20px;
     }
-
-    .ai-coach-panel-card{
+.ai-coach-panel-card{
       display:flex !important;
       flex-direction:column;
       overflow:hidden !important;
       max-height:min(86dvh, calc(100vh - 40px)) !important;
     }
-
-    .ai-coach-panel-card.chat-mode{
+.ai-coach-panel-card.chat-mode{
       height:min(86dvh, 760px);
     }
-
-    .ai-coach-panel-card.chat-mode #aiCoachPanelContent{
+.ai-coach-panel-card.chat-mode #aiCoachPanelContent{
       flex:0 0 auto;
       max-height:18dvh;
       overflow:auto;
     }
-
-    .ai-coach-panel-card.history-mode #aiCoachPanelContent{
+.ai-coach-panel-card.history-mode #aiCoachPanelContent{
       flex:1 1 auto;
       min-height:0;
       max-height:none;
       overflow:auto;
     }
-
-    .ai-coach-chat-box .character-chat-log{
+.ai-coach-chat-box .character-chat-log{
       flex:1 1 auto;
       min-height:clamp(240px, 38dvh, 420px);
       max-height:none;
     }
-
-    .character-chat-composer{
+.character-chat-composer{
       flex:0 0 auto;
       position:sticky;
       bottom:auto;
@@ -1445,16 +989,14 @@
       backdrop-filter:blur(28px) saturate(190%) brightness(1.06);
       -webkit-backdrop-filter:blur(28px) saturate(190%) brightness(1.06);
     }
-
-    .character-chat-input-row{
+.character-chat-input-row{
       display:grid;
       grid-template-columns:minmax(0,1fr) 54px;
       gap:10px;
       align-items:end;
       min-width:0;
     }
-
-    .character-chat-actions{
+.character-chat-actions{
       display:grid;
       grid-template-columns:repeat(2,minmax(0,1fr));
       gap:10px;
@@ -1462,8 +1004,7 @@
       border-radius:18px;
       background:rgba(241,245,249,.66);
     }
-
-    #characterChatInput{
+#characterChatInput{
       flex:0 0 auto;
       position:relative;
       z-index:40;
@@ -1483,8 +1024,7 @@
       backdrop-filter:none;
       -webkit-backdrop-filter:none;
     }
-
-    .character-chat-send-btn{
+.character-chat-send-btn{
       width:54px;
       height:54px;
       min-height:54px;
@@ -1498,14 +1038,12 @@
       line-height:1;
       white-space:nowrap;
     }
-
-    .ai-coach-panel-actions{
+.ai-coach-panel-actions{
       grid-template-columns:repeat(2,minmax(0,1fr));
       gap:10px;
       margin-top:12px;
     }
-
-    .ai-coach-panel-actions .btn,
+.ai-coach-panel-actions .btn,
     .ai-coach-panel-actions .btn-outline,
     .ai-coach-panel-actions .btn-danger{
       width:100%;
@@ -1513,107 +1051,87 @@
       padding-left:10px;
       padding-right:10px;
     }
-
-    .ai-coach-panel-card > .btns,
+.ai-coach-panel-card > .btns,
     .ai-coach-panel-card > .btn,
     .ai-coach-panel-card > .character-chat-composer{
       flex:0 0 auto;
     }
-
-    @media (max-width:480px){
-      .ai-coach-panel-modal{
+@media (max-width:480px){
+.ai-coach-panel-modal{
         align-items:flex-start !important;
         padding:calc(52px + env(safe-area-inset-top, 0px)) 12px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
       }
-
-      .ai-coach-panel-card{
+.ai-coach-panel-card{
         width:100% !important;
         height:calc(100dvh - 62px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) !important;
         max-height:calc(100dvh - 62px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) !important;
         padding:18px !important;
       }
-
-      .ai-coach-panel-card.chat-mode #aiCoachPanelContent{
+.ai-coach-panel-card.chat-mode #aiCoachPanelContent{
         max-height:16dvh;
       }
-
-      .ai-coach-chat-box{
+.ai-coach-chat-box{
         margin-top:10px;
         padding-top:10px;
       }
-
-      .ai-coach-chat-box .character-chat-log{
+.ai-coach-chat-box .character-chat-log{
         min-height:clamp(230px, 38dvh, 360px);
         max-height:none;
       }
-
-      .ai-coach-panel-actions{
+.ai-coach-panel-actions{
         grid-template-columns:repeat(2,minmax(0,1fr));
         gap:9px;
         margin-top:10px;
       }
-
-      #characterChatInput{
+#characterChatInput{
         min-height:56px;
         max-height:104px;
         padding:15px 16px;
       }
-
-      .character-chat-input-row{
+.character-chat-input-row{
         grid-template-columns:minmax(0,1fr) 52px;
         gap:8px;
       }
-
-      .character-chat-send-btn{
+.character-chat-send-btn{
         width:52px;
         height:52px;
         min-height:52px;
         min-width:52px;
         font-size:23px;
       }
-
-      .character-chat-composer{
+.character-chat-composer{
         margin-top:10px;
         padding:8px;
         border-radius:30px;
       }
-    }
-
-    /* --- Patch v84: keep AI coach chat controls out of the scrollable chat area --- */
-    .ai-coach-panel-card.chat-mode{
+}
+.ai-coach-panel-card.chat-mode{
       min-height:0;
     }
-
-    .ai-coach-panel-card.chat-mode #aiCoachPanelContent{
+.ai-coach-panel-card.chat-mode #aiCoachPanelContent{
       flex:0 1 auto;
       min-height:0;
     }
-
-    .ai-coach-panel-card.chat-mode .ai-coach-chat-box{
+.ai-coach-panel-card.chat-mode .ai-coach-chat-box{
       flex:1 1 auto;
       min-height:0;
       overflow:hidden;
     }
-
-    .ai-coach-panel-card.chat-mode .ai-coach-chat-box .character-chat-log{
+.ai-coach-panel-card.chat-mode .ai-coach-chat-box .character-chat-log{
       flex:1 1 auto;
       min-height:0;
       max-height:none;
       overflow:auto;
     }
-
-    @media (max-width:480px){
-      .ai-coach-panel-card.chat-mode .ai-coach-chat-box .character-chat-log{
+@media (max-width:480px){
+.ai-coach-panel-card.chat-mode .ai-coach-chat-box .character-chat-log{
         min-height:0;
       }
-    }
-
-    .tool-card-help{
+}
+.tool-card-help{
       padding-left:12px;
     }
-
-    /* --- Patch v85: unify role chat composer corner radius --- */
-    .character-chat-composer{
+.character-chat-composer{
       --character-chat-control-size:54px;
       --character-chat-control-gap:10px;
       --character-chat-control-radius:999px;
@@ -1621,79 +1139,65 @@
       border-radius:var(--character-chat-control-radius);
       overflow:hidden;
     }
-
-    .character-chat-input-row{
+.character-chat-input-row{
       grid-template-columns:minmax(0,1fr) var(--character-chat-control-size);
       gap:var(--character-chat-control-gap);
       align-items:center;
     }
-
-    #characterChatInput{
+#characterChatInput{
       min-height:var(--character-chat-control-size);
       border-radius:var(--character-chat-control-radius);
       -webkit-appearance:none;
       appearance:none;
       background-clip:padding-box;
     }
-
-    .character-chat-send-btn{
+.character-chat-send-btn{
       width:var(--character-chat-control-size);
       height:var(--character-chat-control-size);
       min-width:var(--character-chat-control-size);
       min-height:var(--character-chat-control-size);
       border-radius:var(--character-chat-control-radius);
     }
-
-    @media (max-width:480px){
-      .character-chat-composer{
+@media (max-width:480px){
+.character-chat-composer{
         --character-chat-control-size:52px;
         --character-chat-control-gap:8px;
         padding:8px;
         border-radius:var(--character-chat-control-radius);
       }
-
-      .character-chat-input-row{
+.character-chat-input-row{
         grid-template-columns:minmax(0,1fr) var(--character-chat-control-size);
         gap:var(--character-chat-control-gap);
         align-items:center;
       }
-
-      #characterChatInput{
+#characterChatInput{
         min-height:var(--character-chat-control-size);
         border-radius:var(--character-chat-control-radius);
       }
-
-      .character-chat-send-btn{
+.character-chat-send-btn{
         width:var(--character-chat-control-size);
         height:var(--character-chat-control-size);
         min-width:var(--character-chat-control-size);
         min-height:var(--character-chat-control-size);
         border-radius:var(--character-chat-control-radius);
       }
-    }
-
-  
-    /* --- Patch v91: keep role chat header title-only without scrollbars --- */
-    .ai-coach-panel-card.chat-mode #aiCoachPanelContent{
+}
+.ai-coach-panel-card.chat-mode #aiCoachPanelContent{
       flex:0 0 auto;
       max-height:none !important;
       overflow:visible !important;
       scrollbar-width:none;
       -ms-overflow-style:none;
     }
-
-    .ai-coach-panel-card.chat-mode #aiCoachPanelContent::-webkit-scrollbar{
+.ai-coach-panel-card.chat-mode #aiCoachPanelContent::-webkit-scrollbar{
       display:none;
       width:0;
       height:0;
     }
-
-    .ai-coach-panel-card.chat-mode #aiCoachPanelContent > div{
+.ai-coach-panel-card.chat-mode #aiCoachPanelContent > div{
       margin-bottom:0 !important;
     }
-
-    /* --- Patch v93: iOS role-chat send icon optical centering --- */
-    .character-chat-send-btn{
+.character-chat-send-btn{
       display:grid !important;
       place-items:center !important;
       align-items:center !important;
@@ -1705,8 +1209,7 @@
       letter-spacing:0 !important;
       overflow:hidden;
     }
-
-    .character-chat-send-btn .character-chat-send-icon{
+.character-chat-send-btn .character-chat-send-icon{
       width:25px;
       height:25px;
       display:block;
@@ -1717,49 +1220,20 @@
       transform:translate(.5px,-.25px);
       transform-origin:center center;
     }
-
-    @supports (-webkit-touch-callout: none){
-      .character-chat-send-btn .character-chat-send-icon{
+@supports (-webkit-touch-callout: none){
+.character-chat-send-btn .character-chat-send-icon{
         width:24px;
         height:24px;
         transform:translate(.75px,-.5px);
       }
-    }
-
-    /* --- Patch v94: radius audit + concentric role-chat corners --- */
-    :root{
-      --lg-card-outer-radius:28px;
-      --lg-card-inner-radius:20px;
-      --lg-card-inset-radius:16px;
-      --lg-modal-radius:30px;
-      --lg-modal-padding:22px;
-      --lg-modal-mobile-radius:26px;
-      --lg-modal-mobile-padding:18px;
-    }
-
-    .card{
-      border-radius:var(--lg-card-outer-radius) !important;
-      background-clip:padding-box;
-    }
-
-    .softbox,
-    .greenbox,
-    .guide-result,
-    .calendar-detail-card,
-    .history-card,
-    .character-card-item{
-      border-radius:var(--lg-card-inner-radius) !important;
-      background-clip:padding-box;
-    }
-
-    .guide-diagram,
+}
+.guide-diagram,
     .mini,
     .calendar-day-tag{
       border-radius:var(--lg-card-inset-radius) !important;
       background-clip:padding-box;
     }
-
-    #aiCoachPanelModal > .ai-coach-panel-card,
+#aiCoachPanelModal > .ai-coach-panel-card,
     #historyRecordModal > div,
     #planGuideModal > div,
     #timerDoneModal > div{
@@ -1767,29 +1241,24 @@
       padding:var(--lg-modal-padding) !important;
       background-clip:padding-box;
     }
-
-    #aiCoachPanelModal > .ai-coach-panel-card{
+#aiCoachPanelModal > .ai-coach-panel-card{
       overflow:hidden !important;
     }
-
-    #historyRecordModal > div,
+#historyRecordModal > div,
     #planGuideModal > div{
       overflow:auto;
       -webkit-overflow-scrolling:touch;
     }
-
-    .character-chat-log{
+.character-chat-log{
       border-radius:var(--lg-card-inner-radius) !important;
       padding:12px !important;
       background-clip:padding-box;
     }
-
-    .character-chat-msg{
+.character-chat-msg{
       border-radius:18px !important;
       background-clip:padding-box;
     }
-
-    .character-chat-composer{
+.character-chat-composer{
       --character-chat-control-size:54px;
       --character-chat-control-gap:10px;
       --character-chat-composer-padding:10px;
@@ -1800,107 +1269,85 @@
       overflow:hidden !important;
       background-clip:padding-box;
     }
-
-    .character-chat-input-row{
+.character-chat-input-row{
       grid-template-columns:minmax(0,1fr) var(--character-chat-control-size) !important;
       gap:var(--character-chat-control-gap) !important;
       align-items:center !important;
     }
-
-    #characterChatInput,
+#characterChatInput,
     .character-chat-send-btn{
       border-radius:var(--character-chat-inner-radius) !important;
       min-height:var(--character-chat-control-size) !important;
       background-clip:padding-box;
     }
-
-    #characterChatInput{
+#characterChatInput{
       padding:0 18px !important;
       line-height:1.45 !important;
     }
-
-    .character-chat-send-btn{
+.character-chat-send-btn{
       width:var(--character-chat-control-size) !important;
       height:var(--character-chat-control-size) !important;
       min-width:var(--character-chat-control-size) !important;
       max-width:var(--character-chat-control-size) !important;
       flex:0 0 var(--character-chat-control-size) !important;
     }
-
-    @media (max-width:480px){
-      :root{
-        --lg-card-outer-radius:26px;
-        --lg-card-inner-radius:18px;
-        --lg-card-inset-radius:14px;
-      }
-
-      #aiCoachPanelModal > .ai-coach-panel-card,
+@media (max-width:480px){
+#aiCoachPanelModal > .ai-coach-panel-card,
       #historyRecordModal > div,
       #planGuideModal > div,
       #timerDoneModal > div{
         border-radius:var(--lg-modal-mobile-radius) !important;
         padding:var(--lg-modal-mobile-padding) !important;
       }
-
-      .character-chat-composer{
+.character-chat-composer{
         --character-chat-control-size:52px;
         --character-chat-control-gap:8px;
         --character-chat-composer-padding:8px;
       }
-
-      #characterChatInput{
+#characterChatInput{
         padding:0 16px !important;
       }
-    }
-
-    /* --- Patch v95: deterministic centering for AI role chat modal --- */
-    #aiCoachPanelModal{
+}
+#aiCoachPanelModal{
       box-sizing:border-box;
       justify-content:center !important;
     }
-
-    #aiCoachPanelModal > .ai-coach-panel-card{
+#aiCoachPanelModal > .ai-coach-panel-card{
       box-sizing:border-box !important;
       width:min(520px,100%) !important;
       max-width:100% !important;
       margin-inline:auto !important;
     }
-
-    .ai-coach-panel-card.chat-mode .ai-coach-chat-box{
+.ai-coach-panel-card.chat-mode .ai-coach-chat-box{
       box-sizing:border-box !important;
       width:100% !important;
       max-width:100% !important;
       margin-inline:auto !important;
     }
-
-    .ai-coach-panel-card.chat-mode .ai-coach-chat-box .character-chat-log{
+.ai-coach-panel-card.chat-mode .ai-coach-chat-box .character-chat-log{
       box-sizing:border-box !important;
       width:100% !important;
       max-width:100% !important;
       margin-inline:auto !important;
     }
-
-    .ai-coach-panel-actions{
+.ai-coach-panel-actions{
       box-sizing:border-box !important;
       width:100% !important;
       max-width:100% !important;
       margin-inline:auto !important;
     }
-
-    #closeAiCoachPanelBtn{
+#closeAiCoachPanelBtn{
       box-sizing:border-box !important;
       width:100% !important;
       max-width:100% !important;
       margin-inline:auto !important;
     }
-
-    .character-chat-log.character-chat-empty{
+.character-chat-log.character-chat-empty{
       display:grid !important;
       place-items:center !important;
       text-align:center !important;
     }
-
-    .character-chat-empty-message{
+.character-chat-empty-message{
       box-sizing:border-box;
       width:100%;
       max-width:100%;
@@ -1917,8 +1364,7 @@
       line-height:1.7;
       word-break:break-word;
     }
-
-    .character-chat-composer{
+.character-chat-composer{
       box-sizing:border-box !important;
       width:100% !important;
       max-width:100% !important;
@@ -1933,8 +1379,7 @@
       overflow:hidden !important;
       background-clip:padding-box;
     }
-
-    .character-chat-input-row{
+.character-chat-input-row{
       box-sizing:border-box !important;
       width:100% !important;
       max-width:100% !important;
@@ -1942,8 +1387,7 @@
       gap:var(--character-chat-control-gap) !important;
       align-items:center !important;
     }
-
-    #characterChatInput,
+#characterChatInput,
     .character-chat-send-btn{
       box-sizing:border-box !important;
       border-radius:var(--character-chat-inner-radius) !important;
@@ -1951,47 +1395,39 @@
       height:var(--character-chat-control-size) !important;
       background-clip:padding-box;
     }
-
-    #characterChatInput{
+#characterChatInput{
       padding-block:calc((var(--character-chat-control-size) - 1.45em) / 2) !important;
       padding-inline:18px !important;
       line-height:1.45 !important;
       overflow:hidden !important;
       text-align:left;
     }
-
-    .character-chat-send-btn{
+.character-chat-send-btn{
       width:var(--character-chat-control-size) !important;
       min-width:var(--character-chat-control-size) !important;
       max-width:var(--character-chat-control-size) !important;
       flex:0 0 var(--character-chat-control-size) !important;
     }
-
-    @media (max-width:480px){
-      #aiCoachPanelModal{
+@media (max-width:480px){
+#aiCoachPanelModal{
         padding-inline:12px !important;
         justify-content:center !important;
       }
-
-      #aiCoachPanelModal > .ai-coach-panel-card{
+#aiCoachPanelModal > .ai-coach-panel-card{
         width:100% !important;
         max-width:100% !important;
         margin-inline:auto !important;
       }
-
-      .character-chat-composer{
+.character-chat-composer{
         --character-chat-control-size:52px;
         --character-chat-control-gap:8px;
         --character-chat-composer-padding:8px;
       }
-
-      #characterChatInput{
+#characterChatInput{
         padding-inline:16px !important;
       }
-    }
-
-    /* --- Patch: AutoSleep CSV import for weekly sleep fields --- */
-    .sleep-csv-import-card{
+}
+.sleep-csv-import-card{
       display:grid;
       grid-template-columns:1fr auto;
       gap:10px;
@@ -2003,15 +1439,13 @@
       border:1px solid rgba(148,163,184,.18);
       box-shadow:inset 0 1px 0 rgba(255,255,255,.30);
     }
-
-    .sleep-csv-import-title{
+.sleep-csv-import-title{
       font-size:14px;
       font-weight:800;
       color:var(--text);
       line-height:1.35;
     }
-
-    .sleep-csv-import-card .mini-btn{
+.sleep-csv-import-card .mini-btn{
       min-width:118px;
       min-height:40px;
       display:inline-flex;
@@ -2019,245 +1453,132 @@
       justify-content:center;
       text-align:center;
     }
-
-    #autoSleepCsvStatus{
+#autoSleepCsvStatus{
       grid-column:1 / -1;
       margin-top:0;
       padding-left:0;
     }
-
-    @media (max-width:480px){
-      .sleep-csv-import-card{
+@media (max-width:480px){
+.sleep-csv-import-card{
         grid-template-columns:1fr;
       }
-      .sleep-csv-import-card .mini-btn{
+.sleep-csv-import-card .mini-btn{
         width:100%;
         min-height:44px;
       }
-    }
-
-    /* Compact cards */
-    @media (max-width:480px){
-      :root{
-        --mobile-card-radius:22px;
-        --mobile-card-pad-x:14px;
-        --mobile-card-shadow:0 14px 34px rgba(15,23,42,.075), 0 2px 8px rgba(15,23,42,.035), inset 0 1px 0 rgba(255,255,255,.72);
-      }
-
-      .wrap{
-        max-width:430px;
-        padding:14px 10px max(118px, calc(env(safe-area-inset-bottom, 0px) + 110px));
-      }
-
-      .card{
-        border-radius:var(--mobile-card-radius);
-        padding:16px var(--mobile-card-pad-x);
-        margin-bottom:12px;
-        background:rgba(255,255,255,.90);
-        border-color:rgba(148,163,184,.16);
-        box-shadow:var(--mobile-card-shadow);
-      }
-
-      .card::before{
-        border-color:rgba(255,255,255,.34);
-        box-shadow:inset 0 1px 0 rgba(255,255,255,.28);
-      }
-
-      .hero.card{
-        padding:18px 16px;
-      }
-
-      .hero h1{
-        font-size:25px;
-        line-height:1.08;
-      }
-
-      .topline{
-        gap:10px;
-        align-items:center;
-      }
-
-      .stats{
-        gap:8px;
-        margin-top:14px;
-        grid-template-columns:repeat(3,minmax(0,1fr));
-      }
-
-      .stat{
-        display:grid;
-        place-items:center;
-        padding:8px 3px;
-        min-height:40px;
-        font-size:clamp(11px,3.05vw,13px);
-      }
-
-      .section > .card > h2,
-      .collapsible-card-head h2{
-        margin:0 0 12px;
-        font-size:20px;
-        line-height:1.2;
-      }
-
-      .collapsible-card-head{
-        align-items:center;
-        gap:10px;
-      }
-
-      #plan > .card:first-child{
-        padding:16px 14px 18px;
-      }
-
-      #planContainer .day-panel.active{
-        display:grid;
-        gap:10px;
-        margin-top:12px;
-      }
-
-      #planContainer .day-panel h2{
-        margin:0;
-        font-size:22px;
-        line-height:1.15;
-      }
-
-      #planContainer .day-panel > .badge{
-        width:100%;
-        box-sizing:border-box;
-        justify-content:flex-start;
-        padding:8px 12px;
-        overflow-x:auto;
-        text-align:left;
-        background:rgba(241,245,249,.86);
-      }
-
-      #planContainer .day-panel > div[style*="margin-top"]{
-        display:grid;
-        gap:8px;
-        margin-top:0 !important;
-      }
-
-      .day-row{
-        display:grid;
-        grid-template-columns:minmax(0,1fr) auto;
-        align-items:center;
-        gap:10px;
-        min-height:58px;
-        padding:12px 12px 12px 14px;
-        border:1px solid rgba(148,163,184,.12);
-        border-radius:18px;
-        background:#f4f7fa;
-        box-shadow:inset 0 1px 0 rgba(255,255,255,.72);
-      }
-
-      .day-row.done{
-        background:#e8f9f1;
-        border-color:rgba(16,185,129,.18);
-      }
-
-      .day-item{
-        min-width:0;
-        padding-right:2px;
-        font-size:15px;
-        line-height:1.45;
-        word-break:break-word;
-      }
-
-      .plan-progress-chip{
-        display:inline-flex;
-        width:max-content;
-        margin:6px 0 0;
-        vertical-align:middle;
-      }
-
-      .greenbox,
-      .softbox,
-      .calendar-detail-card,
-      .history-card,
-      .training-capture-card,
-      .sleep-csv-import-card{
-        border-radius:18px;
-        padding:13px;
-        line-height:1.55;
-      }
-
-      .greenbox{
-        margin-top:2px;
-        background:rgba(236,253,245,.72);
-        border:1px solid rgba(16,185,129,.14);
-      }
-
-      .grid2{
+}
+@media (max-width:480px){
+.grid2{
         grid-template-columns:1fr;
         gap:10px;
       }
-
-      .grid7{
+.grid7{
         grid-template-columns:repeat(2,minmax(0,1fr));
         gap:8px;
       }
-
-      input,
+input,
       textarea,
       select{
         font-size:16px;
       }
-
-      .calendar-detail-card{
+.calendar-detail-card{
         margin-top:12px;
         box-shadow:inset 0 1px 0 rgba(255,255,255,.68);
       }
-
-      .calendar-progress-list{
+.calendar-progress-list{
         gap:8px;
       }
-
-      .calendar-progress-item{
+.calendar-progress-item{
         border-radius:16px;
         padding:11px 12px;
         background:rgba(248,250,252,.88);
       }
-
-      .calendar-progress-name{
+.calendar-progress-name{
         line-height:1.38;
       }
-
-      .calendar-progress-badges{
+.calendar-progress-badges{
         gap:6px;
       }
-
-      .training-capture-card-stack{
+.training-capture-card-stack{
         gap:8px;
       }
-
-      .training-capture-card-message,
+.training-capture-card-message,
       .training-capture-recent-text{
         line-height:1.5;
       }
-
-      .mini-grid{
+.mini-grid{
         grid-template-columns:repeat(2,minmax(0,1fr));
         gap:8px;
       }
-    }
-
-    @media (max-width:360px){
-      .card{
-        padding:14px 12px;
-      }
-
-      .hero h1{
-        font-size:23px;
-      }
-
-      .stats{
-        grid-template-columns:1fr;
-      }
-
-      #planContainer .day-panel > .badge{
-        white-space:normal;
-      }
-
-      .day-item{
-        font-size:14px;
-      }
-    }
+}
+#aiCoachPanelModal{padding:clamp(8px,3vw,20px)!important;overscroll-behavior:contain}
+#aiCoachPanelModal .ai-coach-panel-card{
+  --muted:#5e697e;--night:#263244;--pale:#edf1f5;
+  flex-direction:column;isolation:isolate;color:#172137;gap:12px;
+  height:min(780px,88dvh);max-height:calc(100dvh - 28px)!important;
+  border:1px solid #ffffffda;background:#fafbfded!important;
+  padding:clamp(14px,3vw,22px)!important;font-size:14px;
+}
+#aiCoachPanelModal [hidden]{display:none!important}
+.cp-head,.cp-row,.cp-head>div,.cp-actions,.cp-set-row{display:flex;align-items:center;gap:8px}
+.cp-head,.cp-row{justify-content:space-between}
+.cp-head,.cp-nav,#coachHints,#coachFocus{flex-shrink:0}
+.cp-head>div{min-width:0}
+.cp-head b{font-size:20px;letter-spacing:-.4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cp-head span,.cp-row span,.cp-box small,.cp-stack>small,#coachFocus small,.cp-empty{font-size:12px;color:var(--muted);line-height:1.6}
+.cp-head span{flex:none}
+#aiCoachPanelModal #closeAiCoachPanelBtn{margin:0!important;width:38px!important;height:38px;min-height:38px;display:grid;place-items:center;padding:0;background:#eef1f5;color:var(--night);flex:none}
+.cp-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:4px;background:#e9edf2;border-radius:36px;box-shadow:var(--glass-rim)}
+#aiCoachPanelModal .cp-nav button{font-size:14px;font-weight:600;min-height:40px;background:transparent;transition:transform .12s;padding:7px 5px;border:none;box-shadow:none;color:var(--muted)}
+#aiCoachPanelModal .cp-nav button[aria-pressed=true]{background:var(--dark-glass-surface);color:white;box-shadow:0 2px 5px #1f334432,inset 0 1px #ffffff57}
+#coachFocus{padding:0 5px;min-width:0}
+#coachFocus small{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;margin-top:7px}
+.cp-track{display:flex;background:#dfe5ec;overflow:hidden;height:5px;border-radius:10px;margin-top:7px}
+.cp-track i{background:#3c827d;border-radius:10px}
+.cp-track i+i{background:#95bdb7}
+#aiCoachPanelModal .ai-coach-chat-box{margin:0;padding:0;border:none;box-shadow:none;background:transparent}
+#aiCoachPanelModal .character-chat-log{background:#f0f3f7bc;border:1px solid #dde3eb;display:flex;flex-direction:column;gap:12px;min-height:0!important;overflow:auto;overscroll-behavior:contain}
+#aiCoachPanelModal .character-chat-msg{margin:0;max-width:91%;flex-shrink:0;overflow-wrap:anywhere;white-space:pre-wrap;font-size:14px;line-height:1.65;padding:10px 14px}
+#aiCoachPanelModal .character-chat-msg.assistant{background:white;border:1px solid #e4e9ef;color:#1b2c42;align-self:flex-start}
+#aiCoachPanelModal .character-chat-msg.user{background:var(--night);color:white;align-self:flex-end}
+#aiCoachPanelModal #aiCoachChatComposer{margin:0;padding:0;background:transparent}
+#aiCoachPanelModal #characterChatInput{font-size:16px}
+#coachHints.character-chat-actions{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:transparent;padding:0}
+#aiCoachPanelModal #coachHints[hidden]{display:none}
+#aiCoachPanelModal #coachHints button,.cp-set-row button,.cp-memo button{font-size:12px;min-height:36px;line-height:1.3;padding:6px 4px;white-space:nowrap}
+#aiCoachPanelModal #coachHints button{min-height:44px}
+#aiCoachPanelModal #aiCoachPanelContent{overscroll-behavior:contain;overflow:auto;min-width:0;margin:0;padding:1px 1px 8px;scrollbar-width:thin}
+.cp-stack,.cp-box form{display:grid;gap:12px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.cp-box{min-width:0;padding:16px;background:#fff;border:1px solid #dfe5ed;border-radius:20px;box-shadow:0 2px 5px #1d334407;overflow-wrap:anywhere;flex-shrink:0}
+.cp-box h3,.cp-box h4{margin:0 0 10px;font-size:15px;line-height:1.4}
+.cp-box p{font-size:14px;line-height:1.65;margin:5px 0 10px;white-space:pre-wrap}
+.cp-box h4{font-size:13px;margin:14px 0 2px;color:#407974}
+.cp-box .cp-row+.cp-row,.cp-box .cp-track+.cp-row,.cp-box small+.cp-row{margin-top:10px}
+.cp-row{font-variant-numeric:tabular-nums;line-height:1.6}
+.cp-row b{font-size:13px}
+.cp-row span{font-size:13px}
+.cp-actions,.cp-set-row{flex-wrap:wrap}
+.cp-set-row{margin-top:10px}
+#aiCoachPanelModal .cp-actions button,#aiCoachPanelModal .cp-set-row button{flex:1 0 auto;min-height:38px;line-height:1.3;padding:8px 12px;font-size:13px}
+.cp-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:14px 0 10px}
+.cp-metrics div{display:grid;gap:4px;border-radius:14px;background:var(--pale);padding:10px;text-align:center}
+.cp-metrics span{font-size:12px;color:var(--muted)}
+.cp-metrics strong{font-size:clamp(19px,5.4vw,25px);letter-spacing:-.6px;font-variant-numeric:tabular-nums}
+.cp-stack label{display:grid;gap:6px;font-weight:600;color:#475569;font-size:13px}
+.cp-stack select,.cp-stack input,.cp-stack textarea{padding:10px 13px;box-sizing:border-box;background:#f4f6f9;color:#172137;min-width:0;min-height:44px;border-radius:15px;border:1px solid #dce3ea;font-size:16px;width:100%}
+.cp-trend{display:flex;align-items:end;gap:6px;height:58px;margin:16px 0}
+.cp-trend span{background:#aac6c2;flex:1;border-radius:5px;max-width:34px}
+.cp-trend span:last-child{background:#35776e}
+.cp-table{margin-top:14px}
+.cp-table div{display:grid;grid-template-columns:.9fr 1fr 1.1fr 1.3fr;align-items:center;gap:4px;line-height:2.3;font-size:12px;border-top:1px solid #ecf0f4;font-variant-numeric:tabular-nums}
+.cp-table div>*:last-child{text-align:right}
+.cp-memo{margin-top:12px;background:#f2f5f8;border-radius:16px;padding:12px}
+.cp-box form{margin-top:14px}
+.cp-empty{padding:16px;text-align:center}
+#coachSaved{font-size:13px;color:#35776e}
+@media(max-height:590px){
+#aiCoachPanelModal .ai-coach-panel-card{gap:6px;height:calc(100dvh - 28px)}
+#aiCoachPanelModal #coachFocus,#aiCoachPanelModal #coachHints{display:none}
+}
+#aiCoachPanelModal #characterChatInput{overflow-y:auto!important;max-height:96px!important}
 

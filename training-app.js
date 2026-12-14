@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.14-coach";
+    const APP_VERSION = "v2026.12.14-insights";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -81,7 +81,6 @@
     const FORM_KEY = "gain-tracker-form";
     const HISTORY_KEY = "gain-tracker-history";
 
-    const PAGE_BG_KEY = "gain-page-bg-data";
     const COUNTER_KEY = "portable-counter-value";
     const TIMER_REMAINING_KEY = "portable-timer-remaining-ms";
     const TIMER_INITIAL_KEY = "portable-timer-initial-ms";
@@ -4460,7 +4459,10 @@
       const setToBottom = () => {
         const nextLog = $("characterChatLog");
         if(!nextLog) return;
-        nextLog.scrollTop = nextLog.scrollHeight || 0;
+        const preview=nextLog.querySelector?.(".cp-preview");
+        nextLog.scrollTop=preview && preview.offsetHeight>nextLog.clientHeight
+          ? nextLog.scrollTop+preview.getBoundingClientRect().top-nextLog.getBoundingClientRect().top
+          : nextLog.scrollHeight||0;
       };
 
       setToBottom();
@@ -5148,7 +5150,7 @@
       };
       const message = cleanAiDisplayText(feedback.message || feedback.coach_message || feedback.recovery || "已经超过 1 点半了，该睡觉了。训练和增肌都要靠恢复，手机放下，明天再练。");
       feedback.message = message;
-      showCoachBubble(message, feedback.priority || "high", feedback.durationMs || 7000, { force:true });
+      showCoachBubble(message, feedback.priority || "high", feedback.durationMs || 7000);
       saveAiFeedback(feedback, {
         task:"late_night_sleep_reminder",
         date:payload.date,
@@ -5161,6 +5163,8 @@
     async function maybeTriggerLateNightSleepReminder(date = new Date()){
       if(lateNightSleepReminderRunning) return false;
       if(!isLateNightSleepReminderTime(date)) return false;
+      const settings=getAiSettings();
+      if(document.hidden||!settings.enabled||settings.quietMode||!settings.bubbleEnabled||!settings.deskPetEnabled) return false;
       const reminderKey = getLateNightSleepReminderDateKey(date);
       if(localStorage.getItem(LATE_NIGHT_SLEEP_REMINDER_KEY) === reminderKey) return false;
 
@@ -9189,7 +9193,8 @@
 
     function buildCharacterChatMessageHtml(item){
       const roleClass = item.role === "user" ? "user" : "assistant";
-      return `<div class="character-chat-msg ${roleClass}">${escapeHtml(item.content || "")}</div>`;
+      const receipt=item.receipt && item.role==="assistant" ? `<div data-coach-receipt="${escapeHtml(item.receipt)}"></div>` : "";
+      return `<div class="character-chat-msg ${roleClass}">${escapeHtml(item.content || "")}${receipt}</div>`;
     }
 
     function buildCharacterChatLogHtml(active, history = []){
@@ -9210,6 +9215,7 @@
       const history = getCharacterChatHistory();
       log.innerHTML = buildCharacterChatLogHtml(active || defaultCoach, history);
       log.classList.remove("character-chat-empty");
+      window.CoachPanel?.redraw();
       scrollCharacterChatToLatest();
     }
 
@@ -9418,7 +9424,7 @@
         async send({ settings, message, history, coachTask, card, trainingContext, protocol, messages, maxOutputTokens, recordProtocolPrompt, trainingContextPrompt, signal } = {}){
           const controller = signal ? null : new AbortController();
           const requestSignal = signal || controller.signal;
-          const timeout = controller ? setTimeout(() => controller.abort(), 25000) : null;
+          const timeout = controller ? setTimeout(() => controller.abort(), ["review","correction"].includes(coachTask)?60000:25000) : null;
           try{
             let res;
             if(settings.apiMode === "proxy"){
@@ -9482,7 +9488,8 @@
 
       const activeProtocol = getActiveRecordProtocol();
       const characterTrainingIntent = classifyCharacterTrainingIntent(userText);
-      const chatHistory = getCharacterChatHistory().slice(-12);
+      const chatHistory = getCharacterChatHistory().filter(item=>!item.localMemo &&
+        !(item.role==="user"&&window.CoachEngine?.memoryText(item.content))).slice(-12);
       const priorHistory = chatHistory.filter((item, index) => !(
         index === chatHistory.length - 1 &&
         item &&
@@ -10021,7 +10028,11 @@
         visibleWeekDates,
         now
       };
-      const originalCandidates = Array.isArray(coachResult.record_candidates) ? coachResult.record_candidates : [];
+      const proposed = Array.isArray(coachResult.record_candidates) ? coachResult.record_candidates : [];
+      const library = proposed.length && window.CoachEngine ? getExerciseLibrary() : null;
+      const originalCandidates = library
+        ? proposed.filter(c=>c&&window.CoachEngine.supported(c,userText,library,context.todayIso))
+        : proposed;
       const useProtocolLocalFallback = shouldUseRecordProtocolLocalFallback(userText, coachResult, originalCandidates);
       const fallbackEnvelope = useProtocolLocalFallback
         ? buildRecordProtocolLocalFallbackEnvelope(userText, {
@@ -10220,18 +10231,19 @@
       const text = String(input?.value || "").trim();
       if(!text) return;
       const history = getCharacterChatHistory();
-      setCharacterChatHistory([...history, { role:"user", content:text, at:new Date().toISOString() }]);
+      const localMemo=!!window.CoachEngine?.memoryText(text);
+      setCharacterChatHistory([...history, { role:"user", content:localMemo?"更新教练记忆":text, ...(localMemo?{localMemo:true}:{}), at:new Date().toISOString() }]);
       const characterTrainingIntent = classifyCharacterTrainingIntent(text);
-      if(characterTrainingIntent.action === "start_training_session"){
+      if(!localMemo && characterTrainingIntent.action === "start_training_session"){
         startTrainingSession(getTodayTrainingSessionDayIndex());
-      }else if(characterTrainingIntent.action === "finish_training_session"){
+      }else if(!localMemo && characterTrainingIntent.action === "finish_training_session"){
         finishTrainingSession({ save:true });
-      }else if(characterTrainingIntent.action === "discard_training_session"){
+      }else if(!localMemo && characterTrainingIntent.action === "discard_training_session"){
         finishTrainingSession({ save:false });
       }
       if(input) input.value = "";
       if(btn) btn.disabled = true;
-      const pendingPlanReply = handlePendingPlanReconciliationChatReply(text);
+      const pendingPlanReply = localMemo ? null : handlePendingPlanReconciliationChatReply(text);
       if(pendingPlanReply?.handled){
         setRecordProtocolLastDebug({
           rawModelOutput:"",
@@ -10252,7 +10264,7 @@
         return;
       }
       let route;
-      if(window.CoachRuntime && !["start_training_session","finish_training_session","discard_training_session"].includes(characterTrainingIntent.action)){
+      if(window.CoachRuntime && (localMemo||!["start_training_session","finish_training_session","discard_training_session"].includes(characterTrainingIntent.action))){
         try{
           route=await window.CoachRuntime.route(text);
           if(route?.reply){
@@ -11767,20 +11779,10 @@
     }
 
     function applyPageBackground(dataUrl){
-      const layer = $("pageBgLayer");
       const value = String(dataUrl || "").trim();
-      const bgValue = value ? `url("${value}")` : "none";
-      if(layer){
-        layer.style.backgroundImage = bgValue;
-      }
-      document.body.style.backgroundImage = "none";
-      if(value){
-        localStorage.setItem(PAGE_BG_KEY, value);
-        document.body.classList.add("has-custom-bg");
-      }else{
-        localStorage.removeItem(PAGE_BG_KEY);
-        document.body.classList.remove("has-custom-bg");
-      }
+      paintPageBackground(value);
+      if(value) localStorage.setItem(PAGE_BG_KEY,value);
+      else localStorage.removeItem(PAGE_BG_KEY);
       updateBackgroundStatus();
     }
 
@@ -16615,20 +16617,18 @@
         }
         if(composer) composer.style.display = "block";
       }
-      const chatBtn = $("aiPanelChatBtn");
-      if(chatBtn) chatBtn.className = showHistory ? "btn-outline" : "btn";
-      const historyBtn = $("aiPanelHistoryBtn");
-      if(historyBtn) historyBtn.className = showHistory ? "btn" : "btn-outline";
       modal.style.display = "flex";
+      window.CoachPanel?.show(showHistory?"history":"chat");
       if(!showHistory){
         scrollCharacterChatToLatest();
       }
-      if(options.focusChat){
+      if(options.focusChat && !window.CoachPanel){
         setTimeout(() => $("characterChatInput")?.focus(), 60);
       }
     }
 
     function closeAiCoachPanel(){
+      window.CoachPanel?.close();
       const modal = $("aiCoachPanelModal");
       if(modal) modal.style.display = "none";
     }
@@ -16699,8 +16699,6 @@
         openAiCoachPanel(false, { focusChat:true });
       };
       if($("closeAiCoachPanelBtn")) $("closeAiCoachPanelBtn").onclick = closeAiCoachPanel;
-      if($("aiPanelChatBtn")) $("aiPanelChatBtn").onclick = () => openAiCoachPanel(false, { focusChat:true });
-      if($("aiPanelHistoryBtn")) $("aiPanelHistoryBtn").onclick = () => openAiCoachPanel(true);
       const modal = $("aiCoachPanelModal");
       if(modal) modal.onclick = (e) => { if(e.target === modal) closeAiCoachPanel(); };
     }
@@ -16807,10 +16805,6 @@
       if($("deleteHistoryFromModalBtn")) $("deleteHistoryFromModalBtn").onclick = deleteActiveHistoryEntry;
       const modal = $("historyRecordModal");
       if(modal) modal.onclick = (e) => { if(e.target === modal) closeHistoryRecordModal(); };
-    }
-
-    function isStandaloneMode(){
-      return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
     }
 
     // Bind app controls after the feature shell is present.
@@ -16931,10 +16925,6 @@
       initPortableTools();
       if($("appVersionText")){
         $("appVersionText").textContent = `当前版本：${APP_VERSION}`;
-      }
-
-      if(isStandaloneMode()){
-        document.body.classList.add("standalone");
       }
 
       // Day snapshots and queued record actions use the same catalogue as later actions.

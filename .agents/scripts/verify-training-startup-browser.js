@@ -17,10 +17,11 @@ async function verifyLayout(browser){
           if(!e.hadRecentInput) window.shifts.push(e.value);
         })).observe({type:"layout-shift",buffered:true});
       });
-      await context.route("**/training-app.js?*",async route=>{await gate;await route.continue();});
+      await context.route(/\/(?:training-app\.js|[^/]+\.css)\?/,async route=>{await gate;await route.continue();});
+      if(width===390)await context.addInitScript(()=>Object.defineProperty(navigator,"standalone",{value:true}));
       const page = await context.newPage();
       await page.goto(base,{waitUntil:"domcontentloaded"});
-      const boxes = () => page.evaluate(()=>["#weeklyScheduleCard","#dayTabs",".day-panel.active .day-row",".day-panel.active .check-btn",".tabs"].flatMap(sel=>{
+      const boxes = () => page.evaluate(()=>["#weeklyScheduleCard","#dayTabs",".day-panel.active .day-row",".day-panel.active .check-btn",".day-panel.active .te-record-open",".tabs"].flatMap(sel=>{
         const {x,y,width,height}=document.querySelector(sel).getBoundingClientRect();
         return [x,y,width,height];
       }));

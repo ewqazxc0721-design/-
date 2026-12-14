@@ -1,3 +1,4 @@
+const PAGE_BG_KEY = "gain-page-bg-data";
 const PLAN_TEMPLATE_KEY = "gain-plan-template";
 const EXERCISE_LIBRARY_FILE = "训练动作库/actions.json";
 
@@ -433,7 +434,17 @@ function renderPlanDay(d, dayIndex, model){
 }
 
 // Browsing the local plan needs no catalogue, cloud connection, or editor.
+function paintPageBackground(value){
+  const layer = $("pageBgLayer");
+  if(layer) layer.style.backgroundImage = value ? `url("${value}")` : "none";
+  document.body.classList.toggle("has-custom-bg",!!value);
+}
+
 function startTrainingPlanPreview(){
+  if(window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone === true){
+    document.body.classList.add("standalone");
+  }
+  paintPageBackground(localStorage.getItem(PAGE_BG_KEY));
   const tabs = $("dayTabs");
   const container = $("planContainer");
   if(!tabs || !container) return;
@@ -522,7 +533,7 @@ function startTrainingPlanPreview(){
 }
 
 async function loadTrainingRuntime(){
-  const { scripts } = JSON.parse($("trainingRuntimeAssets").textContent);
+  const { scripts, styles } = JSON.parse($("trainingRuntimeAssets").textContent);
   const libraryRequest = fetch(EXERCISE_LIBRARY_FILE, { cache:"no-cache" }).catch(() => null);
   function load(element, url){
     return new Promise((resolve, reject) => {
@@ -531,23 +542,25 @@ async function loadTrainingRuntime(){
       document.head.appendChild(element);
     });
   }
+  const stylesReady = styles.map(url => {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = url;
+    return load(link,url);
+  });
   const scriptsReady = scripts.map(url => {
     const script = document.createElement("script");
     script.async = false;
     script.src = url;
     return load(script, url);
   });
-  await Promise.all(scriptsReady);
+  await Promise.all([...scriptsReady,...stylesReady]);
   await startTrainingApp(libraryRequest);
 }
 
 if(typeof window === "object" && document.body?.dataset?.trainingStarting !== undefined){
   startTrainingPlanPreview();
-  let runtimeStarted = false;
   const start = () => {
-    if(runtimeStarted) return;
-    runtimeStarted = true;
-    clearTimeout(fallback);
     loadTrainingRuntime().catch(error => {
       console.error("训练应用加载失败", error);
       const status = $("trainingStartupStatus");
@@ -555,16 +568,10 @@ if(typeof window === "object" && document.body?.dataset?.trainingStarting !== un
       status.hidden = false;
     });
   };
-  const afterDocument = () => {
-    // A background tab may suspend animation frames while a timer or PWA is restoring.
-    fallback = setTimeout(start, 250);
-    requestAnimationFrame(() => requestAnimationFrame(start));
-  };
-  let fallback;
   if(document.readyState === "loading"){
-    document.addEventListener("DOMContentLoaded", afterDocument, { once:true });
+    document.addEventListener("DOMContentLoaded", start, { once:true });
   }else{
-    afterDocument();
+    start();
   }
 }
 

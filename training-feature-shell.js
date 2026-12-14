@@ -359,17 +359,22 @@ document.body.insertAdjacentHTML("beforeend", String.raw`
 
   <div id="aiCoachPanelModal" class="ai-coach-panel-modal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:998;align-items:center;justify-content:center;padding:20px;">
     <div id="trainingCaptureToastStack" class="training-capture-toast-stack" aria-live="polite"></div>
-    <div class="ai-coach-panel-card" style="width:min(520px,100%);max-height:min(80vh,760px);overflow:auto;background:rgba(255,255,255,.94);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);border-radius:24px;padding:22px;box-shadow:0 20px 50px rgba(15,23,42,.2);">
+    <div class="ai-coach-panel-card" role="dialog" aria-modal="true" aria-labelledby="coachTitle" style="width:min(520px,100%);max-height:min(80vh,760px);overflow:auto;background:rgba(255,255,255,.94);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);border-radius:24px;padding:22px;box-shadow:0 20px 50px rgba(15,23,42,.2);">
+      <header class="cp-head">
+        <div><b id="coachTitle">AI 教练</b><span id="coachSubtitle">训练助手</span></div>
+        <button id="closeAiCoachPanelBtn" aria-label="关闭教练" type="button"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button>
+      </header>
+      <div class="cp-nav" role="group" aria-label="教练功能">
+        <button type="button" data-mode="chat" id="aiPanelChatBtn" aria-pressed="true">聊天</button>
+        <button type="button" data-mode="analytics" aria-pressed="false">分析</button>
+        <button type="button" data-mode="memory" aria-pressed="false">记忆</button>
+      </div>
+      <div id="coachFocus"></div>
       <div id="aiCoachPanelContent"></div>
       <div id="aiCoachChatBox" class="ai-coach-chat-box">
-        <div class="ai-coach-chat-title">角色聊天</div>
         <div class="character-chat-log" id="characterChatLog"></div>
       </div>
-      <div class="btns ai-coach-panel-actions character-chat-actions">
-        <button id="aiPanelChatBtn" class="btn-outline" type="button">角色聊天</button>
-        <button id="aiPanelHistoryBtn" class="btn-outline" type="button">查看反馈历史</button>
-      </div>
-      <button id="closeAiCoachPanelBtn" class="btn full" type="button">关闭</button>
+      <div id="coachHints" class="character-chat-actions" role="group" aria-label="训练快捷操作"></div>
       <div id="aiCoachChatComposer" class="character-chat-composer">
         <div class="character-chat-input-row">
           <textarea id="characterChatInput" placeholder="输入要对当前角色说的话" rows="1"></textarea>
