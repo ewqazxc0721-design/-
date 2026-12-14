@@ -1,4 +1,4 @@
-const CACHE_NAME = "gain-tracker-pwa-v49-plan-auto-log";
+const CACHE_NAME = "gain-tracker-pwa-v50-record-sync";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CORE_ASSETS = [
   "./index.html",
@@ -8,13 +8,13 @@ const CORE_ASSETS = [
   "./training-app.css?v=11",
   "./index-liquid-glass-functional.html",
   "./training-feature-shell.js?v=8",
-  "./training-app.js?v=16",
+  "./training-app.js?v=17",
   "./coach-engine.js?v=4",
   "./coach-runtime.js?v=4",
   "./coach-panel.js?v=4",
-  "./training-core.js?v=20261110-sets2",
+  "./training-core.js?v=20261215-sync",
   "./training-records.js?v=1",
-  "./training-ui.js?v=11",
+  "./training-ui.js?v=12",
   "./exercise-media.js?v=2",
   "./训练动作库/media-manifest.json",
   "./plan-editor-ui.js?v=6",

@@ -137,7 +137,24 @@ body.has-custom-bg #pageBgLayer{
       z-index:1;
       max-width:720px;
       margin:0 auto;
-      padding:18px 14px 128px;
+      padding:calc(env(safe-area-inset-top,0px) + 18px) 14px 128px;
+    }
+/* Only the part of the page that scrolls under the top edge gets blurred. */
+body.has-page-scroll .wrap::after{
+      content:"";
+      position:fixed;
+      inset:0 0 auto;
+      height:calc(env(safe-area-inset-top,0px) + 30px);
+      pointer-events:none;
+      z-index:70;
+      -webkit-backdrop-filter:blur(9px);
+      backdrop-filter:blur(9px);
+      -webkit-mask-image:linear-gradient(to bottom,#000,transparent);
+      mask-image:linear-gradient(to bottom,#000,transparent);
+    }
+body:not(.has-page-scroll) .section > :is(.card,.view-switch):first-child{
+      -webkit-backdrop-filter:none;
+      backdrop-filter:none;
     }
 .card{
       position:relative;
@@ -313,7 +330,7 @@ body.standalone .wrap{
       }
 .wrap{
         max-width:430px;
-        padding:14px 10px max(118px, calc(env(safe-area-inset-bottom, 0px) + 110px));
+        padding:calc(env(safe-area-inset-top,0px) + 14px) 10px max(118px, calc(env(safe-area-inset-bottom, 0px) + 110px));
       }
 .card{
         padding:16px var(--mobile-card-pad-x);

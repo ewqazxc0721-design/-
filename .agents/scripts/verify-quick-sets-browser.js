@@ -9,16 +9,38 @@ return await (async()=>{
  template.days.forEach(d=>{d.items=['俯卧撑 3组 x 12次','平板支撑 2组 x 45秒','深蹲 4组 x 10次 + 仰卧卷腹 2组 x 15次'];d.focus='简单组数验证';});
  setPlanTemplate(template);setActivePlanDay(0);switchTab('plan',false);
  const date=getDateForPlanDayInCurrentWeek(getPlanDays()[0].day,0),stats=()=>TrainingCore.stats(getDailyLogs(),getExerciseLibrary());
+ click('#planMapNav [data-value="actual"]');
+ const verifyViews=n=>{
+   const chest=root=>document.querySelector(root+' .te-muscle-list [data-muscle="chest"] span:last-child')?.textContent||'';
+   const expected=n?n+'主':'';
+   check('actual chest groups '+n,chest('#te-plan-map')===expected);
+   switchTab('history',false);click('#historyNav [data-value="logs"]');
+   calendarCursor=parseDateKey(date);renderCalendar();click('[data-calendar-date="'+date+'"]');
+   check('daily log groups '+n,document.querySelector('#calendarDetail .mini-grid').textContent.includes('正式组：'+n+'组')&&document.querySelector('.calendar-progress-list').textContent.includes('实际 '+n+'组'));
+   click('#historyNav [data-value="stats"]');
+   check('history statistics and muscles '+n,Number(document.querySelectorAll('#te-statistics .te-metric strong')[1].textContent)===n&&chest('#te-statistics')===expected);
+   check('no deleted entries in the list '+n,document.querySelectorAll('#te-saved-entries [data-te="edit-entry"]').length===(n?1:0));
+   click('[data-te="day"][data-date="'+date+'"]');
+   check('date details '+n,n?document.querySelector('.te-record-row b')?.textContent===n+'组':!document.querySelector('.te-sheet-body [data-te="edit-entry"],.te-record-row'));
+   click('#te-overlay [data-te="close"]');switchTab('plan',false);
+ };
  click('[data-check="d0_i0"]');
+ verifyViews(3);
  check('check records the planned three groups immediately',getPlanChecks().d0_i0&&stats().groups===3,{groups:stats().groups,log:getDailyLogs()[date]});
  check('check saves directly without a draft or dialog',!getTrainingSession()&&document.getElementById('te-overlay').hidden);
  check('check records work sets without invented reps or duration',stats().reps===0&&stats().seconds===0&&getDailyLogs()[date].exerciseEntries.every(e=>e.sets.every(s=>s.phase==='work')));
  click('[data-check="d0_i0"]');check('unchecking removes the same groups from statistics',!getPlanChecks().d0_i0&&stats().groups===0);
+ verifyViews(0);
  click('[data-check="d0_i0"]');check('checking again restores three groups without duplicates',stats().groups===3);
  document.querySelector('#planContainer .day-panel.active .te-record-open').click();
  check('record opens only the bound exercise group count',document.querySelector('#te-overlay h2').textContent.includes('俯卧撑')&&document.querySelector('[data-quick-count]').value==='3'&&!document.querySelector('[data-field="phase"]')&&!document.querySelector('#te-picker-action'));
  const input=document.querySelector('[data-quick-count]');input.value='2';click('[data-te="save-quick-groups"]');
  check('saving two groups updates facts and unchecks an incomplete plan',stats().groups===2&&!getPlanChecks().d0_i0&&!getTrainingSession());
+ verifyViews(2);
+ for(const n of [5,0,2]){
+   click('[data-item="d0_i0"]');document.querySelector('[data-quick-count]').value=String(n);click('[data-te="save-quick-groups"]');
+   verifyViews(n);
+ }
  click('[data-check="d0_i0"]');check('checking after a partial record tops up only the missing group',stats().groups===3);
  click('[data-check="d0_i1"]');check('timed exercise records groups without inventing seconds',stats().groups===5&&stats().seconds===0);
  click('[data-check="d0_i2"]');check('compound plan records each action and its own planned groups',stats().groups===11&&getPlanChecks().d0_i2,getDailyLogs()[date].exerciseEntries);
@@ -42,6 +64,14 @@ return await (async()=>{
  removeDailyRecord(other);
  switchTab('history',false);click('[data-te="history-mode"][data-value="stats"]');
  check('statistics card reads the same checked groups',document.querySelectorAll('#te-statistics .te-metric strong')[1].textContent==='11');
+ click('#historyNav [data-value="logs"]');
+ check('compound daily detail includes both parts',document.querySelectorAll('.calendar-progress-item:last-child .calendar-progress-badges').length===2);
+ switchTab('plan',false);setActivePlanDay(0);
+ click('[data-item="d0_i2"]');document.querySelector('[data-quick-count="0"]').value='0';click('[data-te="save-quick-groups"]');
+ click('[data-item="d0_i2"]');check('zero part stays zero after reopening',document.querySelector('[data-quick-count="0"]').value==='0');
+ click('[data-te="save-quick-groups"]');check('no restored deleted groups',stats().groups===7);
+ click('#weeklyResetBtn');verifyViews(0);
+ click('[data-day-complete="0"]');check('recheck after reset',stats().groups===11);
  localStorage.setItem('gain-quick-sets-verification',JSON.stringify({results,date,groups:11}));
  return JSON.stringify(results);
 })();

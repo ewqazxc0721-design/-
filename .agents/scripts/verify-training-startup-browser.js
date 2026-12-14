@@ -57,7 +57,7 @@ async function verifyPreview(browser){
       }));
       localStorage.setItem("gain-plan-template", JSON.stringify({ days }));
       localStorage.setItem("gain-temp-daily-plan-overrides", JSON.stringify({
-        3:{ weekday:4, items:["平板支撑 2组 x 45秒"], focus:"本周的周四调整" }
+        3:{ weekday:4, items:["平板支撑 2组 x 45秒"], focus:"本周的周四调整",source:"visual_plan_editor",message:"网页内编辑" }
       }));
       localStorage.setItem("gain-plan-checks", JSON.stringify({ d0_i0:true }));
       localStorage.setItem("active-plan-day","0");
@@ -80,6 +80,8 @@ async function verifyPreview(browser){
       assert.equal(await page.locator(".day-panel.active .check-btn").textContent(), "✓");
       await page.locator('[data-plan-tab="3"]').click();
       assert.match(await page.locator(".day-panel.active").textContent(), /本周的周四调整/);
+      assert.doesNotMatch(await page.locator(".day-panel.active").textContent(),/网页内编辑|正在使用本周单日调整/);
+      assert.equal(await page.locator('[data-clear-temp-plan="3"]').count(),1);
       await page.locator(".day-panel.active .check-btn").click();
       assert.equal(await page.locator("#trainingStartupStatus").isVisible(), true);
       assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("gain-plan-checks")).d3_i0), undefined);
@@ -88,6 +90,7 @@ async function verifyPreview(browser){
     }
     await page.waitForSelector("body:not([data-training-starting])");
     assert.equal(await page.locator(".day-panel.active .check-btn").textContent(), "✓");
+    assert.doesNotMatch(await page.locator(".day-panel.active").textContent(),/网页内编辑|正在使用本周单日调整/);
     assert.equal(await page.evaluate(() => activePlanDay), 3);
     assert.equal(await page.evaluate(() => {
       const date = getDateForPlanDayInCurrentWeek("周四", 3);

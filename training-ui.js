@@ -237,8 +237,9 @@
       const matches=lib().filter(a=>a.exerciseType!=='choice').flatMap(a=>[a.displayName,...C.list(a.aliases)].filter(Boolean).map(name=>({a,name}))).filter(x=>segment.includes(x.name)).sort((a,b)=>b.name.length-a.name.length);
       const action=matches[0]?.a||getExerciseActionForPlanItem(segment),dose=parsePlanItemTrainingDose(part);
       const groups=Number(dose.plannedSets)||Number(parsePlanItemTrainingDose(text).plannedSets)||1;
-      const recorded=C.list(log.exerciseEntries).filter(e=>e.planItemId===p.itemId&&e.exerciseKey===action.exerciseKey).reduce((n,e)=>n+C.projection(e).groups,0);
-      if(!specs.some(s=>s.action.exerciseKey===action.exerciseKey))specs.push({action,plannedGroups:groups,count:recorded||groups,recorded});
+      const entries=C.list(log.exerciseEntries).filter(e=>e.planItemId===p.itemId&&e.exerciseKey===action.exerciseKey);
+      const recorded=entries.reduce((n,e)=>n+C.projection(e).groups,0);
+      if(!specs.some(s=>s.action.exerciseKey===action.exerciseKey))specs.push({action,plannedGroups:groups,count:entries.length?recorded:groups,recorded});
     }
     return {dayIndex,text,date,log,p,specs,alternatives};
   }
@@ -398,7 +399,7 @@
     log.exerciseEntries=C.mergeEntries(C.list(log.exerciseEntries),prepared);
     C.rebuildSetProgress(log);
     log.updatedAtIso=new Date().toISOString();logs[date]=log;
-    const planDates=prepared.some(e=>e.planItemId)&&recordWeekDates().includes(date)?[date]:[];
+    const planDates=prepared.some(e=>e.planItemId)?[date]:[];
     commitTrainingEntries(logs,extra,{planDates});return prepared;
   }
   function finishWithSets(session,options){
@@ -421,13 +422,38 @@
     const root=$('te-session-card');if(!root)return;const s=getTrainingSession();
     root.innerHTML=`<div class="te-head"><h2>${s?'继续本次训练':'逐组记录'}</h2><button class="btn-outline" data-te="add-exercise">添加动作</button></div>${s?`<p class="te-note">${esc(s.date||'')} · ${esc(s.dayName||'训练')} · 会话草稿</p><div class="te-session-items">${C.list(s.setEntries).map(e=>`<button class="btn-outline" data-te="draft-entry" data-id="${e.id}">${esc(e.displayNameSnapshot)} · ${C.projection(e).groups}组</button>`).join('')}</div><div class="te-toolbar"><button class="btn" data-te="finish">结束并保存</button><button class="btn-outline" data-te="discard">放弃会话草稿</button><button class="btn-outline" data-te="export-data">导出备份</button></div>`:''}`;
   }
+  // Tombstones must remain in storage for sync. Only show actionable rows in history.
+  function visibleEntries(log){
+    return C.list(log?.exerciseEntries).filter(e=>C.list(e.sets).some(s=>!s.deletedAt||s.conflictVersions));
+  }
   function renderSavedEntries(){
-    const root=$('te-saved-entries');if(!root)return;const logs=getDailyLogs(),dates=Object.keys(logs).filter(d=>C.list(logs[d].exerciseEntries).length).sort().reverse();
-    root.innerHTML='<h2>已保存的逐组记录</h2>'+ (dates.length?dates.map(date=>`<details><summary>${date} · ${C.list(logs[date].exerciseEntries).length}个动作</summary>${C.list(logs[date].exerciseEntries).map(e=>`<button class="btn-outline" data-te="edit-entry" data-date="${date}" data-id="${e.id}">${esc(e.displayNameSnapshot)} · ${C.projection(e).groups}正式组${e.reconciliationState==='needs_confirmation'?' · 计划待核对':''}${e.sets.some(s=>s.conflictVersions)?' · 同步冲突':''}</button>`).join('')}</details>`).join(''):'<div class="te-note">暂无逐组记录。</div>');
+    const root=$('te-saved-entries');if(!root)return;
+    const logs=getDailyLogs(),dates=Object.keys(logs).sort().reverse();
+    const html=dates.map(date=>{
+      const entries=visibleEntries(logs[date]);if(!entries.length)return '';
+      const buttons=entries.map(e=>`<button class="btn-outline" data-te="edit-entry" data-date="${date}" data-id="${esc(e.id)}">${esc(e.displayNameSnapshot)} · ${C.projection(e).groups}正式组${e.reconciliationState==='needs_confirmation'?' · 计划待核对':''}${e.sets.some(s=>s.conflictVersions)?' · 同步冲突':''}</button>`).join('');
+      return `<details><summary>${date} · ${entries.length}个动作</summary>${buttons}</details>`;
+    }).join('');
+    root.innerHTML='<h2>已保存的逐组记录</h2>'+(html||'<div class="te-note">暂无逐组记录。</div>');
   }
   function showDay(date){
     const log=getDailyLogs()[date],data=C.stats({[date]:log||{}},lib(),{from:date,to:date});
-    openSheet(`<h2>${date} 训练记录</h2>`,`${data.rows.map(r=>`<div class="te-record-row"><span>${esc(r.name)}${r.phase==='warmup'?' · 热身':''}</span><b>${r.reps??r.seconds??'量未详'}${r.reps!==null&&r.reps!==undefined?'次':r.seconds!==null&&r.seconds!==undefined?'秒':''}</b></div>`).join('')||'<div class="te-empty">当天没有已保存训练记录。</div>'}${C.list(log?.exerciseEntries).map(e=>`<button class="btn-outline full" data-te="edit-entry" data-date="${date}" data-id="${e.id}">编辑 ${esc(e.displayNameSnapshot)}</button>`).join('')}`,`<button class="btn-outline" data-te="close">关闭</button><button class="btn" data-te="day-add" data-date="${date}">补记动作</button>`);
+    const counts=new Map(),rows=[];
+    for(const r of data.rows){
+      const label=r.name+(r.phase==='warmup'?' · 热身':'');
+      if(r.source==='sets'&&r.reps==null&&r.seconds==null){
+        const key=JSON.stringify([r.entryId,r.phase]);
+        if(!counts.has(key)){
+          const row={label,groups:0};counts.set(key,row);rows.push(row);
+        }
+        counts.get(key).groups++;
+      }else{
+        rows.push({label,value:r.reps!=null?r.reps+'次':r.seconds!=null?r.seconds+'秒':r.groups?r.groups+'组':'量未详'});
+      }
+    }
+    const detail=rows.map(r=>`<div class="te-record-row"><span>${esc(r.label)}</span><b>${esc(r.value||r.groups+'组')}</b></div>`).join('');
+    const edit=visibleEntries(log).map(e=>`<button class="btn-outline full" data-te="edit-entry" data-date="${date}" data-id="${esc(e.id)}">编辑 ${esc(e.displayNameSnapshot)}</button>`).join('');
+    openSheet(`<h2>${date} 训练记录</h2>`,(detail||'<div class="te-empty">当天没有已保存训练记录。</div>')+edit,`<button class="btn-outline" data-te="close">关闭</button><button class="btn" data-te="day-add" data-date="${date}">补记动作</button>`);
   }
   function openSheet(head,body,foot){
     const overlay=$('te-overlay');if(!overlay)return;

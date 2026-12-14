@@ -77,7 +77,9 @@ Primary tests:
 
 ### daily-log-v2-and-calendar
 
-Plan checks, group edits and whole-day completion save directly to the selected weekday in the current week. The app projects completed rows and refreshes the daily and weekly summaries without changing tabs. Recovery reminders count toward completion without adding exercise sets.
+Plan checks, group edits and whole-day completion save directly to the selected weekday in the current week. The app projects completed rows and refreshes the daily and weekly summaries without changing tabs. Recovery reminders count toward completion without adding exercise sets. The daily log shows actual sets for each component of a plan row, including sets beyond its target. The total uses the same strength work sets as statistics and the actual muscle map. Deleted sets stay in storage for synchronization and are excluded from the visible list. Weekly reset retracts quick groups and check marks in the current week, preserving independent entries and other weeks.
+
+The top edge blur follows positive document scroll offsets on all four screens. The local preview and the interactive plan both omit the web editor notice while keeping the restore action for temporary plans.
 
 Daily logs store structured plan progress, AI capture records, notes, body metrics, feedback, and summaries. Calendar/detail views must read structured daily facts rather than legacy-only capture records.
 

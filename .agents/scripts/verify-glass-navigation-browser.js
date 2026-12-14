@@ -71,6 +71,15 @@ async function run(browser){
     await tab(name).tap();
     assert.equal(await page.locator(".section.active").getAttribute("id"), name);
     await layout();
+    for(const top of [0,80,0]){
+      await page.evaluate(y=>window.scrollTo({top:y,behavior:"instant"}),top);
+      await page.waitForFunction(y=>{
+        const edge=getComputedStyle(document.querySelector(".wrap"),"::after");
+        const scrolled=window.scrollY>0;
+        if(y&&document.documentElement.scrollHeight<=innerHeight)return !scrolled;
+        return scrolled===!!y&&(scrolled?edge.backdropFilter.includes("blur")&&edge.pointerEvents==="none":edge.content==="none");
+      },top);
+    }
     await shot(name);
   }
 

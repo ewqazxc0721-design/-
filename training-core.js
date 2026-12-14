@@ -222,6 +222,39 @@
     log.updatedAtIso=now;
     return log;
   }
+  // Show each part of a compound row separately. Only accepted sets advance the plan.
+  function planGroups(log,p){
+    const entries=list(log.exerciseEntries).filter(e=>e.planItemId===p.itemId);
+    return list(p.simpleSetTargets).map(target=>{
+      const matching=entries.filter(e=>e.exerciseKey===target.exerciseKey);
+      let actual=0,accepted=0;
+      for(const e of matching){
+        const groups=projection(e).groups;
+        actual+=groups;
+        if(e.reconciliationState==='accepted')accepted+=groups;
+      }
+      return {name:matching[0]?.displayNameSnapshot||p.snapshotDisplayName||target.exerciseKey,target:Number(target.groups)||1,actual,accepted};
+    });
+  }
+  function clearQuickGroups(log,now=new Date().toISOString()){
+    const changed=new Set();
+    for(const entry of list(log.exerciseEntries)){
+      if(!entry.planItemId)continue;
+      for(const set of list(entry.sets)){
+        if(set.deletedAt||set.phase==='warmup'||!['quick_groups','plan_check'].includes(set.source||entry.source))continue;
+        if(set.conflictVersions)throw Error('存在同步冲突，请先在历史记录中处理。');
+        if(set.status!=='completed')continue;
+        Object.assign(set,editSet(set,{deletedAt:now},now));
+        entry.updatedAt=now;
+        changed.add(entry.planItemId);
+      }
+    }
+    for(const p of list(log.planProgressItems)){
+      if(changed.has(p.itemId))p.updatedAt=p.groupRecordUpdatedAt=now;
+    }
+    if(changed.size)rebuildSetProgress(log);
+    return changed.size;
+  }
   function rebuildSetProgress(log){
     for(const p of list(log.planProgressItems)){
       if(!p.setRecordManaged)continue;
@@ -229,7 +262,7 @@
       let amount=Number(p.setRecordBaseAmount)||0;
       for(const e of entries){const x=projection(e);amount+=p.unit==='组'?x.groups:p.unit==='秒'?x.seconds:p.unit==='分钟'?x.seconds/60:x.reps;}
       if(list(p.simpleSetTargets).length){
-        const ratios=p.simpleSetTargets.map(target=>entries.filter(e=>e.exerciseKey===target.exerciseKey).reduce((n,e)=>n+projection(e).groups,0)/target.groups);
+        const ratios=planGroups(log,p).map(group=>group.accepted/group.target);
         amount=(Number(p.targetAmount)||1)*Math.min(...ratios);
       }
       p.completedAmount=Math.min(Number(p.targetAmount)||0,amount);
@@ -283,5 +316,5 @@
     storage.setItem(backupKey,JSON.stringify(data));
     if(!storage.getItem(backupKey))throw new Error('备份未能保存');return true;
   }
-  return {REGIONS,list,copy,uid,number,dayKey,range,validateSet,editSet,mergeSets,mergeEntries,activeSets,migrateLogs,observations,stats,projection,recordPlanGroups,rebuildSetProgress,projectWeek,persistBackup};
+  return {REGIONS,list,copy,uid,number,dayKey,range,validateSet,editSet,mergeSets,mergeEntries,activeSets,migrateLogs,observations,stats,projection,planGroups,recordPlanGroups,clearQuickGroups,rebuildSetProgress,projectWeek,persistBackup};
 });

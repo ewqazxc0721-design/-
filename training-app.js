@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.15-plan-auto-log";
+    const APP_VERSION = "v2026.12.15-record-sync";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -4891,10 +4891,10 @@
       return getPlanDays().map((day,index)=>week.dates[inferPlanWeekday(day,index)-1]);
     }
 
-    function commitTrainingEntries(logs,extra={},{planDates=[],noteChecks={}}={}){
+    function commitTrainingEntries(logs,extra={},{planDates=[],noteChecks={},resetChecks=false}={}){
       const core=window.TrainingCore;
       core.persistBackup(localStorage,Object.keys(localStorage));
-      const checks=getPlanChecks(),meta=getPlanCheckMeta();
+      const checks=resetChecks?{}:getPlanChecks(),meta=resetChecks?{}:getPlanCheckMeta();
       const week=recordWeekDates();
       core.projectWeek(logs,checks,meta,week);
       // Recovery reminders have a completion state but no exercise sets.
@@ -4911,17 +4911,24 @@
       // Use the projected checks in this transaction, before storage has been updated.
       for(const date of planDates){
         const index=week.indexOf(date),log=logs[date];
-        if(index<0||!log)throw Error("训练周已变化，请重新打开计划");
-        log.completedItems=log.allItems.filter((_,i)=>checks['d'+index+'_i'+i]);
-        log.completedCount=log.completedItems.length;
-        log.totalItems=log.allItems.length;
+        if(!log)throw Error("训练日志已变化，请重新打开计划");
+        // Historical edits already have their own progress. Never apply this week's checks to them.
+        if(index>=0&&Array.isArray(log.allItems)){
+          log.completedItems=log.allItems.filter((_,i)=>checks['d'+index+'_i'+i]);
+          log.completedCount=log.completedItems.length;
+          log.totalItems=log.allItems.length;
+        }
         log.updatedAt=now.toLocaleString("zh-CN");
         log.updatedAtIso=now.toISOString();
         log.aiDailySummary=generateAiDailySummaryForLog(log);
       }
       trainingRecords.run(()=>{
         trainingRecords.save({...extra,[DAILY_LOGS_KEY]:logs,[PLAN_CHECKS_KEY]:checks,[PLAN_CHECK_META_KEY]:meta});
-        if(planDates.length)refreshAiWeeklySummaryDraftForDate(planDates[0]);
+        if(planDates.length){
+          const date=planDates[0];
+          if(week.includes(date))refreshAiWeeklySummaryDraftForDate(date);
+          else trainingRecords.after("week:"+date,()=>generateAiWeeklySummaryDraft(parseDateKey(date)));
+        }
         trainingRecords.after("entries",()=>{
           appState.load();
           renderHistory();renderPlan();updateSummary();renderTrainingCaptureCards();
@@ -5433,13 +5440,19 @@
       };
     }
 
+    function currentProtocolRecords(log){
+      const linked=new Set(asArray(log.exerciseEntries).flatMap(entry=>entry.linkedFactIds||[]));
+      return (Array.isArray(log.records)?log.records:[]).filter(record=>
+        !record.revoked&&!record.deleted&&!record.deletedAt&&!linked.has(record.recordId)&&!linked.has(record.candidateId));
+    }
+
     function mergeRecordProtocolFacts(log = {}, facts = {}){
       const merged = {
         ...facts,
         planProgress:Array.isArray(facts.planProgress) ? facts.planProgress.slice() : [],
         extraTraining:Array.isArray(facts.extraTraining) ? facts.extraTraining.slice() : []
       };
-      (Array.isArray(log?.records) ? log.records : [])
+      currentProtocolRecords(log)
         .filter(record=>!record.planItemId||!merged.planProgress.some(p=>p.itemId===record.planItemId))
         .filter(record=>!record.extraEventId||!merged.extraTraining.some(e=>e.id===record.extraEventId))
         .map((record) => recordProtocolRecordToDailyFact(record, log))
@@ -5466,8 +5479,8 @@
     }
 
     function buildRecordProtocolCalendarRecords(log = {}){
-      return (Array.isArray(log?.records) ? log.records : [])
-        .filter((record) => !record.revoked && ["plan_progress", "extra_training"].includes(String(record.type || record.candidateType || "")))
+      return currentProtocolRecords(log)
+        .filter((record) => ["plan_progress", "extra_training"].includes(String(record.type || record.candidateType || "")))
         .map((record) => ({
           id:record.recordId || record.candidateId || "",
           summary:summarizeRecordProtocolDailyRecord(record),
@@ -5480,11 +5493,26 @@
       return mergeRecordProtocolFacts(log || {}, trainingCapture.collectDailyFacts(log || {}));
     }
 
+    function planProgressDescriptions(log,facts){
+      const groups=new Map();
+      for(const item of log.planProgressItems||[]){
+        const parts=window.TrainingCore?.planGroups?.(log,item)||[];
+        if(parts.length)groups.set(item.itemId,parts);
+      }
+      const descriptions=facts.planProgress.filter(p=>!groups.has(p.itemId))
+        .map(p=>`${p.displayName} ${p.completedAmount}/${p.targetAmount}${p.unit}`);
+      for(const parts of groups.values()){
+        for(const {name,actual,target} of parts)if(actual)descriptions.push(`${name} ${actual}/${target}组`);
+      }
+      return descriptions;
+    }
+
     function generateAiDailySummaryForLog(log){
       const facts = collectDailyFacts(log);
       const pieces = [];
-      if(facts.planProgress.length){
-        pieces.push(`计划进度：${facts.planProgress.map((item) => `${item.displayName} ${item.completedAmount}/${item.targetAmount}${item.unit}`).join("、")}`);
+      const progress=planProgressDescriptions(log,facts);
+      if(progress.length){
+        pieces.push(`计划进度：${progress.join("、")}`);
       }
       if(facts.extraTraining.length){
         pieces.push(`额外训练：${facts.extraTraining.map((item) => `${item.displayName} +${item.amount}${item.unit}`).join("、")}`);
@@ -5517,7 +5545,7 @@
         if(!log) return null;
         const facts = collectDailyFacts(log);
         const completedItems = Array.isArray(log.completedItems) ? log.completedItems.filter(Boolean) : [];
-        const planProgress = facts.planProgress.map((item) => `${item.displayName} ${item.completedAmount}/${item.targetAmount}${item.unit}`);
+        const planProgress = planProgressDescriptions(log,facts);
         const extraTraining = facts.extraTraining.map((item) => `${item.displayName} +${item.amount}${item.unit}`);
         const records = [...planProgress, ...extraTraining, ...facts.legacyCaptureRecords];
         const pieces = [];
@@ -12659,12 +12687,26 @@
     }
 
     function resetPlanChecks(){
-      domainPersistence.remove(PLAN_CHECKS_KEY);
-      domainPersistence.remove(PLAN_CHECK_META_KEY);
-      queueAutoSync("清空训练打卡");
-      renderPlan();
-      updateSummary();
-      alert("已清空全部训练打卡");
+      if(!confirm("清空本周的计划打卡和通过「记录组数」保存的组数？历史日志和统计会同步更新。其他周、独立补记、备注和身体数据会保留。"))return;
+      try{
+        const logs=getDailyLogs(),checks=getPlanChecks(),planDates=[];
+        const now=new Date().toISOString();
+        recordWeekDates().forEach((date,index)=>{
+          const log=logs[date];
+          if(!log)return;
+          const changed=window.TrainingCore.clearQuickGroups(log,now);
+          const prefix='d'+index+'_i';
+          if(!changed&&!Object.keys(checks).some(key=>key.startsWith(prefix)))return;
+          for(const item of log.planProgressItems||[]){
+            if(!checks[item.planCheckKey]||item.setRecordManaged||item.recordRevision)continue;
+            item.completedAmount=0;
+            item.status='active';
+            item.updatedAt=now;
+          }
+          planDates.push(date);
+        });
+        commitTrainingEntries(logs,{},{planDates,resetChecks:true});
+      }catch(error){alert("未清空打卡："+error.message);}
     }
 
     function renderPlan(){
@@ -13940,8 +13982,7 @@
       return { totalItems, completedItems, amountText };
     }
 
-    function renderCalendarPlanProgressList(log){
-      const progressItems = getCalendarPlanProgressItems(log);
+    function renderCalendarPlanProgressList(log,progressItems){
       if(!progressItems.length) return "<li>暂无记录</li>";
       return progressItems.map((item) => {
         const unit = item.unit || "项";
@@ -13950,14 +13991,22 @@
         const remaining = Math.max(0, target - completed);
         const isCompleted = target > 0 && completed >= target;
         const plannedText = [item.plannedRepsText, item.plannedDurationText].filter(Boolean).join(" · ");
+        const parts=window.TrainingCore?.planGroups?.(log,item)||[];
+        const badges=parts.map(({name,actual,target,accepted})=>{
+          const status=actual!==accepted?"计划待核对":actual>target?`超出 ${actual-target}组`:actual<target?`未完成 ${target-actual}组`:"已完成";
+          return `<div class="calendar-progress-badges">
+            <span class="calendar-progress-badge ${accepted>=target?"done":""}">${escapeHtml(name)} · 实际 ${actual}组 / 计划 ${target}组</span>
+            <span class="calendar-progress-badge ${accepted>=target?"done":"todo"}">${status}</span>
+          </div>`;
+        }).join("");
         return `
           <li class="calendar-progress-item ${isCompleted ? "completed" : ""}">
             <div class="calendar-progress-name">${escapeHtml(item.snapshotDisplayName || item.snapshotItemText || "训练动作")}</div>
             <div class="calendar-progress-meta">${escapeHtml(item.snapshotItemText || "")}${plannedText ? ` · ${escapeHtml(plannedText)}` : ""}</div>
-            <div class="calendar-progress-badges">
+            ${badges||`<div class="calendar-progress-badges">
               <span class="calendar-progress-badge ${isCompleted ? "done" : ""}">已完成 ${escapeHtml(`${formatCalendarProgressAmount(completed, "")}/${formatCalendarProgressAmount(target, unit)}`)}</span>
               <span class="calendar-progress-badge ${remaining ? "todo" : "done"}">未完成 ${escapeHtml(formatCalendarProgressAmount(remaining, unit))}</span>
-            </div>
+            </div>`}
           </li>
         `;
       }).join("");
@@ -13980,6 +14029,8 @@
 
       const progressItems = getCalendarPlanProgressItems(log);
       const progressSummary = getCalendarProgressSummary(progressItems);
+      const actual=log.exerciseEntries?.length&&window.TrainingCore?.stats
+        ? window.TrainingCore.stats({[selectedCalendarDate]:log},getExerciseLibrary()) : null;
       const aiCaptureRecords = (Array.isArray(log.aiCaptureRecords) ? log.aiCaptureRecords : []);
       const activeAiCaptureRecords = aiCaptureRecords
         .filter((record) => !record.revoked)
@@ -14000,20 +14051,21 @@
           </li>
         `)
       ].join("") || "<li>暂无自动捕捉记录</li>";
-      const aiDailySummary = log.aiDailySummary || generateAiDailySummaryForLog(log);
+      const aiDailySummary = actual&&!log.aiDailySummary?.userModified
+        ? generateAiDailySummaryForLog(log) : log.aiDailySummary || generateAiDailySummaryForLog(log);
 
       box.innerHTML = `
         <div style="font-weight:800;font-size:18px;">${escapeHtml(selectedCalendarDate)} · ${escapeHtml(log.planDay || "")}</div>
         <div class="help" style="margin-top:6px;">训练重点：${escapeHtml(log.focus || "-")}</div>
         ${log.isTemporaryPlan ? `<div class="softbox" style="margin-top:10px;">这一天记录的是单日调整计划。${escapeHtml(log.aiAdjustMessage || "")}</div>` : ""}
         <div class="mini-grid" style="margin-top:12px;">
-          <div class="mini">完成项：${escapeHtml(String(progressSummary.completedItems))}/${escapeHtml(String(progressSummary.totalItems || log.totalItems || 0))}</div>
-          <div class="mini">完成量：${escapeHtml(progressSummary.amountText || "-")}</div>
+          <div class="mini">完成项：${escapeHtml(String(log.completedCount??progressSummary.completedItems))}/${escapeHtml(String(log.totalItems||progressSummary.totalItems))}</div>
+          <div class="mini">${actual?`正式组：${actual.groups}组`:`完成量：${escapeHtml(progressSummary.amountText || "-")}`}</div>
           <div class="mini">云端：${escapeHtml(getDailyLogCloudStatus(log))}</div>
         </div>
 
         <div class="label">当天计划进度</div>
-        <ul class="calendar-items calendar-progress-list">${renderCalendarPlanProgressList(log)}</ul>
+        <ul class="calendar-items calendar-progress-list">${renderCalendarPlanProgressList(log,progressItems)}</ul>
 
         <div class="label">自动捕捉记录</div>
         <ul class="calendar-items">
@@ -14466,6 +14518,7 @@
       if(name === "record") window.TrainingEnhancements?.refreshSession();
       if(name === "plan") dayDock?.sync();
       mainDock?.sync({ animate });
+      syncTopBlur();
     }
 
     function copyText(text, successMessage = "已复制"){

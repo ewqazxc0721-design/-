@@ -27,6 +27,28 @@ test('editing count updates plan progress and completion tops up only missing gr
  let log=record(fresh(),2);assert.equal(stats(log).groups,2);assert.equal(log.planProgressItems[0].completedAmount,2);
  log=check(log);assert.equal(stats(log).groups,3);log=record(log,5);assert.equal(log.planProgressItems[0].setRecordExtraAmount,2);assert.equal(stats(check(log)).groups,5);
 });
+test('actual groups retain extra work and independent counts for compound exercises',()=>{
+ const targets=[...specs(5),{action:squat,plannedGroups:2,count:0}];
+ let log=C.recordPlanGroups(fresh(),'p',targets);
+ assert.deepEqual(C.planGroups(log,log.planProgressItems[0]).map(x=>[x.actual,x.target]),[[5,3],[0,2]]);
+ assert.equal(stats(log).groups,5);
+ assert.equal(log.completedCount,0);
+ log=C.recordPlanGroups(log,'p',targets.map(s=>({...s,count:0})));
+ assert.deepEqual(C.planGroups(log,log.planProgressItems[0]).map(x=>x.actual),[0,0]);
+ assert.equal(stats(log).trainingDays,0);
+});
+test('weekly reset retracts plan groups while retaining manual sets and deletion revisions',()=>{
+ const log=check(fresh()),original=C.copy(log);
+ log.exerciseEntries.push({id:'manual',exerciseKey:'squat',sets:[{id:'unrelated',status:'completed',reps:8}]});
+ assert.equal(C.clearQuickGroups(log),1);
+ assert.equal(C.clearQuickGroups(log),0);
+ log.exerciseEntries=C.mergeEntries(original.exerciseEntries,log.exerciseEntries);
+ C.rebuildSetProgress(log);
+ assert.equal(log.completedCount,0);
+ assert.equal(stats(log).groups,1);
+ assert.equal(stats(log).reps,8);
+ assert.equal(stats(log).muscles.chest.primary,0);
+});
 test('compound completion uses each action target instead of summing toward the first action',()=>{
  const spec=[...specs(3),{action:squat,plannedGroups:2,count:0}];
  let log=C.recordPlanGroups(fresh(),'p',spec);assert.equal(stats(log).groups,3);assert.equal(log.planProgressItems[0].status,'active');

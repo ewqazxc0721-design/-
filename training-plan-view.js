@@ -398,9 +398,9 @@ function renderPlanDay(d, dayIndex, model){
       </div>
     `;
   }).join("");
-  const tempNotice = d.isTemporary ? `
+  const tempNotice = d.isTemporary && d.source !== "visual_plan_editor" && d.temporaryMessage !== "网页内编辑" ? `
     <div class="softbox" style="margin-top:12px;">
-      ${d.source==='visual_plan_editor'?'正在使用本周单日调整':'正在使用 AI 临时调整计划'}：${escapeHtml(d.temporaryMessage || "本次调整会参与今天打卡、日历日志和本周记录，不覆盖周计划模板。")}
+      正在使用 AI 临时调整计划：${escapeHtml(d.temporaryMessage || "本次调整会参与今天打卡、日历日志和本周记录，不覆盖周计划模板。")}
     </div>
   ` : "";
   const restoreTempButton = d.isTemporary
@@ -439,7 +439,14 @@ function paintPageBackground(value){
   document.body.classList.toggle("has-custom-bg",!!value);
 }
 
+function syncTopBlur(){
+  document.body.classList.toggle("has-page-scroll",window.scrollY>0);
+}
+
 function startTrainingPlanPreview(){
+  syncTopBlur();
+  window.addEventListener("scroll",syncTopBlur,{passive:true});
+  window.addEventListener("pageshow",syncTopBlur);
   if(window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone === true){
     document.body.classList.add("standalone");
   }
