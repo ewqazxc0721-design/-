@@ -67,6 +67,19 @@ button:where(:not(.tab,.day-tab)){outline:1px solid currentColor;}
       --depth:0 2px 6px #0d214219;
       color:var(--text);
     }
+/* Each period field shares a baseline, including the two custom dates. */
+.te-period{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.te-period.custom{grid-template-columns:repeat(3,minmax(0,1fr))}
+.te-period label{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;font-size:13px}
+.te-period :is(input,select){width:100%;min-width:0;min-height:44px;margin:0;font-size:16px}
+@media(max-width:600px){
+  .te-period.custom{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .te-period.custom label:first-child{grid-column:1/-1}
+  .te-period input{padding:6px 4px;font-size:14px}
+}
+@media(max-width:359px){
+  .te-period.custom{grid-template-columns:minmax(0,1fr)}
+}
 .te-calendar button,.calendar-cell{
       --control-radius:14px;
       --depth:0 1px 2px #132b4909;

@@ -5,7 +5,7 @@
   const $=id=>document.getElementById(id),esc=escapeHtml;
   let planActual=false,rangeKind='week',customFrom='',customTo='',trendKey='',trendMetric='reps',editor=null,previousFocus=null;
   const equipmentNames={bodyweight:'徒手',dumbbell:'哑铃',barbell:'杠铃',band:'弹力带',bench:'训练凳',support:'稳固支撑','pull-up-bar':'单杠','parallel-bars':'双杠','parallel-pull-up-bar':'对握单杠',cable:'拉力器',machine:'器械',other:'其他'};
-  let muscleFilter='',equipmentFilter='',typeFilter='',pickerContext=null,blockContext=null;
+  let muscleFilter='',equipmentFilter='',typeFilter='';
   const lib=()=>getExerciseLibrary();
   const actionFor=key=>lib().find(a=>a.exerciseKey===key);
   const notify=message=>{if($('te-status'))$('te-status').textContent=message;else alert(message);};
@@ -177,7 +177,7 @@
     const root=$('te-statistics');if(!root||root.hidden||!$('history').classList.contains('active'))return;
     const period=C.range(rangeKind,new Date(),customFrom,customTo),data=C.stats(getDailyLogs(),lib(),period);
     const opts=[['week','本周'],['lastWeek','上周'],['month','本月'],['30','近30天'],['custom','自定义']];
-    root.innerHTML=`<div class="te-head"><h2>训练统计</h2><button class="btn-outline" data-te="export-data">导出训练备份</button></div><div class="te-toolbar"><label>范围 <select id="te-range">${opts.map(([v,n])=>`<option value="${v}" ${rangeKind===v?'selected':''}>${n}</option>`).join('')}</select></label>${rangeKind==='custom'?`<label>起始 <input id="te-from" type="date" value="${esc(customFrom)}"></label><label>截止 <input id="te-to" type="date" value="${esc(customTo)}"></label>`:''}</div>${period.from&&period.to&&period.from>period.to?'<div class="te-warning">起始日期不能晚于截止日期。</div>':''}<div class="te-note">${esc(period.from||'请选择起始日期')} — ${esc(period.to||'请选择截止日期')}</div><div class="te-metrics">${[[data.trainingDays,'力量训练天'],[data.groups,'正式组'],[data.reps,'实际总次数'],[data.seconds,'计时动作秒数']].map(([n,t])=>`<div class="te-metric"><strong>${n}</strong><span>${t}</span></div>`).join('')}</div><div class="te-note">逐组明细 ${data.detail} 条 · 旧记录 ${data.legacy} 条 · 恢复活动 ${data.recoveryDays} 天。勾选完成会记录计划组数，并同步肌肉分布；次数、时长和重量仅统计已填写的数据。历史旧勾选不自动补记。${data.unknown?` ${data.unknown} 条记录待分类。`:''}</div>${data.conflicts?`<div class="te-warning">有 ${data.conflicts} 组存在同步冲突，已暂时排除统计。请在下方已保存记录中选择保留的版本。</div>`:''}<h3 style="margin-top:22px">训练日历</h3>${calendarHTML(data,period)}<div class="te-note">绿色：力量训练；蓝色边框：恢复活动；灰色：无记录。</div><h3 style="margin-top:24px">肌肉分布</h3>${mapHTML(root,data)}<h3 style="margin-top:24px">动作进步</h3>${trendHTML(data)}<div class="te-note">仅统计已保存记录。</div>${localStorage.getItem('gain-training-v3-backup')?'<button class="btn-outline full" style="margin-top:12px" data-te="export-before">导出首次升级前备份</button>':''}`;
+    root.innerHTML=`<div class="te-head"><h2>训练统计</h2><button class="btn-outline" data-te="export-data">导出训练备份</button></div><div class="te-toolbar te-period${rangeKind==='custom'?' custom':''}"><label>范围 <select id="te-range">${opts.map(([v,n])=>`<option value="${v}" ${rangeKind===v?'selected':''}>${n}</option>`).join('')}</select></label>${rangeKind==='custom'?`<label>起始 <input id="te-from" type="date" value="${esc(customFrom)}"></label><label>截止 <input id="te-to" type="date" value="${esc(customTo)}"></label>`:''}</div>${period.from&&period.to&&period.from>period.to?'<div class="te-warning">起始日期不能晚于截止日期。</div>':''}<div class="te-note">${esc(period.from||'请选择起始日期')} — ${esc(period.to||'请选择截止日期')}</div><div class="te-metrics">${[[data.trainingDays,'力量训练天'],[data.groups,'正式组'],[data.reps,'实际总次数'],[data.seconds,'计时动作秒数']].map(([n,t])=>`<div class="te-metric"><strong>${n}</strong><span>${t}</span></div>`).join('')}</div><div class="te-note">逐组明细 ${data.detail} 条 · 旧记录 ${data.legacy} 条 · 恢复活动 ${data.recoveryDays} 天。勾选完成会记录计划组数，并同步肌肉分布；次数、时长和重量仅统计已填写的数据。历史旧勾选不自动补记。${data.unknown?` ${data.unknown} 条记录待分类。`:''}</div>${data.conflicts?`<div class="te-warning">有 ${data.conflicts} 组存在同步冲突，已暂时排除统计。请在下方已保存记录中选择保留的版本。</div>`:''}<h3 style="margin-top:22px">训练日历</h3>${calendarHTML(data,period)}<div class="te-note">绿色：力量训练；蓝色边框：恢复活动；灰色：无记录。</div><h3 style="margin-top:24px">肌肉分布</h3>${mapHTML(root,data)}<h3 style="margin-top:24px">动作进步</h3>${trendHTML(data)}<div class="te-note">仅统计已保存记录。</div>${localStorage.getItem('gain-training-v3-backup')?'<button class="btn-outline full" style="margin-top:12px" data-te="export-before">导出首次升级前备份</button>':''}`;
   }
   function calendarHTML(data,period){
     if(!period.from||!period.to||period.from>period.to)return '<div class="te-empty">请选择有效日期范围。</div>';
@@ -284,32 +284,34 @@
       if(!actions.some(a=>a.exerciseKey===resolved.exerciseKey))actions.push(resolved);
     }
     if(!actions.length)actions.push(getExerciseActionForPlanItem(text));
-    blockContext={dayIndex,text,actions};openBoundPlanAction(actions[0]);
+    openBoundPlanAction(actions[0],{dayIndex,text,actions});
   }
-  function openBoundPlanAction(action){
-    const {dayIndex,text}=blockContext,day=getPlanDays()[dayIndex],date=getDateForPlanDayInCurrentWeek(day.day,dayIndex);
+  function openBoundPlanAction(action,plan){
+    const {dayIndex,text}=plan,day=getPlanDays()[dayIndex],date=getDateForPlanDayInCurrentWeek(day.day,dayIndex);
     try{
       backup();
       const session=ensureSession(dayIndex,date),log=ensureDailyLogSnapshot(date),p=C.list(log?.planProgressItems).find(x=>x.snapshotItemText===text);
       let entry=session.setEntries.find(e=>e.planText===text&&e.exerciseKey===action.exerciseKey);
       if(!entry){entry=makeEntry(action,date);entry.planItemId=/[+＋]/.test(text)?null:p?.itemId||null;entry.planCheckKey=p?.planCheckKey||null;entry.planText=text;entry.planBlockDayIndex=dayIndex;entry.defaultPhase='work';entry.legacyChoice=(p?.completedAmount>0)?'pending':'additional';session.setEntries.push(entry);}
-      setTrainingSession(session);openEditor(entry,date,false);
+      setTrainingSession(session);openEditor(entry,date,false,plan);
     }catch(e){alert(e.message);}
   }
   function makeEntry(a,date){return {id:C.uid('entry'),exerciseKey:a.exerciseKey,displayNameSnapshot:a.displayName,exerciseRevision:'2026-11-07',date,mode:a.recordingMode||'reps',laterality:a.laterality||'bilateral',source:'manual',linkedFactIds:[],sets:[],reconciliationState:'pending',createdAt:new Date().toISOString()};}
-  function openPicker(date=C.dayKey(new Date()),dayIndex=activePlanDay,context=null){
-    blockContext=null;
-    pickerContext=context;
+  function openPicker(date=C.dayKey(new Date()),dayIndex=activePlanDay){
     openSheet(`<h2>添加训练动作</h2>`,`<label class="te-field">训练日期<input type="date" id="te-picker-date" value="${esc(date)}"></label><label class="te-field" style="margin-top:12px">搜索动作<input id="te-picker-search" placeholder="中文或英文名称"></label><label class="te-field" style="margin-top:12px">选择动作<select id="te-picker-action">${pickerOptions('')}</select></label><p class="te-note">保存前为草稿。</p><div id="te-status" class="te-status" role="status"></div>`,`<button class="btn-outline" data-te="close">返回</button><button class="btn" data-te="picker-add" data-day="${dayIndex}">开始逐组记录</button>`);
   }
   function pickerOptions(q){return '<option value="">请选择实际完成的动作</option>'+lib().filter(a=>a.exerciseType!=='choice'&&`${a.displayName} ${a.englishName||''}`.toLowerCase().includes(q.toLowerCase())).map(a=>`<option value="${esc(a.exerciseKey)}">${esc(a.displayName)}</option>`).join('');}
-  function openEditor(entry,date,saved){editor={entry:C.copy(entry),original:JSON.stringify(entry),date,saved};previousFocus=document.activeElement;renderEditor();}
+  function openEditor(entry,date,saved,plan=null){
+    // The action switcher belongs to a single plan block, never to manual or saved entries.
+    editor={entry:C.copy(entry),original:JSON.stringify(entry),date,saved,plan};
+    renderEditor();
+  }
   function renderEditor(){
     if(!editor)return;const e=editor.entry,a=actionFor(e.exerciseKey)||{},x=C.projection(e);
     const active=C.activeSets(e),all=C.list(e.sets),conflicts=all.filter(s=>s.conflictVersions);
     const planned=getDailyLogs()[editor.date]?.planProgressItems?.find(p=>p.itemId===e.planItemId);
     openSheet(`<div class="te-head"><h2>${esc(e.displayNameSnapshot)}</h2><button class="te-close" data-te="close" aria-label="关闭">×</button></div><div class="te-note">${esc(editor.date)} · ${editor.saved?'已保存记录，修改后需保存':'会话草稿，结束保存后进入统计'}</div>`,
-      `${e.planText?`<div class="te-note">计划：${esc(e.planText)}</div>`:''}${blockContext?.text===e.planText&&blockContext.actions.length>1?`<div class="te-block-actions"><span class="te-note">本框内的动作</span>${blockContext.actions.map(a=>`<button class="btn-outline" data-te="bound-action" data-key="${esc(a.exerciseKey)}" aria-pressed="${a.exerciseKey===e.exerciseKey}">${esc(a.displayName)}</button>`).join('')}</div><p class="te-note">组合动作分别记录。</p>`:''}${planned&&e.legacyChoice==='pending'?'<div class="te-warning">当天已有该计划的完成记录。本次是补齐已有记录，还是另外新做的训练？<br><button class="btn-outline" data-te="legacy-choice" data-value="replace">补齐已有记录</button><button class="btn-outline" data-te="legacy-choice" data-value="additional">另外新做的训练</button></div>':''}<div class="te-toolbar"><button class="btn-outline" data-te="toggle-load">${e.showLoad?'隐藏':'填写'}外加重量</button><button class="btn-outline" data-te="guide" data-key="${esc(e.exerciseKey)}">动作说明</button></div>${all.filter(s=>!s.deletedAt&&!s.conflictVersions).map((s,i)=>setHTML(s,i,e)).join('')||'<div class="te-empty">还没有组记录。添加一组，填写实际完成量。</div>'}${all.some(s=>s.deletedAt&&!s.conflictVersions)?'<button class="btn-outline" data-te="undo-delete">撤销最近一次删除</button>':''}${conflicts.map(s=>`<div class="te-warning">这组有不同设备的修改，选择要保留的版本：${s.conflictVersions.map((v,i)=>`<button class="btn-outline" data-te="resolve" data-id="${esc(s.id)}" data-version="${i}">${v.deletedAt?'删除此组':`${v.reps??v.durationSeconds??'—'}${e.mode==='time'?'秒':'次'} · ${v.externalLoadKg??'未填'}kg`}<br>${esc(v.updatedAt||'')}</button>`).join('')}</div>`).join('')}<button class="btn-outline full" data-te="add-set">＋ 添加一组</button><div class="te-toolbar"><label class="te-note"><input type="checkbox" id="te-rest-auto" ${localStorage.getItem('gain-set-rest-auto')==='1'?'checked':''}> 完成一组后启动现有休息计时器</label></div><div class="softbox">本次预览：正式 ${x.groups} 组 · ${x.reps} 次 · ${x.seconds} 秒${active.some(s=>s.phase==='warmup')?'；热身另计':''}</div>${e.planItemId?'<div class="te-note">剂量不符时保留真实训练，计划待核对，不自动修改周模板。</div>':''}<div id="te-status" class="te-status" role="status"></div>`,
+      `${e.planText?`<div class="te-note">计划：${esc(e.planText)}</div>`:''}${editor.plan?.actions.length>1?`<div class="te-block-actions"><span class="te-note">本框内的动作</span>${editor.plan.actions.map(a=>`<button class="btn-outline" data-te="bound-action" data-key="${esc(a.exerciseKey)}" aria-pressed="${a.exerciseKey===e.exerciseKey}">${esc(a.displayName)}</button>`).join('')}</div><p class="te-note">组合动作分别记录。</p>`:''}${planned&&e.legacyChoice==='pending'?'<div class="te-warning">当天已有该计划的完成记录。本次是补齐已有记录，还是另外新做的训练？<br><button class="btn-outline" data-te="legacy-choice" data-value="replace">补齐已有记录</button><button class="btn-outline" data-te="legacy-choice" data-value="additional">另外新做的训练</button></div>':''}<div class="te-toolbar"><button class="btn-outline" data-te="toggle-load">${e.showLoad?'隐藏':'填写'}外加重量</button><button class="btn-outline" data-te="guide" data-key="${esc(e.exerciseKey)}">动作说明</button></div>${all.filter(s=>!s.deletedAt&&!s.conflictVersions).map((s,i)=>setHTML(s,i,e)).join('')||'<div class="te-empty">还没有组记录。添加一组，填写实际完成量。</div>'}${all.some(s=>s.deletedAt&&!s.conflictVersions)?'<button class="btn-outline" data-te="undo-delete">撤销最近一次删除</button>':''}${conflicts.map(s=>`<div class="te-warning">这组有不同设备的修改，选择要保留的版本：${s.conflictVersions.map((v,i)=>`<button class="btn-outline" data-te="resolve" data-id="${esc(s.id)}" data-version="${i}">${v.deletedAt?'删除此组':`${v.reps??v.durationSeconds??'—'}${e.mode==='time'?'秒':'次'} · ${v.externalLoadKg??'未填'}kg`}<br>${esc(v.updatedAt||'')}</button>`).join('')}</div>`).join('')}<button class="btn-outline full" data-te="add-set">＋ 添加一组</button><div class="te-toolbar"><label class="te-note"><input type="checkbox" id="te-rest-auto" ${localStorage.getItem('gain-set-rest-auto')==='1'?'checked':''}> 完成一组后启动现有休息计时器</label></div><div class="softbox">本次预览：正式 ${x.groups} 组 · ${x.reps} 次 · ${x.seconds} 秒${active.some(s=>s.phase==='warmup')?'；热身另计':''}</div>${e.planItemId?'<div class="te-note">剂量不符时保留真实训练，计划待核对，不自动修改周模板。</div>':''}<div id="te-status" class="te-status" role="status"></div>`,
       `<button class="btn-outline" data-te="close">返回训练</button><button class="btn" data-te="${editor.saved?'save-edit':'finish'}">${editor.saved?'保存修改':'保存本次训练'}</button>`);
   }
   function setHTML(s,i,e){
@@ -479,13 +481,16 @@
       if(cmd==='history-mode'){const on=b.dataset.value==='stats';$('te-statistics').hidden=!on;const parent=b.closest('.te-segment');parent.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));for(const child of $('history').children)if(child!==parent.closest('.card')&&child.id!=='te-statistics'&&child.id!=='te-saved-entries')child.hidden=on;if(on)renderStats();}
       if(cmd==='open-plan')openPlan(Number(b.dataset.day),b.dataset.text,b.dataset.item);
       if(cmd==='save-quick-groups')saveQuickGroups();
-      if(cmd==='bound-action'){storeEditorDraft();const action=blockContext?.actions.find(a=>a.exerciseKey===b.dataset.key);if(action)openBoundPlanAction(action);}
+      if(cmd==='bound-action'){
+        const plan=editor?.plan,action=plan?.actions.find(a=>a.exerciseKey===b.dataset.key);
+        if(action){storeEditorDraft();openBoundPlanAction(action,plan);}
+      }
       if(cmd==='add-exercise')openPicker(getTrainingSession()?.date||C.dayKey(new Date()));
       if(cmd==='day-add')openPicker(b.dataset.date);
       if(cmd==='picker-add'){
         const date=$('te-picker-date').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw new Error('请选择有效日期');
         const a=actionFor($('te-picker-action').value);if(!a)throw new Error('请选择动作');
-        const session=ensureSession(Number(b.dataset.day),date),entry=makeEntry(a,date);if(pickerContext?.date===date)Object.assign(entry,pickerContext);session.setEntries.push(entry);setTrainingSession(session);openEditor(entry,date,false);
+        const session=ensureSession(Number(b.dataset.day),date),entry=makeEntry(a,date);session.setEntries.push(entry);setTrainingSession(session);openEditor(entry,date,false);
       }
       if(cmd==='draft-entry'){const s=getTrainingSession(),e=s.setEntries.find(e=>e.id===b.dataset.id);openEditor(e,s.date,false);}
       if(cmd==='edit-entry'){const e=getDailyLogs()[b.dataset.date]?.exerciseEntries.find(e=>e.id===b.dataset.id);if(e)openEditor(e,b.dataset.date,true);}

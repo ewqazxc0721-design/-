@@ -1,19 +1,19 @@
-const CACHE_NAME = "gain-tracker-pwa-v44-insights";
+const CACHE_NAME = "gain-tracker-pwa-v45-alignment";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CORE_ASSETS = [
   "./index.html",
   "./training-enhancements.css?v=4",
   "./exercise-media.css?v=4",
-  "./plan-editor.css?v=5",
-  "./training-app.css?v=6",
+  "./plan-editor.css?v=6",
+  "./training-app.css?v=7",
   "./index-liquid-glass-functional.html",
   "./training-feature-shell.js?v=5",
-  "./training-app.js?v=11",
+  "./training-app.js?v=12",
   "./coach-engine.js?v=2",
   "./coach-runtime.js?v=2",
   "./coach-panel.js?v=1",
   "./training-core.js?v=20261110-sets1",
-  "./training-ui.js?v=7",
+  "./training-ui.js?v=8",
   "./exercise-media.js?v=2",
   "./训练动作库/media-manifest.json",
   "./plan-editor-ui.js?v=4",

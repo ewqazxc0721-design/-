@@ -1,0 +1,83 @@
+// Isolated browser profile. No external providers, user account, or real data.
+const assert=require("node:assert/strict");
+const {chromium,webkit,devices}=require("../skills/gstack/node_modules/playwright");
+const url=process.argv[2]||"http://127.0.0.1:8765/";
+const engine=process.argv[3]||"chrome";
+async function verify(browser,width){
+  const context=await browser.newContext({...devices["iPhone 13"],viewport:{width,height:width===320?640:844},deviceScaleFactor:1,serviceWorkers:"block"});
+  try{
+    const page=await context.newPage(),errors=[];
+    await context.route("**/*",r=>new URL(r.request().url()).origin===new URL(url).origin?r.continue():r.abort());
+    await page.addInitScript(()=>localStorage.setItem("supabase-auto-sync-enabled","0"));
+    await page.clock.setFixedTime(new Date(2026,11,14,12));
+    page.on("pageerror",e=>errors.push(e.message));
+    page.on("dialog",d=>d.accept());
+    page.setDefaultTimeout(12000);
+    const ready=()=>page.waitForSelector("body:not([data-training-starting]) .tabs.ready",{timeout:45000});
+    const click=sel=>page.locator(sel).first().click();
+    const openTab=async key=>{
+      await click('[data-tab="'+key+'"]');
+      await page.waitForSelector("#"+key+".active");
+    };
+    const check=async(selector,a,b)=>{
+      const rows=await page.locator(selector).evaluateAll((rows,[a,b])=>rows.filter(r=>r.offsetWidth>0).map(row=>{
+        const boxes=[a,b].map(s=>row.querySelector(s).getBoundingClientRect());
+        return Math.abs(boxes[0].y+boxes[0].height/2-boxes[1].y-boxes[1].height/2);
+      }),[a,b]);
+      assert.ok(rows.length&&Math.max(...rows)<1,selector+" at width "+width+" Δ "+rows);
+    };
+    const inspectReps=async expected=>{
+      const reps=await page.evaluate(()=>TrainingCore.observations(getDailyLogs(),getExerciseLibrary())
+        .filter(r=>r.exerciseKey==="pullup"&&r.phase==="work").map(r=>r.reps));
+      assert.deepEqual(reps,[expected]);
+    };
+    const enterReps=async count=>{
+      await page.locator('.te-set [data-field="reps"]').fill(String(count));
+      await click('[data-te="complete-set"]');
+      await page.waitForSelector('.te-set[data-completed="true"]');
+    };
+    await page.goto(url,{waitUntil:"domcontentloaded",timeout:45000});
+    await ready();
+    await check("#plan .collapsible-card-head","h2","button");
+    await check(".day-panel.active .day-row",".te-record-open",".check-btn");
+    await click(".day-panel.active .te-record-open");
+    await check(".te-sheet .te-head","h2",".te-close");
+    await click(".te-close");
+    await click("#planTemplateCollapseBtn");
+    await check(".pe-scope","label","select");
+    await check(".pe-row",".pe-text span",".pe-sets span");
+    await check(".pe-row","textarea","input");
+    await openTab("tools");
+    await check("#tools .collapsible-card-head","h2","button");
+    await openTab("record");
+    await click('[data-te="add-exercise"]');
+    await page.locator("#te-picker-action").selectOption("pullup");
+    await click('[data-te="picker-add"]');
+    assert.equal(await page.locator(".te-block-actions").count(),0);
+    await click('[data-te="add-set"]');
+    await check(".te-set-head","strong","div");
+    await check(".te-sheet .te-head","h2",".te-close");
+    await enterReps(7);
+    await click('.te-sheet-foot [data-te="finish"]');
+    await page.waitForSelector("#te-overlay",{state:"hidden"});
+    await inspectReps(7);
+    await page.reload({waitUntil:"domcontentloaded"});await ready();
+    await openTab("history");
+    await click("#te-saved-entries details summary");
+    await click('#te-saved-entries [data-te="edit-entry"]');
+    await check(".te-set-head","strong","div");
+    await enterReps(6);
+    await click('[data-te="save-edit"]');
+    await page.waitForSelector("#te-overlay",{state:"hidden"});
+    await inspectReps(6);
+    await page.reload({waitUntil:"domcontentloaded"});await ready();
+    await inspectReps(6);
+    assert.deepEqual(errors,[]);
+    console.log("PASS",engine,width,await page.evaluate(()=>APP_VERSION),"alignment and manual entry 7 → 6");
+  }finally{await context.close();}
+}
+(async()=>{
+  const browser=engine==="webkit"?await webkit.launch():await chromium.launch({executablePath:"C:/Program Files/Google/Chrome/Application/chrome.exe"});
+  try{for(const width of [320,390,600,1024])await verify(browser,width);}
+  finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
