@@ -4,19 +4,19 @@
 button:is(:disabled,[aria-disabled=true]){opacity:.5;cursor:default;}
 button:focus-visible,[role="button"]:not(svg *):focus-visible{outline:3px solid #1678de;outline-offset:2px;}
 @media (hover:hover){
-button:where(:not(.tab,.day-tab,.cp-tab)):enabled:hover{--edge:#35496642;}
+button:where(:not(.tab,.day-tab,.view-tab)):enabled:hover{--edge:#35496642;}
 }
-button:where(:not(.tab,.day-tab,.cp-tab)):enabled:active{
+button:where(:not(.tab,.day-tab,.view-tab)):enabled:active{
       --depth:0 1px 2px #192d4514;
       scale:.965;
       transition-duration:.08s;
     }
 @media (prefers-reduced-motion:reduce){
-button:where(:not(.tab,.day-tab,.cp-tab)):enabled:active{scale:1;}
-button:where(:not(.tab,.day-tab,.cp-tab)){transition:none;}
+button:where(:not(.tab,.day-tab,.view-tab)):enabled:active{scale:1;}
+button:where(:not(.tab,.day-tab,.view-tab)){transition:none;}
 }
 @media (prefers-contrast:more){
-button:where(:not(.tab,.day-tab,.cp-tab)){outline:1px solid currentColor;}
+button:where(:not(.tab,.day-tab,.view-tab)){outline:1px solid currentColor;}
 }
 .day-row.search-hit{
       outline:2px solid rgba(59,130,246,.20);
@@ -70,6 +70,7 @@ button:where(:not(.tab,.day-tab,.cp-tab)){outline:1px solid currentColor;}
 /* Each period field shares a baseline, including the two custom dates. */
 .te-period{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .te-period.custom{grid-template-columns:repeat(3,minmax(0,1fr))}
+.te-period:not(.custom) .te-custom-date{display:none}
 .te-period label{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;font-size:13px}
 .te-period :is(input,select){width:100%;min-width:0;min-height:44px;margin:0;font-size:16px}
 @media(max-width:600px){

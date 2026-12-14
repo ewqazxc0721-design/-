@@ -31,8 +31,12 @@ const {chromium}=require('../skills/gstack/node_modules/playwright');
   await page.evaluate(()=>setActivePlanDay(1));
   assert.equal(await page.locator('#planEditDaySelect').inputValue(),'1');
   await page.locator('[data-plan-tab="2"]').click();assert.equal(await page.locator('#planEditDaySelect').inputValue(),'2');
-  await page.locator('#weeklyScheduleCollapseBtn').click();await page.locator('[data-week-edit="5"]').click();assert.equal(await page.locator('#planEditDaySelect').inputValue(),'5');
-  checks.push({name:`${ios?'iOS':'standard'}: day tabs and weekly schedule edit synchronize editor`,passed:true});
+  await page.locator('#weeklyScheduleCollapseBtn').click();
+  assert.equal(await page.locator('[data-week-edit],[data-week-up],[data-week-down]').count(),0);
+  await page.locator('#planEditDaySelect').selectOption('5');
+  assert.equal(await page.locator('#planEditDaySelect').inputValue(),'5');
+  assert.equal(await page.evaluate(()=>activePlanDay),5);
+  checks.push({name:`${ios?'iOS':'standard'}: day tabs and editor weekday selector stay synchronized`,passed:true});
   for(const width of [320,375,390,430,768,1280]){
    await page.setViewportSize({width,height:844});await page.evaluate(()=>setActivePlanDay(0));
    const metrics=await page.evaluate(()=>[...document.querySelectorAll('.day-panel.active .day-row')].map(row=>{

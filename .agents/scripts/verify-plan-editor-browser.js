@@ -23,7 +23,10 @@ return await (async()=>{
  fill('#pe-muscle','chest','change');check('muscle filter matches primary or secondary regions',Array.from(document.querySelectorAll('[data-add-exercise]')).every(el=>{const a=getExerciseLibrary().find(a=>a.exerciseKey===el.dataset.addExercise);return [...a.primaryMuscles,...a.secondaryMuscles].includes('chest');}));
  fill('#pe-search','杠铃平板卧推');const add=document.querySelector('[data-add-exercise]');check('exercise search finds expected library action',!!add);add.click();
  check('add exercise adds a new editable row',document.querySelectorAll('.pe-row').length===3);
- fill('[data-sets="2"]','5');click('[data-move="2"][data-direction="-1"]');click('[data-remove="0"]');
+ const press=(i,key)=>document.querySelector(`[data-item-drag="${i}"]`).dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true}));
+ fill('[data-sets="2"]','5');press(2,'ArrowUp');press(0,'ArrowLeft');
+ check('deletion needs a separate confirmation',document.querySelectorAll('.pe-row').length===3&&document.querySelector('[data-remove="0"]').hidden===false);
+ click('[data-remove="0"]');
  fill('#planFocusEdit','胸部测试 + 下肢辅助');click('#savePlanDayBtn');
  let day=getPlanDays()[0];check('saving persists deletion sets and order',day.items.length===2&&day.items[0].includes('5组')&&day.focus==='胸部测试 + 下肢辅助',day);
  check('week-only edits leave reusable template intact',getPlanTemplate().days[0].items[0]==='俯卧撑 3组 × 12次');

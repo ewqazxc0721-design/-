@@ -26,7 +26,8 @@ return await (async()=>{
  fill('[data-sets="0"]','6');click('#savePlanDayBtn');check('selected weekday edits persist',getPlanDays()[4].items[0].includes('6组')&&!getPlanDays()[0].items[0].includes('6组'));
  click('#weeklyScheduleCollapseBtn');fill('[data-week-module="0"]','chest_strength','change');fill('[data-week-module="1"]','back_strength','change');
  check('original body-part modules are available',document.querySelector('[data-week-module="0"]').options.length>=7&&getPlanDays()[0].moduleId==='chest_strength');
- const mondayName=getPlanDays()[0].moduleName;click('[data-week-down="0"]');
+ const mondayName=getPlanDays()[0].moduleName;
+ document.querySelector('[data-week-drag="0"]').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));
  check('moving a whole training day updates body-part order',getPlanDays()[0].moduleId==='back_strength'&&getPlanDays()[1].moduleName===mondayName);
  check('reordering preserves performed facts on the real calendar date',getDailyLogs()[date].exerciseEntries.length===2);
  check('week-specific edit stays with its moved training content',getPlanDays()[4].items[0].includes('6组'));

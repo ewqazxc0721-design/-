@@ -3,7 +3,7 @@
   'use strict';
   const C=window.TrainingCore;if(!C)return;
   const $=id=>document.getElementById(id),esc=escapeHtml;
-  let planActual=false,rangeKind='week',customFrom='',customTo='',trendKey='',trendMetric='reps',editor=null,previousFocus=null;
+  let planActual=false,trendKey='',trendMetric='reps',editor=null,previousFocus=null;
   const equipmentNames={bodyweight:'徒手',dumbbell:'哑铃',barbell:'杠铃',band:'弹力带',bench:'训练凳',support:'稳固支撑','pull-up-bar':'单杠','parallel-bars':'双杠','parallel-pull-up-bar':'对握单杠',cable:'拉力器',machine:'器械',other:'其他'};
   let muscleFilter='',equipmentFilter='',typeFilter='';
   const lib=()=>getExerciseLibrary();
@@ -12,7 +12,22 @@
   function backup(){C.persistBackup(localStorage,Object.keys(localStorage));}
   function download(name,data){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   function refresh(){renderPlanMap();renderStats();renderSessionCard();renderSavedEntries();}
-  function refreshHistory(){renderStats();renderSavedEntries();}
+  let historyDock;
+  function refreshHistory(){historyDock?.sync();renderStats();renderSavedEntries();}
+  function selectHistoryView(button){
+    const stats=$('te-statistics'),showStats=button.dataset.value==='stats';
+    for(const tab of $('historyNav').querySelectorAll('.view-tab')){
+      const active=tab===button;
+      tab.classList.toggle('active',active);
+      tab.setAttribute('aria-pressed',String(active));
+      if(active)tab.setAttribute('aria-current','page');
+      else tab.removeAttribute('aria-current');
+    }
+    $('te-logs').hidden=showStats;
+    stats.hidden=!showStats;
+    historyDock.sync({animate:true});
+    if(showStats)renderStats();
+  }
   // One half of each anatomical view. Paired regions share a single hit target
   // and tab stop, even when drawn as several separate muscle bellies.
   const figureOutline = [
@@ -162,9 +177,12 @@
   }
   function renderStats(){
     const root=$('te-statistics');if(!root||root.hidden||!$('history').classList.contains('active'))return;
-    const period=C.range(rangeKind,new Date(),customFrom,customTo),data=C.stats(getDailyLogs(),lib(),period);
-    const opts=[['week','本周'],['lastWeek','上周'],['month','本月'],['30','近30天'],['custom','自定义']];
-    root.innerHTML=`<div class="te-head"><h2>训练统计</h2><button class="btn-outline" data-te="export-data">导出训练备份</button></div><div class="te-toolbar te-period${rangeKind==='custom'?' custom':''}"><label>范围 <select id="te-range">${opts.map(([v,n])=>`<option value="${v}" ${rangeKind===v?'selected':''}>${n}</option>`).join('')}</select></label>${rangeKind==='custom'?`<label>起始 <input id="te-from" type="date" value="${esc(customFrom)}"></label><label>截止 <input id="te-to" type="date" value="${esc(customTo)}"></label>`:''}</div>${period.from&&period.to&&period.from>period.to?'<div class="te-warning">起始日期不能晚于截止日期。</div>':''}<div class="te-note">${esc(period.from||'请选择起始日期')} — ${esc(period.to||'请选择截止日期')}</div><div class="te-metrics">${[[data.trainingDays,'力量训练天'],[data.groups,'正式组'],[data.reps,'实际总次数'],[data.seconds,'计时动作秒数']].map(([n,t])=>`<div class="te-metric"><strong>${n}</strong><span>${t}</span></div>`).join('')}</div><div class="te-note">逐组明细 ${data.detail} 条 · 旧记录 ${data.legacy} 条 · 恢复活动 ${data.recoveryDays} 天。勾选完成会记录计划组数，并同步肌肉分布；次数、时长和重量仅统计已填写的数据。历史旧勾选不自动补记。${data.unknown?` ${data.unknown} 条记录待分类。`:''}</div>${data.conflicts?`<div class="te-warning">有 ${data.conflicts} 组存在同步冲突，已暂时排除统计。请在下方已保存记录中选择保留的版本。</div>`:''}<h3 style="margin-top:22px">训练日历</h3>${calendarHTML(data,period)}<div class="te-note">绿色：力量训练；蓝色边框：恢复活动；灰色：无记录。</div><h3 style="margin-top:24px">肌肉分布</h3>${mapHTML(root,data)}<h3 style="margin-top:24px">动作进步</h3>${trendHTML(data)}<div class="te-note">仅统计已保存记录。</div>${localStorage.getItem('gain-training-v3-backup')?'<button class="btn-outline full" style="margin-top:12px" data-te="export-before">导出首次升级前备份</button>':''}`;
+    // Date controls stay mounted while the browser commits a value on blur.
+    const range=$('te-range');
+    range.closest('.te-period').classList.toggle('custom',range.value==='custom');
+    const period=C.range(range.value,new Date(),$('te-from').value,$('te-to').value);
+    const data=C.stats(getDailyLogs(),lib(),period);
+    $('te-stat-results').innerHTML=`${period.from&&period.to&&period.from>period.to?'<div class="te-warning">起始日期不能晚于截止日期。</div>':''}<div class="te-note">${esc(period.from||'请选择起始日期')} — ${esc(period.to||'请选择截止日期')}</div><div class="te-metrics">${[[data.trainingDays,'力量训练天'],[data.groups,'正式组'],[data.reps,'实际总次数'],[data.seconds,'计时动作秒数']].map(([n,t])=>`<div class="te-metric"><strong>${n}</strong><span>${t}</span></div>`).join('')}</div><div class="te-note">逐组明细 ${data.detail} 条 · 旧记录 ${data.legacy} 条 · 恢复活动 ${data.recoveryDays} 天。勾选完成会记录计划组数，并同步肌肉分布；次数、时长和重量仅统计已填写的数据。历史旧勾选不自动补记。${data.unknown?` ${data.unknown} 条记录待分类。`:''}</div>${data.conflicts?`<div class="te-warning">有 ${data.conflicts} 组存在同步冲突，已暂时排除统计。请在下方已保存记录中选择保留的版本。</div>`:''}<h3 style="margin-top:22px">训练日历</h3>${calendarHTML(data,period)}<div class="te-note">绿色：力量训练；蓝色边框：恢复活动；灰色：无记录。</div><h3 style="margin-top:24px">肌肉分布</h3>${mapHTML(root,data)}<h3 style="margin-top:24px">动作进步</h3>${trendHTML(data)}<div class="te-note">仅统计已保存记录。</div>${localStorage.getItem('gain-training-v3-backup')?'<button class="btn-outline full" style="margin-top:12px" data-te="export-before">导出首次升级前备份</button>':''}`;
   }
   function calendarHTML(data,period){
     if(!period.from||!period.to||period.from>period.to)return '<div class="te-empty">请选择有效日期范围。</div>';
@@ -435,9 +453,7 @@
     const plan=$('planContainer')?.closest('.card');if(!plan)return;
     const map=document.createElement('div');map.id='te-plan-map';map.className='card te';plan.after(map);
     const record=document.createElement('div');record.id='te-session-card';record.className='card te';$('record').prepend(record);
-    const history=$('history'),controls=document.createElement('div');controls.className='card te';controls.innerHTML='<div class="te-segment"><button data-te="history-mode" data-value="logs" aria-pressed="true">训练日志</button><button data-te="history-mode" data-value="stats" aria-pressed="false">训练统计</button></div>';history.prepend(controls);
-    const stats=document.createElement('div');stats.id='te-statistics';stats.className='card te';stats.hidden=true;controls.after(stats);
-    const saved=document.createElement('div');saved.id='te-saved-entries';saved.className='card te te-history-details';history.append(saved);
+    historyDock=createLiquidDock($('historyNav'),'.view-tab',selectHistoryView,{allowVerticalScroll:true});
     const toolbar=document.createElement('div');toolbar.className='te te-toolbar';toolbar.innerHTML=`<label>肌群 <select id="te-library-muscle"><option value="">全部</option>${Object.entries(C.REGIONS).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></label><label>器材 <select id="te-library-equipment"><option value="">全部</option>${Object.entries(equipmentNames).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></label><label>类型 <select id="te-library-type"><option value="">全部</option><option value="reps">次数</option><option value="time">计时</option><option value="recovery">恢复活动</option></select></label>`;$('exerciseLibrarySearch').parentElement.after(toolbar);
     const overlay=document.createElement('div');overlay.id='te-overlay';overlay.className='te te-overlay';overlay.hidden=true;overlay.innerHTML='<div class="te-sheet" role="dialog" aria-modal="true" aria-label="训练记录"><div class="te-sheet-head"></div><div class="te-sheet-body"></div><div class="te-sheet-foot"></div></div>';document.body.append(overlay);
   }
@@ -447,7 +463,7 @@
   });
   document.addEventListener('change',event=>{
     const t=event.target;
-    if(t.id==='te-range'){rangeKind=t.value;renderStats();}if(t.id==='te-from'){customFrom=t.value;renderStats();}if(t.id==='te-to'){customTo=t.value;renderStats();}
+    if(t.closest('.te-period'))renderStats();
     if(t.id==='te-trend-key'){trendKey=t.value;renderStats();}if(t.id==='te-trend-metric'){trendMetric=t.value;renderStats();}
     if(t.id==='te-library-muscle')muscleFilter=t.value;if(t.id==='te-library-equipment')equipmentFilter=t.value;if(t.id==='te-library-type')typeFilter=t.value;if(t.id.startsWith('te-library-'))renderExerciseLibrary();
     if(t.id==='te-rest-auto')localStorage.setItem('gain-set-rest-auto',t.checked?'1':'0');
@@ -458,12 +474,14 @@
   });
   document.addEventListener('click',event=>{
     const muscle=event.target.closest('[data-muscle]');if(muscle){event.preventDefault();selectMuscle(muscle);return;}
-    const b=event.target.closest('[data-te]');if(!b)return;event.preventDefault();event.stopPropagation();
+    const b=event.target.closest('[data-te]');
+    // The dock handles pointer release, keyboard and assistive clicks itself.
+    if(!b||b.dataset.te==='history-mode')return;
+    event.preventDefault();event.stopPropagation();
     try{
       const cmd=b.dataset.te;
       if(cmd==='flip')showMuscleSide(b.closest('#te-plan-map,#te-statistics'));
       if(cmd==='plan-mode'){planActual=b.dataset.value==='actual';renderPlanMap();}
-      if(cmd==='history-mode'){const on=b.dataset.value==='stats';$('te-statistics').hidden=!on;const parent=b.closest('.te-segment');parent.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));for(const child of $('history').children)if(child!==parent.closest('.card')&&child.id!=='te-statistics'&&child.id!=='te-saved-entries')child.hidden=on;if(on)renderStats();}
       if(cmd==='open-plan')openPlan(Number(b.dataset.day),b.dataset.text,b.dataset.item);
       if(cmd==='save-quick-groups')saveQuickGroups();
       if(cmd==='bound-action'){

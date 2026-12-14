@@ -125,36 +125,64 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
     </section>
 
     <section id="history" class="section">
-      <div class="card">
-        <h2>近三个月趋势</h2>
-        <button class="btn-outline full" id="aiTrendBtn" type="button">AI 分析最近记录</button>
-        <div id="aiTrendResult" class="softbox" style="display:none;"></div>
-      </div>
-
-      <div class="card">
-        <h2>训练日历</h2>
-        <div class="calendar-toolbar">
-          <button class="btn-outline" id="calendarPrevBtn">上月</button>
-          <div class="badge" id="calendarMonthLabel">-</div>
-          <button class="btn-outline" id="calendarNextBtn">下月</button>
+      <nav id="historyNav" class="view-switch" aria-label="训练历史">
+        <span data-lens aria-hidden="true"></span>
+        <button type="button" class="view-tab active" data-te="history-mode" data-value="logs" aria-controls="te-logs" aria-pressed="true" aria-current="page"><span>训练日志</span></button>
+        <button type="button" class="view-tab" data-te="history-mode" data-value="stats" aria-controls="te-statistics" aria-pressed="false"><span>训练统计</span></button>
+      </nav>
+      <div id="te-logs">
+        <div class="card">
+          <h2>近三个月趋势</h2>
+          <button class="btn-outline full" id="aiTrendBtn" type="button">AI 分析最近记录</button>
+          <div id="aiTrendResult" class="softbox" style="display:none;"></div>
         </div>
-        <div class="calendar-weekdays">
-          <div class="calendar-weekday">一</div>
-          <div class="calendar-weekday">二</div>
-          <div class="calendar-weekday">三</div>
-          <div class="calendar-weekday">四</div>
-          <div class="calendar-weekday">五</div>
-          <div class="calendar-weekday">六</div>
-          <div class="calendar-weekday">日</div>
-        </div>
-        <div id="calendarGrid" class="calendar-grid"></div>
-        <div id="calendarDetail" class="calendar-detail-card">点击某一天查看训练详情。</div>
-      </div>
 
-      <div class="card">
-        <h2>已保存周记录</h2>
-        <div id="historyList" class="muted">暂无周记录。</div>
+        <div class="card">
+          <h2>训练日历</h2>
+          <div class="calendar-toolbar">
+            <button class="btn-outline" id="calendarPrevBtn">上月</button>
+            <div class="badge" id="calendarMonthLabel">-</div>
+            <button class="btn-outline" id="calendarNextBtn">下月</button>
+          </div>
+          <div class="calendar-weekdays">
+            <div class="calendar-weekday">一</div>
+            <div class="calendar-weekday">二</div>
+            <div class="calendar-weekday">三</div>
+            <div class="calendar-weekday">四</div>
+            <div class="calendar-weekday">五</div>
+            <div class="calendar-weekday">六</div>
+            <div class="calendar-weekday">日</div>
+          </div>
+          <div id="calendarGrid" class="calendar-grid"></div>
+          <div id="calendarDetail" class="calendar-detail-card">点击某一天查看训练详情。</div>
+        </div>
+
+        <div class="card">
+          <h2>已保存周记录</h2>
+          <div id="historyList" class="muted">暂无周记录。</div>
+        </div>
       </div>
+      <div id="te-statistics" class="card te" hidden>
+        <div class="te-head">
+          <h2>训练统计</h2>
+          <button type="button" class="btn-outline" data-te="export-data">导出训练备份</button>
+        </div>
+        <div class="te-toolbar te-period">
+          <label>范围
+            <select id="te-range">
+              <option value="week">本周</option>
+              <option value="lastWeek">上周</option>
+              <option value="month">本月</option>
+              <option value="30">近30天</option>
+              <option value="custom">自定义</option>
+            </select>
+          </label>
+          <label class="te-custom-date">起始 <input id="te-from" type="date"></label>
+          <label class="te-custom-date">截止 <input id="te-to" type="date"></label>
+        </div>
+        <div id="te-stat-results"></div>
+      </div>
+      <div id="te-saved-entries" class="card te te-history-details"></div>
     </section>
 
     <section id="tools" class="section">
@@ -354,11 +382,11 @@ document.body.insertAdjacentHTML("beforeend", String.raw`
         <div><b id="coachTitle">AI 教练</b><span id="coachSubtitle">训练助手</span></div>
         <button id="closeAiCoachPanelBtn" aria-label="关闭教练" type="button"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button>
       </header>
-      <nav class="cp-nav" aria-label="教练功能">
+      <nav class="view-switch cp-nav" aria-label="教练功能">
         <span data-lens aria-hidden="true"></span>
-        <button type="button" class="cp-tab active" data-mode="chat" id="aiPanelChatBtn" aria-pressed="true"><span>聊天</span></button>
-        <button type="button" class="cp-tab" data-mode="analytics" aria-pressed="false"><span>分析</span></button>
-        <button type="button" class="cp-tab" data-mode="memory" aria-pressed="false"><span>记忆</span></button>
+        <button type="button" class="view-tab active" data-mode="chat" id="aiPanelChatBtn" aria-pressed="true"><span>聊天</span></button>
+        <button type="button" class="view-tab" data-mode="analytics" aria-pressed="false"><span>分析</span></button>
+        <button type="button" class="view-tab" data-mode="memory" aria-pressed="false"><span>记忆</span></button>
       </nav>
       <div id="coachFocus"></div>
       <div id="aiCoachPanelContent"></div>
