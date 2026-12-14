@@ -363,3 +363,9 @@ If that test fails, update the feature map or add the missing regression coverag
 - Compound rows preserve separate exercise identities and group targets. Stats and muscle distribution read these same saved facts, without inventing repetitions, duration or load.
 - Older checkmarks are not silently backfilled. A newer explicit group edit survives merging an older legacy completed snapshot.
 - `.agents/tests/simple-set-records.test.js`, `.agents/scripts/verify-quick-sets-browser.js`; validation in `docs/simple-set-records-validation.md`.
+
+### Coach queries and transaction tests
+
+`coach-engine.js` computes local comparisons from active sets and parses explicit per-set reports. `coach-runtime.js` handles character preferences, network policy, a conservative estimated local budget and the current correction reference. User-initiated per-set edits use the same persistence and revision rules as `training-ui.js`. Memory is scoped to the current role on this device. Selected preferences are sent with coaching requests. Cached responses stay in memory. Changing the day or waiting 30 minutes invalidates ordinary correction assumptions. A date move requires confirmation.
+
+Run `node .agents/scripts/verify-coach-browser.js` for isolated integration tests with a simulated API. It must never use a saved personal token. The dialogue tests in `.agents/tests/coach-engine.test.js` cover deterministic app decisions. Model accuracy requires an independent live evaluation.

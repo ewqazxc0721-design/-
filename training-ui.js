@@ -11,7 +11,7 @@
   const notify=message=>{if($('te-status'))$('te-status').textContent=message;else alert(message);};
   function backup(){C.persistBackup(localStorage,Object.keys(localStorage));}
   function download(name,data){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-  function persist(logs){
+  function persist(logs,extra={}){
     backup();
     // Do not clear the draft until all facts and their legacy projections persist.
     const checks=getPlanChecks(),meta=getPlanCheckMeta();
@@ -20,7 +20,7 @@
       if(p.status==='completed'){checks[p.planCheckKey]=true;meta[p.planCheckKey]={source:'set_records',updatedAt:new Date().toISOString()};}
       else{delete checks[p.planCheckKey];delete meta[p.planCheckKey];}
     }
-    C.persistTransaction(localStorage,{[DAILY_LOGS_KEY]:logs,[PLAN_CHECKS_KEY]:checks,[PLAN_CHECK_META_KEY]:meta});
+    C.persistTransaction(localStorage,{...extra,[DAILY_LOGS_KEY]:logs,[PLAN_CHECKS_KEY]:checks,[PLAN_CHECK_META_KEY]:meta});
     appState.load();
     queueAutoSync('训练组数更新');renderHistory();renderPlan();updateSummary();renderSessionCard();
   }
@@ -252,6 +252,18 @@
   function toggleQuickPlanCheck(key){
     try{recordPlanCheck(key,!getPlanChecks()[key]);}catch(e){alert('组数未保存：'+e.message);}
   }
+  function checkBatch(keys){
+    const logs=getDailyLogs();
+    for(const key of keys){
+      const index=parsePlanCheckKey(key);
+      if(!index)throw Error("计划已变化");
+      const text=getPlanDays()[index.dayIndex].items[index.itemIndex];
+      const q=planGroupContext(index.dayIndex,text,key);
+      if(q.specs.some(s=>s.recorded))throw Error("已有逐组记录，请逐项确认。");
+      logs[q.date]=C.recordPlanGroups(logs[q.date]||q.log,q.p.itemId,q.specs,{complete:true,source:"plan_check"});
+    }
+    persist(logs);
+  }
   function completeQuickDay(dayIndex){
     try{
       const day=getPlanDays()[dayIndex];if(!day)return;
@@ -442,7 +454,7 @@
   }
   const originalSetSession=setTrainingSession;setTrainingSession=function(...args){const result=originalSetSession(...args);appState.load();renderSessionCard();return result;};
   finishTrainingSession=finishWithSets;
-  window.TrainingEnhancements={refresh,refreshPlan:renderPlanMap,refreshHistory,refreshSession:renderSessionCard,filterLibrary,showGuide,guardIntent,openEditor,openPlan,openDetailedPlan,togglePlanCheck:toggleQuickPlanCheck,completeDay:completeQuickDay};
+  window.TrainingEnhancements={persistCoach:persist,checkBatch,refresh,refreshPlan:renderPlanMap,refreshHistory,refreshSession:renderSessionCard,filterLibrary,showGuide,guardIntent,openEditor,openPlan,openDetailedPlan,togglePlanCheck:toggleQuickPlanCheck,completeDay:completeQuickDay};
   document.addEventListener('input',event=>{
     try{if(event.target.matches('#te-overlay [data-field]'))updateRow(event.target);if(event.target.id==='te-picker-search')$('te-picker-action').innerHTML=pickerOptions(event.target.value);}catch(e){notify('草稿保存失败：'+e.message);}
   });

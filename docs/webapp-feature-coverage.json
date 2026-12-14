@@ -234,6 +234,14 @@
       "changeRisk": "Visible chat and hidden record capture share one flow but must not leak or override each other.",
       "coverage": [
         {
+          "testFile": ".agents/tests/coach-engine.test.js",
+          "tests": [
+            "factual lookups preserve missing values and never infer a load",
+            "week boundary, latest date and totals come from active sets",
+            "budget and reasoning modes follow request type"
+          ]
+        },
+        {
           "testFile": ".agents/tests/ai-coach-context.test.js",
           "tests": [
             "AI coach encouragement context reads counter plus today's calendar weight and sleep",
