@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.14-insights";
+    const APP_VERSION = "v2026.12.14-alignment";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",

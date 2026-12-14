@@ -371,9 +371,9 @@ body.standalone .wrap{
         min-height:40px;
         font-size:clamp(11px,3.05vw,13px);
       }
+/* A collapsible row owns its spacing. Only standalone headings have a bottom margin. */
 .section > .card > h2,
       .collapsible-card-head h2{
-        margin:0 0 12px;
         font-size:20px;
         line-height:1.2;
       }

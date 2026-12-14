@@ -26,11 +26,17 @@ async function verifyLayout(browser){
         return [x,y,width,height];
       }));
       await page.waitForTimeout(180);
+      const titleOffset=()=>page.evaluate(()=>Math.max(...[...document.querySelectorAll("#plan .collapsible-card-head")].map(row=>{
+        const middle=el=>{const r=el.getBoundingClientRect();return r.y+r.height/2;};
+        return Math.abs(middle(row.querySelector("h2"))-middle(row.querySelector("button")));
+      })));
       const before = await boxes();
+      assert.ok(await titleOffset()<=1, "Misaligned initial heading at "+width);
       release();
       await page.waitForSelector("body:not([data-training-starting]) .tabs.ready");
       await page.waitForTimeout(200);
       const after = await boxes();
+      assert.ok(await titleOffset()<=1, "Misaligned interactive heading at "+width);
       const shift = await page.evaluate(()=>window.shifts.reduce((a,b)=>a+b,0));
       const drift = Math.max(...before.map((v,i)=>Math.abs(after[i]-v)));
       console.log({width,drift,shift});
