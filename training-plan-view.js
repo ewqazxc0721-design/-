@@ -426,7 +426,6 @@ function renderPlanDay(d, dayIndex, model){
       <div class="plan-actions">
         ${trainingSessionButtons}
         <button class="btn-outline" data-day-complete="${dayIndex}">一键完成今天</button>
-        <button class="btn-outline" data-record-daily-log="${dayIndex}">记录到本周对应日期</button>
         ${restoreTempButton}
       </div>
     </div>
@@ -493,7 +492,7 @@ function startTrainingPlanPreview(){
     const row = event.target.closest("[data-guide-open]");
     if(!row && !button) return;
     const target = button || row;
-    const dataKeys = ["check", "item", "tab", "dayComplete", "recordDailyLog",
+    const dataKeys = ["check", "item", "tab", "dayComplete",
       "startTrainingSession", "continueTrainingSession", "finishTrainingSession",
       "discardTrainingSession", "clearTempPlan"];
     // Match data attributes without relying on a DOM node that the app will replace.

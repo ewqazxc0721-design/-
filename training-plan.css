@@ -1,4 +1,8 @@
 /* Shared geometry and controls. The entry generator embeds this before the plan. */
+/* Reserve the diagram and its toolbar while the exercise catalogue loads. */
+.te-map-layout,#planMapContent:empty{display:grid;grid-template-columns:minmax(0,1fr) clamp(96px,30vw,160px);gap:10px;max-width:570px;margin:auto}
+#planMapContent:empty{padding-top:56px}
+#planMapContent:empty::before{content:"";width:100%;aspect-ratio:1/2;max-height:504px;background:var(--soft);border-radius:22px}
 #planContainer .day-row{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:5px 9px;align-items:center;min-height:0;padding:8px 12px}
 #planContainer .day-row .day-item{grid-column:1/-1;min-width:0;width:auto;max-width:none;line-height:1.5;font-size:14px;word-break:normal;overflow-wrap:anywhere}
 #planContainer .day-row>.te-record-open{grid-column:1;grid-row:2;justify-self:start;max-width:none;min-height:44px;padding:8px 12px;margin:0;white-space:nowrap;font-size:12px}
@@ -45,7 +49,7 @@ body{
       color:#106451;
     }
 .te-record-open,.te-inline-button,.te-close,.te-muscle-list button,.te-trace button,
-    .te-segment button,.exercise-media-choices button,.exercise-media-toggle,.pe-grip{
+    .exercise-media-choices button,.exercise-media-toggle,.pe-grip{
       min-height:44px;
       font-weight:600;
     }
@@ -165,11 +169,6 @@ body.has-custom-bg #pageBgLayer{
       position:relative;
       z-index:1;
     }
-.hero h1{
-      margin:0;
-      font-size:28px;
-      line-height:1.1;
-    }
 .badge{
       display:inline-flex;
       align-items:center;
@@ -180,27 +179,6 @@ body.has-custom-bg #pageBgLayer{
       padding:8px 12px;
       font-size:12px;
       white-space:nowrap;
-    }
-.topline{
-      display:flex;
-      justify-content:space-between;
-      align-items:center;
-      gap:12px;
-    }
-.stats{
-      display:grid;
-      grid-template-columns:repeat(3,1fr);
-      gap:10px;
-      margin-top:14px;
-    }
-.stat{
-      background:rgba(241,245,249,.94);
-      border:1px solid rgba(148,163,184,.18);
-      box-shadow:inset 0 1px 0 rgba(255,255,255,.30);
-      border-radius:20px;
-      padding:14px 10px;
-      text-align:center;
-      font-size:13px;
     }
 .section{display:none;}
 .section.active{display:block;}
@@ -348,29 +326,6 @@ body.standalone .wrap{
         border-color:rgba(255,255,255,.34);
         box-shadow:inset 0 1px 0 rgba(255,255,255,.28);
       }
-.hero.card{
-        padding:18px 16px;
-      }
-.hero h1{
-        font-size:25px;
-        line-height:1.08;
-      }
-.topline{
-        gap:10px;
-        align-items:center;
-      }
-.stats{
-        gap:8px;
-        margin-top:14px;
-        grid-template-columns:repeat(3,minmax(0,1fr));
-      }
-.stat{
-        display:grid;
-        place-items:center;
-        padding:8px 3px;
-        min-height:40px;
-        font-size:clamp(11px,3.05vw,13px);
-      }
 /* A collapsible row owns its spacing. Only standalone headings have a bottom margin. */
 .section > .card > h2,
       .collapsible-card-head h2{
@@ -446,12 +401,6 @@ body.standalone .wrap{
 @media (max-width:360px){
 .card{
         padding:14px 12px;
-      }
-.hero h1{
-        font-size:23px;
-      }
-.stats{
-        grid-template-columns:1fr;
       }
 #planContainer .day-panel > .badge{
         white-space:normal;

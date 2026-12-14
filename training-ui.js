@@ -12,20 +12,28 @@
   function backup(){C.persistBackup(localStorage,Object.keys(localStorage));}
   function download(name,data){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   function refresh(){renderPlanMap();renderStats();renderSessionCard();renderSavedEntries();}
-  let historyDock;
+  let historyDock,planMapDock;
   function refreshHistory(){historyDock?.sync();renderStats();renderSavedEntries();}
-  function selectHistoryView(button){
-    const stats=$('te-statistics'),showStats=button.dataset.value==='stats';
-    for(const tab of $('historyNav').querySelectorAll('.view-tab')){
+  function selectViewTab(button,dock){
+    for(const tab of button.closest('.view-switch').querySelectorAll('.view-tab')){
       const active=tab===button;
       tab.classList.toggle('active',active);
       tab.setAttribute('aria-pressed',String(active));
       if(active)tab.setAttribute('aria-current','page');
       else tab.removeAttribute('aria-current');
     }
+    dock.sync({animate:true});
+  }
+  function selectPlanMapView(button){
+    selectViewTab(button,planMapDock);
+    planActual=button.dataset.value==='actual';
+    renderPlanMap();
+  }
+  function selectHistoryView(button){
+    const stats=$('te-statistics'),showStats=button.dataset.value==='stats';
+    selectViewTab(button,historyDock);
     $('te-logs').hidden=showStats;
     stats.hidden=!showStats;
-    historyDock.sync({animate:true});
     if(showStats)renderStats();
   }
   // One half of each anatomical view. Paired regions share a single hit target
@@ -173,7 +181,8 @@
         });
       data=C.stats({[date]:{exerciseEntries:entries}},lib(),null);
     }
-    root.innerHTML=`<div class="te-head"><h2>肌肉分布</h2><span class="te-note">${esc(date)}</span></div><div class="te-toolbar te-segment"><button data-te="plan-mode" data-value="plan" aria-pressed="${!planActual}">计划涉及</button><button data-te="plan-mode" data-value="actual" aria-pressed="${planActual}">实际完成</button></div>${mapHTML(root,data,!planActual)}`;
+    $('planMapDate').textContent=date;
+    $('planMapContent').innerHTML=mapHTML(root,data,!planActual);
   }
   function renderStats(){
     const root=$('te-statistics');if(!root||root.hidden||!$('history').classList.contains('active'))return;
@@ -209,14 +218,18 @@
     if(!session){const day=getPlanDays()[dayIndex]||{},isPlanned=date===getDateForPlanDayInCurrentWeek(day.day,dayIndex);session={id:C.uid('session'),status:'active',dayIndex,date,dayName:isPlanned?(day.day||'训练'):'自由训练 / 补记',focus:isPlanned?(day.focus||''):'',items:isPlanned?C.list(day.items):[],events:[],startedAt:new Date().toISOString()};}
     session.setEntries=C.list(session.setEntries);return session;
   }
-  function planGroupContext(dayIndex,text,key=''){
+  function planGroupContext(dayIndex,text,key='',logs=getDailyLogs()){
     const day=getPlanDays()[dayIndex];if(!day)throw new Error('找不到训练日');
     const itemIndex=key?Number(key.match(/_i(\d+)$/)?.[1]):day.items.indexOf(text);
     if(itemIndex<0||!Number.isInteger(itemIndex))throw new Error('找不到计划动作');
-    const date=getDateForPlanDayInCurrentWeek(day.day,dayIndex),logs=getDailyLogs();
-    const log=logs[date]?C.copy(logs[date]):buildDailyLogShell(date,{});
-    const p=C.list(log.planProgressItems).find(p=>p.planCheckKey===`d${dayIndex}_i${itemIndex}`)||C.list(log.planProgressItems).find(p=>p.snapshotItemText===text);
-    if(!p)throw new Error('计划快照已变化，请重新打开训练计划');
+    const date=getDateForPlanDayInCurrentWeek(day.day,dayIndex);
+    const saved=logs[date];
+    const log=saved?.allItems?.length&&Array.isArray(saved.planProgressItems)?saved:buildDailyLogShell(date,saved||{});
+    const p=log.planProgressItems.find(p=>p.planCheckKey==='d'+dayIndex+'_i'+itemIndex);
+    if(!p&&log.dayType==='note_only'&&log.allItems[itemIndex]===text&&!isTrackablePlanProgressItemText(text)){
+      return {dayIndex,text,date,log,p:null,specs:[]};
+    }
+    if(!p||p.snapshotItemText!==text)throw new Error('计划快照已变化，请重新打开训练计划');
     // A plus block contains multiple exercises; "or" names an alternative, not extra work.
     const alternatives=/或/.test(text),parts=String(text).split(/[+＋]/).filter(Boolean),specs=[];
     for(const part of parts){
@@ -233,6 +246,7 @@
   function openPlan(dayIndex,text,key=''){
     editor=null;quickContext=planGroupContext(dayIndex,text,key);
     const q=quickContext;
+    if(!q.p){quickContext=null;alert('这项提醒无需记录组数，勾选即可打卡。');return;}
     openSheet(`<div class="te-head"><h2>${esc(q.specs.length===1?q.specs[0].action.displayName:'记录本框训练组数')}</h2><button class="te-close" data-te="close" aria-label="关闭">×</button></div><div class="te-note">${esc(q.date)} · 保存后立即计入训练统计</div>`,
       `<p class="te-note">${esc(text)}</p>${q.alternatives?'<p class="te-note">当前记录计划中的第一个备选动作。</p>':''}${q.specs.map((s,i)=>`<label class="te-quick-count">${esc(s.action.displayName)}<span class="te-note">计划 ${s.plannedGroups} 组${s.recorded?` · 已记录 ${s.recorded} 组`:''}</span><span class="te-quick-input"><input data-quick-count="${i}" type="number" inputmode="numeric" min="0" max="200" step="1" value="${s.count}" aria-label="${esc(s.action.displayName)}完成组数"><span>组</span></span></label>`).join('')}<p class="te-note">填 0 撤回，重复保存会更新原记录。</p><div id="te-status" class="te-status" role="status"></div>`,
       '<button class="btn-outline" data-te="close">取消</button><button class="btn" data-te="save-quick-groups">保存组数</button>');
@@ -242,43 +256,40 @@
     const q=quickContext,counts=[...$('te-overlay').querySelectorAll('[data-quick-count]')].map(input=>input.value);
     // Read fresh saved facts so a stale panel cannot overwrite another edit.
     const fresh=planGroupContext(q.dayIndex,q.text,q.p.planCheckKey);
-    if(fresh.p.itemId!==q.p.itemId||fresh.p.snapshotItemText!==q.p.snapshotItemText)throw new Error('计划已修改，请关闭后重新记录');
+    if(fresh.date!==q.date||fresh.p?.itemId!==q.p.itemId||fresh.p.snapshotItemText!==q.p.snapshotItemText)throw new Error('计划已修改，请关闭后重新记录');
     const specs=fresh.specs.map((s,i)=>({...s,count:counts[i]===''?NaN:Number(counts[i])}));
     const log=C.recordPlanGroups(fresh.log,fresh.p.itemId,specs);
-    commitTrainingEntries({...getDailyLogs(),[q.date]:log});quickContext=null;closeSheet();
+    commitTrainingEntries({...getDailyLogs(),[q.date]:log},{},{planDates:[q.date]});quickContext=null;closeSheet();
   }
-  function recordPlanCheck(key,done){
-    const match=String(key).match(/^d(\d+)_i(\d+)$/);if(!match)return;
-    const dayIndex=Number(match[1]),text=getPlanDays()[dayIndex]?.items[Number(match[2])];if(text===undefined)return;
-    const q=planGroupContext(dayIndex,text,key);
-    const specs=q.specs.map(s=>({...s,count:0})),log=C.recordPlanGroups(q.log,q.p.itemId,specs,{complete:done,source:'plan_check'});
-    commitTrainingEntries({...getDailyLogs(),[q.date]:log});
-  }
-  function toggleQuickPlanCheck(key){
-    try{recordPlanCheck(key,!getPlanChecks()[key]);}catch(e){alert('组数未保存：'+e.message);}
-  }
-  function checkBatch(keys){
-    const logs=getDailyLogs();
+  function savePlanChecks(keys,done,{requireEmpty=false}={}){
+    const logs=getDailyLogs(),dates=new Set(),noteChecks={},days=getPlanDays();
     for(const key of keys){
       const index=parsePlanCheckKey(key);
-      if(!index)throw Error("计划已变化");
-      const text=getPlanDays()[index.dayIndex].items[index.itemIndex];
-      const q=planGroupContext(index.dayIndex,text,key);
-      if(q.specs.some(s=>s.recorded))throw Error("已有逐组记录，请逐项确认。");
-      logs[q.date]=C.recordPlanGroups(logs[q.date]||q.log,q.p.itemId,q.specs,{complete:true,source:"plan_check"});
+      const text=index&&days[index.dayIndex]?.items[index.itemIndex];
+      if(text==null)throw Error('计划已变化');
+      const q=planGroupContext(index.dayIndex,text,key,logs);
+      dates.add(q.date);
+      if(!q.p){
+        noteChecks[key]=done;
+        logs[q.date]=q.log;
+        continue;
+      }
+      if(requireEmpty&&q.specs.some(s=>s.recorded))throw Error('已有逐组记录，请逐项确认。');
+      const specs=done?q.specs:q.specs.map(s=>({...s,count:0}));
+      logs[q.date]=C.recordPlanGroups(q.log,q.p.itemId,specs,{complete:done,source:'plan_check'});
     }
-    commitTrainingEntries(logs);
+    if(dates.size)commitTrainingEntries(logs,{},{planDates:[...dates],noteChecks});
+  }
+  function toggleQuickPlanCheck(key){
+    try{savePlanChecks([key],!getPlanChecks()[key]);}catch(e){alert('组数未保存：'+e.message);}
+  }
+  function checkBatch(keys){
+    savePlanChecks(keys,true,{requireEmpty:true});
   }
   function completeQuickDay(dayIndex){
     try{
       const day=getPlanDays()[dayIndex];if(!day)return;
-      let logs=getDailyLogs();
-      for(let i=0;i<day.items.length;i++){
-        const q=planGroupContext(dayIndex,day.items[i],`d${dayIndex}_i${i}`);
-        const log=logs[q.date]||q.log;
-        logs[q.date]=C.recordPlanGroups(log,q.p.itemId,q.specs,{complete:true,source:'plan_check'});
-      }
-      commitTrainingEntries(logs);
+      savePlanChecks(day.items.map((_,i)=>'d'+dayIndex+'_i'+i),true);
     }catch(e){alert('组数未保存：'+e.message);}
   }
   function openDetailedPlan(dayIndex,text){
@@ -387,7 +398,8 @@
     log.exerciseEntries=C.mergeEntries(C.list(log.exerciseEntries),prepared);
     C.rebuildSetProgress(log);
     log.updatedAtIso=new Date().toISOString();logs[date]=log;
-    commitTrainingEntries(logs,extra);return prepared;
+    const planDates=prepared.some(e=>e.planItemId)&&recordWeekDates().includes(date)?[date]:[];
+    commitTrainingEntries(logs,extra,{planDates});return prepared;
   }
   function finishWithSets(session,options){
     if(options.save===false){setTrainingSession(null);closeSheet();refresh();return {status:'discarded'};}
@@ -451,7 +463,7 @@
   }
   function mount(){
     const plan=$('planContainer')?.closest('.card');if(!plan)return;
-    const map=document.createElement('div');map.id='te-plan-map';map.className='card te';plan.after(map);
+    planMapDock=createLiquidDock($('planMapNav'),'.view-tab',selectPlanMapView,{allowVerticalScroll:true});
     const record=document.createElement('div');record.id='te-session-card';record.className='card te';$('record').prepend(record);
     historyDock=createLiquidDock($('historyNav'),'.view-tab',selectHistoryView,{allowVerticalScroll:true});
     const toolbar=document.createElement('div');toolbar.className='te te-toolbar';toolbar.innerHTML=`<label>肌群 <select id="te-library-muscle"><option value="">全部</option>${Object.entries(C.REGIONS).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></label><label>器材 <select id="te-library-equipment"><option value="">全部</option>${Object.entries(equipmentNames).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></label><label>类型 <select id="te-library-type"><option value="">全部</option><option value="reps">次数</option><option value="time">计时</option><option value="recovery">恢复活动</option></select></label>`;$('exerciseLibrarySearch').parentElement.after(toolbar);
@@ -476,12 +488,11 @@
     const muscle=event.target.closest('[data-muscle]');if(muscle){event.preventDefault();selectMuscle(muscle);return;}
     const b=event.target.closest('[data-te]');
     // The dock handles pointer release, keyboard and assistive clicks itself.
-    if(!b||b.dataset.te==='history-mode')return;
+    if(!b||b.classList.contains('view-tab'))return;
     event.preventDefault();event.stopPropagation();
     try{
       const cmd=b.dataset.te;
       if(cmd==='flip')showMuscleSide(b.closest('#te-plan-map,#te-statistics'));
-      if(cmd==='plan-mode'){planActual=b.dataset.value==='actual';renderPlanMap();}
       if(cmd==='open-plan')openPlan(Number(b.dataset.day),b.dataset.text,b.dataset.item);
       if(cmd==='save-quick-groups')saveQuickGroups();
       if(cmd==='bound-action'){

@@ -2,7 +2,7 @@
 
 This document maps the training tracker features and their regression checks.
 
-The two entry pages share the same runtime. Run `node .agents/scripts/generate-liquid-glass-functional.js` after changing the page shell or `training-plan-view.js`. The generator embeds the plan view and the final layout styles in both entry pages so the first frame has the same dimensions as the interactive view. Regenerate after changing `training-plan.css`. Keep styles for controls or screens that only appear after startup in `training-app.css`. Keep the schedule card in the initial markup and attach the muscle view after the plan container. Check first-frame geometry with `node .agents/scripts/verify-training-startup-browser.js`.
+The two entry pages share the same runtime. Run `node .agents/scripts/generate-liquid-glass-functional.js` after changing the page shell or `training-plan-view.js`. The generator embeds the plan view and the final layout styles in both entry pages so the first frame has the same dimensions as the interactive view. Regenerate after changing `training-plan.css`. Keep styles for controls or screens that only appear after startup in `training-app.css`. Keep the plan, muscle distribution switch, weekly schedule, template editor, exercise library and weekly reset in that order in the initial markup. Refresh the muscle diagram without replacing its navigation buttons. Check first-frame geometry with `node .agents/scripts/verify-training-startup-browser.js`.
 
 ## Source Files
 
@@ -29,7 +29,7 @@ The two entry pages share the same runtime. Run `node .agents/scripts/generate-l
 
 The app is a static HTML/PWA. It owns the shell layout, bottom navigation, iOS-style day dock, modal panels, manifest, service worker, and local assets.
 
-The main navigation, weekday strip, coach modes and history views share the first-paint styles in `index.html` and the pointer, keyboard and selection controller in `training-app.js`. Below 600 CSS pixels, the weekday strip shows four full buttons. Larger screens show all seven. An edge selection reveals its neighboring day by moving the strip one slot. Selecting either interior day keeps the strip still. A deliberate pan can browse the whole week freely. Swipe a label to pan or drag the active pill to scrub the week in one gesture. The strip and indicator share the press geometry. After horizontal activation, all four controls follow the pointer's horizontal position even above or below the bar. Vertical travel alone does not change the preview. Release confirms the final horizontal position. An explicit cancellation restores the previous selection and weekday window. An initial vertical swipe on the weekday strip or history switch still scrolls the page. Switching between 训练日志 and 训练统计 retains the selected calendar date and statistics range. Both views share the saved set entries. The shared solid-color button material lives in `training-app.css`. Feature styles own layout, spacing and type sizes. Update versioned asset URLs in both the HTML manifest and `sw.js` when changing a cached resource.
+The main navigation, weekday strip, coach modes, muscle distribution and history views share the first-paint styles in `index.html` and the pointer, keyboard and selection controller in `training-app.js`. Below 600 CSS pixels, the weekday strip shows four full buttons. Larger screens show all seven. An edge selection reveals its neighboring day by moving the strip one slot. Selecting either interior day keeps the strip still. A deliberate pan can browse the whole week freely. Swipe a label to pan or drag the active pill to scrub the week in one gesture. The strip and indicator share the press geometry. After horizontal activation, all five controls follow the pointer's horizontal position even above or below the bar. Vertical travel alone does not change the preview. Release confirms the final horizontal position. An explicit cancellation restores the previous selection and weekday window. An initial vertical swipe on the weekday strip or history switch still scrolls the page. Switching between 训练日志 and 训练统计 retains the selected calendar date and statistics range. Both views share the saved set entries. The shared solid-color button material lives in `training-app.css`. Feature styles own layout, spacing and type sizes. Update versioned asset URLs in both the HTML manifest and `sw.js` when changing a cached resource.
 
 Regression risks:
 
@@ -76,6 +76,8 @@ Primary tests:
 - `.agents/tests/record-protocol.test.js`
 
 ### daily-log-v2-and-calendar
+
+Plan checks, group edits and whole-day completion save directly to the selected weekday in the current week. The app projects completed rows and refreshes the daily and weekly summaries without changing tabs. Recovery reminders count toward completion without adding exercise sets.
 
 Daily logs store structured plan progress, AI capture records, notes, body metrics, feedback, and summaries. Calendar/detail views must read structured daily facts rather than legacy-only capture records.
 

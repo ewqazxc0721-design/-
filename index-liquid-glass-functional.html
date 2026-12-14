@@ -12,16 +12,16 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="format-detection" content="telephone=no" />
 
-  <link rel="preload" href="./training-app.js?v=15" as="script" fetchpriority="low" />
+  <link rel="preload" href="./training-app.js?v=16" as="script" fetchpriority="low" />
   <script id="trainingRuntimeAssets" type="application/json">
     {
-      "styles": ["./training-enhancements.css?v=4","./exercise-media.css?v=4","./plan-editor.css?v=7","./training-app.css?v=10"],
+      "styles": ["./training-enhancements.css?v=5","./exercise-media.css?v=4","./plan-editor.css?v=7","./training-app.css?v=11"],
       "scripts": [
         "./training-feature-shell.js?v=8",
         "./training-core.js?v=20261110-sets2",
         "./training-records.js?v=1",
-        "./training-app.js?v=15",
-        "./training-ui.js?v=10",
+        "./training-app.js?v=16",
+        "./training-ui.js?v=11",
         "./coach-engine.js?v=4",
         "./coach-runtime.js?v=4",
         "./coach-panel.js?v=4",
@@ -35,6 +35,9 @@
   <link rel="apple-touch-icon" href="./icons/app-icon.svg" />
 
   <style id="trainingLayout">
+.te-map-layout,#planMapContent:empty{display:grid;grid-template-columns:minmax(0,1fr) clamp(96px,30vw,160px);gap:10px;max-width:570px;margin:auto}
+#planMapContent:empty{padding-top:56px}
+#planMapContent:empty::before{content:"";width:100%;aspect-ratio:1/2;max-height:504px;background:var(--soft);border-radius:22px}
 #planContainer .day-row{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:5px 9px;align-items:center;min-height:0;padding:8px 12px}
 #planContainer .day-row .day-item{grid-column:1/-1;min-width:0;width:auto;max-width:none;line-height:1.5;font-size:14px;word-break:normal;overflow-wrap:anywhere}
 #planContainer .day-row>.te-record-open{grid-column:1;grid-row:2;justify-self:start;max-width:none;min-height:44px;padding:8px 12px;margin:0;white-space:nowrap;font-size:12px}
@@ -81,7 +84,7 @@ touch-action:manipulation;
 color:#106451;
 }
 .te-record-open,.te-inline-button,.te-close,.te-muscle-list button,.te-trace button,
-.te-segment button,.exercise-media-choices button,.exercise-media-toggle,.pe-grip{
+.exercise-media-choices button,.exercise-media-toggle,.pe-grip{
 min-height:44px;
 font-weight:600;
 }
@@ -201,11 +204,6 @@ z-index:0;
 position:relative;
 z-index:1;
 }
-.hero h1{
-margin:0;
-font-size:28px;
-line-height:1.1;
-}
 .badge{
 display:inline-flex;
 align-items:center;
@@ -216,27 +214,6 @@ border-radius:999px;
 padding:8px 12px;
 font-size:12px;
 white-space:nowrap;
-}
-.topline{
-display:flex;
-justify-content:space-between;
-align-items:center;
-gap:12px;
-}
-.stats{
-display:grid;
-grid-template-columns:repeat(3,1fr);
-gap:10px;
-margin-top:14px;
-}
-.stat{
-background:rgba(241,245,249,.94);
-border:1px solid rgba(148,163,184,.18);
-box-shadow:inset 0 1px 0 rgba(255,255,255,.30);
-border-radius:20px;
-padding:14px 10px;
-text-align:center;
-font-size:13px;
 }
 .section{display:none;}
 .section.active{display:block;}
@@ -384,29 +361,6 @@ box-shadow:var(--mobile-card-shadow);
 border-color:rgba(255,255,255,.34);
 box-shadow:inset 0 1px 0 rgba(255,255,255,.28);
 }
-.hero.card{
-padding:18px 16px;
-}
-.hero h1{
-font-size:25px;
-line-height:1.08;
-}
-.topline{
-gap:10px;
-align-items:center;
-}
-.stats{
-gap:8px;
-margin-top:14px;
-grid-template-columns:repeat(3,minmax(0,1fr));
-}
-.stat{
-display:grid;
-place-items:center;
-padding:8px 3px;
-min-height:40px;
-font-size:clamp(11px,3.05vw,13px);
-}
 .section > .card > h2,
 .collapsible-card-head h2{
 font-size:20px;
@@ -482,12 +436,6 @@ border:1px solid rgba(16,185,129,.14);
 .card{
 padding:14px 12px;
 }
-.hero h1{
-font-size:23px;
-}
-.stats{
-grid-template-columns:1fr;
-}
 #planContainer .day-panel > .badge{
 white-space:normal;
 }
@@ -549,7 +497,8 @@ white-space:normal;
       height:54px;
       touch-action:none;
     }
-    #historyNav {
+    #planMapNav { margin-top:14px; }
+    #historyNav, #planMapNav {
       touch-action:pan-y;
       margin-bottom:14px;
     }
@@ -683,20 +632,6 @@ white-space:normal;
 <body data-training-starting>
   <div id="pageBgLayer" aria-hidden="true"></div>
   <div class="wrap">
-    <div class="card hero">
-      <div class="topline">
-        <div>
-          <h1>一周训练记录</h1>
-        </div>
-        <div class="badge">170cm · 52kg</div>
-      </div>
-      <div class="stats">
-        <div class="stat">每周 6 天训练</div>
-        <div class="stat">睡眠 7.5h+</div>
-        <div class="stat">周增 0.2–0.4kg</div>
-      </div>
-    </div>
-
     <nav class="tabs" aria-label="主导航">
       <span class="tab-indicator" data-lens aria-hidden="true"></span>
       <button class="tab active" data-tab="plan" type="button" aria-controls="plan" aria-current="page">
@@ -734,7 +669,6 @@ white-space:normal;
     </nav>
 
     <section id="plan" class="section active">
-      <div class="card" id="weeklyScheduleCard"><div class="collapsible-card-head"><h2>本周训练顺序</h2><button type="button" class="btn-outline" id="weeklyScheduleCollapseBtn" aria-expanded="false" aria-controls="weeklyScheduleBody">展开</button></div><div id="weeklyScheduleBody" hidden><p class="help">调整顺序后，已完成记录保留在原日期。</p><div id="weeklyScheduleList"></div><button type="button" class="btn-outline full" id="pe-original-modules">恢复原按部位训练安排</button></div></div>
       <div class="card">
         <h2>训练计划</h2>
         <nav class="day-tabs" id="dayTabs" aria-label="训练日"></nav>
@@ -1169,7 +1103,6 @@ function renderPlanDay(d, dayIndex, model){
       <div class="plan-actions">
         ${trainingSessionButtons}
         <button class="btn-outline" data-day-complete="${dayIndex}">一键完成今天</button>
-        <button class="btn-outline" data-record-daily-log="${dayIndex}">记录到本周对应日期</button>
         ${restoreTempButton}
       </div>
     </div>
@@ -1236,7 +1169,7 @@ function startTrainingPlanPreview(){
     const row = event.target.closest("[data-guide-open]");
     if(!row && !button) return;
     const target = button || row;
-    const dataKeys = ["check", "item", "tab", "dayComplete", "recordDailyLog",
+    const dataKeys = ["check", "item", "tab", "dayComplete",
       "startTrainingSession", "continueTrainingSession", "finishTrainingSession",
       "discardTrainingSession", "clearTempPlan"];
     // Match data attributes without relying on a DOM node that the app will replace.
@@ -1320,21 +1253,17 @@ if(typeof window === "object" && document.body?.dataset?.trainingStarting !== un
         </script>
       </div>
 
-      <div class="card">
-        <div class="collapsible-card-head">
-          <h2>训练动作库</h2>
-          <button class="btn-outline collapsible-toggle-btn" id="exerciseLibraryCollapseBtn" type="button" aria-expanded="false" aria-controls="exerciseLibraryBody">展开</button>
-        </div>
-        <div id="exerciseLibraryBody" class="collapsible-card-body collapsed">
-          <div class="exercise-library-toolbar">
-            <input id="exerciseLibrarySearch" placeholder="搜索动作、别名或部位" />
-            <button class="btn-outline" id="reloadExerciseLibraryBtn" type="button">刷新</button>
-          </div>
-          <div id="exerciseLibraryStatus" class="help" style="margin-top:8px;"></div>
-          <div id="exerciseLibraryList" class="exercise-library-list"></div>
-          <div id="exerciseLibraryDetail" class="exercise-library-detail"></div>
-        </div>
+      <div class="card te" id="te-plan-map">
+        <div class="te-head"><h2>肌肉分布</h2><span class="te-note" id="planMapDate"></span></div>
+        <nav id="planMapNav" class="view-switch" aria-label="肌肉分布">
+          <span data-lens aria-hidden="true"></span>
+          <button type="button" class="view-tab active" data-te="plan-mode" data-value="plan" aria-controls="planMapContent" aria-pressed="true" aria-current="page"><span>计划设计</span></button>
+          <button type="button" class="view-tab" data-te="plan-mode" data-value="actual" aria-controls="planMapContent" aria-pressed="false"><span>实际完成</span></button>
+        </nav>
+        <div id="planMapContent"></div>
       </div>
+
+      <div class="card" id="weeklyScheduleCard"><div class="collapsible-card-head"><h2>本周训练顺序</h2><button type="button" class="btn-outline" id="weeklyScheduleCollapseBtn" aria-expanded="false" aria-controls="weeklyScheduleBody">展开</button></div><div id="weeklyScheduleBody" hidden><p class="help">调整顺序后，已完成记录保留在原日期。</p><div id="weeklyScheduleList"></div><button type="button" class="btn-outline full" id="pe-original-modules">恢复原按部位训练安排</button></div></div>
 
       <div class="card">
         <div class="collapsible-card-head">
@@ -1368,6 +1297,22 @@ if(typeof window === "object" && document.body?.dataset?.trainingStarting !== un
           <input type="file" id="planTemplateFile" accept="application/json" style="display:none" />
 
           <div class="help">导入将更新周模板，保留本周单日调整。</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="collapsible-card-head">
+          <h2>训练动作库</h2>
+          <button class="btn-outline collapsible-toggle-btn" id="exerciseLibraryCollapseBtn" type="button" aria-expanded="false" aria-controls="exerciseLibraryBody">展开</button>
+        </div>
+        <div id="exerciseLibraryBody" class="collapsible-card-body collapsed">
+          <div class="exercise-library-toolbar">
+            <input id="exerciseLibrarySearch" placeholder="搜索动作、别名或部位" />
+            <button class="btn-outline" id="reloadExerciseLibraryBtn" type="button">刷新</button>
+          </div>
+          <div id="exerciseLibraryStatus" class="help" style="margin-top:8px;"></div>
+          <div id="exerciseLibraryList" class="exercise-library-list"></div>
+          <div id="exerciseLibraryDetail" class="exercise-library-detail"></div>
         </div>
       </div>
 

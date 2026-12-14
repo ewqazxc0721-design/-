@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.15-plan-gestures";
+    const APP_VERSION = "v2026.12.15-plan-auto-log";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -782,7 +782,7 @@
       "鸟狗": { gif:"bird_dog.gif", label:"鸟狗", note:"现成动作 GIF，用于参考对侧手脚伸展和骨盆稳定。", sourceUrl:"https://tenor.com/view/bird-dog-gif-27559649", sourceLabel:"素材来源：Tenor" },
       "下犬式俯卧撑": { gif:"pike_push_up.webp", label:"下犬式俯卧撑 / Pike Push-up", note:"现成动作图，用于参考倒 V 姿势下的肩推动作轨迹。", sourceUrl:"https://loadmuscle.com/exercises/pike-push-up", sourceLabel:"素材来源：LoadMuscle" },
       "Pike Push-up": { gif:"pike_push_up.webp", label:"下犬式俯卧撑 / Pike Push-up", note:"现成动作图，用于参考倒 V 姿势下的肩推动作轨迹。", sourceUrl:"https://loadmuscle.com/exercises/pike-push-up", sourceLabel:"素材来源：LoadMuscle" },
-      "乌鸦式": { path:"每周训练json/2026.6.15-2026.6.21_六艺动作图解_assets/image00693.jpeg", label:"乌鸦式准备", note:"平衡图见动作图解 md 中 image00694.jpeg。", sourceLabel:"本地图解：2026.6.15-2026.6.21 六艺动作图解" },
+      "乌鸦式": { path:"2026.6.15-2026.6.21_六艺动作图解_assets/image00693.jpeg", label:"乌鸦式准备", note:"平衡图见动作图解 md 中 image00694.jpeg。", sourceLabel:"本地图解：2026.6.15-2026.6.21 六艺动作图解" },
       "大腿内侧放松拉伸": { gif:"adductor_stretch.webp", label:"大腿内侧拉伸", note:"现成动作图，用于参考内收肌拉伸姿势。", sourceUrl:"https://loadmuscle.com/exercises/standing-wide-knees-adductor-stretch", sourceLabel:"素材来源：LoadMuscle" },
       "大腿内侧拉伸": { gif:"adductor_stretch.webp", label:"大腿内侧拉伸", note:"现成动作图，用于参考内收肌拉伸姿势。", sourceUrl:"https://loadmuscle.com/exercises/standing-wide-knees-adductor-stretch", sourceLabel:"素材来源：LoadMuscle" },
       "大腿内侧轻度放松": { gif:"adductor_stretch.webp", label:"大腿内侧拉伸", note:"现成动作图，用于参考内收肌拉伸姿势。", sourceUrl:"https://loadmuscle.com/exercises/standing-wide-knees-adductor-stretch", sourceLabel:"素材来源：LoadMuscle" },
@@ -799,11 +799,11 @@
       "肩绕环": { gif:"custom_shoulder_circles.gif", label:"肩绕环", note:"真实动作 GIF，用于参考热身时肩关节绕环节奏。", sourceUrl:"https://loadmuscle.com/exercises/shoulder-circle", sourceLabel:"素材来源：LoadMuscle" },
       "肩部绕环": { gif:"custom_shoulder_circles.gif", label:"肩绕环", note:"真实动作 GIF，用于参考热身时肩关节绕环节奏。", sourceUrl:"https://loadmuscle.com/exercises/shoulder-circle", sourceLabel:"素材来源：LoadMuscle" },
       "标准深幅俯卧撑": { gif:"0662.gif", label:"标准俯卧撑轨迹参考", note:"深幅版本无独立配图；沿用标准俯卧撑轨迹，差异靠文字说明体现双手垫高和更深下放。" },
-      "下斜深幅俯卧撑": { path:"每周训练json/2026.6.15-2026.6.21_六艺动作图解_assets/image00548.jpeg", label:"俯卧撑动作幅度控制参考", note:"原图解没有专属下斜深幅配图；复用动作幅度控制图，文字说明区分脚抬高和深幅执行。", sourceLabel:"本地图解：2026.6.15-2026.6.21 六艺动作图解" },
+      "下斜深幅俯卧撑": { path:"2026.6.15-2026.6.21_六艺动作图解_assets/image00548.jpeg", label:"俯卧撑动作幅度控制参考", note:"原图解没有专属下斜深幅配图；复用动作幅度控制图，文字说明区分脚抬高和深幅执行。", sourceLabel:"本地图解：2026.6.15-2026.6.21 六艺动作图解" },
       "徒手深蹲": { gif:"custom_bodyweight_squat.gif", label:"标准深蹲 / 徒手深蹲", note:"真实动作 GIF，用于参考标准深蹲的下蹲和站起轨迹。", sourceUrl:"https://loadmuscle.com/exercises/air-squat", sourceLabel:"素材来源：LoadMuscle" },
       "标准深蹲": { gif:"custom_bodyweight_squat.gif", label:"标准深蹲 / 徒手深蹲", note:"真实动作 GIF，用于参考标准深蹲的下蹲和站起轨迹。", sourceUrl:"https://loadmuscle.com/exercises/air-squat", sourceLabel:"素材来源：LoadMuscle" },
       "窄距深蹲": { gif:"custom_close_squat.gif", label:"窄距深蹲", note:"真实动作 GIF，演示窄站距深蹲轨迹；计划中按徒手版本执行。", sourceUrl:"https://oss.exercisedb.dev/api/v1/exercises/search?search=narrow%20squat", sourceLabel:"素材来源：ExerciseDB" },
-      "偏重深蹲": { path:"每周训练json/2026.6.15-2026.6.21_六艺动作图解_assets/image00589.jpeg", label:"偏重深蹲起始", note:"底部图见动作图解 md 中 image00590.jpeg。", sourceLabel:"本地图解：2026.6.15-2026.6.21 六艺动作图解" },
+      "偏重深蹲": { path:"2026.6.15-2026.6.21_六艺动作图解_assets/image00589.jpeg", label:"偏重深蹲起始", note:"底部图见动作图解 md 中 image00590.jpeg。", sourceLabel:"本地图解：2026.6.15-2026.6.21 六艺动作图解" },
       "辅助单腿半深蹲": { gif:"custom_assisted_single_leg_squat.gif", label:"辅助单腿半深蹲", note:"真实动作 GIF，用于参考辅助单腿下蹲轨迹和单腿稳定。", sourceUrl:"https://loadmuscle.com/exercises/suspender-single-leg-squat", sourceLabel:"素材来源：LoadMuscle" },
       "辅助单腿深蹲到箱/椅": { gif:"custom_assisted_single_leg_squat.gif", label:"辅助单腿深蹲到箱/椅", note:"真实动作 GIF，用于参考辅助单腿下蹲轨迹；箱/椅高度按计划文字控制。", sourceUrl:"https://loadmuscle.com/exercises/suspender-single-leg-squat", sourceLabel:"素材来源：LoadMuscle" },
       "辅助单腿深蹲到箱": { gif:"custom_assisted_single_leg_squat.gif", label:"辅助单腿深蹲到箱/椅", note:"真实动作 GIF，用于参考辅助单腿下蹲轨迹；箱/椅高度按计划文字控制。", sourceUrl:"https://loadmuscle.com/exercises/suspender-single-leg-squat", sourceLabel:"素材来源：LoadMuscle" },
@@ -813,9 +813,9 @@
       "直桥预备/桌桥": { gif:"custom_table_bridge.gif", label:"直桥预备 / 桌桥", note:"真实动作 GIF，用于参考桥系列里手脚推地、髋部上抬的轨迹。", sourceUrl:"https://loadmuscle.com/exercises/table-top-bridge", sourceLabel:"素材来源：LoadMuscle" },
       "直桥预备": { gif:"custom_table_bridge.gif", label:"直桥预备 / 桌桥", note:"真实动作 GIF，用于参考桥系列里手脚推地、髋部上抬的轨迹。", sourceUrl:"https://loadmuscle.com/exercises/table-top-bridge", sourceLabel:"素材来源：LoadMuscle" },
       "桌桥": { gif:"custom_table_bridge.gif", label:"直桥预备 / 桌桥", note:"真实动作 GIF，用于参考桥系列里手脚推地、髋部上抬的轨迹。", sourceUrl:"https://loadmuscle.com/exercises/table-top-bridge", sourceLabel:"素材来源：LoadMuscle" },
-      "直桥": { path:"每周训练json/2026.6.15-2026.6.21_六艺动作图解_assets/image00661.jpeg", label:"直桥起始", note:"顶部图见动作图解 md 中 image00662.jpeg。", sourceLabel:"本地图解：2026.6.15-2026.6.21 六艺动作图解" },
-      "高低桥": { path:"每周训练json/2026.6.15-2026.6.21_六艺动作图解_assets/image00663.jpeg", label:"高低桥起始", note:"顶部图见动作图解 md 中 image00664.jpeg。", sourceLabel:"本地图解：2026.6.15-2026.6.21 六艺动作图解" },
-      "水平引体向上": { path:"每周训练json/2026.6.15-2026.6.21_六艺动作图解_assets/image00608.jpeg", label:"水平引体向上起始", note:"顶部图见动作图解 md 中 image00609.jpeg。", sourceLabel:"本地图解：2026.6.15-2026.6.21 六艺动作图解" },
+      "直桥": { path:"2026.6.15-2026.6.21_六艺动作图解_assets/image00661.jpeg", label:"直桥起始", note:"顶部图见动作图解 md 中 image00662.jpeg。", sourceLabel:"本地图解：2026.6.15-2026.6.21 六艺动作图解" },
+      "高低桥": { path:"2026.6.15-2026.6.21_六艺动作图解_assets/image00663.jpeg", label:"高低桥起始", note:"顶部图见动作图解 md 中 image00664.jpeg。", sourceLabel:"本地图解：2026.6.15-2026.6.21 六艺动作图解" },
+      "水平引体向上": { path:"2026.6.15-2026.6.21_六艺动作图解_assets/image00608.jpeg", label:"水平引体向上起始", note:"顶部图见动作图解 md 中 image00609.jpeg。", sourceLabel:"本地图解：2026.6.15-2026.6.21 六艺动作图解" },
       "悬垂屈膝举腿": { gif:"custom_hanging_knee_raise.gif", label:"悬垂屈膝举腿", note:"真实动作 GIF，用于参考屈膝举腿时骨盆控制和下放节奏。", sourceUrl:"https://loadmuscle.com/exercises/assisted-hanging-knee-raise", sourceLabel:"素材来源：LoadMuscle" },
       "悬垂举膝": { gif:"custom_hanging_knee_raise.gif", label:"悬垂屈膝举腿", note:"真实动作 GIF，用于参考屈膝举腿时骨盆控制和下放节奏。", sourceUrl:"https://loadmuscle.com/exercises/assisted-hanging-knee-raise", sourceLabel:"素材来源：LoadMuscle" },
       "悬垂抓握": { gif:"custom_dead_hang_grip.gif", label:"悬垂抓握", note:"真实动作 GIF，用于参考主动悬垂和握力保持姿势。", sourceUrl:"https://loadmuscle.com/exercises/dead-hang-stretch", sourceLabel:"素材来源：LoadMuscle" },
@@ -4891,13 +4891,37 @@
       return getPlanDays().map((day,index)=>week.dates[inferPlanWeekday(day,index)-1]);
     }
 
-    function commitTrainingEntries(logs,extra={}){
+    function commitTrainingEntries(logs,extra={},{planDates=[],noteChecks={}}={}){
       const core=window.TrainingCore;
       core.persistBackup(localStorage,Object.keys(localStorage));
       const checks=getPlanChecks(),meta=getPlanCheckMeta();
-      core.projectWeek(logs,checks,meta,recordWeekDates());
+      const week=recordWeekDates();
+      core.projectWeek(logs,checks,meta,week);
+      // Recovery reminders have a completion state but no exercise sets.
+      const now=new Date();
+      for(const [key,done] of Object.entries(noteChecks)){
+        if(done){
+          checks[key]=true;
+          meta[key]={source:"manual",updatedAt:now.toISOString()};
+        }else{
+          delete checks[key];
+          delete meta[key];
+        }
+      }
+      // Use the projected checks in this transaction, before storage has been updated.
+      for(const date of planDates){
+        const index=week.indexOf(date),log=logs[date];
+        if(index<0||!log)throw Error("训练周已变化，请重新打开计划");
+        log.completedItems=log.allItems.filter((_,i)=>checks['d'+index+'_i'+i]);
+        log.completedCount=log.completedItems.length;
+        log.totalItems=log.allItems.length;
+        log.updatedAt=now.toLocaleString("zh-CN");
+        log.updatedAtIso=now.toISOString();
+        log.aiDailySummary=generateAiDailySummaryForLog(log);
+      }
       trainingRecords.run(()=>{
         trainingRecords.save({...extra,[DAILY_LOGS_KEY]:logs,[PLAN_CHECKS_KEY]:checks,[PLAN_CHECK_META_KEY]:meta});
+        if(planDates.length)refreshAiWeeklySummaryDraftForDate(planDates[0]);
         trainingRecords.after("entries",()=>{
           appState.load();
           renderHistory();renderPlan();updateSummary();renderTrainingCaptureCards();
@@ -12601,13 +12625,16 @@
         source:"manual",
         now:new Date().toISOString()
       });
-      persistTrainingPlanStatePatch(applied.state, applied.changedFields);
+      const parsed = parsePlanCheckKey(key);
+      trainingRecords.run(()=>{
+        persistTrainingPlanStatePatch(applied.state, applied.changedFields);
+        if(parsed)recordPlanDayToToday(parsed.dayIndex,{silent:true});
+      });
       const afterDone = !!applied.state.planChecks[key];
       renderPlan();
       updateSummary();
       if(!beforeDone && afterDone){
         handleAiExerciseCompleted(key).catch((err) => console.error("AI 动作反馈失败", err));
-        const parsed = parsePlanCheckKey(key);
         if(parsed) maybePromptTrainingSessionClose(parsed.dayIndex);
       }
     }
@@ -12621,7 +12648,10 @@
         now:new Date().toISOString()
       });
       if(applied.result.status !== "completed_day") return;
-      persistTrainingPlanStatePatch(applied.state, applied.changedFields);
+      trainingRecords.run(()=>{
+        persistTrainingPlanStatePatch(applied.state, applied.changedFields);
+        recordPlanDayToToday(dayIndex,{silent:true});
+      });
       renderPlan();
       updateSummary();
       maybePromptTrainingSessionClose(dayIndex);
@@ -12712,10 +12742,6 @@
 
       container.querySelectorAll("[data-discard-training-session]").forEach((btn) => {
         btn.onclick = () => finishTrainingSession({ save:false });
-      });
-
-      container.querySelectorAll("[data-record-daily-log]").forEach((btn) => {
-        btn.onclick = () => recordPlanDayToToday(Number(btn.getAttribute("data-record-daily-log")));
       });
 
       container.querySelectorAll("[data-clear-temp-plan]").forEach((btn) => {
@@ -14063,7 +14089,7 @@
       shell.aiDailySummary = generateAiDailySummaryForLog(shell);
       logs[dateKey] = shell;
 
-      selectedCalendarDate = dateKey;
+      if(!options.silent)selectedCalendarDate = dateKey;
       trainingRecords.run(()=>{
         setDailyLogs(logs);
         refreshAiWeeklySummaryDraftForDate(dateKey);

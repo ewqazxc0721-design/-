@@ -332,6 +332,14 @@ async function run(browser){
   assert.equal(await map.locator("[data-muscle]").count(),0);
   assert.ok(await map.locator(".te-empty").isVisible());
   await page.evaluate(()=>setActivePlanDay(2));
+  const planMode=map.locator('[data-value="plan"]'),actualMode=map.locator('[data-value="actual"]');
+  await page.locator('#planMapNav').evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
+  await dragOutside('#planMapNav',planMode,actualMode,actualMode,70,{cancel:true});
+  await dragOutside('#planMapNav',planMode,actualMode,actualMode,70);
+  assert.ok(await map.locator(".te-empty").isVisible());
+  await actualMode.press("ArrowLeft");
+  await layout();
+  assert.equal(await planMode.getAttribute("aria-pressed"),"true");
   await map.locator('[data-te="plan-mode"][data-value="actual"]').tap();
   assert.ok(await map.locator(".te-empty").isVisible());
   assert.equal(await map.locator("[data-muscle]").count(),0);

@@ -46,27 +46,6 @@ button:where(:not(.tab,.day-tab,.view-tab)){outline:1px solid currentColor;}
       --control-radius:16px;
       --depth:0 1px 2px #23344b09;
     }
-.te-segment{
-      display:flex;
-      border-radius:26px;
-      background:rgba(226,232,240,.72);
-      padding:4px;
-      box-shadow:inset 0 1px 3px #132b4912,inset 0 -1px 1px #ffffffb3;
-    }
-.te-segment button{
-      flex:1;
-      --surface:transparent;
-      --rim:0 0 transparent;
-      --depth:0 0 transparent;
-      --edge:transparent;
-      color:#455467;
-    }
-.te-segment button[aria-pressed=true]{
-      --surface:#ffffffcf;
-      --rim:var(--glass-rim);
-      --depth:0 2px 6px #0d214219;
-      color:var(--text);
-    }
 /* Each period field shares a baseline, including the two custom dates. */
 .te-period{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .te-period.custom{grid-template-columns:repeat(3,minmax(0,1fr))}
