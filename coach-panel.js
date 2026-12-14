@@ -125,7 +125,7 @@ window.CoachPanel=(function(R,C){
 
 
   const nav=sheet.querySelector(".cp-nav");
-  const dock=createLiquidDock(nav,".cp-tab",button=>{
+  const dock=createLiquidDock(nav,".view-tab",button=>{
     editing="";
     show(button.dataset.mode,true);
   });

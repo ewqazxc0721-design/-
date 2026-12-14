@@ -135,6 +135,40 @@ async function run(browser){
   };
   await dragOutside(".tabs",tab("plan"),tab("tools"),tab("tools"),-150,{outside:tab("history")});
   assert.equal(await page.locator(".section.active").getAttribute("id"),"history");
+  const historyView = mode => page.locator('[data-te="history-mode"][data-value="'+mode+'"]');
+  const logs=historyView("logs"), statistics=historyView("stats");
+  const calendar=page.locator("#calendarGrid");
+  await page.locator("[data-calendar-date]").first().tap();
+  const picked=await calendar.locator(".selected").getAttribute("data-calendar-date");
+  await dragOutside("#history nav",logs,statistics,statistics,106);
+  assert.ok(await page.locator("#te-statistics").isVisible());
+  assert.ok(await calendar.isHidden());
+  assert.ok(await page.locator("#te-saved-entries").isVisible());
+  await page.locator("#te-range").selectOption("month");
+  await shot("statistics");
+  await dragOutside("#history nav",statistics,logs,logs,-90,{cancel:true});
+  assert.equal(await statistics.getAttribute("aria-pressed"),"true");
+  await dragOutside("#history nav",statistics,logs,logs,-90);
+  assert.ok(await calendar.isVisible());
+  assert.equal(await calendar.locator(".selected").getAttribute("data-calendar-date"),picked);
+  await logs.press("ArrowRight");
+  await layout();
+  assert.equal(await page.locator("#te-range").inputValue(),"month");
+  await page.locator("#te-range").selectOption("custom");
+  // WebKit commits the start date when focus moves to the end field.
+  const endDate=await page.locator("#te-to").elementHandle();
+  await page.locator("#te-from").fill("2026-12-01");
+  assert.ok(await endDate.evaluate(el=>el.isConnected),"Changing the first date must keep the second field mounted");
+  await page.locator("#te-to").fill("2026-12-13");
+  await logs.tap();
+  await statistics.tap();
+  assert.equal(await page.locator("#te-from").inputValue(),"2026-12-01");
+  assert.equal(await page.locator("#te-to").inputValue(),"2026-12-13");
+  assert.equal(await page.locator('#te-statistics [data-te="day"]').count(),13);
+  await page.locator("#te-range").selectOption("week");
+  await statistics.press("Home");
+  await layout();
+  assert.ok(await calendar.isVisible());
   await dragOutside(".tabs",tab("history"),tab("plan"),tab("plan"),39);
   await dragOutside(".tabs",tab("plan"),tab("tools"),tab("tools"),-135,{reenter:tab("record")});
   assert.equal(await page.locator(".section.active").getAttribute("id"),"record");
@@ -480,7 +514,7 @@ async function run(browser){
   }
   assert.deepEqual(errors,[]);
   await context.close();
-  console.log("Passed adjacent weekdays, full exercise rows, filtered muscle views, empty ranges, 18 supported regions, stats, front/back selection, touch, rapid taps in simulated iOS mode, Sunday to Monday drag, off-bar tracking, reversal, release, re-entry, vertical scrolling, cancellation, keyboard, reload, 8 widths, reduced motion, buttons, timer, coach, calendar and set editor.");
+  console.log("Passed history dock touch, cancellation, filter and calendar state, adjacent weekdays, full exercise rows, filtered muscle views, empty ranges, 18 supported regions, stats, front/back selection, touch, rapid taps in simulated iOS mode, Sunday to Monday drag, off-bar tracking, reversal, release, re-entry, vertical scrolling, cancellation, keyboard, reload, 8 widths, reduced motion, buttons, timer, coach, calendar and set editor.");
 }
 
 (async () => {

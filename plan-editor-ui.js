@@ -31,13 +31,23 @@
   }
   function render(){
     const host=$('visualPlanEditor');if(!host||!current)return;
+    if(gesture?.list===$('pe-rows'))endGesture(false);
+    closeDelete();
     const regions=window.TrainingCore?.REGIONS||{};
     host.innerHTML=`<div class="pe-scope"><label for="pe-scope">保存范围</label><select id="pe-scope"><option value="week">本周所选星期</option><option value="template">所选星期 + 后续周模板</option></select><span>${esc(getDateForPlanDayInCurrentWeek(current.day,current.index))}</span></div>
       <p class="help">组合动作只修改第一处组数。</p>
-      <ol id="pe-rows" class="pe-rows">${current.rows.map((row,i)=>`<li class="pe-row" data-row="${i}"><label class="pe-text"><span>项目 ${i+1}</span><textarea rows="2" aria-label="项目 ${i+1} 内容" data-text="${i}">${esc(row.text)}</textarea></label><label class="pe-sets"><span>组数</span><input type="number" min="1" max="100" step="1" aria-label="项目 ${i+1} 组数" data-sets="${i}" value="${groups(row.text)}" placeholder="未设" /></label><div class="pe-actions"><button type="button" class="btn-outline" data-move="${i}" data-direction="-1" ${i===0?'disabled':''} aria-label="上移项目 ${i+1}">↑</button><button type="button" class="btn-outline" data-move="${i}" data-direction="1" ${i===current.rows.length-1?'disabled':''} aria-label="下移项目 ${i+1}">↓</button><button type="button" class="btn-outline pe-remove" data-remove="${i}" aria-label="删除项目 ${i+1}">删除</button></div></li>`).join('')}</ol>
+      <ol id="pe-rows" class="pe-rows">${current.rows.map(row=>`<li class="pe-row">
+        <div class="pe-line">
+          <label class="pe-text"><span></span><textarea rows="3">${esc(row.text)}</textarea></label>
+          <label class="pe-sets"><span>组数</span><input type="number" min="1" max="100" step="1" value="${groups(row.text)}" placeholder="未设" /></label>
+          ${grip('aria-expanded="false"','训练项目')}
+        </div>
+        <button type="button" class="pe-remove" hidden><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6.5h17M9 6.5v-2a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M5.5 6.5l.9 12.2a2 2 0 0 0 2 1.8h7.2a2 2 0 0 0 2-1.8l.9-12.2M10 10v7M14 10v7"/></svg></button>
+      </li>`).join('')}</ol>
       ${current.rows.length?'':'<p class="softbox">暂无动作，可保存为休息日。</p>'}
       <div class="pe-picker"><h3>从训练动作库添加</h3><div class="pe-filters"><label>肌肉分布<select id="pe-muscle"><option value="">全部肌群</option>${Object.entries(regions).map(([key,name])=>`<option value="${esc(key)}">${esc(name)}</option>`).join('')}</select></label><label>搜索动作<input id="pe-search" type="search" placeholder="动作名称、别名或器械" value="${esc(search)}" /></label></div><p id="pe-result-count" class="help" aria-live="polite"></p><div id="pe-results" class="pe-results"></div></div>
       <div class="pe-footer"><button type="button" class="btn-outline" id="pe-restore">恢复所选星期模板</button><button type="button" class="btn-outline" id="pe-discard">放弃未保存修改</button><span id="pe-status" role="status">${current.dirty?'有未保存的修改':'已载入当前生效计划'}</span></div>`;
+    numberItems();
     $('pe-scope').value=current.scope;$('pe-muscle').value=muscle;
     $('pe-scope').onchange=e=>{current.scope=e.target.value;dirty();};
     $('pe-search').oninput=e=>{search=e.target.value;renderLibrary();};
@@ -48,8 +58,6 @@
       if(!el.validity.valid){dirty();return;}
       current.rows[i].text=setText(current.rows[i].text,n);host.querySelector(`[data-text="${i}"]`).value=current.rows[i].text;dirty();
     });
-    host.querySelectorAll('[data-remove]').forEach(el=>el.onclick=()=>{capture();current.rows.splice(Number(el.dataset.remove),1);dirty();render();});
-    host.querySelectorAll('[data-move]').forEach(el=>el.onclick=()=>{capture();const i=Number(el.dataset.move),j=i+Number(el.dataset.direction);[current.rows[i],current.rows[j]]=[current.rows[j],current.rows[i]];dirty();render();});
     $('pe-restore').onclick=()=>{
       const day=getPlanTemplate().days[current.index];capture();current.rows=day.items.map(text=>({text,origin:getPlanDays()[current.index].items.indexOf(text)}));current.day=day.day;current.focus=day.focus;current.protein=day.protein;current.scope='week';current.dirty=true;
       $('planDayNameEdit').value=current.day;$('planFocusEdit').value=current.focus;$('planProteinEdit').value=current.protein;render();
@@ -57,6 +65,62 @@
     $('pe-discard').onclick=()=>{drafts.delete(current.index);current=null;load();};
     renderLibrary();
   }
+  function numberItems(){
+    Array.from($('pe-rows').children).forEach((row,i)=>{
+      const text=row.querySelector('textarea'),sets=row.querySelector('input'),handle=row.querySelector('.pe-grip');
+      const name='项目 '+(i+1);
+      row.dataset.row=text.dataset.text=sets.dataset.sets=handle.dataset.itemDrag=String(i);
+      row.querySelector('.pe-text span').textContent=name;
+      text.setAttribute('aria-label',name+' 内容');
+      sets.setAttribute('aria-label',name+' 组数');
+      handle.setAttribute('aria-label','拖动'+name+'调整顺序，向左滑动显示删除');
+      const remove=row.querySelector('.pe-remove');
+      remove.dataset.remove=String(i);
+      remove.setAttribute('aria-label','删除'+name);
+    });
+  }
+  function moveItem(from,to){
+    const list=$('pe-rows'),row=list.children[from],target=list.children[to];
+    const [item]=current.rows.splice(from,1);
+    current.rows.splice(to,0,item);
+    // Move the actual controls so typed values, validation and the row origin stay together.
+    list.insertBefore(row,to<from?target:target.nextElementSibling);
+    numberItems();dirty();
+  }
+  // A swipe only exposes the button. Removing an exercise is always a separate
+  // action on the current draft, even after a full-width swipe.
+  const revealWidth=62;
+  let revealed=null;
+  function closeDelete(){
+    if(!revealed)return;
+    revealed.style.removeProperty('--slide');
+    revealed.querySelector('.pe-remove').hidden=true;
+    revealed.querySelector('.pe-grip').setAttribute('aria-expanded','false');
+    revealed=null;
+  }
+  function showDelete(row){
+    if(revealed!==row)closeDelete();
+    revealed=row;
+    row.querySelector('.pe-remove').hidden=false;
+    row.querySelector('.pe-grip').setAttribute('aria-expanded','true');
+    row.style.setProperty('--slide',-revealWidth+'px');
+  }
+  document.addEventListener('pointerdown',e=>{
+    if(revealed&&!revealed.contains(e.target))closeDelete();
+  },true);
+  $('visualPlanEditor').addEventListener('click',e=>{
+    const button=e.target.closest('.pe-remove');
+    if(!button||button.hidden||gesture||button.closest('.pe-row')!==revealed)return;
+    const row=revealed,i=Number(button.dataset.remove);
+    closeDelete();
+    current.rows.splice(i,1);
+    row.remove();dirty();
+    if(!current.rows.length)render();
+    else{
+      numberItems();
+      if(e.detail===0)$('pe-rows').children[Math.min(i,current.rows.length-1)].querySelector('.pe-grip').focus();
+    }
+  });
   function renderLibrary(){
     const regions=window.TrainingCore?.REGIONS||{},q=search.trim().toLowerCase();
     const results=library().filter(a=>(!muscle||[...(a.primaryMuscles||[]),...(a.secondaryMuscles||[])].includes(muscle))&&(!q||JSON.stringify([a.displayName,a.englishName,a.aliases,a.equipment]).toLowerCase().includes(q)));
@@ -86,6 +150,146 @@
     try{commitWeeklyChange(action);}
     catch(error){alert('本周编排未保存：'+error.message);renderWeeklySchedule();}
   }
+  const bars='<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7h18M3 12h18M3 17h18"/></svg>';
+  function grip(attr,name){
+    return `<button type="button" class="pe-grip" ${attr} aria-label="拖动${esc(name)}调整顺序" aria-keyshortcuts="ArrowUp ArrowDown Home End" title="拖动排序，或用上下方向键移动">${bars}</button>`;
+  }
+
+  // The labels for Monday through Sunday stay fixed. Only the training content
+  // moves between slots. In the daily editor the entire exercise moves.
+  let gesture=null;
+  function beginSort(p){
+    const rows=Array.from(p.list.children);
+    p.parts=rows.map(row=>row.querySelector('.pe-week-content')||row);
+    p.boxes=rows.map(row=>row.getBoundingClientRect());
+    p.scroll=window.scrollY;
+    p.bottom=Math.min(window.innerHeight,document.querySelector('.tabs').getBoundingClientRect().top);
+    p.list.classList.add('pe-sorting');
+    p.parts[p.from].classList.add('pe-dragging');
+  }
+  function positionSort(p){
+    const {from,boxes,parts}=p,src=boxes[from],last=boxes.length-1;
+    const dy=Math.max(boxes[0].top-src.top,Math.min(boxes[last].bottom-src.bottom,p.y-p.startY+window.scrollY-p.scroll));
+    const edge=dy<0?src.top+dy:src.bottom+dy;
+    let to=from;
+    if(dy>0)while(to<last&&edge>=boxes[to+1].top+boxes[to+1].height/2)to++;
+    if(dy<0)while(to>0&&edge<=boxes[to-1].top+boxes[to-1].height/2)to--;
+    parts[from].style.transform=`translate3d(0,${dy}px,0)`;
+    if(to!==p.to){
+      const gap=boxes[1].top-boxes[0].bottom;
+      parts.forEach((item,i)=>{
+        if(i===from)return;
+        const offset=i>from&&i<=to?-1:i<from&&i>=to?1:0;
+        item.style.transform=offset?`translate3d(0,${offset*(src.height+gap)}px,0)`:'';
+      });
+      p.to=to;
+    }
+    if(!p.frame)p.frame=requestAnimationFrame(()=>scrollSort(p));
+  }
+  function scrollSort(p){
+    p.frame=0;
+    if(gesture!==p)return;
+    const distance=p.y<65?p.y-65:Math.max(0,p.y-p.bottom+55);
+    if(!distance)return;
+    // Keep scrolling until the edge row is clear of the fixed bottom bar.
+    const prev=window.scrollY,shift=p.scroll-prev;
+    const available=distance<0?8-p.boxes[0].top-shift:p.boxes.at(-1).bottom+shift-p.bottom+8;
+    if(available<1)return;
+    const step=Math.min(available,16,Math.max(2,Math.abs(distance)*.24));
+    window.scrollBy({top:Math.sign(distance)*step,behavior:'instant'});
+    if(window.scrollY!==prev)positionSort(p);
+  }
+  function endGesture(commit){
+    const p=gesture;if(!p)return;
+    gesture=null;
+    p.listeners.abort();
+    if(p.row.hasPointerCapture(p.id))p.row.releasePointerCapture(p.id);
+    if(p.kind==='swipe'){
+      p.row.classList.remove('pe-swiping');
+      if(commit?p.distance>=revealWidth/2:p.open)showDelete(p.row);
+      else{
+        p.row.style.removeProperty('--slide');
+        p.row.querySelector('.pe-remove').hidden=true;
+        closeDelete();
+      }
+    }else if(!p.kind&&p.open&&commit)closeDelete();
+    if(p.kind==='sort'){
+      cancelAnimationFrame(p.frame);
+      p.list.classList.remove('pe-sorting');
+      p.parts.forEach(part=>{part.style.removeProperty('transform');part.classList.remove('pe-dragging');});
+      if(commit&&p.row.isConnected&&p.to!==p.from)p.move(p.from,p.to);
+    }
+  }
+  function trackGesture(e){
+    const p=gesture;if(!p||e.pointerId!==p.id)return;
+    if(!p.row.isConnected)return endGesture(false);
+    const dx=e.clientX-p.startX,dy=e.clientY-p.startY;
+    if(!p.kind){
+      if(Math.max(Math.abs(dx),Math.abs(dy))<5)return;
+      if(p.editable&&Math.abs(dx)>Math.abs(dy)&&(dx<0||p.open)){
+        p.kind='swipe';
+        p.row.classList.add('pe-swiping');
+        p.row.querySelector('.pe-remove').hidden=false;
+      }else if(p.handle&&Math.abs(dy)>=Math.abs(dx)&&p.list.children.length>1){
+        closeDelete();
+        p.kind='sort';
+        beginSort(p);
+      }else return endGesture(false);
+      p.row.setPointerCapture(p.id);
+    }
+    if(e.cancelable)e.preventDefault();
+    if(p.kind==='swipe'){
+      p.distance=Math.max(0,Math.min(revealWidth,(p.open?revealWidth:0)-dx));
+      p.row.style.setProperty('--slide',-p.distance+'px');
+    }else{
+      p.y=e.clientY;positionSort(p);
+    }
+  }
+  function bindOrder(root,move){
+    root.addEventListener('touchmove',e=>{
+      if(gesture?.kind&&e.cancelable)e.preventDefault();
+    },{passive:false});
+    root.addEventListener('pointerdown',e=>{
+      if(gesture||!e.isPrimary||e.button!==0)return;
+      const row=e.target.closest('.pe-week-row,.pe-row'),handle=e.target.closest('.pe-grip');
+      if(!row||e.target.closest('.pe-remove'))return;
+      const editable=row.classList.contains('pe-row');
+      if(!handle&&!editable)return;
+      if(handle)e.preventDefault();
+      const list=row.parentElement,from=Array.prototype.indexOf.call(list.children,row);
+      const listeners=new AbortController(),options={signal:listeners.signal};
+      gesture={id:e.pointerId,row,list,handle,move,from,to:from,startX:e.clientX,startY:e.clientY,listeners,editable,open:revealed===row};
+      window.addEventListener('pointermove',trackGesture,options);
+      window.addEventListener('pointerup',event=>{if(event.pointerId===e.pointerId)endGesture(true);},options);
+      const cancel=event=>{if(event.pointerId===e.pointerId)endGesture(false);};
+      window.addEventListener('pointercancel',cancel,options);
+      // Touch transfers its implicit capture from the button to the row.
+      row.addEventListener('lostpointercapture',event=>{if(event.target===row)cancel(event);},options);
+      window.addEventListener('blur',()=>endGesture(false),options);
+    });
+    root.addEventListener('keydown',e=>{
+      if(e.key==='Escape'){
+        endGesture(false);
+        revealed?.querySelector('.pe-grip').focus({preventScroll:true});
+        closeDelete();return;
+      }
+      const handle=e.target.closest('.pe-grip');if(!handle||gesture)return;
+      const row=handle.closest('.pe-week-row,.pe-row'),list=row.parentElement;
+      if(row.classList.contains('pe-row')&&['Delete','ArrowLeft','Enter',' '].includes(e.key)){
+        e.preventDefault();
+        showDelete(row);
+        row.querySelector('.pe-remove').focus({preventScroll:true});
+        return;
+      }
+      const from=Array.prototype.indexOf.call(list.children,row);
+      const to={ArrowUp:from-1,ArrowDown:from+1,Home:0,End:list.children.length-1}[e.key];
+      if(to==null)return;
+      e.preventDefault();
+      if(to===from||!list.children[to])return;
+      closeDelete();move(from,to);
+      list.children[to]?.querySelector('.pe-grip').focus({preventScroll:true});
+    });
+  }
   function moveWeekDay(from,to){
     if(from===to||to<0||to>=getPlanDays().length)return;
     const order=getPlanDays().map((_,i)=>i),[source]=order.splice(from,1);order.splice(to,0,source);
@@ -94,19 +298,21 @@
   function renderWeeklySchedule(){
     const root=$('weeklyScheduleList');if(!root)return;
     const days=getPlanDays(),modules=getWeeklyTrainingModules();
-    root.innerHTML=days.map((d,i)=>`<div class="pe-week-row" data-week-index="${i}"><button type="button" class="pe-week-drag" data-week-drag="${i}" aria-label="拖动${esc(d.day)}训练安排" title="按住拖动调整顺序">⠿</button><div class="pe-week-day"><b>${esc(d.day)}</b><small>${esc(getDateForPlanDayInCurrentWeek(d.day,i).slice(5))}</small></div><label class="pe-week-module"><span class="sr-only">${esc(d.day)}训练模块</span><select data-week-module="${i}" aria-label="${esc(d.day)}训练模块">${!modules.some(m=>m.id===d.moduleId)?`<option value="" selected>${esc(d.moduleName||d.focus||'当前训练计划')}</option>`:''}${modules.map(m=>`<option value="${esc(m.id)}" ${m.id===d.moduleId?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label><div class="pe-week-actions"><button type="button" class="btn-outline" data-week-up="${i}" ${i===0?'disabled':''} aria-label="上移${esc(d.day)}训练">↑</button><button type="button" class="btn-outline" data-week-down="${i}" ${i===days.length-1?'disabled':''} aria-label="下移${esc(d.day)}训练">↓</button><button type="button" class="btn-outline" data-week-edit="${i}">编辑</button></div></div>`).join('');
+    if(gesture?.list===root)endGesture(false);
+    root.innerHTML=days.map((d,i)=>`<div class="pe-week-row" data-week-index="${i}">
+      <div class="pe-week-day"><b>${esc(d.day)}</b><small>${esc(getDateForPlanDayInCurrentWeek(d.day,i).slice(5))}</small></div>
+      <div class="pe-week-content">
+        <select data-week-module="${i}" aria-label="${esc(d.day)}训练模块">
+          ${!modules.some(m=>m.id===d.moduleId)?`<option value="" selected>${esc(d.moduleName||d.focus||'当前训练计划')}</option>`:''}
+          ${modules.map(m=>`<option value="${esc(m.id)}" ${m.id===d.moduleId?'selected':''}>${esc(m.name)}</option>`).join('')}
+        </select>
+        ${grip(`data-week-drag="${i}"`,d.day+'训练安排')}
+      </div>
+    </div>`).join('');
     root.querySelectorAll('[data-week-module]').forEach(el=>el.onchange=()=>{if(el.value)finishWeeklyChange(()=>changeScheduledTrainingModule(Number(el.dataset.weekModule),el.value));});
-    root.querySelectorAll('[data-week-up]').forEach(el=>el.onclick=()=>moveWeekDay(Number(el.dataset.weekUp),Number(el.dataset.weekUp)-1));
-    root.querySelectorAll('[data-week-down]').forEach(el=>el.onclick=()=>moveWeekDay(Number(el.dataset.weekDown),Number(el.dataset.weekDown)+1));
-    root.querySelectorAll('[data-week-edit]').forEach(el=>el.onclick=()=>{setActivePlanDay(Number(el.dataset.weekEdit));if($('planTemplateBody').classList.contains('collapsed'))$('planTemplateCollapseBtn').click();$('planEditDaySelect').scrollIntoView({behavior:'smooth',block:'center'});});
-    root.querySelectorAll('[data-week-drag]').forEach(handle=>handle.onpointerdown=event=>{
-      if(event.button!==0)return;event.preventDefault();const from=Number(handle.dataset.weekDrag);let target=from;
-      handle.setPointerCapture(event.pointerId);handle.closest('.pe-week-row').classList.add('pe-dragging');
-      handle.onpointermove=e=>{const row=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-week-index]');if(row){target=Number(row.dataset.weekIndex);root.querySelectorAll('.pe-drop-target').forEach(x=>x.classList.remove('pe-drop-target'));row.classList.add('pe-drop-target');}};
-      const end=()=>{handle.onpointermove=null;handle.onpointerup=null;handle.onpointercancel=null;root.querySelectorAll('.pe-dragging,.pe-drop-target').forEach(x=>x.classList.remove('pe-dragging','pe-drop-target'));moveWeekDay(from,target);};
-      handle.onpointerup=end;handle.onpointercancel=()=>{target=from;end();};
-    });
   }
+  bindOrder($('weeklyScheduleList'),moveWeekDay);
+  bindOrder($('visualPlanEditor'),moveItem);
   $('weeklyScheduleCollapseBtn').onclick=()=>{const open=$('weeklyScheduleBody').hidden;$('weeklyScheduleBody').hidden=!open;$('weeklyScheduleCollapseBtn').setAttribute('aria-expanded',String(open));$('weeklyScheduleCollapseBtn').textContent=open?'收起':'展开';if(open)renderWeeklySchedule();};
   $('pe-original-modules').onclick=()=>{if(confirm('将本周编排恢复为胸、背、姿态恢复、腿与核心、肩、手臂与腹、完全休息。已记录的实际训练不会删除。'))finishWeeklyChange(()=>{const days=getPlanDays(),modules=getWeeklyTrainingModules(),ids=['chest_strength','back_strength','posture_recovery','legs_core','shoulder_focus','arms_core','full_rest'];applyWeeklyDayContents(days.map((d,i)=>{const m=modules.find(m=>m.id===ids[i]);return {...d,moduleId:m.id,moduleName:m.name,moduleType:m.type,focus:m.focus,items:m.items.slice(),protein:m.protein};}));});};
   window.PlanEditor={save,refresh:load,

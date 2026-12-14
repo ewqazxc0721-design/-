@@ -29,7 +29,7 @@ The two entry pages share the same runtime. Run `node .agents/scripts/generate-l
 
 The app is a static HTML/PWA. It owns the shell layout, bottom navigation, iOS-style day dock, modal panels, manifest, service worker, and local assets.
 
-Both navigation bars share the first-paint styles in `index.html` and the pointer, keyboard and selection controller in `training-app.js`. Below 600 CSS pixels, the weekday strip shows four full buttons. Larger screens show all seven. An edge selection reveals its neighboring day by moving the strip one slot. Selecting either interior day keeps the strip still. A deliberate pan can browse the whole week freely. Swipe a label to pan or drag the active pill to scrub the week in one gesture. The strip and indicator share the press geometry. After horizontal activation, both bars follow the pointer's horizontal position even above or below the bar. Vertical travel alone does not change the preview. Release confirms the final horizontal position. An explicit cancellation restores the previous selection and weekday window. An initial vertical swipe on the weekday strip still scrolls the page. The shared solid-color button material lives in `training-app.css`. Feature styles own layout, spacing and type sizes. Update versioned asset URLs in both the HTML manifest and `sw.js` when changing a cached resource.
+The main navigation, weekday strip, coach modes and history views share the first-paint styles in `index.html` and the pointer, keyboard and selection controller in `training-app.js`. Below 600 CSS pixels, the weekday strip shows four full buttons. Larger screens show all seven. An edge selection reveals its neighboring day by moving the strip one slot. Selecting either interior day keeps the strip still. A deliberate pan can browse the whole week freely. Swipe a label to pan or drag the active pill to scrub the week in one gesture. The strip and indicator share the press geometry. After horizontal activation, all four controls follow the pointer's horizontal position even above or below the bar. Vertical travel alone does not change the preview. Release confirms the final horizontal position. An explicit cancellation restores the previous selection and weekday window. An initial vertical swipe on the weekday strip or history switch still scrolls the page. Switching between 训练日志 and 训练统计 retains the selected calendar date and statistics range. Both views share the saved set entries. The shared solid-color button material lives in `training-app.css`. Feature styles own layout, spacing and type sizes. Update versioned asset URLs in both the HTML manifest and `sw.js` when changing a cached resource.
 
 Regression risks:
 
@@ -348,7 +348,7 @@ If that test fails, update the feature map or add the missing regression coverag
 
 ### visual-plan-editor-persistence
 
-- `plan-editor-ui.js` / `plan-editor.css`: muscle-filtered exercise picker, editable sets/text, add/remove/reorder, per-day drafts and explicit save scope.
+- `plan-editor-ui.js` / `plan-editor.css`: muscle-filtered exercise picker, editable sets and text, per-day drafts and explicit save scope. Drag a right-hand grip to move an exercise. Swipe a row left to reveal the trash icon, then tap it to remove the item from the draft. Swipe right or tap outside to dismiss it. With the grip focused, ArrowLeft or Delete reveals the button and Escape closes it.
 - `parseTrainingPlanImport`: validate all input before mutation, strip BOM, normalize named object exercises; preserve JSON import/export.
 - `persistVisualPlanDay`: reconcile positional check keys and stable exercise identity, preserve actual set facts, update the dated plan snapshot and retain previous versions.
 - Weekly template updates preserve date-scoped single-day overrides. Cloud merge reconciles overrides per day and chooses explicit plan revisions independently of unrelated snapshot changes.
@@ -357,7 +357,7 @@ If that test fails, update the feature map or add the missing regression coverag
 ### weekly-modules-and-bound-recording
 
 - Template normalization retains historical modules and schedule metadata. `materializeModuleDays`, `getWeeklyTrainingModules`, `applyWeeklyDayOrder`, and `changeScheduledTrainingModule` restore module selection and whole-day scheduling while retaining dated training facts.
-- `plan-editor-ui.js`: independent weekday selector, body-part module dropdowns, pointer drag and accessible up/down reorder controls.
+- `plan-editor-ui.js`: independent weekday selector and body-part module dropdowns. The schedule and exercise list share right-hand grips with edge scrolling and keyboard support for ArrowUp, ArrowDown, Home and End. Moving a whole training day commits on release. Reordering an individual exercise waits for the editor save action.
 - `training-ui.js`: plan block recording resolves only actions belonging to the clicked block; muscle selection preserves the button and places highlights behind text.
 - `plan-editor.css`: responsive training rows, module controls, dialogs and editor fields; obsolete daily AI adjustment entry removed from the source HTML.
 - `.agents/tests/weekly-plan-ui.test.js`, browser flow and native touch scripts; see `docs/weekly-ui-validation.md`.
