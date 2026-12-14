@@ -215,7 +215,6 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
           </div>
           <div class="tool-row" style="margin-top:10px;">
             <button class="btn-outline" id="aiAutoTrainingCaptureBtn" type="button">训练自动记录：开启</button>
-            <button class="btn-outline" id="aiTrainingIntentTriggerBtn" type="button">训练意图触发：开启</button>
           </div>
           <div class="grid2">
             <div>
@@ -271,23 +270,14 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
             <div class="help" id="characterCardStatus">当前角色：未选择</div>
             <div id="characterCardList" class="character-card-list"></div>
           </div>
-          <div class="ai-settings-subsection">
-            <h3>记录协议管理</h3>
+          <details class="ai-settings-subsection" id="recordAdvanced">
+            <summary>高级设置</summary>
             <div class="tool-row" style="margin-top:12px;">
-              <button class="btn" id="importRecordProtocolBtn" type="button">导入记录协议 JSON</button>
-              <button class="btn-outline" id="recordProtocolEnabledBtn" type="button">记录协议：开启</button>
-              <button class="btn-outline" id="recordProtocolDebugBtn" type="button">调试模式：关闭</button>
+              <button class="btn-outline" id="recordProtocolDebugBtn" type="button">记录调试：关闭</button>
             </div>
-            <div class="tool-row" style="margin-top:10px;">
-              <button class="btn-outline" id="exportRecordProtocolBtn" type="button">导出当前协议</button>
-              <button class="btn-outline" id="restoreDefaultRecordProtocolBtn" type="button">恢复默认协议</button>
-            </div>
-            <input type="file" id="recordProtocolFileInput" accept="application/json,.json" style="display:none" />
-            <div class="help" id="recordProtocolStatus">当前协议：默认训练记录协议 v1.0.0</div>
-            <div id="recordProtocolList" class="character-card-list"></div>
             <div id="recordProtocolDebugPanel" class="softbox" style="display:none;margin-top:12px;"></div>
+          </details>
           </div>
-        </div>
       </div>
 
       <div class="card">

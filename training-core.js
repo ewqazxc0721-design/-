@@ -98,7 +98,7 @@
       // Only user-stated aggregate values, not the prescribed dose from check marks.
       for(const r of list(log.aiCaptureRecords)){
         if(r.revoked||linked.has(r.id)||r.recordType!=='training_fact')continue;
-        const v=r.originalValue||r.currentValue||{},p=list(log.planProgressItems).find(p=>p.itemId===r.structuredWrite?.itemId||p.planCheckKey===r.structuredWrite?.planCheckKey);
+        const v=(r.userModified?r.currentValue:r.originalValue)||r.currentValue||r.originalValue||{},p=list(log.planProgressItems).find(p=>p.itemId===r.structuredWrite?.itemId||p.planCheckKey===r.structuredWrite?.planCheckKey);
         const action=lib.get(r.exerciseKey||p?.exerciseKey)||list(library).find(a=>a.displayName===v.exercise||list(a.aliases).includes(v.exercise));
         if(!action)continue;
         const n=number(v.sets),direct=number(v.reps),per=number(v.repsPerSet),duration=number(v.duration);
@@ -219,8 +219,7 @@
       }
     }
     rebuildSetProgress(log);
-    log.completedItems=list(log.allItems).filter((text,i)=>{const item=list(log.planProgressItems).find(x=>x.sourcePlanItemIndex===i);return item?.setRecordManaged?item.status==='completed':list(input.completedItems).includes(text);});
-    log.completedCount=log.completedItems.length;log.updatedAtIso=now;
+    log.updatedAtIso=now;
     return log;
   }
   function rebuildSetProgress(log){
@@ -237,7 +236,45 @@
       p.status=p.completedAmount>=Number(p.targetAmount)&&Number(p.targetAmount)>0?'completed':'active';
       p.setRecordExtraAmount=Math.max(0,amount-(Number(p.targetAmount)||0));
     }
+    // Completion is a view of the same facts. Match by plan row, because
+    // identical exercise text can legitimately occur more than once.
+    const rows=list(log.planProgressItems),managed=rows.filter(p=>p.setRecordManaged||p.recordRevision);
+    if(managed.length){
+      const old=list(log.completedItems);
+      const byIndex=new Map(managed.map(p=>[p.sourcePlanItemIndex,p]));
+      const all=list(log.allItems);
+      if(all.length && managed.every(p=>Number.isInteger(p.sourcePlanItemIndex)&&all[p.sourcePlanItemIndex]!==undefined)){
+        log.completedItems=all.filter((text,index)=>{
+          const p=byIndex.get(index);
+          return p?p.status==='completed':old.includes(text);
+        });
+      }else{
+        const names=new Set(managed.map(p=>p.snapshotItemText).filter(Boolean));
+        log.completedItems=old.filter(name=>!names.has(name)).concat(managed.filter(p=>p.status==='completed'&&p.snapshotItemText).map(p=>p.snapshotItemText));
+      }
+      log.completedCount=log.completedItems.length;
+    }
     return log;
+  }
+  function projectWeek(logs,checks,meta,dates){
+    for(const [index,date] of dates.entries()){
+      const log=logs[date];
+      if(!log)continue;
+      const prefix='d'+index+'_i';
+      if(log.planEditedAt){
+        const valid=new Set(list(log.planProgressItems).filter(p=>p.status==='completed').map(p=>p.planCheckKey));
+        for(const key of new Set([...Object.keys(checks),...Object.keys(meta)])){
+          if(key.startsWith(prefix)&&!valid.has(key)){delete checks[key];delete meta[key];}
+        }
+      }
+      for(const p of list(log.planProgressItems)){
+        const key=p.planCheckKey;
+        if(!key?.startsWith(prefix)||(!p.setRecordManaged&&!p.recordRevision&&!log.planEditedAt))continue;
+        if(p.status!=='completed'){delete checks[key];delete meta[key];continue;}
+        checks[key]=true;
+        if(p.setRecordManaged)meta[key]={source:'set_records',updatedAt:p.groupRecordUpdatedAt||log.updatedAtIso||p.updatedAt||''};
+      }
+    }
   }
   function persistBackup(storage,keys,backupKey='gain-training-v3-backup'){
     if(storage.getItem(backupKey))return false;
@@ -246,15 +283,5 @@
     storage.setItem(backupKey,JSON.stringify(data));
     if(!storage.getItem(backupKey))throw new Error('备份未能保存');return true;
   }
-  function persistTransaction(storage,updates){
-    const keys=Object.keys(updates),before=Object.fromEntries(keys.map(k=>[k,storage.getItem(k)]));
-    try{for(const k of keys)storage.setItem(k,JSON.stringify(updates[k]));}
-    catch(error){
-      let rollbackFailed=false;
-      for(const k of keys.reverse())try{if(before[k]===null)storage.removeItem(k);else storage.setItem(k,before[k]);}catch(_){rollbackFailed=true;}
-      if(rollbackFailed)throw new Error('保存失败且部分回滚失败，请使用升级前备份恢复；'+error.message);
-      throw error;
-    }
-  }
-  return {REGIONS,list,copy,uid,number,dayKey,range,validateSet,editSet,mergeSets,mergeEntries,activeSets,migrateLogs,observations,stats,projection,recordPlanGroups,rebuildSetProgress,persistBackup,persistTransaction};
+  return {REGIONS,list,copy,uid,number,dayKey,range,validateSet,editSet,mergeSets,mergeEntries,activeSets,migrateLogs,observations,stats,projection,recordPlanGroups,rebuildSetProgress,projectWeek,persistBackup};
 });

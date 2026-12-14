@@ -74,6 +74,20 @@
     }
     return true;
   }
+  // Recognize only literal, completed counts for exactly one known exercise.
+  // A goal, a mixed unit, an approximate count or a pronoun needs more context.
+  function countFact(text,library){
+    const t=text.trim().replace(/\s+/g,"").replace(/[！。!]+$/,"");
+    const body=t.replace(/^(?:我)?(?:今天)?(?:刚才|刚刚)?(?:又|再)?(?:做了|完成了?|练了|做完了?|打卡了?)/,"");
+    if(t===body)return null;
+    const first=body.match(/^([一二两三四五六七八九十\d]+)组(.+)$/);
+    const match=first||body.match(/^(.+?)([一二两三四五六七八九十\d]+)组$/);
+    if(!match)return null;
+    const count=integer(match[first?1:2]),name=match[first?2:1];
+    const actions=library.filter(a=>[a.displayName,...list(a.aliases)].some(v=>v&&v.replace(/\s+/g,"").toLowerCase()===name.toLowerCase()));
+    if(actions.length!==1||!(count>0&&count<=30))return null;
+    return {action:actions[0],count};
+  }
   function parse(text,library){
     const raw=String(text||"").trim(), t=raw.replace(/\s+/g,"").replace(/[！。!]+$/,"");
     if(!t)return {kind:"empty"};
@@ -112,12 +126,6 @@
 
   function recalc(log,now){
     C.rebuildSetProgress(log);
-    const completed=new Set(list(log.completedItems));
-    for(const p of list(log.planProgressItems)){
-      if(!p.setRecordManaged)continue;
-      if(p.status==="completed")completed.add(p.snapshotItemText);else completed.delete(p.snapshotItemText);
-    }
-    log.completedItems=[...completed];log.completedCount=completed.size;
     log.schemaVersion=Math.max(log.schemaVersion||0,3);log.updatedAtIso=now;
   }
   const signature = entry=>JSON.stringify(entry.sets.map(s=>[s.id,s.revisionId,s.deletedAt,s.conflictVersions]));
@@ -142,10 +150,14 @@
     const log=getDay(date);
     log.exerciseEntries ||= [];
     let e,before=null;
-    if(cmd.kind==="series"){
+    if(cmd.kind==="series"||cmd.kind==="count"){
+      if(cmd.kind==="count"&&(!Number.isInteger(cmd.count)||cmd.count<1||cmd.count>30))throw Error("请确认实际完成组数。");
       if(log.exerciseEntries.some(x=>x.id===id))throw Error("这条消息已处理。");
       e={id,exerciseKey:cmd.action.exerciseKey,displayNameSnapshot:cmd.action.displayName,mode:"reps",source:"coach",
-        date,createdAt:now,reconciliationState:"extra",sets:cmd.reps.map(reps=>validSet({reps,externalLoadKg:cmd.load},now))};
+        date,createdAt:now,reconciliationState:"extra",sets:cmd.kind==="count"
+          ?Array.from({length:cmd.count},()=>({id:uid("set"),revisionId:uid("rev"),revision:1,status:"completed",phase:"work",
+            countOnly:true,reps:null,durationSeconds:null,externalLoadKg:null,source:"coach",updatedAt:now}))
+          :cmd.reps.map(reps=>validSet({reps,externalLoadKg:cmd.load},now))};
       attach(log,e);log.exerciseEntries.push(e);
     }else{
       const elapsed=Date.parse(now)-Date.parse(ref?.at);
@@ -154,7 +166,13 @@
       if(!e||signature(e)!==ref.signature||e.sets.some(s=>s.conflictVersions))throw Error("记录有变化，请重新核对。");
       before=copy(e.sets);
       const sets=activeSets(e);
-      if(cmd.kind==="undo"){
+      if(cmd.kind==="fill"){
+        if(sets.length!==cmd.reps.length||sets.some(s=>!s.countOnly||s.phase==="warmup"))throw Error("这条训练已有变化，请核对后补充。");
+        sets.forEach((s,index)=>{
+          const v=validSet({reps:cmd.reps[index],externalLoadKg:cmd.load},now);
+          e.sets[e.sets.indexOf(s)]=editSet(s,{countOnly:false,reps:v.reps,externalLoadKg:v.externalLoadKg},now);
+        });
+      }else if(cmd.kind==="undo"){
         const prior=ref.before||[];
         e.sets=e.sets.map(s=>{
           const old=prior.find(t=>t.id===s.id);
@@ -165,7 +183,7 @@
       else if(cmd.kind==="replace"||cmd.kind==="warmup"){
         const s=cmd.index===-1?sets.at(-1):sets[cmd.index];
         if(!s||cmd.index < -1)throw Error("找不到指定组，请确认组号。");
-        const patch=cmd.kind==="warmup"?{phase:"warmup"}:{reps:validSet({reps:cmd.reps},now).reps};
+        const patch=cmd.kind==="warmup"?{phase:"warmup"}:{countOnly:false,reps:validSet({reps:cmd.reps},now).reps};
         e.sets[e.sets.indexOf(s)]=editSet(s,patch,now);
       }else if(cmd.kind==="move"){
         if(!cmd.to||cmd.to===date||cmd.to>dayKey(new Date(now)))throw Error("请确认目标日期。");
@@ -182,7 +200,7 @@
     e.updatedAt=now;recalc(log,now);
     const p=C.projection(e),active=activeSets(e),msg=cmd.kind==="undo"?"已撤销上一步":"已保存";
     return {logs,ref:cmd.kind==="undo"?null:{date,id:e.id,signature:signature(e),at:now,before},
-      reply:`${msg} · ${date} ${e.displayNameSnapshot}${active.length?"，本条 "+p.groups+" 个正式组，共 "+p.reps+" 次。":"。"}`};
+      reply:`${msg} · ${date} ${e.displayNameSnapshot}${active.length?"，本条 "+p.groups+" 个正式组"+(active.some(s=>s.countOnly)?"。":"，共 "+p.reps+" 次。"):"。"}`};
   }
 
 
@@ -304,6 +322,6 @@
     const cached=Math.min(input,Math.max(0,Number(usage.prompt_cache_hit_tokens)||0));
     return ((input-cached)*(pro?9:2)+cached*(pro ? .30 : .04)+out*(pro?27:8))/1e6;
   }
-  return {shift,dateFrom,explicitDate,memoryText,supported,attach,parse,transact,analyses,query,policy,cost,identify,recalc};
+  return {shift,dateFrom,explicitDate,memoryText,supported,attach,countFact,signature,parse,transact,analyses,query,policy,cost,identify,recalc};
 });
 

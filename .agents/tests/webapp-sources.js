@@ -5,7 +5,7 @@ const root = path.resolve(__dirname, "..", "..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
 
 function readAppScripts(){
-  return [read("training-plan-view.js"), read("training-app.js")].join("\n");
+  return [read("training-plan-view.js"), read("training-records.js"), read("training-app.js")].join("\n");
 }
 
 function readAppBeforeDom(){

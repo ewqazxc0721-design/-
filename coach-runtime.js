@@ -5,7 +5,7 @@ window.CoachRuntime = (function(E,C){
   const write=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
   const scope=()=>getActiveCharacterCard()?.id||"default";
   const memoryKey=()=>"coach-memory-v1:"+scope();
-  const refKey=()=>"coach-last-sets-v1:"+scope();
+  const refKey=coachRecordRefKey;
   const prefs=()=>({limit:2,reminders:"off",auto:true,...read("coach-prefs-v1",{})});
   const memory=()=>C.list(read(memoryKey(),[]));
   function saveMemory(text,id=C.uid("memo"),category="偏好"){
@@ -125,7 +125,7 @@ window.CoachRuntime = (function(E,C){
     return pending;
   }
   function commit(tx){
-    window.TrainingEnhancements.persistCoach(tx.logs,{[refKey()]:tx.ref});
+    commitTrainingEntries(tx.logs,{[refKey()]:tx.ref});
     return {reply:tx.reply,receipt:tx.ref?.id||""};
   }
   function correction(cmd,s,ref){
@@ -137,13 +137,40 @@ window.CoachRuntime = (function(E,C){
     }
     return commit(E.transact(s.logs,cmd,ref,date));
   }
-  function route(text){
+  function route(text,permit=trainingRecords.begin()){
     const s=state(),cmd=E.parse(text,s.library),ref=read(refKey(),null);
     if(cmd.kind==="clarify")return {reply:cmd.reply};
     if(cmd.kind==="memory"){
       saveMemory(cmd.value);return {reply:"已记住。你可以在记忆页编辑或删除。"};
     }
-    if(!getAiSettings().autoTrainingCapture && !["query","discussion","adjust"].includes(cmd.kind))return {readOnly:true};
+    if(!trainingRecords.allowed(permit)&&!["query","discussion","adjust"].includes(cmd.kind)){
+      if(cmd.kind!=="pass"||classifyCharacterTrainingIntent(text).action!=="none")return {reply:"训练自动记录已关闭，本条消息未写入训练日志。"};
+      return {readOnly:true};
+    }
+    if(ref?.kind==="aggregate"){
+      if(cmd.kind==="undo")return undoChatTurn(ref);
+      if(TrainingRecords.repeat(ref,text,Date.now()))return {reply:"刚刚已记过相同内容，没有重复累计。新增训练可以说“又做了两组”。"};
+      if(["replace","move","warmup"].includes(cmd.kind))return {reply:"上一条没有逐组明细，可以先撤销再补充准确记录。"};
+    }
+    const additional=/又|再做|另外|追加|额外|加做|另做/.test(text);
+    const countFact=cmd.kind==="pass"&&(!s.session||s.session.date===s.today)&&E.countFact(text,s.library);
+    if(countFact){
+      const {action,count}=countFact;
+      const log=s.logs[s.today]||buildDailyLogShell(s.today);
+      const matches=C.list(log.planProgressItems).filter(p=>p.exerciseKey===action.exerciseKey);
+      if(matches.length>1)return {reply:"计划中有多行同名动作，请选择对应计划行。"};
+      if(!matches.length||matches[0].unit==="组"){
+        const entries=C.list(log.exerciseEntries).filter(e=>e.exerciseKey===action.exerciseKey&&C.projection(e).groups);
+        if(entries.length&&!additional)return {reply:"已有"+action.displayName+"记录。若是新做的，请说“又做了"+count+"组"+action.displayName+"”。"};
+        const tx=E.transact({...s.logs,[s.today]:log},{kind:"count",action,count},null,s.today);
+        if(s.session)tx.logs[s.today].exerciseEntries.at(-1).sessionId=s.session.id;
+        return commit(tx);
+      }
+      const candidate={candidateType:matches.length?"plan_progress":"extra_training",intent:"new_fact",
+        exerciseRef:{type:"exerciseKey",exerciseKey:action.exerciseKey,displayName:action.displayName},
+        targetDate:"today",amount:count,unit:"set",sets:count,rawText:text,evidenceText:text,confidence:1};
+      return {localEnvelope:{ok:true,reply:"已记录"+action.displayName+" "+count+" 组。",record_candidates:[candidate]}};
+    }
     if(cmd.kind==="series"){
       const date=E.explicitDate(text)?E.dateFrom(text,s.today):s.session?.date||s.today;
       if(!date||date>s.today)return {reply:"请确认实际完成日期，未来的训练不会提前打卡。"};
@@ -151,15 +178,24 @@ window.CoachRuntime = (function(E,C){
       if(s.logs[date]?.planProgressItems?.filter(p=>p.exerciseKey===cmd.action.exerciseKey&&p.unit==="组").length>1){
         return {reply:"当天有多行相同动作，请在对应计划行记录，避免记错。"};
       }
-      const old=C.list(s.logs[date]?.exerciseEntries).find(e=>e.id===ref?.id&&e.exerciseKey===cmd.action.exerciseKey);
-      if(old&&Date.now()-Date.parse(ref.at)<120000&&JSON.stringify(C.activeSets(old).map(x=>[x.reps,x.externalLoadKg]))===JSON.stringify(cmd.reps.map(x=>[x,cmd.load])))
+      const entries=C.list(s.logs[date]?.exerciseEntries).filter(e=>e.exerciseKey===cmd.action.exerciseKey&&C.activeSets(e).length);
+      const countOnly=entries.filter(e=>C.activeSets(e).every(s=>s.countOnly&&s.phase!=="warmup"));
+      if(!additional&&countOnly.length){
+        const entry=countOnly[0];
+        if(countOnly.length!==1||C.activeSets(entry).length!==cmd.reps.length)return {reply:"已有仅记组数的训练，请在历史中核对组数，或说明是另外新做的。"};
+        if(!confirm("给已有的 "+cmd.reps.length+" 组"+cmd.action.displayName+"补上次数 "+cmd.reps.join("、")+"？组数保持不变。"))return {reply:"未修改原记录。"};
+        const target={id:entry.id,date,signature:E.signature(entry),at:new Date().toISOString()};
+        return commit(E.transact(s.logs,{...cmd,kind:"fill"},target,date));
+      }
+      const old=entries.find(e=>e.id===ref?.id);
+      if(!additional&&old&&Date.now()-Date.parse(ref.at)<120000&&JSON.stringify(C.activeSets(old).map(x=>[x.reps,x.externalLoadKg]))===JSON.stringify(cmd.reps.map(x=>[x,cmd.load])))
         return {reply:"刚刚已经保存过相同组数和次数，没有重复累计。"};
       const tx=E.transact(s.logs,cmd,null,date);
       if(s.session?.date===date)tx.logs[date].exerciseEntries.at(-1).sessionId=s.session.id;
       return commit(tx);
     }
     if(["move","replace","warmup","append","undo"].includes(cmd.kind)){
-      if(!ref&&cmd.kind==="append")return null;
+      if((!ref||ref.kind==="aggregate")&&cmd.kind==="append")return null;
       return correction(cmd,s,ref)||{reply:"请指定哪一条逐组记录，原记录未改变。"};
     }
     if(cmd.kind==="exceptLast"){

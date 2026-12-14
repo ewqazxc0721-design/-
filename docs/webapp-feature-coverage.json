@@ -108,7 +108,7 @@
     },
     {
       "id": "ai-record-protocol",
-      "name": "Candidate-based AI record protocol",
+      "name": "Unified training records and AI candidate validation",
       "status": "covered",
       "changeRisk": "ADR-0001 requires the app, not AI, to own dates, writes, confirmations, corrections, and audit.",
       "coverage": [
@@ -419,6 +419,9 @@
             "date ranges use local Monday boundaries and do not cross UTC midnight",
             "backup failure is surfaced and a successful backup is not overwritten",
             "quota failures roll back all facts and plan check writes together",
+            "record coordinator commits related changes once and discards effects on failure",
+            "capture consent honors all historical opt outs and invalidates pending requests",
+            "aggregate undo does not restore a stale snapshot over newer manual changes",
             "catalogue has reviewed metadata and exact pinned identities without imported media",
             "shell normalization and reload retain new catalogue fields and all 110 stable actions",
             "daily shell preserves entries and managed metadata instead of reviving old checks",

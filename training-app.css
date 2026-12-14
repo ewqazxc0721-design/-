@@ -755,6 +755,17 @@ select{
       padding-top:14px;
       border-top:1px solid rgba(148,163,184,.18);
     }
+#aiAutoTrainingCaptureBtn, #recordProtocolDebugBtn{
+      grid-column:1 / -1;
+      width:100%;
+      min-height:44px;
+    }
+#recordAdvanced summary{
+      cursor:pointer;
+      color:inherit;
+      font-weight:650;
+      line-height:44px;
+    }
 .ai-settings-subsection h3{
       margin:0 0 10px;
       font-size:18px;

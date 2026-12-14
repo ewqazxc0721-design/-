@@ -10,6 +10,7 @@ The two entry pages share the same runtime. Run `node .agents/scripts/generate-l
 |---|---|
 | Page shell and runtime assets | `index.html`, `training-feature-shell.js`, `training-app.css` |
 | Local plan startup and shared plan view | `training-plan-view.js`, `training-plan.css` |
+| Consent, chat extraction, batched storage, undo and deletion generations | `training-records.js` |
 | Coach facts, set edits and undo | `coach-engine.js`, `training-core.js`, `training-ui.js` |
 | Coach memory, cost estimation and DeepSeek transport | `coach-runtime.js` |
 | Chat, analysis, previews and memory controls | `coach-panel.js`, `training-feature-shell.js` |
@@ -91,7 +92,13 @@ Primary tests:
 
 ### ai-record-protocol
 
-The AI record protocol accepts a chat reply plus hidden `record_candidates`. AI candidates are evidence only; the web app owns dates, write policy, confirmation, correction, and audit entries.
+The user controls chat writes with **训练自动记录**. Each chat turn takes a permit before recognition and checks it again when writing. Switching capture off revokes in-flight turns. Existing opt-outs from either historical switch or the disabled protocol carry forward. Manual logging, plan check marks and history edits stay available. Older custom protocols remain in backups. New turns use the built-in extraction rules.
+
+Simple set counts and per-set lists use the local coach engine. Count-only sets have stable IDs and leave reps, time and load unknown. The user can confirm a later list of actual reps to fill these sets in place. Complex turns use DeepSeek and hidden `record_candidates`. The browser verifies evidence, assigns dates and decides whether to write, ignore or ask. Only accepted candidates can change plan progress. A model reply by itself cannot confirm a write.
+
+`training-records.js` stages synchronous changes and rolls back successful storage operations on a write error. Rendering and sync run after commit. `training-core.js` rebuilds plan completion from active sets. Merging first resolves set revisions and deletion markers, then derives the current week's checks and their metadata. Day and week deletions travel in `__recordDeletions` inside the existing cloud JSON. A new log for a deleted date belongs to its latest generation.
+
+The browser regression uses an isolated profile and synthetic data. Run it with `node .agents/scripts/verify-unified-records-browser.js http://127.0.0.1:8765/` and repeat with `webkit` as the last argument.
 
 Regression risks:
 
@@ -255,7 +262,8 @@ These localStorage keys are part of the app's public persistence surface:
 | `gain-plan-check-meta` | Metadata for automatic checks and undo |
 | `gain-plan-reconciliation-pending` | Pending Plan Reconciliation confirmation |
 | `gain-active-training-reference` | Last active training reference for context follow-ups |
-| `gain-record-protocols` | Record protocol definitions |
+| `gain-record-deletions-v1` | Deletion generations by date and weekly entry ID |
+| `gain-record-protocols` | Archived custom protocol definitions |
 | `gain-record-protocol-debug` | Record protocol debug settings |
 | `gain-record-protocol-last-debug` | Last protocol debug payload |
 | `gain-ai-settings` | AI endpoint/model/API settings |
