@@ -74,6 +74,82 @@
     }
     return true;
   }
+  // The model and local commands use the same current library, including user entries.
+  const norm=value=>String(value||"").normalize("NFKC").toLowerCase().replace(/\s+/g,"");
+  function exerciseCatalog(library){
+    const entries=library.map(a=>{
+      const aliases=[...new Set([...list(a.aliases),a.englishName].filter(n=>n&&n!==a.displayName))];
+      return {action:a,names:[a.displayName,...aliases].map(norm),aliases};
+    });
+    function match(query){
+      const key=norm(query);
+      if(!key)return [];
+      // Prefer a canonical name over an alias and an alias over a partial name.
+      for(const test of [n=>n[0]===key,n=>n.includes(key),n=>key.length>=2&&n.some(v=>v.includes(key))]){
+        const hits=entries.filter(e=>test(e.names));
+        if(hits.length)return hits.map(e=>e.action);
+      }
+      return [];
+    }
+    function data(){
+      return {columns:["exerciseKey","名称","别名及英文名","主要肌群","次要肌群","器材","记录方式","侧别"],
+        rows:entries.map(({action:a,aliases})=>[a.exerciseKey,a.displayName,aliases,
+          list(a.primaryMuscles).length?a.primaryMuscles:list(a.muscleGroups),list(a.secondaryMuscles),
+          list(a.equipment),a.recordingMode||"reps",a.laterality||"bilateral"])};
+    }
+    return {match,data};
+  }
+
+  function planDate(when,today){
+    const token=when.replace(/星期|礼拜/,"周").replace(/^周([1-7])$/,(_,n)=>"周"+"一二三四五六日"[n-1]);
+    return /明天|后天/.test(token)?shift(today,token==="明天"?1:2):dateFrom(token,today);
+  }
+  // Parse only the edit operation, date and dose here. Resolve names against the live catalog.
+  function planCommand(text,today){
+    const raw=String(text||"").normalize("NFKC").trim().replace(/\s+/g,(space,i,s)=>/\d/.test(s[i-1])&&/\d/.test(s[i+space.length])?" ":"").replace(/[。!]+$/,"");
+    if(/^(?:请|帮我)?撤销(?:刚才的?|上一次的?|上次的?)?(?:计划修改|计划调整|改计划)$/.test(raw))return {kind:"undoPlan"};
+    if(memoryText(raw)||/做了|已经|已做|做完|练了|完成了?|记录|打卡|补了|追加了|做过|刚才|上一条|实际|热身组|最后一组|第[一二两三四五六七八九十\d]+组|撤销|训练会话/.test(raw))return null;
+    if(/不要|不用|不想|别帮|别加|别删|如果|假如|假设|举例|比如|建议|想问|好吗|行吗|要不要|能否|是否|怎么|如何|吗|[?？]|打算|考虑|想试|有人说|教练说|不适|疼|痛/.test(raw))return null;
+    const dates=raw.match(/20\d\d-\d\d-\d\d|今天|今日|明天|后天|昨天|前天|(?:星期|周|礼拜)[一二三四五六日天1-7]/g)||[];
+    if(dates.length>1||/训练顺序|交换|对调|互换|换日|改成休息|换成休息/.test(raw))return null;
+    const when=dates[0]||"今天";
+    const date=planDate(when,today);
+    const t=raw.replace("本"+when,when).replace("这"+when,when).replace(when,"").replace(/(?:本周|这周)?(?:的)?(?:训练计划|计划|训练项目|训练安排|训练中|训练里)(?:中|里)?/g,"")
+      .replace(/^(?:请|麻烦|帮我|帮忙|给我|给|直接|在|往|向|为我|把|将|从|里|中|的|再|额外|训练|,|:)+/,"");
+    const add=t.match(/^(?:追加|新增|添加|加上|加入|增加|加个|加)(?!了|练|油|班|餐)(.+)$/)||t.match(/^(.+?)(?:加入|加到|添加到|追加到)$/);
+    const remove=t.match(/^(?:删除|删掉|移除|去掉)(.+)$/)||t.match(/^(.+?)(?:删除|删掉|移除|去掉)$/);
+    const change=t.match(/^(?:替换|修改|调整)?(.+?)(?:替换成|替换为|换成|换为|改成|改为|调整为|改)(.+)$/);
+    if(!add&&!remove&&!change)return null;
+    if(/下个?周|上个?周|每周|长期|永久|模板|以后|今后/.test(raw))return {error:"请在训练计划管理中选择更新模板，本周计划未修改。"};
+    if(!date||date<today||date>dateFrom("周日",today))return {error:"请指定今天至本周日的训练计划，原安排未修改。"};
+    const clean=s=>s.trim().replace(/^(?:一个|动作|的|里|中|:|,)+/,"").replace(/(?:这个动作|这项|吧)$/,"");
+    const target=remove?clean(remove[1]):add?"":clean(change[1]);
+    const ordinal=target.match(/^第([一二两三四五六七八九十\d]+)项$/);
+    const selector=target?{name:target,row:ordinal?integer(ordinal[1])-1:null}:null;
+    if(!add&&!selector)return {error:"请指定要修改的动作名或项目序号。"};
+    if(remove)return {kind:"remove",date,selector};
+    let spec=clean(add?add[1]:change[2]);
+    const count=spec.match(/([一二两三四五六七八九十\d]+)组/);
+    const sets=count?integer(count[1]):null;
+    if(count)spec=spec.replace(count[0],"").trim();
+    const reps=spec.match(/(?:,|×|x|\*|每组|一组|每次)(?:每组|一组|每次)?(\d+(?:[-–~]\d+)?|[一二两三四五六七八九十]+)(分钟|秒|次|下|个)?$/i)||
+      spec.match(/(\d+(?:[-–~]\d+)?|[一二两三四五六七八九十]+)(分钟|秒|次|下|个)$/i)||
+      spec.match(/^(?:×|x|\*)?(\d+(?:[-–~]\d+)?|[一二两三四五六七八九十]+)(分钟|秒|次|下|个)/i);
+    let dose="";
+    if(reps){
+      const values=reps[1].split(/[-–~]/).map(integer);
+      if(values.some(n=>!Number.isInteger(n)||n<1||n>3600)||values[0]>values.at(-1))return {error:"请核对每组的目标次数或时长。"};
+      dose=values.join("–")+(/^(分钟|秒)$/.test(reps[2])?reps[2]:"次");
+      spec=spec.slice(0,reps.index)+spec.slice(reps.index+reps[0].length);
+    }
+    const name=clean(spec.replace(/[,:]+$/,""));
+    if(add&&!name||!sets&&!dose&&!name||sets!==null&&(!Number.isInteger(sets)||sets<1||sets>100)){
+      return {error:"计划未修改。请一次指定一个动作和目标组数。"};
+    }
+    if(add&&!sets&&!dose)return {error:"请补充目标组数或时长，例如“今天添加动作名 2组，每组15次”。"};
+    return {kind:add?"add":name?"replace":"dose",date,selector,name,sets,dose};
+  }
+
   // Recognize only literal, completed counts for exactly one known exercise.
   // A goal, a mixed unit, an approximate count or a pronoun needs more context.
   function countFact(text,library){
@@ -97,7 +173,7 @@
     if(/^(?:刚才|刚刚|上次|上一条|刚才那条|刚才那个|刚才的记录)?(?:取消|撤回|撤销)(?:刚才(?:那个|那条|的记录)?|上一条)?$/.test(t))return {kind:"undo"};
     if(/别帮我记|无需记录|不要帮我记|不需要记录|不打卡|还未完成|没练|没有练|下次再练|不是真的|只是讨论/.test(t))return {kind:"discussion"};
     if(safety.test(t)) return {kind:"safety"};
-    if(/(?:只有|还有|只剩|改为|改成|调整).*(分钟|器材|弹力|哑铃|徒手|杠铃)|(?:调整|重排|缩短).*(训练|计划)|(?:训练|计划).*(怎么调|调整)/.test(t)&&!/做了|练了|完成了/.test(t))return {kind:"adjust"};
+    if(/(?:只有|还有|只剩|改为|改成|调整).*(分钟|器材|弹力|哑铃|徒手|杠铃)|(?:调整|修改|重排|缩短).*(训练|计划)|(?:训练|计划).*(怎么调|调整)/.test(t)&&!/做了|练了|完成了/.test(t))return {kind:"adjust"};
     if(/^(?:我)?(?:今天)?除了最后一(?:个|项|个动作)(?:之外|以外)?[，,]?(?:其他|其余|剩下的)?都(?:做完|完成|练完)了?$/.test(t))return {kind:"exceptLast"};
     if(/^(?:我)?(?:今天)?(?:练的|做的|训练)?(?:跟|和|照着|按)昨天(?:练的|做的)?(?:一样|相同)(?:记录|打卡)?$/.test(t))return {kind:"repeat"};
     if(/^(?:不是今天[，,]?是|日期改成|改到|应该是)(昨天|前天|上周[一二三四五六日]|20\d\d-\d\d-\d\d)$/.test(t))return {kind:"move",dateText:RegExp.$1};
@@ -323,6 +399,7 @@
     const swap=/对调|调换|互换|互调|交换|换一下|换一换|换个位置|换到|换成|调一下顺序|换个顺序/.test(t);
     const move=/挪到|挪至|移到|移至|移动到|提前到|推迟到|延后到|顺延到|调到|改到|放到/.test(t);
     const arrange=/重排|重新(?:排|安排|编排|规划)|排序|排一下|编排|顺序|调整|换一下|调一下|排布|安排一下/.test(t);
+    if(!weekly&&!swap&&!move&&days.length>1&&new Set(days).size===1)return null;
     const rest=days.length===1&&/(?:周[一二三四五六日1-7]|今天|明天|后天)(?:我|要|想|希望|安排|改成|改为|换成|只能|临时)*(?:休息|没空|没时间|出差|有事|不能练|不训练)/.test(t)&&!/休息了|休息吗|休息多久|休息几|休息[0-9]|休息多长|休息时间/.test(t);
     if(!(days.length>=2&&(swap||move||arrange))&&!(weekly&&arrange)&&!rest)return null;
     if(/(?:下|上)(?:一|个)?周/.test(t)||days.some(x=>x<0||x>6))return {error:"只能调整本周一至周日，请选择本周的日期。"};
@@ -408,6 +485,6 @@
     const cached=Math.min(input,Math.max(0,Number(usage.prompt_cache_hit_tokens)||0));
     return ((input-cached)*(pro?9:2)+cached*(pro ? .30 : .04)+out*(pro?27:8))/1e6;
   }
-  return {weekRequest,weekProfile,localWeekOrder,checkWeekOrder,weekdayNames,shift,dateFrom,explicitDate,memoryText,supported,attach,countFact,signature,parse,transact,analyses,query,policy,cost,identify,recalc};
+  return {exerciseCatalog,planCommand,planDate,weekRequest,weekProfile,localWeekOrder,checkWeekOrder,weekdayNames,shift,dateFrom,explicitDate,memoryText,supported,attach,countFact,signature,parse,transact,analyses,query,policy,cost,identify,recalc};
 });
 

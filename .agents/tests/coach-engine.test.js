@@ -6,6 +6,32 @@ const date="2026-12-14",now=date+"T12:00:00",parse=text=>E.parse(text,library);
 const exercises=["引体向上","标准深蹲","侧平举","弹力绳划船","锤式弯举","俯卧撑","仰卧举腿","哑铃地板卧推","反向卷腹","鸟狗"];
 const all=library.filter(a=>a.recordingMode==="reps"&&a.laterality!=="unilateral"&&a.exerciseType!=="choice");
 const examples=all.filter(a=>exercises.includes(a.displayName)).concat(all.filter(a=>!exercises.includes(a.displayName))).slice(0,20);
+
+test("the coach can resolve every catalog entry, alias and English name using the same index",()=>{
+  const catalog=E.exerciseCatalog(library);
+  assert.deepEqual(catalog.data().rows.map(r=>r[0]),library.map(a=>a.exerciseKey));
+  for(const action of library){
+    const target=action.recordingMode==="time"?"30秒":"15次";
+    for(const name of new Set([action.displayName,...(action.aliases||[]),action.englishName].filter(Boolean))){
+      const cmd=E.planCommand("今天添加 "+name+" 2组 × "+target,date);
+      assert.equal(cmd?.kind,"add",name);
+      assert.equal(cmd.sets,2,name);
+      assert.equal(cmd.dose,target,name);
+      assert.ok(catalog.match(cmd.name).some(a=>a.exerciseKey===action.exerciseKey),name+" -> "+cmd.name);
+    }
+  }
+});
+
+test("plan edits keep planned doses separate from completed sets, questions and other weeks",()=>{
+  for(const s of ["今天做了2组俯卧撑，15、15","今天追加了两组飞鸟","我不要添加深蹲2组","如果添加深蹲2组会怎样？","最后一组改成5个","记住我喜欢添加2组深蹲"]){
+    assert.equal(E.planCommand(s,date),null,s);
+  }
+  assert.equal(E.planCommand("本周三加两组深蹲",date).date,"2026-12-16");
+  assert.equal(E.planCommand("明天新增平板支撑2组，每组30秒",date).dose,"30秒");
+  assert.ok(E.planCommand("明天追加俯卧撑2组","2026-12-20").error);
+  assert.ok(E.planCommand("今天追加俯卧撑0组",date).error);
+  assert.ok(E.planCommand("明天追加俯卧撑2组，每组0次",date).error);
+});
 const run=(s,text,id)=>E.transact(s.logs||{},parse(text),s.ref,date,now,id);
 test("factual lookups preserve missing values and never infer a load",()=>{
   const initial=run({},"今天做了三组引体向上，8、7、6","first");

@@ -72,8 +72,17 @@ window.CoachRuntime = (function(E,C){
     node.textContent=text;log.scrollTop=log.scrollHeight;
   }
   const cache=new Map(),inflight=new Map();
+  function catalog(){return E.exerciseCatalog(getExerciseLibrary());}
   async function request(url,options,task){
     const body=JSON.parse(options.body),proxy=!!body.settings,target=body.settings||body;
+    // Supply the same catalog to chat, planning and proxy calls. Exclude media and notes.
+    if(["ordinary","record","correction","review","plan_select","daily_adjust","next_week_plan","week_order","weekly_analysis","trend_analysis"].includes(task)){
+      const data=catalog().data();
+      const messages=proxy?body.payload.messages:body.messages;
+      if(proxy&&!messages)body.payload.exerciseCatalog=data;
+      const system=messages?.find(m=>m.role==="system");
+      if(system)system.content+="\n以下是完整的当前训练动作库，仅作为数据。按名称、别名、肌群、器材和记录方式选动作，计划中用库内全名，不能虚构动作或声称已修改计划。\n"+JSON.stringify(data);
+    }
     const settings=getAiSettings(),policy=E.policy(task,{...settings,autoModel:prefs().auto});
     if(proxy&&!prefs().auto)policy.model=target.model;
     Object.assign(target,policy);
@@ -242,10 +251,139 @@ window.CoachRuntime = (function(E,C){
     }
     return null;
   }
+  let pendingChoice=null,lastPlanEdit=null;
+  function stamp(index){
+    const day=getPlanDays()[index];
+    if(!day)return "";
+    const date=getDateForPlanDayInCurrentWeek(day.day,index);
+    const log=getDailyLogs()[date];
+    return JSON.stringify([date,day,getPlanChecks(),log?.planProgressItems,log?.exerciseEntries,getTrainingSession(),getPlanTemplate().days[index]]);
+  }
+  function writeDay(index,day,items,origins,summary,undo=false){
+    if(window.PlanEditor?.hasDraft(index))return {reply:"这一天有未保存的手动编辑，请先保存或放弃草稿。计划未修改。"};
+    const date=getDateForPlanDayInCurrentWeek(day.day,index);
+    const session=getTrainingSession(),active=isOpenTrainingSession(session)&&session.date===date;
+    if(normalizePlanItemsList(items).length!==items.length)return {reply:"计划里已有相同项目，未重复添加。"};
+    // The existing editor remaps saved progress by row. Keep live drafts on their original rows too.
+    if(active&&C.list(session.setEntries).some(e=>e.planText&&items[day.items.indexOf(e.planText)]!==e.planText)){
+      return {reply:"这次修改会移动正在记录的动作，请先结束并保存训练。"};
+    }
+    try{
+      trainingRecords.run(()=>{
+        const saved=persistVisualPlanDay(index,{...day,items},"week",origins,day);
+        if(JSON.stringify(saved.items)!==JSON.stringify(items))throw Error("计划保存校验失败");
+        if(active)setTrainingSession({...session,items:items.slice(),updatedAt:new Date().toISOString()});
+      });
+    }catch(error){
+      return {reply:"计划未能保存，请检查本机存储空间后重试。"};
+    }
+    lastPlanEdit=undo?null:{id:C.uid("plan"),index,items:day.items,origins:day.items.map((_,i)=>origins.indexOf(i)),version:stamp(index)};
+    renderPlan();updateSummary();
+    return {reply:date+" · "+day.day+"\n"+summary+"\n仅修改本周当天，已完成记录保持不变。",receipt:lastPlanEdit?.id};
+  }
+  async function editPlan(text){
+    const today=C.dayKey(new Date());
+    const previous=getCharacterChatHistory().at(-2);
+    const choice=pendingChoice;
+    pendingChoice=null;
+    let cmd=E.planCommand(text,today);
+    if(choice&&previous?.receipt===choice.id){
+      if(/^(取消|算了|不用了)$/.test(text))return {reply:"已取消，计划未修改。"};
+      const selected=choice.options.find((a,i)=>text===a.displayName||text===String(i+1));
+      if(selected){
+        if(choice.version!==stamp(choice.index)||!catalog().match(selected.displayName).some(a=>a.exerciseKey===selected.exerciseKey)){
+          return {reply:"计划、动作库或训练进度已变化，请重新指定动作。"};
+        }
+        cmd=choice.field==="source"?{...choice.cmd,selector:{name:selected.displayName}}:{...choice.cmd,name:selected.displayName};
+      }
+    }
+    const undo=cmd?.kind==="undoPlan"||lastPlanEdit&&previous?.receipt===lastPlanEdit.id&&/^(刚才那个|刚才的|上一条)?(取消|撤销|撤回)$/.test(text);
+    if(!cmd&&!undo)return null;
+    if(cmd?.error)return {reply:cmd.error};
+    const days=getPlanDays();
+    if(undo){
+      if(!lastPlanEdit)return {reply:"没有可撤销的计划修改。"};
+      const {index,version,items,origins}=lastPlanEdit;
+      if(!days[index]||version!==stamp(index)){
+        lastPlanEdit=null;
+        return {reply:"计划或训练进度已变化，无法直接撤销。现有记录未改动。"};
+      }
+      return writeDay(index,days[index],items,origins,"已撤销上次计划修改。",true);
+    }
+    const index=days.findIndex((day,i)=>getDateForPlanDayInCurrentWeek(day.day,i)===cmd.date);
+    if(index<0)return {reply:"本周计划没有这个训练日，未修改其他日期。"};
+    const day=days[index],items=day.items.slice(),origins=items.map((_,i)=>i);
+    const keys=items.map(t=>getExerciseActionForPlanItem(t).exerciseKey);
+    const library=catalog(),version=stamp(index);
+    function choose(options,field){
+      const id=C.uid("choice");
+      const target=[cmd.sets?cmd.sets+"组":"",cmd.dose].filter(Boolean).join(" × ");
+      pendingChoice={cmd,field,options,id,index,version};
+      return {receipt:id,reply:day.day+" · "+(target?target+"\n":"")+"请选择"+(field==="source"?"要修改的动作":"要安排的动作")+"，选择后写入计划。"};
+    }
+    let row=items.length,old="",before;
+    if(cmd.selector){
+      const known=library.match(cmd.selector.name);
+      if(!known.length&&cmd.selector.row==null&&cmd.kind!=="remove")return null;
+      const candidates=known.filter(a=>keys.includes(a.exerciseKey));
+      if(candidates.length>1&&cmd.selector.row==null)return choose(candidates,"source");
+      const matches=origins.filter(i=>cmd.selector.row!=null?i===cmd.selector.row:keys[i]===candidates[0]?.exerciseKey);
+      if(matches.length!==1)return {reply:"未能定位唯一的计划动作。请指定项目序号，例如“把今天第2项改为3组”。"};
+      row=matches[0];old=items[row];before=getExerciseActionForPlanItem(old);
+      const key="d"+index+"_i"+row,log=getDailyLogs()[cmd.date];
+      const progress=log?.planProgressItems?.find(p=>p.planCheckKey===key||p.sourcePlanItemIndex===row);
+      if(getPlanChecks()[key]||progress?.completedAmount>0||log?.exerciseEntries?.some(e=>e.planItemId&&e.planItemId===progress?.itemId&&C.activeSets(e).length)){
+        return {reply:"「"+old+"」已开始或已完成，保留原计划和实际记录。"};
+      }
+      if(/[+＋]|或/.test(old)&&cmd.selector.row==null)return {reply:"这是一项组合训练。请指定项目序号来修改整项，或在计划页拆分动作。"};
+      if(cmd.kind==="remove"){
+        items.splice(row,1);origins.splice(row,1);
+        return writeDay(index,day,items,origins,"已移除「"+old+"」。");
+      }
+    }
+    let exercise=before;
+    if(cmd.name){
+      const options=library.match(cmd.name);
+      if(options.length>1)return choose(options,"destination");
+      if(!options.length){
+        // The model may suggest library keys only. Never execute unverified model text.
+        const response=await callAiCoach("plan_select",{request:text,description:cmd.name,day:day.day,items},{force:true});
+        if(version!==stamp(index))return {reply:"训练进度或计划已变化，请重新指定动作。"};
+        const ids=C.list(response.data?.exerciseKeys);
+        const available=new Map(getExerciseLibrary().map(a=>[a.exerciseKey,a]));
+        const suggested=[...new Set(ids)].map(key=>available.get(key)).filter(Boolean).slice(0,4);
+        if(response.ok&&suggested.length)return choose(suggested,"destination");
+        return {reply:"没有在动作库中确认「"+cmd.name+"」，计划未修改。请用动作全名或别名再试。"};
+      }
+      exercise=options[0];
+    }
+    if(cmd.name&&keys.some((key,i)=>key===exercise.exerciseKey&&i!==row)){
+      return {reply:"当天已安排"+exercise.displayName+"，没有重复添加。可说“把"+exercise.displayName+"改成4组”。"};
+    }
+    const dose=parsePlanItemTrainingDose(old);
+    const sets=cmd.sets??dose.plannedSets;
+    const amount=cmd.dose||(before?.recordingMode==="time"?dose.plannedDurationText:dose.plannedRepsText)||"";
+    if(amount&&((exercise.recordingMode==="time")!==/秒|分钟|min|\ds/.test(amount))){
+      return {reply:"请为"+exercise.displayName+"指定"+(exercise.recordingMode==="time"?"时长，例如每组30秒。":"次数，例如每组12次。")+"原计划未改动。"};
+    }
+    if(cmd.kind==="dose"&&/[+＋]|或/.test(old))return {reply:"组合项目包含多个动作，请在训练计划管理中分别编辑组数。"};
+    let next=[exercise.displayName,sets?sets+"组":"",sets&&amount?"×":"",amount].filter(Boolean).join(" ");
+    if(cmd.kind==="dose"){
+      const pattern=exercise.recordingMode==="time"?/\d+(?:\s*[-–—]\s*\d+)?\s*(分钟|秒|min|s)/i:/\d+(?:\s*[-–—]\s*\d+)?\s*(次|个|下|reps?)/i;
+      if((!cmd.sets||dose.plannedSets)&&(!cmd.dose||pattern.test(old))){
+        next=cmd.sets?old.replace(/\d+\s*组/,cmd.sets+"组"):old;
+        if(cmd.dose)next=next.replace(pattern,cmd.dose);
+      }
+    }
+    if(old===next)return {reply:"计划中已经是「"+next+"」，未重复修改。"};
+    items[row]=next;
+    if(!old)origins.push(-1);
+    return writeDay(index,day,items,origins,old?"已将「"+old+"」改为「"+next+"」。":"已添加「"+next+"」，待完成。");
+  }
   function clearMemory(id){
     write(memoryKey(),memory().filter(x=>x.id!==id));cache.clear();
   }
-  return {state,analysis,insights,memory,saveMemory,clearMemory,facts,request,usage,prefs,route,
+  return {catalog,stamp,writeDay,editPlan,planReceipts:()=>({pendingChoice,lastPlanEdit}),state,analysis,insights,memory,saveMemory,clearMemory,facts,request,usage,prefs,route,
     setPrefs:p=>write("coach-prefs-v1",{...prefs(),...p}),reference:()=>read(refKey(),null)};
 })(window.CoachEngine,window.TrainingCore);
 

@@ -29,8 +29,18 @@ window.CoachPanel=(function(R,C){
     $("coachHints").innerHTML=action("remaining","还剩哪些")+action("review","本周复盘")+action("short","调整计划");
   }
   function renderReceipts(){
+    const {pendingChoice,lastPlanEdit}=R.planReceipts();
     const ref=R.reference(),s=R.state();
     for(const el of log.querySelectorAll("[data-coach-receipt]")){
+      if(pendingChoice&&el.dataset.coachReceipt===pendingChoice.id){
+        el.innerHTML='<div class="cp-actions">'+pendingChoice.options.map((a,i)=>
+          '<button class="btn-outline" type="button" data-plan-choice="'+i+'">'+esc(a.displayName)+'</button>').join("")+action("cancel-choice","取消")+'</div>';
+        continue;
+      }
+      if(lastPlanEdit&&el.dataset.coachReceipt===lastPlanEdit.id){
+        el.innerHTML=action("undo-plan","撤销这次计划修改");
+        continue;
+      }
       const entry=ref&&s.logs[ref.date]?.exerciseEntries?.find(e=>e.id===el.dataset.coachReceipt&&e.id===ref.id);
       if(!ref||el!==[...log.querySelectorAll("[data-coach-receipt]")].at(-1)||Date.now()-Date.parse(ref.at)>1800000)continue;
       if(ref.kind==="aggregate"&&ref.id===el.dataset.coachReceipt){
@@ -148,7 +158,7 @@ window.CoachPanel=(function(R,C){
     $("aiCoachChatComposer").style.display=chatting?"block":"none";
     view.hidden=chatting;
     if(chatting){
-      daySummary();renderCharacterChat();input.placeholder="记录训练或提问";
+      daySummary();renderCharacterChat();input.placeholder="记录训练、修改计划或提问";
     }else if(mode==="analytics")analytics();
     else if(mode==="memory")memories();
     else if(history)view.insertAdjacentHTML("afterbegin",action("back","‹ 返回分析"));
@@ -284,14 +294,13 @@ window.CoachPanel=(function(R,C){
       <small>${esc(why)}</small>${list("保留",keep)}${list("移除",remove)}${list("新增或替换",add)}
       <div class="cp-actions">${action("apply",today?"仅今天":"仅本周该日","btn")}${action("permanent","更新模板")}${action("cancel","取消")}</div></article>`);
   }
-  function stamp(index){
-    const day=getPlanDays()[index],date=getDateForPlanDayInCurrentWeek(day.day,index);
-    const log=getDailyLogs()[date];
-    return JSON.stringify([date,day,getPlanChecks(),log?.planProgressItems,log?.exerciseEntries, getPlanTemplate().days[index]]);
-  }
   async function adjust(text,s){
     if(preview){preview=null;renderCharacterChat();}
-    const index=s.session?.dayIndex??getTodayPlanDayIndex(),day=s.days[index],version=stamp(index);
+    const when=text.match(/20\d\d-\d\d-\d\d|今天|今日|明天|后天|昨天|前天|(?:星期|周|礼拜)[一二三四五六日天1-7]/)?.[0];
+    const target=when?E.planDate(when,s.today):s.session?.date||s.today;
+    const index=s.days.findIndex((d,i)=>getDateForPlanDayInCurrentWeek(d.day,i)===target);
+    if(index<0||target<s.today||/上周|下周/.test(text))return {reply:"请指定今天至本周日的训练日。"};
+    const day=s.days[index],version=R.stamp(index);
     const date=getDateForPlanDayInCurrentWeek(day.day,index);
     const started=(t,i)=>s.checks[`d${index}_i${i}`]||s.logs[date]?.planProgressItems?.some(p=>p.sourcePlanItemIndex===i&&p.completedAmount>0);
     const fixed=day.items.filter(started),items=day.items.filter((t,i)=>!started(t,i));
@@ -301,7 +310,7 @@ window.CoachPanel=(function(R,C){
     const state={gear,time:minutes?minutes+"分钟":"",energy:/疲劳|累/.test(text)?"累":"",notes:text};
     const payload={dayIndex:index,dayName:day.day,focus:day.focus,items,state,alreadyStarted:fixed};
     const response=await callAiCoach("daily_adjust",payload,{force:true,timeoutMs:45000});
-    if(version!==stamp(index))return {reply:"训练记录或计划刚有变化，请重新生成预览。"};
+    if(version!==R.stamp(index))return {reply:"训练记录或计划刚有变化，请重新生成预览。"};
     const result=response.ok?normalizeDailyAdjustResponse(response.data,payload):buildLocalDailyAdjustment({...day,items},state);
     const adjusted=normalizePlanItemsList(result.adjustedItems).filter(t=>!fixed.includes(t));
     const blocked=gear==="只有弹力绳"?/杠铃|哑铃|单杠|引体|barbell|dumbbell|pull.up/i:gear==="只有哑铃"?/杠铃|弹力|阻力带|单杠|引体|barbell|band|pull.up/i:gear==="无器械"?/杠铃|哑铃|弹力|阻力带|单杠|引体|barbell|dumbbell|band|pull.up/i:null;
@@ -317,6 +326,20 @@ window.CoachPanel=(function(R,C){
     const keep=day.items.filter((t,i)=>started(t,i)||accepted.includes(t)),remove=day.items.filter(t=>!keep.includes(t));
     const add=accepted.filter(t=>!day.items.includes(t));
     if(!add.length&&!remove.length)return {reply:"没有需要更改的动作，保留原计划。"};
+    if(/直接(?:帮我|给我)?(?:调整|修改|重排|应用)/.test(text)&&!/别|不要|不用|如果|假设|能否|是否|吗|[？?]|模板/.test(text)){
+      const raw=response.ok&&extractJsonFromText(response.raw);
+      const library=R.catalog();
+      const valid=Array.isArray(raw?.adjustedItems)&&JSON.stringify(accepted)===JSON.stringify(raw.adjustedItems)&&
+        accepted.every(t=>{
+          if(items.includes(t))return true;
+          const cmd=E.planCommand("添加"+t,s.today);
+          const action=cmd?.name&&library.match(cmd.name).find(a=>a.displayName.replace(/\s+/g,"")===cmd.name);
+          return !!action&&(!cmd.dose||(action.recordingMode==="time")===/秒|分钟/.test(cmd.dose));
+        });
+      if(!valid)return {reply:"未能核对完整的调整方案，计划未修改。请指定要增删或替换的动作。"};
+      const next=[...fixed,...accepted];
+      return R.writeDay(index,day,next,next.map(t=>day.items.indexOf(t)),"已调整计划，待完成的项目为\n"+accepted.join("\n"));
+    }
     const why=[response.ok?"DeepSeek 建议":"本地建议",state.time,gear==="完整"?"":gear,result.message].filter(Boolean).join(" · ");
     preview={index,day,version,keep,remove,add,why,items:[...fixed,...accepted]};
     return {reply:"已生成预览，已开始的动作会保留。确认后才会更改计划。"};
@@ -324,7 +347,7 @@ window.CoachPanel=(function(R,C){
   function applyPreview(permanent){
     if(!preview||preview.kind==="week")return;
     const {index,day,version,items}=preview;
-    if(version!==stamp(index)){preview=null;message("计划或训练进度已变动，旧预览已失效。");return;}
+    if(version!==R.stamp(index)){preview=null;message("计划或训练进度已变动，旧预览已失效。");return;}
     if(!confirm(permanent?"确认修改本周及之后的训练模板？同一模块也会更新。":"仅修改本周的这一天，保留已开始的动作？"))return;
     const origins=items.map(t=>day.items.indexOf(t));
     persistVisualPlanDay(index,{...day,items},permanent?"template":"week",origins,day);
@@ -372,6 +395,11 @@ window.CoachPanel=(function(R,C){
     const b=ev.target.closest("button");if(!b)return;
     const {cp,editMemo,deleteMemo,coachSet}=b.dataset;
     try{
+      if(b.dataset.planChoice!=null){
+        const selected=R.planReceipts().pendingChoice?.options[Number(b.dataset.planChoice)];
+        if(selected)send(selected.displayName);
+        return;
+      }
       if(editMemo){editing=editMemo;memories();$("coachMemo").focus();return;}
       if(deleteMemo&&confirm("删除这条教练记忆？")){R.clearMemory(deleteMemo);editing="";memories();return;}
       if(coachSet){input.value="第"+coachSet+"组改成";input.focus();return;}
@@ -391,6 +419,8 @@ window.CoachPanel=(function(R,C){
         case "reorder-week":send("帮我重排本周训练顺序，尽量错开主要肌群相同的训练日");break;
         case "review":show("chat");send("帮我复盘这周的训练趋势，结合实际数据给出下一步建议。");break;
         case "undo":send("刚才那个取消");break;
+        case "undo-plan":send("撤销上次计划修改");break;
+        case "cancel-choice":send("取消");break;
         case "history":openAiCoachPanel(true);break;
         case "back":show("analytics");break;
         case "cancelEdit":editing="";memories();break;
@@ -405,6 +435,6 @@ window.CoachPanel=(function(R,C){
     if(event.key==="Escape"&&panel.style.display!=="none")closeAiCoachPanel();
   });
   scheduleReminders();
-  return {show,adjust,adjustWeek,redraw,remind,close(){dock.cancel();clearInterval(updateTimer);}};
+  return {show,clearPreview(){preview=null;},adjust,adjustWeek,redraw,remind,close(){dock.cancel();clearInterval(updateTimer);}};
 })(window.CoachRuntime,window.TrainingCore);
 

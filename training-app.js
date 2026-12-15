@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.15-flash-1214";
+    const APP_VERSION = "v2026.12.15-coach-plan";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -8837,6 +8837,14 @@
       const sessionCommand=!localMemo && ["start_training_session","finish_training_session","discard_training_session"].includes(action);
       if(input&&shortcut==null)input.value="";
       if(btn)btn.disabled=true;
+      // A plan edit is not a completed set or a reply to a pending log correction.
+      if(!localMemo&&!weekRequest&&!sessionCommand&&window.CoachRuntime?.editPlan){
+        const edit=await window.CoachRuntime.editPlan(text);
+        if(edit){
+          window.CoachPanel?.clearPreview();
+          return appendCoachReply(edit.reply,edit.receipt);
+        }
+      }
       if(sessionCommand){
         if(permit===null)return appendCoachReply("训练自动记录已关闭，请在计划页操作训练会话。");
         if(action==="start_training_session")startTrainingSession(getTodayTrainingSessionDayIndex());
@@ -9118,6 +9126,7 @@
 
     function buildAiCoachUserPrompt(task, payload, settings){
       const formats = {
+        plan_select: '{"type":"plan_select","exerciseKeys":[]}',
         exercise_completed: '{"type":"exercise_completed","title":"动作完成","message":"","priority":"normal","durationMs":3000}',
         day_complete: '{"type":"day_complete","title":"今日训练完成","message":"","praise":"","warning":"","recovery":"","durationMs":5000}',
         weekly_analysis: '{"type":"weekly_analysis","title":"本周教练反馈","summary":"","progress":[],"problems":[],"next_week_advice":[],"coach_message":""}',
@@ -9130,6 +9139,7 @@
         test_connection: '{"type":"test_connection","title":"连接测试","message":"AI 教练连接成功。"}'
       };
       const taskRules = {
+        plan_select: "按用户对动作、目标肌群或器材的描述从完整训练动作库选择最多 4 个匹配的 exerciseKey，按匹配程度排序。无匹配时返回空数组。不生成剂量、不执行任何修改。",
         exercise_completed: "如果 payload.encouragementContext 存在，可以结合计数器、今日体重、今日睡眠和当天计划进度给一句短鼓励；不要机械复述所有数据。",
         day_complete: "结合 payload.encouragementContext 的计数器、今日体重、今日睡眠、当天完成情况给收尾建议；睡眠差或体重持续偏低时优先提醒恢复和进食。",
         week_order: [
@@ -9139,7 +9149,7 @@
         ].join("\n"),
         daily_adjust: [
           "今日调整必须真的改变训练：adjustedItems 不能完整照抄原 items；至少减少、替换或重排 1 个动作。",
-          "adjustedItems 只放最终执行动作文本数组，不要放对象、解释、原始计划或 Markdown。",
+          "adjustedItems 只放尚未开始的最终执行动作文本数组，保留项沿用原文，新动作必须使用当前动作库里的完整名称，后接组数和每组次数或时长。不要放对象、解释或 Markdown。",
           "message 用角色语气直接说明今天怎么练；不要说“输出 JSON”“任务要求”“角色卡”。",
           "如果器材不足，必须按可用器材替换动作；如果睡眠差、能量累、明显酸痛或只有 20 分钟，必须降低训练量。",
           "必须严格遵守 payload.state.gear：gear=只有弹力绳时，adjustedItems 里禁止出现哑铃、杠铃、单杠、引体向上、离心引体、dumbbell、barbell、pull-up；所有划船、弯举、推举、下拉都要改为弹力绳版本。",
@@ -11594,7 +11604,7 @@
           if(!idMap.has(e.planItemId))return {...e,previousPlanItemId:e.planItemId,planItemId:null,reconciliationState:'unlinked'};
           const nextId=idMap.get(e.planItemId),old=oldProgress.find(p=>p.itemId===e.planItemId),next=progress.find(p=>p.itemId===nextId);
           const changedDose=JSON.stringify(getPlanItemTargetDose(old.snapshotItemText))!==JSON.stringify(getPlanItemTargetDose(next.snapshotItemText));
-          return {...e,planItemId:nextId,...(changedDose?{reconciliationState:'needs_confirmation'}:{})};
+          return {...e,planItemId:nextId,...(e.planCheckKey?{planCheckKey:next.planCheckKey}:{}),...(changedDose?{reconciliationState:'needs_confirmation'}:{})};
         });
         logs[date]={...prior,planDay:clean.day,focus:clean.focus,allItems:clean.items,planProgressItems:progress,exerciseEntries:entries,
           planEditedAt:now,updatedAtIso:now,snapshotVersion:Number(prior.snapshotVersion||1)+1,
