@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.15-ios-inset-alignment";
+    const APP_VERSION = "v2026.12.15-chat-key";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -2149,6 +2149,18 @@
 
       function importSnapshot(snapshot, meta = {}){
         const next = normalizeAppStateSnapshot(snapshot);
+        const stored = storage.getItem(AI_SETTINGS_KEY);
+        const local = schema.aiSettings.read(stored);
+        const incoming = next.aiSettings;
+        // An omitted key is not a request to clear the device's connection.
+        // Keep the endpoint with the key so a restore cannot redirect it.
+        const localOnly = meta.fromCloud && stored !== null && !local.syncApiKeyToCloud;
+        if(localOnly || (!incoming.apiKey && (local.apiKey || local.apiMode === "proxy"))){
+          Object.assign(incoming, {
+            apiMode:local.apiMode, apiBaseUrl:local.apiBaseUrl, proxyUrl:local.proxyUrl,
+            apiKey:local.apiKey, syncApiKeyToCloud:local.syncApiKeyToCloud
+          });
+        }
         const updatedAt = next.updatedAt || now().toISOString();
         next.updatedAt = updatedAt;
         next.localStateMeta = {
@@ -2523,15 +2535,16 @@
         setStatus({ phase:"pushing", error:"", blocked:false });
 
         try{
-          if(typeof appStatePort.load === "function"){
-            appStatePort.load();
-          }
-          const localSnapshot = normalizeAppStateSnapshot(appStatePort.exportSnapshot());
           const previous = await withCloudOperationTimeout(
             (signal) => cloudAdapter.pullSnapshot({ userId, reason:"version-check", signal }),
             "Cloud version check",
             operationTimeoutMs
           );
+          // Read the current key-sync preference after the asynchronous version check.
+          if(typeof appStatePort.load === "function"){
+            appStatePort.load();
+          }
+          const localSnapshot = normalizeAppStateSnapshot(appStatePort.exportSnapshot());
           let remoteSnapshot = null;
 
           if(previous){
@@ -2565,6 +2578,7 @@
             : localSnapshot;
           const outgoingSnapshot = normalizeAppStateSnapshot({
             ...mergedSnapshot,
+            aiSettings:getAiSettingsForBackup(localSnapshot.aiSettings),
             lastCloudSyncAt: uploadUpdatedAt,
             updatedAt: uploadUpdatedAt
           });
@@ -2597,7 +2611,10 @@
                 updatedAt:getSnapshotUpdatedAt(latestLocalSnapshot) || uploadUpdatedAt
               })
             : outgoingSnapshot;
-          const syncedState = appStatePort.importSnapshot(synchronizedSnapshot, {
+          // The upload copy can be redacted. Never write it over local AI settings.
+          const syncedState = appStatePort.importSnapshot({
+            ...synchronizedSnapshot, aiSettings:latestLocalSnapshot.aiSettings
+          }, {
             source:"cloudSync.pushSnapshot",
             reason
           });
@@ -2625,7 +2642,9 @@
 
       function restoreSnapshot(snapshot, meta = {}){
         const normalized = normalizeAppStateSnapshot(snapshot);
+        normalized.aiSettings = getAiSettingsForBackup(normalized.aiSettings);
         const state = appStatePort.importSnapshot(normalized, {
+          fromCloud:true,
           source: meta.source || "云端恢复",
           reason: meta.reason || "云端恢复"
         });
@@ -2824,8 +2843,7 @@
       return normalizeAiSettings(safeJsonParse(localStorage.getItem(AI_SETTINGS_KEY) || "{}", {}),localStorage.getItem(ACTIVE_RECORD_PROTOCOL_ID_KEY));
     }
 
-    function getAiSettingsForBackup(){
-      const settings = getAiSettings();
+    function getAiSettingsForBackup(settings = getAiSettings()){
       if(!settings.syncApiKeyToCloud){
         return { ...settings, apiKey: "" };
       }
@@ -10788,7 +10806,7 @@
         __tempDailyPlanOverrides: normalized.tempDailyPlanOverrides,
         __pageBackground: normalized.pageBackground,
         __aiWeeklySummaries: normalized.aiWeeklySummaries,
-        __aiSettings: normalized.aiSettings,
+        __aiSettings: getAiSettingsForBackup(normalized.aiSettings),
         __aiFeedbackHistory: normalized.aiFeedbackHistory,
         __aiLastFeedback: normalized.aiLastFeedback,
         __aiPetState: normalized.aiPetState,
@@ -14518,7 +14536,6 @@
       if(name === "record") window.TrainingEnhancements?.refreshSession();
       if(name === "plan") dayDock?.sync();
       mainDock?.sync({ animate });
-      syncTopBlur();
     }
 
     function copyText(text, successMessage = "已复制"){

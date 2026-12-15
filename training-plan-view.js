@@ -443,20 +443,11 @@ function paintPageBackground(value){
   document.body.classList.toggle("has-custom-bg",!!value);
 }
 
-function syncTopBlur(){
-  // Ignore slight residual scrolling inside the extra iOS top spacing.
-  const threshold = document.body.classList.contains("ios-standalone") ? 8 : 0;
-  document.body.classList.toggle("has-page-scroll",window.scrollY>threshold);
-}
-
 function startTrainingPlanPreview(){
   if(window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone === true){
     document.body.classList.add("standalone");
     if(navigator.standalone === true || isIosDevice()) document.body.classList.add("ios-standalone");
   }
-  syncTopBlur();
-  window.addEventListener("scroll",syncTopBlur,{passive:true});
-  window.addEventListener("pageshow",syncTopBlur);
   paintPageBackground(localStorage.getItem(PAGE_BG_KEY));
   const tabs = $("dayTabs");
   const container = $("planContainer");

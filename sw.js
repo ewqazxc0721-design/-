@@ -1,4 +1,4 @@
-const CACHE_NAME = "gain-tracker-pwa-v52-ios-inset-alignment";
+const CACHE_NAME = "gain-tracker-pwa-v53-chat-key";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CORE_ASSETS = [
   "./index.html",
@@ -8,7 +8,7 @@ const CORE_ASSETS = [
   "./training-app.css?v=12",
   "./index-liquid-glass-functional.html",
   "./training-feature-shell.js?v=9",
-  "./training-app.js?v=19",
+  "./training-app.js?v=20",
   "./coach-engine.js?v=4",
   "./coach-runtime.js?v=4",
   "./coach-panel.js?v=4",

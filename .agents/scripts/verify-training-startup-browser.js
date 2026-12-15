@@ -52,8 +52,8 @@ async function verifyLayout(browser){
               const edge=getComputedStyle(document.querySelector(".wrap"),"::after");
               return panel.id===tab && scrollY===y &&
                 Math.abs(first.getBoundingClientRect().top-(24-y))<0.5 &&
-                (y>8 ? edge.backdropFilter.includes("blur") :
-                  edge.content==="none" && getComputedStyle(first).backdropFilter==="none");
+                edge.content==="none" && edge.backdropFilter==="none" &&
+                getComputedStyle(first).backdropFilter==="none";
             },{tab,y},{timeout:3000});
           }
         }

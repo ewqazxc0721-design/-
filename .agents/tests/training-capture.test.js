@@ -184,6 +184,7 @@ function loadApp({ formValues = {}, localStorageValues = {}, localStorageOptions
       getPlanChecks,
       setPlanChecks,
       getAiSettings,
+      createSupabaseRowsFromAppStateSnapshot,
       getCharacterChatHistory,
       setCharacterChatHistory,
       buildCharacterTrainingContext,
@@ -816,6 +817,60 @@ test("cloud sync upload reloads direct plan check writes before snapshotting", a
   const localAfterPush = api.exportAppStateSnapshot();
   assert.equal(localAfterPush.planChecks.d0_i0, true);
   assert.equal(localAfterPush.planChecks.d1_i0, true);
+});
+
+test("private AI connection survives cloud restore, backup import and a newer remote merge", async () => {
+  const local={apiKey:"device-only",apiBaseUrl:"https://local.example/v1",syncApiKeyToCloud:false};
+  const {api}=loadApp({localStorageValues:{"gain-ai-settings":JSON.stringify(local)}});
+  const remote={updatedAt:"2026-06-01T00:00:00Z",aiSettings:{
+    apiBaseUrl:"https://other.example",apiKey:"",syncApiKeyToCloud:true,coachTone:"gentle"
+  }};
+  let uploaded;
+  const sync=api.createCloudSyncForTest({
+    async pullSnapshot(){return {snapshot:remote};},
+    async pushSnapshot({snapshot}){uploaded=snapshot;}
+  });
+  const check=()=>{
+    const settings=api.getAiSettings();
+    assert.equal(settings.apiKey,local.apiKey);
+    assert.equal(settings.apiBaseUrl,local.apiBaseUrl);
+    assert.equal(settings.syncApiKeyToCloud,false);
+  };
+  sync.restoreSnapshot(remote);
+  check();
+  assert.equal(api.getAiSettings().coachTone,"gentle");
+  sync.restoreSnapshot({...remote,aiSettings:{...remote.aiSettings,apiKey:"remote-key"}});
+  check();
+  api.importAppStateSnapshot(api.getLocalSnapshot());
+  check();
+  const rows=api.createSupabaseRowsFromAppStateSnapshot("test",api.exportAppStateSnapshot(),remote.updatedAt);
+  assert.doesNotMatch(JSON.stringify(rows),/device-only/);
+  await sync.pushSnapshot({userId:"test",skipVersionCheck:true});
+  assert.equal(uploaded.aiSettings.apiKey,"");
+  assert.doesNotMatch(JSON.stringify(uploaded),/device-only/);
+  check();
+});
+
+test("key sync honors opt-in and preserves a clear or preference change during upload", async () => {
+  const setting="gain-ai-settings";
+  const initial={apiKey:"allowed-value",syncApiKeyToCloud:true};
+  const {api,localStorage}=loadApp({localStorageValues:{[setting]:JSON.stringify(initial)}});
+  const sent=[];
+  const sync=api.createCloudSyncForTest({
+    async pullSnapshot(){
+      if(sent.length===1)localStorage.setItem(setting,JSON.stringify({...initial,syncApiKeyToCloud:false}));
+      return null;
+    },
+    async pushSnapshot({snapshot}){
+      sent.push(snapshot.aiSettings.apiKey);
+      if(sent.length===2)localStorage.setItem(setting,JSON.stringify({apiKey:"",syncApiKeyToCloud:false}));
+    }
+  });
+  await sync.pushSnapshot({userId:"test"});
+  await sync.pushSnapshot({userId:"test"});
+  assert.deepEqual(sent,["allowed-value",""]);
+  assert.equal(api.getAiSettings().apiKey,"");
+  assert.equal(api.getAiSettings().syncApiKeyToCloud,false);
 });
 
 test("cloud sync upload preserves local changes made while the request is in flight", async () => {

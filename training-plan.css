@@ -142,20 +142,7 @@ body.has-custom-bg #pageBgLayer{
       margin:0 auto;
       padding:calc(env(safe-area-inset-top,0px) + 18px) 14px 128px;
     }
-/* Only the part of the page that scrolls under the top edge gets blurred. */
-body.has-page-scroll .wrap::after{
-      content:"";
-      position:fixed;
-      inset:0 0 auto;
-      height:calc(env(safe-area-inset-top,0px) + 30px);
-      pointer-events:none;
-      z-index:70;
-      -webkit-backdrop-filter:blur(9px);
-      backdrop-filter:blur(9px);
-      -webkit-mask-image:linear-gradient(to bottom,#000,transparent);
-      mask-image:linear-gradient(to bottom,#000,transparent);
-    }
-body:not(.has-page-scroll) .section > :is(.card,.view-switch):first-child{
+.section > :is(.card,.view-switch):first-child{
       -webkit-backdrop-filter:none;
       backdrop-filter:none;
     }

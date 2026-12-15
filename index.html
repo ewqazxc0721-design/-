@@ -12,7 +12,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="format-detection" content="telephone=no" />
 
-  <link rel="preload" href="./training-app.js?v=19" as="script" fetchpriority="low" />
+  <link rel="preload" href="./training-app.js?v=20" as="script" fetchpriority="low" />
   <script id="trainingRuntimeAssets" type="application/json">
     {
       "styles": ["./training-enhancements.css?v=6","./exercise-media.css?v=4","./plan-editor.css?v=7","./training-app.css?v=12"],
@@ -20,7 +20,7 @@
         "./training-feature-shell.js?v=9",
         "./training-core.js?v=20261215-counter",
         "./training-records.js?v=1",
-        "./training-app.js?v=19",
+        "./training-app.js?v=20",
         "./training-ui.js?v=13",
         "./coach-engine.js?v=4",
         "./coach-runtime.js?v=4",
@@ -176,19 +176,7 @@ max-width:720px;
 margin:0 auto;
 padding:calc(env(safe-area-inset-top,0px) + 18px) 14px 128px;
 }
-body.has-page-scroll .wrap::after{
-content:"";
-position:fixed;
-inset:0 0 auto;
-height:calc(env(safe-area-inset-top,0px) + 30px);
-pointer-events:none;
-z-index:70;
--webkit-backdrop-filter:blur(9px);
-backdrop-filter:blur(9px);
--webkit-mask-image:linear-gradient(to bottom,#000,transparent);
-mask-image:linear-gradient(to bottom,#000,transparent);
-}
-body:not(.has-page-scroll) .section > :is(.card,.view-switch):first-child{
+.section > :is(.card,.view-switch):first-child{
 -webkit-backdrop-filter:none;
 backdrop-filter:none;
 }
@@ -1102,20 +1090,11 @@ function paintPageBackground(value){
   document.body.classList.toggle("has-custom-bg",!!value);
 }
 
-function syncTopBlur(){
-  // Ignore slight residual scrolling inside the extra iOS top spacing.
-  const threshold = document.body.classList.contains("ios-standalone") ? 8 : 0;
-  document.body.classList.toggle("has-page-scroll",window.scrollY>threshold);
-}
-
 function startTrainingPlanPreview(){
   if(window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone === true){
     document.body.classList.add("standalone");
     if(navigator.standalone === true || isIosDevice()) document.body.classList.add("ios-standalone");
   }
-  syncTopBlur();
-  window.addEventListener("scroll",syncTopBlur,{passive:true});
-  window.addEventListener("pageshow",syncTopBlur);
   paintPageBackground(localStorage.getItem(PAGE_BG_KEY));
   const tabs = $("dayTabs");
   const container = $("planContainer");

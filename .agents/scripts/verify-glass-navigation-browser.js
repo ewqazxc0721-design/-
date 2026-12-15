@@ -77,7 +77,7 @@ async function run(browser){
         const edge=getComputedStyle(document.querySelector(".wrap"),"::after");
         const scrolled=window.scrollY>0;
         if(y&&document.documentElement.scrollHeight<=innerHeight)return !scrolled;
-        return scrolled===!!y&&(scrolled?edge.backdropFilter.includes("blur")&&edge.pointerEvents==="none":edge.content==="none");
+        return scrolled===!!y&&edge.content==="none"&&edge.backdropFilter==="none";
       },top);
     }
     await shot(name);
