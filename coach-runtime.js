@@ -6,7 +6,12 @@ window.CoachRuntime = (function(E,C){
   const scope=()=>getActiveCharacterCard()?.id||"default";
   const memoryKey=()=>"coach-memory-v1:"+scope();
   const refKey=coachRecordRefKey;
-  const prefs=()=>({limit:2,reminders:"off",auto:true,...read("coach-prefs-v1",{})});
+  const prefs=()=>{
+    const saved=read("coach-prefs-v1",{})||{};
+    // Older saves included auto:true even when only the budget was changed.
+    return {limit:2,reminders:"off",...saved,modelRoutingVersion:2,
+      auto:saved.modelRoutingVersion===2&&saved.auto===true};
+  };
   const memory=()=>C.list(read(memoryKey(),[]));
   function saveMemory(text,id=C.uid("memo"),category="偏好"){
     const value=text.trim().slice(0,240);

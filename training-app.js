@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.15-chat-key";
+    const APP_VERSION = "v2026.12.15-flash-1214";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -2796,6 +2796,7 @@
         apiBaseUrl: "https://api.deepseek.com",
         proxyUrl: "",
         apiKey: "",
+        modelSelectionVersion: 2,
         model: "deepseek-flash",
         temperature: 0.7,
         maxTokens: 500,
@@ -2830,7 +2831,10 @@
       next.apiBaseUrl = String(next.apiBaseUrl || defaults.apiBaseUrl).trim() || defaults.apiBaseUrl;
       next.proxyUrl = String(next.proxyUrl || "").trim();
       next.apiKey = String(next.apiKey || "").trim();
-      next.model = ["deepseek-flash","deepseek-v4-pro"].includes(next.model) ? next.model : defaults.model;
+      // Reset legacy Pro selections once. Later manual changes remain selectable.
+      next.model = raw?.modelSelectionVersion === defaults.modelSelectionVersion && next.model === "deepseek-v4-pro"
+        ? next.model : defaults.model;
+      next.modelSelectionVersion = defaults.modelSelectionVersion;
       next.coachTone = ["direct_warm","strict","gentle","funny"].includes(next.coachTone) ? next.coachTone : defaults.coachTone;
       next.feedbackLength = ["short","medium","detailed"].includes(next.feedbackLength) ? next.feedbackLength : defaults.feedbackLength;
       next.temperature = Number.isFinite(Number(next.temperature)) ? Number(next.temperature) : defaults.temperature;

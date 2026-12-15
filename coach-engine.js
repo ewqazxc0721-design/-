@@ -395,10 +395,11 @@
   }
 
   function policy(task,settings){
-    const pro=["weekly_analysis","next_week_plan","trend_analysis","review"].includes(task);
-    const think=pro||task==="correction"||task==="daily_adjust"||task==="week_order";
-    const model=settings.autoModel===false?settings.model:pro?"deepseek-v4-pro":"deepseek-flash";
-    return {model,thinking:{type:think?"enabled":"disabled"},...(think?{reasoning_effort:task==="next_week_plan"?"max":pro?"high":"low"}:{})};
+    const analysis=["weekly_analysis","next_week_plan","trend_analysis","review"].includes(task);
+    const think=analysis||task==="correction"||task==="daily_adjust"||task==="week_order";
+    const usePro=settings.autoModel===true?analysis:settings.model==="deepseek-v4-pro";
+    const model=usePro?"deepseek-v4-pro":"deepseek-flash";
+    return {model,thinking:{type:think?"enabled":"disabled"},...(think?{reasoning_effort:task==="next_week_plan"?"max":analysis?"high":"low"}:{})};
   }
   function cost(model,usage,at=new Date()){
     // Conservative peak tariff by default. Billing uses the provider's actual cache hits.

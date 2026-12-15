@@ -70,13 +70,15 @@ const useWebkit=process.argv[3]==="webkit";
  assert.ok(JSON.stringify(calls[0].messages).includes("只有弹力绳"));
  assert.equal(calls[0].model,"deepseek-flash");assert.equal(calls[0].thinking.type,"disabled");
  assert.equal(await send("帮我复盘这周的训练趋势"),"缩短训练。");
- assert.equal(calls.at(-1).model,"deepseek-v4-pro");
+ assert.equal(calls.at(-1).model,"deepseek-flash");
+ assert.equal(calls.at(-1).thinking.type,"enabled");
  const count=calls.length;
  const usage=await page.evaluate(async()=>{
    for(let i=0;i<2;i++)await callAiCoach("weekly_analysis",{label:"test"},{force:true});
    return CoachRuntime.usage();
  });
  assert.equal(calls.length,count+1);
+ assert.equal(calls.at(-1).model,"deepseek-flash");
  assert.equal(usage.cacheHits,1);assert.ok(usage.cost>0);
  await page.evaluate(()=>CoachRuntime.setPrefs({limit:0}));
  assert.match(await send("你好"),/预算/);

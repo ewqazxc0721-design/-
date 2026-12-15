@@ -57,6 +57,11 @@ test("week boundary, latest date and totals come from active sets",()=>{
   assert.equal(info.actions[0].history[0].reps,19);
 });
 test("budget and reasoning modes follow request type",()=>{
+  for(const task of ["ordinary","test_connection","review","weekly_analysis","next_week_plan","trend_analysis","correction","daily_adjust","week_order"]){
+    assert.equal(E.policy(task,{}).model,"deepseek-flash");
+  }
+  assert.equal(E.policy("ordinary",{model:"deepseek-v4-pro",autoModel:false}).model,"deepseek-v4-pro");
+  assert.equal(E.policy("review",{autoModel:true}).model,"deepseek-v4-pro");
   assert.equal(E.policy("next_week_plan",{}).reasoning_effort,"max");
   assert.equal(E.policy("ordinary",{}).thinking.type,"disabled");
   assert.equal(E.cost("deepseek-flash",{prompt_tokens:1000,completion_tokens:500}),0.006);

@@ -255,9 +255,10 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
             </div>
             <div>
               <label class="label">模型名称</label>
-              <select id="aiModel"><option value="deepseek-flash">deepseek-flash</option><option value="deepseek-v4-pro">deepseek-v4-pro</option></select>
+              <select id="aiModel"><option value="deepseek-flash">Flash 1214</option><option value="deepseek-v4-pro">V4 Pro</option></select>
             </div>
           </div>
+          <div class="help ai-direct-field">DeepSeek V4.1 Flash 1214 使用 deepseek-flash，随官方版本更新。</div>
           <label class="label ai-direct-field">API Base URL</label>
           <input class="ai-direct-field" id="aiApiBaseUrl" placeholder="https://api.deepseek.com" />
           <label class="label ai-direct-field">API Key</label>

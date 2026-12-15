@@ -6,7 +6,7 @@ const {chromium,webkit} = require("../skills/gstack/node_modules/playwright");
 async function verify(browser){
   const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block"});
   page.setDefaultTimeout(8000);
-  const authorized=[];
+  const authorized=[],models=[];
   const key="local-test-value";
   await page.route("**/*",route=>{
     const request=route.request(),url=new URL(request.url());
@@ -15,14 +15,23 @@ async function verify(browser){
     const headers={"access-control-allow-origin":"*","access-control-allow-headers":"authorization,content-type","access-control-allow-methods":"POST"};
     if(request.method()==="OPTIONS")return route.fulfill({headers,status:204});
     authorized.push(request.headers().authorization==="Bearer "+key);
+    models.push(request.postDataJSON().model);
     const content=authorized.length===1?'{"message":"连接成功"}':"收到了你的消息";
     return route.fulfill({headers,json:{choices:[{message:{content}}]}});
   });
-  await page.addInitScript(()=>localStorage.setItem("supabase-auto-sync-enabled","0"));
+  await page.addInitScript(()=>{
+    localStorage.setItem("supabase-auto-sync-enabled","0");
+    if(!localStorage.getItem("gain-ai-settings")){
+      localStorage.setItem("gain-ai-settings",JSON.stringify({model:"deepseek-v4-pro"}));
+      localStorage.setItem("coach-prefs-v1",JSON.stringify({auto:true,limit:3}));
+    }
+  });
   await page.goto("http://127.0.0.1:8765/");
   await page.waitForSelector(".tabs.ready");
   await page.locator('[data-tab="tools"]').tap();
   await page.locator("#aiSettingsCollapseBtn").click();
+  assert.equal(await page.locator("#aiModel").inputValue(),"deepseek-flash");
+  assert.deepEqual(await page.evaluate(()=>[CoachRuntime.prefs().auto,CoachRuntime.prefs().limit]),[false,3]);
   await page.locator("#aiApiKey").fill(key);
   await page.locator("#aiTestBtn").click();
   await page.waitForFunction(()=>document.getElementById("aiSettingsStatus").textContent.includes("连接成功"));
@@ -48,8 +57,12 @@ async function verify(browser){
   await page.waitForSelector(".tabs.ready");
   await chat("再说一句问候");
   assert.deepEqual(authorized,[true,true,true,true]);
+  assert.deepEqual(models,Array(4).fill("deepseek-flash"));
   await page.locator('[data-tab="tools"]').tap();
   await page.locator("#aiSettingsCollapseBtn").click();
+  await page.locator("#aiModel").selectOption("deepseek-v4-pro");
+  assert.equal(await page.evaluate(()=>getAiSettings().model),"deepseek-v4-pro");
+  await page.locator("#aiModel").selectOption("deepseek-flash");
   await page.locator("#aiClearKeyBtn").click();
   assert.equal(await page.evaluate(()=>!!getAiSettings().apiKey),false);
 }
