@@ -21,10 +21,10 @@
 <article class="card">
 <h2>苹果健康同步指南</h2>
 <div class="tool-row">
-  <a class="btn" href="./TrainingHealth.zip?v=2" download="TrainingHealth.zip">下载 ZIP</a>
+  <a class="btn" href="./TrainingHealth.zip?v=3" download="TrainingHealth.zip">下载 ZIP</a>
   <a class="btn-outline" href="./">返回训练记录</a>
 </div>
-<a class="btn-outline full" href="./TrainingHealth.shortcut?v=2" download="TrainingHealth.shortcut">直接下载 .shortcut</a>
+<a class="btn-outline full" href="./TrainingHealth.shortcut?v=3" download="TrainingHealth.shortcut">直接下载 .shortcut</a>
 <div class="help">每天同步 10 项指标，标记训练时段后再同步 3 项。</div>
 </article>
 <article class="card guide-copy">
@@ -39,9 +39,10 @@
 <h2>2　打开文件并添加</h2>
 <ol>
 <li>打开刚下载的 .shortcut 文件。点「设置快捷指令」，粘贴 64 位上传令牌，再添加。若系统跳过提问，编辑第一项「文本」，把内容全部替换为令牌。</li>
-<li>如果旧版提示第一项配置不完整，请先复制旧指令第一项的内容，再导入新版并选择替换。若保留了两份，记得将自动化改为运行新版。</li>
+<li>升级时请先复制旧指令第一项的内容，再导入新版并选择替换。若保留了两份，记得将自动化改为运行新版。</li>
 <li>解锁后先手动运行一次。按需允许读取健康样本、访问快捷指令文件夹以及连接 <code>bzzbdchqrvwdaenydoqm.supabase.co</code>。令牌不授予读取权限。</li>
 <li>在训练网站「工具 → 苹果健康」点「刷新数据」，到「历史 → 训练日志」点今天，核对红点、步数和睡眠。首次运行不会自动补录以前的训练。</li>
+<li>允许快捷指令读取「体重」。新版读取近 30 天最近一次称重，按称重日期存入「历史」。在「记录」页可查看最近体重和日期。苹果健康没有标明是否空腹，因此此处不计入手填的空腹体重均值。</li>
 </ol>
 </article>
 <article class="card guide-copy">
@@ -83,7 +84,7 @@
 <table>
 <tr><th>JSON 键名</th><th>样本和计算方式</th></tr>
 <tr><td><code>steps</code></td><td>步数总和，整数</td></tr>
-<tr><td><code>weight_kg</code></td><td>当天最新体重，千克</td></tr>
+<tr><td><code>weight_kg</code></td><td>近 30 天最新一次体重，按称重日保存，千克</td></tr>
 <tr><td><code>body_fat_pct</code></td><td>最新体脂率，百分数，如 18.2</td></tr>
 <tr><td><code>sleep_min</code></td><td>实际睡眠总分钟</td></tr>
 <tr><td><code>deep_min</code></td><td>深度睡眠分钟</td></tr>

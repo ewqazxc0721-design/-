@@ -8,7 +8,7 @@ async function checkDownloads(page){
   for(const extension of ["zip","shortcut"]){
     const filename="TrainingHealth."+extension;
     const link=page.locator('a[download="'+filename+'"]');
-    assert.equal(await link.getAttribute("href"),"./"+filename+"?v=2");
+    assert.equal(await link.getAttribute("href"),"./"+filename+"?v=3");
     const [download]=await Promise.all([page.waitForEvent("download"),link.click()]);
     assert.equal(download.suggestedFilename(),filename);
     const bytes=await fs.readFile(await download.path());
@@ -52,6 +52,7 @@ async function verify(browser){
         if(name!=="health_daily")throw Error(name);
         const q={select(){return q},eq(k,id){q.owner=id;return q},gte(){return q},order(){return q},
           async limit(){return {data:q.owner==="account-a"?[
+            {day:"2026-12-16",metrics:{steps:600},updated_at:"2026-12-16T03:00Z"},
             {day:"2026-12-15",metrics:{steps:8756,weight_kg:55.28,sleep_min:450,unknown:"ignore"},updated_at:"2026-12-15T13:00Z"},
             {day:"2026-11-30",metrics:{weight_kg:54.2},updated_at:"2026-11-30T13:00Z"}]:[]}}
         };return q;
@@ -124,10 +125,20 @@ async function verify(browser){
   assert.equal(await page.evaluate(token=>JSON.stringify(localStorage).includes(token),copiedToken),false);
   await page.click("#healthHide");
   assert.equal(await page.locator("#healthConfig").isVisible(),false);
+  assert.match(await page.innerText("#healthLatestWeight"),/55\.28 kg.*2026-12-15/);
+  await tab("record");
+  assert.match(await page.innerText("#recordHealthWeight"),/55\.28 kg.*2026-12-15/);
+  assert.equal(await page.inputValue("#weight2"),"");
+  await page.fill("#weight2","54.9");
+  await page.evaluate(()=>AppleHealth.refresh(true));
+  assert.equal(await page.inputValue("#weight2"),"54.9");
+  await page.fill("#weight2","");
   await tab("history");
+  await page.click('.has-health[data-calendar-date="2026-12-16"]');
+  assert.doesNotMatch(await page.innerText("#healthDay"),/体重|55\.28/);
   await page.click('.has-health[data-calendar-date="2026-12-15"]');
   const dayText=await page.locator("#healthDay").innerText();
-  assert.match(dayText,/7小时30分/);assert.match(dayText,/8756/);assert.doesNotMatch(dayText,/ignore/);
+  assert.match(dayText,/55\.28 kg/);assert.match(dayText,/7小时30分/);assert.match(dayText,/8756/);assert.doesNotMatch(dayText,/ignore/);
   assert.equal(await logs(),before);
   await page.click("#calendarPrevBtn");await page.click('.has-health[data-calendar-date="2026-11-30"]');
   assert.match(await page.locator("#healthDay").innerText(),/54.2/);
@@ -139,6 +150,7 @@ async function verify(browser){
   await tab("tools");await healthToggle.click();
   await verifyToggle(true);
   const context=await ask();
+  assert.match(context,/55\.28/);
   assert.match(context,/8756/);assert.doesNotMatch(context,/54\.2|account-a/);
   assert.ok(!context.includes(copiedToken));
   await page.click("#aiCoachAvatar");
@@ -158,6 +170,8 @@ async function verify(browser){
   await page.evaluate(()=>{window.uid="account-b";window.authCb("SIGNED_IN",{user:{id:window.uid}})});
   await verifyToggle(false);
   assert.equal(await page.locator(".has-health").count(),0);
+  assert.equal(await page.textContent("#recordHealthWeight"),"");
+  assert.equal(await page.textContent("#healthLatestWeight"),"");
   assert.doesNotMatch(await ask(),/8756/);
   await page.evaluate(()=>{window.uid=null;window.authCb("SIGNED_OUT",null)});
   assert.equal(await page.locator("#healthDay").isVisible(),false);

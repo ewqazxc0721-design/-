@@ -38,10 +38,19 @@ const sql=require("node:fs").readFileSync("supabase-health.sql","utf8");
   await login(0);
   assert.deepEqual(await read(),{weight_kg:56.4,steps:3711,sleep_min:450});
   assert.equal(await get("select count(*)::int v from public.health_daily"),1);
+  await asPhone(token);
+  for(let i=0;i<2;i++){
+    const saved=await get("select public.health_ingest(day=>$1,weight_kg=>'54.82') as v",[prev]);
+    assert.equal(saved.day,prev);
+  }
+  await login(0);
+  assert.equal(await get("select count(*)::int v from public.health_daily"),2);
+  assert.deepEqual(await get("select metrics as v from public.health_daily where day=$1",[prev]),{weight_kg:54.82});
+  assert.deepEqual(await get("select metrics as v from public.health_daily where day=$1",[d]),{weight_kg:56.4,steps:3711,sleep_min:450});
   const next=(await pair("rotate")).token;
   await asPhone(token);await assert.rejects(push("60",null,null),/token/);
   await asPhone(next);await push("56.7",null,null);
-  await login(0);assert.equal((await read()).weight_kg,56.7);
+  await login(0);assert.equal((await get("select metrics as v from public.health_daily where day=$1",[d])).weight_kg,56.7);
   await pair("revoke");await asPhone(next);await assert.rejects(push("60",null,null),/token/);
   await db.close();
   console.log("PASS schema reapply, scoped reads, denied writes, pairing, validation, partial updates, duplicates, overnight/overlapping sleep, rotation and revocation");

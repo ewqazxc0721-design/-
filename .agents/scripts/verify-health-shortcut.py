@@ -21,7 +21,9 @@ assert not question["DefaultValue"]
 actions = [(a["WFWorkflowActionIdentifier"].split("actions.")[1], a["WFWorkflowActionParameters"])
            for a in workflow["WFWorkflowActions"]]
 assert actions[0][0] == "gettext" and not actions[0][1]["WFTextActionText"]
-post, = [p for name, p in actions if name == "downloadurl"]
+weight_post, post = [p for name, p in actions if name == "downloadurl"]
+for key in ("WFHTTPHeaders","WFURL","WFHTTPBodyType","WFHTTPMethod"):
+    assert weight_post[key] == post[key]
 headers = {i["WFKey"]["Value"]["string"]: i["WFValue"]["Value"]
            for i in post["WFHTTPHeaders"]["Value"]["WFDictionaryFieldValueItems"]}
 site = (root / "training-app.js").read_text(encoding="utf8")
@@ -35,6 +37,37 @@ assert len(post["WFJSONValues"]["Value"]["WFDictionaryFieldValueItems"]) == 14
 def source(token_string):
     assert token_string["string"] == "\ufffc"
     return token_string["attachmentsByRange"]["{0, 1}"]["OutputUUID"]
+
+
+def body_params(request):
+    return {i["WFKey"]["Value"]["string"]:source(i["WFValue"]["Value"])
+            for i in request["WFJSONValues"]["Value"]["WFDictionaryFieldValueItems"]}
+
+
+by_id = {p["UUID"]:(name,p) for name,p in actions if "UUID" in p}
+weight_data, daily = body_params(weight_post), body_params(post)
+assert set(weight_data) == {"day","weight_kg"}
+assert daily["day"] != weight_data["day"] and daily["weight_kg"] != weight_data["weight_kg"]
+date_format, measured = by_id[weight_data["day"]]
+assert date_format == "format.date" and measured["WFDateFormatString"] == "yyyy-MM-dd"
+detail, start = by_id[source(measured["WFDate"]["Value"])]
+assert detail == "properties.health.quantity" and start["WFContentItemPropertyName"] == "Start Date"
+kind, query = by_id[start["WFInput"]["Value"]["OutputUUID"]]
+assert kind == "filter.health.quantity"
+assert query["WFContentItemSortProperty"] == "Start Date" and query["WFContentItemSortOrder"] == "Latest First"
+assert query["WFContentItemLimitEnabled"] and query["WFContentItemLimitNumber"] == 1
+metric, window = query["WFContentItemFilter"]["Value"]["WFActionParameterFilterTemplates"]
+assert metric["Values"]["Enumeration"]["Value"] == "Weight" and window["Operator"] == 1003
+lower = by_id[window["Values"]["Date"]["Value"]["OutputUUID"]][1]
+assert lower["WFAdjustOperation"] == "Subtract" and lower["WFDuration"]["Value"] == {"Unit":"hr","Magnitude":"720"}
+assert window["Values"]["AnotherDate"]["Value"]["OutputUUID"] == source(by_id[daily["day"]][1]["WFDate"]["Value"])
+guard, = [p for name,p in actions if name == "conditional" and p.get("WFConditionalActionString") and
+          p["WFInput"]["Variable"]["Value"].get("OutputUUID") == weight_data["day"]]
+assert guard["WFCondition"] == 4 and source(guard["WFConditionalActionString"]["Value"]) == daily["day"]
+branch = [i for i,(_,p) in enumerate(actions) if p.get("GroupingIdentifier") == guard["GroupingIdentifier"]]
+assert branch[1] < actions.index(("downloadurl",weight_post)) < branch[2]
+assert actions[branch[2]-1][0] == "nothing"
+assert source(actions[branch[1]-1][1]["WFTextActionText"]["Value"]) == weight_data["weight_kg"]
 
 
 def simulate(paste):

@@ -53,7 +53,7 @@ def fmt(v,pattern):
 def cond(v,op=100,value=None):
     extra={}
     if value is not None:
-        extra["WFNumberValue" if op in (0,1,2,3) else "WFConditionalActionString"]=str(value)
+        extra["WFNumberValue" if op in (0,1,2,3) else "WFConditionalActionString"]=string(value) if isinstance(value,dict) else str(value)
     g=unique()
     add("conditional",WFControlFlowMode=0,GroupingIdentifier=g,
         WFInput={"Type":"Variable","Variable":attach(v)},WFCondition=op,**extra)
@@ -138,6 +138,10 @@ def seconds(a,b):
 def comment(s):
     add("comment",WFCommentActionText=s)
 
+def upload(data):
+    return add("downloadurl","Contents of URL",WFURL=url,WFHTTPMethod="POST",WFHTTPBodyType="JSON",
+               WFHTTPHeaders=fields({"apikey":api,"x-health-token":token}),WFJSONValues=fields(data))
+
 # Never take the destination from pasted text. Only the upload token is private.
 site=Path(__file__).resolve().parents[2].joinpath("training-app.js").read_text(encoding="utf-8")
 origin="https://bzzbdchqrvwdaenydoqm.supabase.co"
@@ -175,10 +179,44 @@ for cmd,mark in (("开始","S"),("结束","E")):
         add("exit")
     end(branch)
 
-comment("当天的健康样本。体重按千克、能量按千卡、HRV 按毫秒。没有样本就留空，避免覆盖旧值。")
+comment("读取近 30 天最近一次体重。按实际称重日期同步，往日的体重单独上传，避免记成今天的体重。")
 body={"day":day}
+weight=find("Weight",(offset(now,-30*24),now),latest=True)
+has_weight=cond(weight)
+weighed_on=fmt(prop(weight,"Start Date"),"yyyy-MM-dd")
+weight_value=prop(weight)
+weight_unit=prop(weight,"Unit")
+lbs=cond(match(weight_unit,r"(?i)^\s*(lbs?\.?|pounds?|磅|英磅)\s*$"))
+op(weight_value,"×","0.45359237")
+add("conditional",GroupingIdentifier=lbs,WFControlFlowMode=1)
+jin=cond(match(weight_unit,r"^\s*(市斤|斤)\s*$"))
+op(weight_value,"÷",2)
+add("conditional",GroupingIdentifier=jin,WFControlFlowMode=1)
+add("number","Number",WFNumberActionNumber=string(weight_value))
+end(jin)
+kg=end(lbs)
+rounded=add("round","Rounded Number",WFInput=attach(kg),WFRoundMode="Normal",WFRoundTo="Hundredths")
+weight_kg=replace(rounded,r"[,，]",".")
+today=cond(weighed_on,4,day)
+text(weight_kg)
+add("conditional",GroupingIdentifier=today,WFControlFlowMode=1)
+saved=upload({"day":weighed_on,"weight_kg":weight_kg})
+saved_ok=lookup(saved,"ok")
+add("setvariable","Variable",WFVariableName="体重补传结果",WFInput=attach(saved_ok))
+failed=cond(saved_ok,101)
+invalid_token=cond(lookup(saved,"code"),4,"42501")
+notice("服务器拒绝了令牌。请检查第一项是否为当前有效的上传令牌。")
+add("exit")
+end(invalid_token)
+notice("往日体重补传未确认，将继续同步今天的数据。")
+end(failed)
+add("nothing")
+end(today)
+body["weight_kg"]=end(has_weight,empty=True)
+
+comment("当天的健康样本。能量按千卡、HRV 按毫秒。没有样本就留空，避免覆盖旧值。")
 for name,label,fn in [
-    ("weight_kg","Weight","latest"),("body_fat_pct","Body Fat Percentage","latest"),
+    ("body_fat_pct","Body Fat Percentage","latest"),
     ("rest_bpm","Resting Heart Rate","latest"),("hrv_ms","Heart Rate Variability","Average"),
     ("steps","Steps","Sum"),("active_kcal","Active Calories","Sum"),
     ("rest_kcal","Resting Calories","Sum"),("exercise_min","Exercise Minutes","Sum")]:
@@ -247,10 +285,17 @@ for target,name,fn in (("workout_min","训练秒数","Sum"),("workout_kcal","训
     body[target]=end(has,empty=True)
 
 comment("只向已核对的训练网站接收端上传。空字符串会被跳过，重复运行按日期更新。")
-resp=add("downloadurl","Contents of URL",WFURL=url,WFHTTPMethod="POST",WFHTTPBodyType="JSON",
-         WFHTTPHeaders=fields({"apikey":api,"x-health-token":token}),WFJSONValues=fields(body))
+empty_day=cond(text(*(v for k,v in body.items() if k!="day")),101)
+only_weight=cond(var("体重补传结果"))
+notice("最近一次体重已按称重日期同步。今天没有其他可上传的健康数据。")
+add("conditional",GroupingIdentifier=only_weight,WFControlFlowMode=1)
+notice("没有确认上传的数据。请检查健康读取权限、上传令牌及近 30 天体重记录。")
+end(only_weight)
+add("exit")
+end(empty_day)
+resp=upload(body)
 ok=cond(lookup(resp,"ok"))
-notice("健康数据已同步，可在「历史 → 训练日志」查看。")
+notice("今天的健康数据已同步。可在「记录」查看最近体重，在「历史」查看每日数据。")
 add("conditional",GroupingIdentifier=ok,WFControlFlowMode=1)
 denied=cond(lookup(resp,"code"),4,"42501")
 notice("服务器拒绝了令牌。若已重新生成或撤销，请把有效的新令牌粘贴到第一项。")

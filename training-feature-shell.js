@@ -19,6 +19,7 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
         <input id="weekLabel" placeholder="例如：4月第1周 / 2026-04-01 至 2026-04-07" />
 
         <label class="label">7天空腹体重（kg）</label>
+        <div class="help" id="recordHealthWeight" hidden></div>
         <div class="grid7">
           <input id="weight1" placeholder="周一" inputmode="decimal" />
           <input id="weight2" placeholder="周二" inputmode="decimal" />
@@ -346,16 +347,17 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
         </div>
         <div id="healthBody" class="collapsible-card-body collapsed">
           <div class="tool-row">
-            <a class="btn" href="./TrainingHealth.zip?v=2" download="TrainingHealth.zip">下载 ZIP</a>
-            <a class="btn-outline" href="./apple-health.html?v=2" target="_blank" rel="noopener">设置教程</a>
+            <a class="btn" href="./TrainingHealth.zip?v=3" download="TrainingHealth.zip">下载 ZIP</a>
+            <a class="btn-outline" href="./apple-health.html?v=3" target="_blank" rel="noopener">设置教程</a>
           </div>
-          <div class="help">在「文件」里轻点 ZIP 解压，打开 TrainingHealth.shortcut。新版只需粘贴 64 位上传令牌。旧版提示配置不完整时，请重新下载并替换旧指令。</div>
-          <a class="btn-outline full" href="./TrainingHealth.shortcut?v=2" download="TrainingHealth.shortcut">直接下载 .shortcut</a>
+          <div class="help">在「文件」里轻点 ZIP 解压，打开 TrainingHealth.shortcut，粘贴 64 位上传令牌。新版按称重日期同步近 30 天最近一次体重。</div>
+          <a class="btn-outline full" href="./TrainingHealth.shortcut?v=3" download="TrainingHealth.shortcut">直接下载 .shortcut</a>
           <div class="tool-row">
             <button type="button" class="btn-outline" id="healthPair" disabled>生成上传令牌</button>
             <button type="button" class="btn-outline" id="healthPull">刷新数据</button>
           </div>
           <div class="help" role="status"><span id="healthBadge"></span><span id="healthStatus">请先在上方「云同步」中登录。</span></div>
+          <div class="help" id="healthLatestWeight" hidden></div>
           <div id="healthKeys" hidden>
             <button type="button" class="btn full" id="healthConfig" hidden>复制上传令牌</button>
             <div class="help" id="healthKeyNotice"></div>

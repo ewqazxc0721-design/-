@@ -55,6 +55,17 @@
     box.append(heading,grid,note);
   }
   function paint(){
+    const today=dateKey(new Date());
+    let latestWeight="";
+    for(const [key,row] of rows){
+      if(key<=today && key>latestWeight && Number.isFinite(row.metrics.weight_kg))latestWeight=key;
+    }
+    const summary=latestWeight?"苹果健康最近体重 · "+rows.get(latestWeight).metrics.weight_kg+" kg · "+latestWeight:"";
+    const settings=el("healthLatestWeight"),record=el("recordHealthWeight");
+    settings.hidden=!summary&&!(paired&&lastRead);
+    settings.textContent=summary||(settings.hidden?"":"未同步到体重。请允许快捷指令读取「体重」，并确认近 30 天内有称重记录。");
+    record.hidden=!summary;
+    record.textContent=summary?summary+"（仅供参考，未计入空腹均值）":"";
     for(const cell of document.querySelectorAll("[data-calendar-date]")){
       const key=cell.dataset.calendarDate, has=rows.has(key);
       cell.classList.toggle("has-health",has);
@@ -185,7 +196,7 @@
   el("healthApi").onclick=()=>copyText(SUPABASE_PUBLISHABLE_KEY);
   el("healthToken").onclick=()=>{if(token)copyText(token,"上传令牌已复制，请仅粘贴到快捷指令的 x-health-token 请求头。")};
   el("healthHide").onclick=()=>{token="";status(!!owner)};
-  const watch=()=>document.visibilityState==="visible"&&(el("history").classList.contains("active")||
+  const watch=()=>document.visibilityState==="visible"&&(el("history").classList.contains("active")||el("record").classList.contains("active")||
     (el("tools").classList.contains("active")&&!el("healthBody").classList.contains("collapsed")));
   document.addEventListener("visibilitychange",()=>{if(watch())refresh(true)});
   window.addEventListener("pagehide",()=>{token="";status(!!owner)});

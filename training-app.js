@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.16-health-token";
+    const APP_VERSION = "v2026.12.16-health-weight";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -14524,7 +14524,7 @@
         panel.classList.toggle("active", panel === section);
       });
       if(name === "history") renderHistory();
-      if(name === "history" || name === "tools") window.AppleHealth?.refresh();
+      if(name === "history" || name === "tools" || name === "record") window.AppleHealth?.refresh();
       if(name === "record") window.TrainingEnhancements?.refreshSession();
       if(name === "plan") dayDock?.sync();
       mainDock?.sync({ animate });
