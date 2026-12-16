@@ -69,6 +69,78 @@ assert branch[1] < actions.index(("downloadurl",weight_post)) < branch[2]
 assert actions[branch[2]-1][0] == "nothing"
 assert source(actions[branch[1]-1][1]["WFTextActionText"]["Value"]) == weight_data["weight_kg"]
 
+# A generic Dictionary Value compared with a literal imported as an incomplete If on iPhone.
+assert not any(name in {"getvalueforkey","openapp","openurl","ask","choosefrommenu","choosefromlist"}
+               for name,_ in actions)
+for kind,p in actions:
+    if kind == "format.date":
+        assert p["WFDateFormatString"] == p["WFDateFormat"] != "Custom"
+    if kind == "conditional" and p["WFControlFlowMode"] == 0:
+        if p["WFCondition"] in (4,5):
+            assert p["WFConditionalActionString"]
+            assert by_id[p["WFInput"]["Variable"]["Value"]["OutputUUID"]][0] in {"gettext","format.date"}
+        elif p["WFCondition"] in (0,1,2,3):
+            assert p["WFNumberValue"]
+        else:
+            assert p["WFCondition"] in (100,101)
+
+
+def response_notices(request, reply):
+    """Run the signed response branch with a synthetic HTTP response, without calling Supabase."""
+    start = actions.index(("downloadurl",request))
+    values = {request["UUID"]:reply}
+    active, stack, notices = True, [], []
+    for name,p in actions[start+1:]:
+        if name == "conditional":
+            if p["WFControlFlowMode"] == 0:
+                stack.append(active)
+                assert p["WFCondition"] in (100,101)
+                if active:
+                    present = bool(values[p["WFInput"]["Variable"]["Value"]["OutputUUID"]])
+                    active = present == (p["WFCondition"] == 100)
+            elif p["WFControlFlowMode"] == 1:
+                active = stack[-1] and not active
+            else:
+                active = stack.pop()
+        elif not active:
+            continue
+        elif name == "gettext":
+            values[p["UUID"]] = values[source(p["WFTextActionText"]["Value"])]
+        elif name == "text.match":
+            result = re.search(p["WFMatchTextPattern"],values[source(p["text"]["Value"])],re.I)
+            values[p["UUID"]] = result[0] if result else ""
+        elif name == "notification":
+            body = p["WFNotificationActionBody"]
+            if isinstance(body,dict):
+                value = body["Value"]
+                ref, = value["attachmentsByRange"].values()
+                body = value["string"].replace("\ufffc",values[ref["OutputUUID"]])
+            notices.append(body)
+        elif name in ("exit","setvariable"):
+            break
+        else:
+            raise AssertionError(name)
+    return notices
+
+
+for request in (weight_post,post):
+    for reply in ['{"ok":true,"day":"2026-12-16"}','{\n "ok" : true\n}', '{"ok":1}']:
+        notices = response_notices(request,reply)
+        assert not notices if request is weight_post else len(notices)==1 and "已同步" in notices[0]
+    for reply,expected in [
+        ('{"code":"42501","details":null,"hint":null,"message":"Invalid device token"}',"拒绝"),
+        ('{"code":"42501","message":"permission denied"}',"42501"),
+        ('{"code":"P0001","message":"Use yyyy-MM-dd"}',"Use yyyy-MM-dd"),
+        ('{"code":"P0001","message":"Invalid number for steps"}',"Invalid number for steps"),
+        ('{"message":"Invalid sleep range"}',"Invalid sleep range"),
+        ('{"code":"PGRST202","details":"private"}',"PGRST202"),
+        ('{"ok":false,"message":"private"}',"未收到成功确认"),
+        ("<html>private</html>","未收到成功确认"), ("","未收到成功确认")
+    ]:
+        notices = response_notices(request,reply)
+        assert len(notices)==1 and expected in notices[0] and "private" not in notices[0], notices
+print("PASS both upload response branches: success, invalid token, permissions, date, metrics, sleep and unknown errors")
+
 
 def simulate(paste):
     values = {actions[0][1]["UUID"]: paste}

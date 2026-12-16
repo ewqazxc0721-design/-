@@ -8,7 +8,7 @@ async function checkDownloads(page){
   for(const extension of ["zip","shortcut"]){
     const filename="TrainingHealth."+extension;
     const link=page.locator('a[download="'+filename+'"]');
-    assert.equal(await link.getAttribute("href"),"./"+filename+"?v=3");
+    assert.equal(await link.getAttribute("href"),"./"+filename+"?v=4");
     const [download]=await Promise.all([page.waitForEvent("download"),link.click()]);
     assert.equal(download.suggestedFilename(),filename);
     const bytes=await fs.readFile(await download.path());

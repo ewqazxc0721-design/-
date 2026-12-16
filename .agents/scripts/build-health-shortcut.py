@@ -48,7 +48,7 @@ def text(*parts):
 
 def fmt(v,pattern):
     return add("format.date","Formatted Date",WFDate=string(v),WFDateFormatStyle="Custom",
-               WFDateFormat="Custom",WFDateFormatString=pattern,WFTimeFormatStyle="None")
+               WFDateFormat=pattern,WFDateFormatString=pattern,WFTimeFormatStyle="None")
 
 def cond(v,op=100,value=None):
     extra={}
@@ -87,10 +87,6 @@ def replace(v,pattern,replacement=""):
     return add("text.replace","Updated Text",WFInput=string(v),WFReplaceTextFind=pattern,
                WFReplaceTextReplace=replacement,WFReplaceTextRegularExpression=True,
                WFReplaceTextCaseSensitive=True)
-
-def lookup(v,k):
-    return add("getvalueforkey","Dictionary Value",WFInput=attach(v),WFGetDictionaryValueType="Value",
-               WFDictionaryKey=k)
 
 def find(label, window=None, latest=False):
     rows=[dict(Bounded=True,Property="Type",Operator=4,Removable=False,
@@ -138,9 +134,32 @@ def seconds(a,b):
 def comment(s):
     add("comment",WFCommentActionText=s)
 
-def upload(data):
-    return add("downloadurl","Contents of URL",WFURL=url,WFHTTPMethod="POST",WFHTTPBodyType="JSON",
-               WFHTTPHeaders=fields({"apikey":api,"x-health-token":token}),WFJSONValues=fields(data))
+def upload(data, stage):
+    resp=add("downloadurl","Contents of URL",WFURL=url,WFHTTPMethod="POST",WFHTTPBodyType="JSON",
+             WFHTTPHeaders=fields({"apikey":api,"x-health-token":token}),WFJSONValues=fields(data))
+    # iOS can drop the comparison operand for a generic Dictionary Value.
+    # Check presence of a text match instead, including on the error path.
+    reply=text(resp)
+    success=match(reply,r'"ok"\s*:\s*(?:true|1)(?=\s*[,}])')
+    failure=cond(success,101)
+    denied=cond(match(reply,r'"message"\s*:\s*"Invalid device token"'))
+    notice("服务器拒绝了上传令牌（42501）。请核对第一项是否为当前有效的 64 位上传令牌。")
+    add("exit")
+    end(denied)
+    # Only display known diagnostics, never a raw response, token or measurement.
+    reason=match(reply,r'\b(?:Use yyyy-MM-dd|Date out of range|No health values|Invalid sleep (?:range|duration)|Payload too large|(?:Invalid number|Out of range) for (?:weight_kg|body_fat_pct|sleep_min|deep_min|rest_bpm|hrv_ms|steps|active_kcal|rest_kcal|exercise_min|workout_min|workout_kcal|workout_bpm))\b')
+    known=cond(reason)
+    notice(string(stage+"未成功，接口提示 ",reason,"。请对照设置教程检查。"))
+    add("conditional",GroupingIdentifier=known,WFControlFlowMode=1)
+    code=match(reply,r'"code"\s*:\s*"(?:PGRST[0-9]{3}|[0-9A-Z]{5})"')
+    has_code=cond(code)
+    notice(string(stage+"未成功，接口返回 ",code,"。请检查服务和设置教程。"))
+    add("conditional",GroupingIdentifier=has_code,WFControlFlowMode=1)
+    notice(stage+"未收到成功确认。请检查网络和快捷指令的联网权限，在网站刷新核对。")
+    end(has_code)
+    end(known)
+    end(failure)
+    return success
 
 # Never take the destination from pasted text. Only the upload token is private.
 site=Path(__file__).resolve().parents[2].joinpath("training-app.js").read_text(encoding="utf-8")
@@ -200,16 +219,8 @@ weight_kg=replace(rounded,r"[,，]",".")
 today=cond(weighed_on,4,day)
 text(weight_kg)
 add("conditional",GroupingIdentifier=today,WFControlFlowMode=1)
-saved=upload({"day":weighed_on,"weight_kg":weight_kg})
-saved_ok=lookup(saved,"ok")
+saved_ok=upload({"day":weighed_on,"weight_kg":weight_kg},"往日体重补传")
 add("setvariable","Variable",WFVariableName="体重补传结果",WFInput=attach(saved_ok))
-failed=cond(saved_ok,101)
-invalid_token=cond(lookup(saved,"code"),4,"42501")
-notice("服务器拒绝了令牌。请检查第一项是否为当前有效的上传令牌。")
-add("exit")
-end(invalid_token)
-notice("往日体重补传未确认，将继续同步今天的数据。")
-end(failed)
 add("nothing")
 end(today)
 body["weight_kg"]=end(has_weight,empty=True)
@@ -293,15 +304,8 @@ notice("没有确认上传的数据。请检查健康读取权限、上传令牌
 end(only_weight)
 add("exit")
 end(empty_day)
-resp=upload(body)
-ok=cond(lookup(resp,"ok"))
+ok=cond(upload(body,"今日健康数据同步"))
 notice("今天的健康数据已同步。可在「记录」查看最近体重，在「历史」查看每日数据。")
-add("conditional",GroupingIdentifier=ok,WFControlFlowMode=1)
-denied=cond(lookup(resp,"code"),4,"42501")
-notice("服务器拒绝了令牌。若已重新生成或撤销，请把有效的新令牌粘贴到第一项。")
-add("conditional",GroupingIdentifier=denied,WFControlFlowMode=1)
-notice("未确认同步。请检查当天是否有健康数据、读取权限及网络，解锁后重试。")
-end(denied)
 end(ok)
 workflow=dict(WFWorkflowName="训练健康同步",WFWorkflowClientVersion="2700.0.4",
     WFWorkflowMinimumClientVersion=900,WFWorkflowMinimumClientVersionString="900",
