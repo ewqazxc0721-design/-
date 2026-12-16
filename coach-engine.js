@@ -259,7 +259,7 @@
       else if(cmd.kind==="replace"||cmd.kind==="warmup"){
         const s=cmd.index===-1?sets.at(-1):sets[cmd.index];
         if(!s||cmd.index < -1)throw Error("找不到指定组，请确认组号。");
-        const patch=cmd.kind==="warmup"?{phase:"warmup"}:{countOnly:false,reps:validSet({reps:cmd.reps},now).reps};
+        const patch=cmd.kind==="warmup"?{phase:"warmup"}:{countOnly:false,quantitySource:"entered",reps:validSet({reps:cmd.reps},now).reps};
         e.sets[e.sets.indexOf(s)]=editSet(s,patch,now);
       }else if(cmd.kind==="move"){
         if(!cmd.to||cmd.to===date||cmd.to>dayKey(new Date(now)))throw Error("请确认目标日期。");
@@ -290,6 +290,37 @@
       maxLoad:best("load"),left:sum("leftReps"),right:sum("rightReps"),
       maxSet:best("setReps"),partial:counts.length!==completed.length||values("reps").length!==completed.length};
   }
+  // Preserve the order within each entry. Aggregate-only records cannot supply a sequence.
+  function exerciseDetails(rows){
+    const entries=new Map(),seen=new Set();
+    for(const r of rows){
+      if(seen.has(r.id))continue;
+      seen.add(r.id);
+      const key=JSON.stringify([r.date,r.exerciseKey,r.entryId||r.id]);
+      if(!entries.has(key))entries.set(key,[]);
+      entries.get(key).push(r);
+    }
+    return Array.from(entries.values(),items=>{
+      const {date,name,exerciseKey,source,mode,repsPerSet}=items[0];
+      const {groups,reps,seconds}=aggregate(items);
+      const result={date,name,exerciseKey,groups,reps,seconds};
+      if(source!=="sets")return {...result,source,repsPerSet};
+      const timed=mode==="time";
+      result[timed?"setSeconds":"setReps"]=items.map(r=>(timed?r.seconds:r.reps)??null);
+      result.sources=items.map(r=>r.reps==null&&r.seconds==null?null:r.quantitySource||"recorded");
+      const sides=items.map(r=>timed?[r.leftSeconds,r.rightSeconds]:[r.leftReps,r.rightReps]);
+      if(sides.some(pair=>pair.some(Number.isFinite)))result.leftRight=sides;
+      return result;
+    });
+  }
+  function describeSets(period,key){
+    return list(period.byExercise).filter(r=>r.exerciseKey===key).map(r=>{
+      const timed=!!r.setSeconds||r.seconds!=null,values=r.setSeconds||r.setReps;
+      const unit=timed?"秒":"次",total=timed?r.seconds:r.reps;
+      return r.date+" "+(values?values.map(n=>n??"—").join("/") +unit+"，":"")+
+        (total==null?"数量未记":"已记 "+total+" "+unit);
+    }).join("\n");
+  }
   function analyses(logs,library,today=dayKey(new Date()),parseSleep=Number){
     const now=new Date(today+"T12:00:00"), week=range("week",now),last=range("lastWeek",now);
     const rows=C.observations(logs,library).filter(r=>r.date<=today&&r.phase!=="warmup").map(r=>({...r,setReps:r.source==="sets"?r.reps:null}));
@@ -312,9 +343,11 @@
     }
     actions.sort((a,b)=>b.history[0].date.localeCompare(a.history[0].date));
     const summary=period=>{
-      const stats=C.stats(logs,library,period);
+      const effective={...period,to:period.to<today?period.to:today};
+      const stats=C.stats(logs,library,effective);
+      const byExercise=exerciseDetails(rows.filter(r=>r.date>=effective.from&&r.date<=effective.to));
       const plans=Object.entries(logs).filter(([date])=>date>=period.from&&date<=period.to).flatMap(([,log])=>list(log.planProgressItems));
-      return {...period,days:stats.trainingDays,groups:stats.groups,reps:stats.reps,volume:stats.volume,conflicts:stats.conflicts,
+      return {...period,days:stats.trainingDays,groups:stats.groups,reps:stats.reps,seconds:stats.seconds,byExercise,volume:stats.volume,conflicts:stats.conflicts,
         completed:plans.filter(p=>p.status==="completed").length,planned:plans.length,
         muscles:Object.entries(stats.muscles).filter(([,m])=>m.rows.length).map(([key,m])=>({name:C.REGIONS[key],primary:m.primary,secondary:m.secondary,unknown:m.unknown}))};
     };
@@ -362,7 +395,8 @@
       if(!a)return {answer:"还没有 "+names[0].displayName+" 的可核实记录。"};
       if(/上周|这周|本周|两周/.test(text)){
         const diff=a.previous.groups!=null&&a.current.groups!=null?a.previous.groups-a.current.groups:null;
-        return {answer:`${a.name} · 上周 ${show(a.previous.groups)} 组，本周至今 ${show(a.current.groups)} 组。`+(diff==null?"暂时无法算差值。":diff===0?"两周相同。":`上周比本周${diff>0?"多":"少"} ${Math.abs(diff)} 组。`),action:a};
+        const details=[data.previous,data.current].map(period=>describeSets(period,a.key)).filter(Boolean).join("\n");
+        return {answer:`${a.name} · 上周 ${show(a.previous.groups)} 组，本周至今 ${show(a.current.groups)} 组。`+(diff==null?"暂时无法算差值。":diff===0?"两周相同。":`上周比本周${diff>0?"多":"少"} ${Math.abs(diff)} 组。`)+(details?"\n"+details:""),action:a};
       }
       if(/最佳|纪录|最多/.test(text))return {answer:a.best?`${a.name} 最高单组 ${a.best.reps} 次，${a.best.date}。`:"没有逐组次数记录。",action:a};
       if(/上次|多重|多少|几次|几组|多久|重量|昨天|前天|^20\d\d|最近|查询|查一下/.test(text)){

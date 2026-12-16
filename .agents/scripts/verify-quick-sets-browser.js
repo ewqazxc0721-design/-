@@ -21,7 +21,7 @@ return await (async()=>{
    check('history statistics and muscles '+n,Number(document.querySelectorAll('#te-statistics .te-metric strong')[1].textContent)===n&&chest('#te-statistics')===expected);
    check('no deleted entries in the list '+n,document.querySelectorAll('#te-saved-entries [data-te="edit-entry"]').length===(n?1:0));
    click('[data-te="day"][data-date="'+date+'"]');
-   check('date details '+n,n?document.querySelector('.te-record-row b')?.textContent===n+'组':!document.querySelector('.te-sheet-body [data-te="edit-entry"],.te-record-row'));
+   check('date details '+n,n?document.querySelector('.te-sheet-body .te-record-row b')?.textContent.replace(/\s/g,'')==='12次':!document.querySelector('.te-sheet-body [data-te="edit-entry"],.te-record-row'));
    click('#te-overlay [data-te="close"]');switchTab('plan',false);
  };
  const overlay=document.getElementById('te-overlay'),timer=document.getElementById('timerTool');
@@ -36,7 +36,7 @@ return await (async()=>{
  verifyViews(3);
  check('check records the planned three groups immediately',getPlanChecks().d0_i0&&stats().groups===3,{groups:stats().groups,log:getDailyLogs()[date]});
  check('check saves directly without a draft or dialog',!getTrainingSession()&&document.getElementById('te-overlay').hidden);
- check('check records work sets without invented reps or duration',stats().reps===0&&stats().seconds===0&&getDailyLogs()[date].exerciseEntries.every(e=>e.sets.every(s=>s.phase==='work')));
+ check('check confirms fixed reps on work sets only',stats().reps===36&&stats().seconds===0&&getDailyLogs()[date].exerciseEntries.every(e=>e.sets.every(s=>s.phase==='work')));
  click('[data-check="d0_i0"]');check('unchecking removes the same groups from statistics',!getPlanChecks().d0_i0&&stats().groups===0);
  verifyViews(0);
  click('[data-check="d0_i0"]');check('checking again restores three groups without duplicates',stats().groups===3);
@@ -50,7 +50,7 @@ return await (async()=>{
    verifyViews(n);
  }
  click('[data-check="d0_i0"]');check('checking after a partial record tops up only the missing group',stats().groups===3);
- click('[data-check="d0_i1"]');check('timed exercise records groups without inventing seconds',stats().groups===5&&stats().seconds===0);
+ click('[data-check="d0_i1"]');check('timed exercise records fixed seconds',stats().groups===5&&stats().seconds===90);
  click('[data-check="d0_i2"]');check('compound plan records each action and its own planned groups',stats().groups===11&&getPlanChecks().d0_i2,getDailyLogs()[date].exerciseEntries);
  document.querySelectorAll('#planContainer .day-panel.active .te-record-open')[2].click();
  check('compound group editor stays within the selected block',document.querySelectorAll('[data-quick-count]').length===2);

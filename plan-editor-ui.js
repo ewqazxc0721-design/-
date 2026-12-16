@@ -8,11 +8,43 @@
   const library=()=>getExerciseLibrary();
   function capture(){if(!current)return;current.day=$('planDayNameEdit').value;current.focus=$('planFocusEdit').value;current.protein=$('planProteinEdit').value;}
   function dirty(){if(!current)return;capture();current.dirty=true;$('pe-status').textContent='有未保存的修改';}
-  function setText(text,n){
-    if(!Number.isInteger(n)||n<1||n>100)return text;
-    return /\d+\s*组/.test(text)?text.replace(/\d+\s*组/,`${n}组`):`${text.trim()} ${n}组`;
+  const C=window.TrainingCore;
+  function doseControls(text){
+    const parts=C.planGroupParts(text);
+    if(!parts.length)parts.push('');
+    return parts.map((part,j)=>{
+      const d=C.planDose(part);
+      const name=part.slice(0,d.group?.index??d.from??part.length).trim();
+      return `<div class="pe-dose" data-part="${j}">
+        ${parts.length>1?`<strong>${j+1} · ${esc(name)}</strong>`:''}
+        <label class="pe-sets"><span>组数</span><input type="number" inputmode="numeric" min="1" max="100" step="1" value="${d.groups??''}" placeholder="未设" /></label>
+        <label class="pe-reps"><span>每组数量（${d.perSide?'每侧':''}${d.unit}）</span><input type="text" value="${esc(d.amount)}" placeholder="未设" /></label>
+      </div>`;
+    }).join('');
   }
-  function groups(text){const m=String(text).match(/(\d+)\s*组/);return m?Number(m[1]):'';}
+  function checkDose(box){
+    const sets=box.querySelector('.pe-sets input'),qty=box.querySelector('.pe-reps input');
+    const value=qty.value.trim().replace(/\s/g,'').replace(/[—~～至-]/g,'–').replace(/／/g,'/');
+    const timed=/秒|分钟/.test(box.querySelector('.pe-reps span').textContent);
+    const numbers=value.split(/[–/]/).map(Number);
+    const valid=/^\d+(?:\.\d+)?(?:–\d+(?:\.\d+)?|(?:\/\d+)+)?$/.test(value)
+      &&numbers.every(n=>n>0&&Number.isFinite(n)&&(timed||Number.isSafeInteger(n)))&&(!value.includes('–')||numbers[1]>=numbers[0]);
+    qty.setCustomValidity(value&&!valid?'请填正数、从小到大的区间或逐组数量，次数需为整数':value.includes('/')&&numbers.length!==Number(sets.value)?'逐组数量需与组数一致':'');
+    return {value,valid:!value||valid};
+  }
+  function editDose(input){
+    const box=input.closest('.pe-dose'),row=box.closest('.pe-row'),i=Number(row.dataset.row),j=Number(box.dataset.part);
+    const {value,valid}=checkDose(box),isSets=input.hasAttribute('data-sets');
+    dirty();
+    if(isSets){
+      input.setCustomValidity(Number.isInteger(+input.value)&&+input.value>=1&&+input.value<=100?'':'组数应为 1–100 的整数');
+      if(!input.validity.valid)return;
+    }else if(!valid)return;
+    const text=current.rows[i].text,parts=C.planGroupParts(text);
+    const base=isSets?parts[j]:input._originalPart??parts[j];
+    parts[j]=C.setPlanField(base||'',isSets?'sets':'amount',isSets?String(+input.value):value);
+    row.querySelector('textarea').value=current.rows[i].text=parts.join(' + ')+(text.match(/[;；][\s\S]*/)?.[0]||'');
+  }
   function load(){
     if(!document.getElementById('weeklyScheduleBody')?.hidden)renderWeeklySchedule();
     if($('planTemplateBody').classList.contains('collapsed'))return;
@@ -35,11 +67,11 @@
     closeDelete();
     const regions=window.TrainingCore?.REGIONS||{};
     host.innerHTML=`<div class="pe-scope"><label for="pe-scope">保存范围</label><select id="pe-scope"><option value="week">本周所选星期</option><option value="template">所选星期 + 后续周模板</option></select><span>${esc(getDateForPlanDayInCurrentWeek(current.day,current.index))}</span></div>
-      <p class="help">组合动作只修改第一处组数。</p>
+      <p class="help">每组可填固定值（12）、区间（8–12）或逐组数量（12/10/8）。组合动作可分别设置。</p>
       <ol id="pe-rows" class="pe-rows">${current.rows.map(row=>`<li class="pe-row">
         <div class="pe-line">
           <label class="pe-text"><span></span><textarea rows="3">${esc(row.text)}</textarea></label>
-          <label class="pe-sets"><span>组数</span><input type="number" min="1" max="100" step="1" value="${groups(row.text)}" placeholder="未设" /></label>
+          <div class="pe-doses">${doseControls(row.text)}</div>
           ${grip('aria-expanded="false"','训练项目')}
         </div>
         <button type="button" class="pe-remove" hidden><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6.5h17M9 6.5v-2a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M5.5 6.5l.9 12.2a2 2 0 0 0 2 1.8h7.2a2 2 0 0 0 2-1.8l.9-12.2M10 10v7M14 10v7"/></svg></button>
@@ -52,12 +84,20 @@
     $('pe-scope').onchange=e=>{current.scope=e.target.value;dirty();};
     $('pe-search').oninput=e=>{search=e.target.value;renderLibrary();};
     $('pe-muscle').onchange=e=>{muscle=e.target.value;renderLibrary();};
-    host.querySelectorAll('[data-text]').forEach(el=>el.oninput=()=>{const i=Number(el.dataset.text);current.rows[i].text=el.value;const input=host.querySelector(`[data-sets="${i}"]`);input.value=groups(el.value);dirty();});
-    host.querySelectorAll('[data-sets]').forEach(el=>el.oninput=()=>{
-      const n=Number(el.value),i=Number(el.dataset.sets);el.setCustomValidity(Number.isInteger(n)&&n>=1&&n<=100?'':'组数应为 1–100 的整数');
-      if(!el.validity.valid){dirty();return;}
-      current.rows[i].text=setText(current.rows[i].text,n);host.querySelector(`[data-text="${i}"]`).value=current.rows[i].text;dirty();
-    });
+    $('pe-rows').onfocusin=e=>{
+      if(e.target.matches('[data-reps]')){
+        const box=e.target.closest('.pe-dose');
+        e.target._originalPart=C.planGroupParts(box.closest('.pe-row').querySelector('textarea').value)[box.dataset.part];
+      }
+    };
+    $('pe-rows').oninput=e=>{
+      const el=e.target;
+      if(el.matches('[data-text]')){
+        current.rows[Number(el.dataset.text)].text=el.value;
+        el.closest('.pe-row').querySelector('.pe-doses').innerHTML=doseControls(el.value);
+        numberItems();dirty();
+      }else if(el.matches('input'))editDose(el);
+    };
     $('pe-restore').onclick=()=>{
       const day=getPlanTemplate().days[current.index];capture();current.rows=day.items.map(text=>({text,origin:getPlanDays()[current.index].items.indexOf(text)}));current.day=day.day;current.focus=day.focus;current.protein=day.protein;current.scope='week';current.dirty=true;
       $('planDayNameEdit').value=current.day;$('planFocusEdit').value=current.focus;$('planProteinEdit').value=current.protein;render();
@@ -67,12 +107,19 @@
   }
   function numberItems(){
     Array.from($('pe-rows').children).forEach((row,i)=>{
-      const text=row.querySelector('textarea'),sets=row.querySelector('input'),handle=row.querySelector('.pe-grip');
+      const text=row.querySelector('textarea'),handle=row.querySelector('.pe-grip');
       const name='项目 '+(i+1);
-      row.dataset.row=text.dataset.text=sets.dataset.sets=handle.dataset.itemDrag=String(i);
+      row.dataset.row=text.dataset.text=handle.dataset.itemDrag=String(i);
       row.querySelector('.pe-text span').textContent=name;
       text.setAttribute('aria-label',name+' 内容');
-      sets.setAttribute('aria-label',name+' 组数');
+      row.querySelectorAll('.pe-dose').forEach((box,j)=>{
+        const key=j?i+'-'+j:String(i),label=name+(j?' 动作 '+(j+1):'');
+        const sets=box.querySelector('.pe-sets input'),qty=box.querySelector('.pe-reps input');
+        sets.dataset.sets=key;qty.dataset.reps=key;
+        sets.setAttribute('aria-label',label+' 组数');
+        qty.setAttribute('aria-label',label+' '+box.querySelector('.pe-reps span').textContent);
+        checkDose(box);
+      });
       handle.setAttribute('aria-label','拖动'+name+'调整顺序，向左滑动显示删除');
       const remove=row.querySelector('.pe-remove');
       remove.dataset.remove=String(i);
@@ -127,7 +174,7 @@
     $('pe-result-count').textContent=`${results.length} 个动作${muscle?' · 包含主要及辅助参与肌群':''}`;
     $('pe-results').innerHTML=results.map(a=>`<div class="pe-result"><div><b>${esc(a.displayName)}</b><small>主要：${esc((a.primaryMuscles||[]).map(k=>regions[k]||k).join('、')||'未标注')}${muscle&&(a.secondaryMuscles||[]).includes(muscle)?' · 此肌群辅助参与':''}</small></div><button type="button" class="btn-outline" data-add-exercise="${esc(a.exerciseKey)}" aria-label="添加${esc(a.displayName)}">添加</button></div>`).join('')||'<p class="help">没有匹配的动作，请切换肌群或搜索词。</p>';
     $('pe-results').querySelectorAll('[data-add-exercise]').forEach(el=>el.onclick=()=>{
-      const action=library().find(a=>a.exerciseKey===el.dataset.addExercise);capture();current.rows.push({text:`${action.displayName} 3组 × ${action.recordingMode==='time'?'30秒':'8–12次'}`,origin:-1});dirty();render();$('pe-status').textContent=`已添加${action.displayName}，保存后生效`;
+      const action=library().find(a=>a.exerciseKey===el.dataset.addExercise);capture();current.rows.push({text:`${action.displayName} 3组 × ${action.laterality==='unilateral'?'每侧':''}${action.recordingMode==='time'?'30秒':'8–12次'}`,origin:-1});dirty();render();$('pe-status').textContent=`已添加${action.displayName}，保存后生效`;
     });
   }
   function save(){

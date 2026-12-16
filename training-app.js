@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.16-health-11";
+    const APP_VERSION = "v2026.12.16-set-reps";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -4349,6 +4349,12 @@
       const text = String(itemText || "");
       const dose = {};
       const plannedSets = text.match(/(\d+)\s*组/);
+      const sequence = text.split(/[;；]/)[0].match(/(?:每侧|每边|每组|目标|[xX×*])\s*(\d+(?:\s*\/\s*\d+)+)\s*(次|个|下|秒|分钟)?/);
+      if(plannedSets&&sequence&&sequence[1].split('/').length===Number(plannedSets[1])){
+        const unit=sequence[2]||'次';
+        const field=/秒|分钟/.test(unit)?'plannedDurationText':'plannedRepsText';
+        return {plannedSets:Number(plannedSets[1]),[field]:sequence[1].replace(/\s/g,'')+unit};
+      }
       const repsMatch = text.match(/(每侧|每边|每组)?\s*(\d+(?:\s*[–—-]\s*\d+)?)\s*(次|个|下|reps?)/i);
       const durationMatch = text.match(/(\d+(?:\.\d+)?(?:\s*[–—-]\s*\d+)?)\s*(分钟|min|秒|s)/i);
       if(plannedSets) dose.plannedSets = Number(plannedSets[1]);
@@ -5525,7 +5531,7 @@
       const descriptions=facts.planProgress.filter(p=>!groups.has(p.itemId))
         .map(p=>`${p.displayName} ${p.completedAmount}/${p.targetAmount}${p.unit}`);
       for(const parts of groups.values()){
-        for(const {name,actual,target} of parts)if(actual)descriptions.push(`${name} ${actual}/${target}组`);
+        for(const {name,actual,target,detail} of parts)if(actual)descriptions.push(`${name} ${actual}/${target}组 · ${detail}`);
       }
       return descriptions;
     }
@@ -5935,6 +5941,7 @@
       if(dose.unit === "组") parts.push(`${dose.targetAmount}组`);
       else parts.push(`${dose.targetAmount}${dose.unit || "项"}`);
       if(dose.repsPerSet) parts.push(`每组${dose.repsPerSet}次`);
+      else if(dose.plannedRepsText) parts.push(dose.plannedRepsText);
       if(dose.duration) parts.push(`每组${dose.duration}${dose.durationUnit || "分钟"}`);
       return parts.join(" ") || progressItem.snapshotItemText || "计划剂量";
     }
@@ -14000,10 +14007,10 @@
         const isCompleted = target > 0 && completed >= target;
         const plannedText = [item.plannedRepsText, item.plannedDurationText].filter(Boolean).join(" · ");
         const parts=window.TrainingCore?.planGroups?.(log,item)||[];
-        const badges=parts.map(({name,actual,target,accepted})=>{
+        const badges=parts.map(({name,actual,target,accepted,detail})=>{
           const status=actual!==accepted?"计划待核对":actual>target?`超出 ${actual-target}组`:actual<target?`未完成 ${target-actual}组`:"已完成";
           return `<div class="calendar-progress-badges">
-            <span class="calendar-progress-badge ${accepted>=target?"done":""}">${escapeHtml(name)} · 实际 ${actual}组 / 计划 ${target}组</span>
+            <span class="calendar-progress-badge ${accepted>=target?"done":""}">${escapeHtml(name)} · 实际 ${actual}组 / 计划 ${target}组${detail?' · '+escapeHtml(detail):''}</span>
             <span class="calendar-progress-badge ${accepted>=target?"done":"todo"}">${status}</span>
           </div>`;
         }).join("");

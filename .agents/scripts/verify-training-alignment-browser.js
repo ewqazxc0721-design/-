@@ -77,8 +77,8 @@ async function verify(browser,width){
     await click(".te-close");
     await click("#planTemplateCollapseBtn");
     await check(".pe-scope","label","select");
-    await check(".pe-row",".pe-text span",".pe-sets span");
-    await check(".pe-row","textarea","input");
+    await check(".pe-row",".pe-sets span",".pe-reps span");
+    await check(".pe-row",".pe-sets input",".pe-reps input");
     await openTab("tools");
     await check("#tools .collapsible-card-head","h2","button");
     await click("#aiSettingsCollapseBtn");

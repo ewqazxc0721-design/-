@@ -10,6 +10,17 @@
 .te-quick-input button[data-step]{width:44px;height:44px;padding:0;display:grid;place-items:center}
 .te-quick-input input[data-quick-count]{width:52px;height:44px;min-width:0;margin:0;padding:0;border:0;border-radius:10px;background:transparent;color:var(--text);font-size:21px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;appearance:textfield}
 .te-quick-input input::-webkit-inner-spin-button,.te-quick-input input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.te-quick-values{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,70px),1fr));gap:8px}
+.te-quick-set{min-width:0;text-align:center;font-size:12px;color:var(--muted)}
+.te-quick-set[hidden]{display:none}
+.te-quick-set:has(label+label){grid-column:span 2}
+.te-quick-set>div,.te-quick-set label{display:flex;align-items:center;gap:4px;min-width:0;margin:0}
+.te-quick-set>div{margin-top:4px}
+.te-quick-set label{flex:1}
+.te-quick-set label input{min-width:0;width:100%;height:44px;margin:0;padding:4px;border-radius:14px;text-align:center;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+.te-quick-set input::-webkit-inner-spin-button,.te-quick-set input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.te-quick-set.is-recorded label input{border-color:var(--text);background:var(--soft)}
+.te-quick-set.is-recorded>span{color:var(--text);font-weight:650}
 .te-quick-count+#te-status:empty{display:none}
 #quickTimerSlot{margin-top:14px}
 #quickTimerSlot #timerTool{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:14px;margin:0;background:var(--soft);box-shadow:none}

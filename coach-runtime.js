@@ -81,6 +81,9 @@ window.CoachRuntime = (function(E,C){
       const messages=proxy?body.payload.messages:body.messages;
       if(proxy&&!messages)body.payload.exerciseCatalog=data;
       const system=messages?.find(m=>m.role==="system");
+      const quantities="复盘时按 byExercise 逐日逐动作报告实际组数、逐组次数 setReps 或秒数 setSeconds 和已记录合计。sources 中 plan_confirmed 表示按固定计划打卡，entered 表示填写值。null 和 — 表示未记，不能按零或计划补算。leftRight 是左右明细，已计入合计。周汇总与明细不可重复相加。";
+      if(system)system.content+="\n"+quantities;
+      else if(proxy)body.payload.quantityGuide=quantities;
       const health=await window.AppleHealth?.forCoach(task);
       if(health){
         if(system)system.content+="\n苹果健康（仅供分析，不自动写入日志或打卡，不计入正式组。缺失不代表零，与手填值有分歧时注明来源。睡眠按醒来的日期记录）"+JSON.stringify(health);

@@ -5,7 +5,7 @@
 .pe-scope select{width:auto;max-width:100%}
 .pe-rows{list-style:none;padding:0;margin:12px 0;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .pe-row{position:relative;overflow:hidden;touch-action:pan-y;min-width:0;background:#f2f5f8;border:1px solid #24334815;border-radius:22px}
-.pe-line{display:grid;grid-template-columns:minmax(0,1fr) clamp(50px,14vw,72px) var(--grip-width);gap:6px var(--row-gap);padding:10px}
+.pe-line{display:grid;grid-template-columns:minmax(0,1fr) var(--grip-width);gap:6px var(--row-gap);padding:10px}
 .pe-line,.pe-remove{transform:translate3d(var(--slide,0px),0,0);transition:transform .18s var(--glass-spring)}
 .pe-remove{position:absolute;left:calc(100% + 6px);top:calc(50% - 24px);width:48px;height:48px}
 .pe-remove[hidden]{display:none}
@@ -17,16 +17,13 @@
 .pe-line textarea{field-sizing:content;min-height:72px;max-height:11rem;line-height:1.5;resize:vertical}
 .pe-line input{height:100%;padding-inline:2px;text-align:center;appearance:textfield}
 .pe-line input::-webkit-inner-spin-button,.pe-line input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
-.pe-line .pe-grip{align-self:center}
+.pe-line .pe-grip{grid-column:2;grid-row:1;align-self:center;margin-top:22px}
 .pe-line label>span{line-height:16px}
-.pe-sets span{text-align:center}
-@supports(grid-template-rows:subgrid){
-  .pe-line{grid-template-rows:auto 1fr}
-  .pe-line label{grid-row:span 2;grid-template-rows:subgrid}
-  .pe-line .pe-grip{grid-column:3;grid-row:2}
-  /* Keep both actions centered on the input below the 16px label and 6px gap. */
-  .pe-remove{top:calc(50% + 11px - 24px)}
-}
+.pe-doses{grid-column:1/-1;grid-row:2;display:grid;gap:10px}
+.pe-dose{display:grid;grid-template-columns:minmax(60px,1fr) minmax(0,2fr);gap:5px 10px}
+.pe-dose strong{grid-column:1/-1;font-size:13px;overflow-wrap:anywhere}
+.pe-dose label>span{text-align:center}
+.pe-dose input{min-height:44px;font-variant-numeric:tabular-nums}
 .pe-picker{border:1px solid rgba(110,140,150,.24);padding:14px;border-radius:14px}
 .pe-picker h3{margin:0 0 12px;font-size:16px}
 .pe-filters{align-items:flex-end}
@@ -88,7 +85,7 @@
 .te-sheet-body{padding:10px}
 .pe-week-row{grid-template-columns:39px minmax(0,1fr);padding-inline:8px}
 .pe-week-content select{padding-inline:9px 23px;font-size:13px}
-#pe-rows .pe-line{grid-template-columns:minmax(0,1fr) 45px var(--grip-width);padding:7px}
+#pe-rows .pe-line{grid-template-columns:minmax(0,1fr) var(--grip-width);padding:7px}
 .pe-line textarea{padding:7px}
 }
 @media(max-width:600px){

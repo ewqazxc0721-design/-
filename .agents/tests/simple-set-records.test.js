@@ -107,3 +107,49 @@ test('cloud reconciliation keeps explicit cancelled groups over an older legacy 
   const merged=api.mergeCloudDailyLog(a,b);assert.equal(merged.planProgressItems[0].status,'active');assert.equal(stats(merged).groups,0);
  }
 });
+
+const coach=require('../../coach-engine.js');
+const review=log=>coach.analyses({[log.date]:log},[push,squat,plank],log.date).current;
+test('editor preserves exercise names, units and notes, including paired prescriptions',()=>{
+ assert.deepEqual(C.planGroupParts('俯卧撑+深蹲：3组×12次 + 2组×10次；休息30秒'),['俯卧撑 3组×12次','深蹲 2组×10次']);
+ assert.equal(C.setPlanField('俯卧撑 12次','sets','3'),'俯卧撑 3组 × 12次');
+ assert.equal(C.setPlanField('俯卧撑12次','amount',''),'俯卧撑');
+ assert.equal(C.setPlanField('侧桥2组 × 每侧25-35秒','amount','30'),'侧桥2组 × 每侧30秒');
+ assert.equal(C.planDose('深蹲3组，组间休息60秒').amount,'');
+ assert.equal(C.planDose('引体4组，目标6/5/5/4；总次数目标20次').amount,'6/5/5/4');
+ assert.equal(C.planDose(C.setPlanField('引体4组，目标6/5/5/4','amount','7')).amount,'7');
+});
+test('fixed reps, individual changes and reductions flow to the review exactly once',()=>{
+ const spec={...specs()[0],dose:C.planDose('俯卧撑3组×12次')};
+ const full=C.recordPlanGroups(fresh(),'p',[spec],{complete:true});
+ assert.equal(stats(full).reps,36);
+ const changed=C.recordPlanGroups(full,'p',[{...spec,values:[[12],[10],[8]]}]);
+ const details=review(changed).byExercise[0];
+ assert.deepEqual(details.setReps,[12,10,8]);
+ assert.deepEqual(details.sources,['plan_confirmed','entered','entered']);
+ assert.equal(details.reps,30);
+ assert.equal(review(record(changed,2)).reps,22);
+ assert.deepEqual(review(record(changed,0)).byExercise,[]);
+ assert.equal(stats(changed).reps,30);
+ assert.throws(()=>C.recordPlanGroups(full,'p',[{...spec,values:[[0]]}]),/整数/);
+});
+test('a check does not backfill earlier count-only records, range targets or unplanned sets',()=>{
+ const old=record(fresh(),1),fixed={...specs(4)[0],dose:C.planDose('俯卧撑3组×12次')};
+ const added=C.recordPlanGroups(old,'p',[fixed]);
+ assert.deepEqual(review(added).byExercise[0].setReps,[null,12,12,null]);
+ const range=C.recordPlanGroups(fresh(),'p',[{...specs()[0],dose:C.planDose('俯卧撑3组×8–12次'),values:[[9],[null]]}]);
+ assert.deepEqual(review(range).byExercise[0].setReps,[9,null,null]);
+ assert.equal(review(range).reps,9);
+ const cleared=C.recordPlanGroups(range,'p',[{...specs()[0],values:[[null]]}]);
+ assert.equal(review(cleared).byExercise[0].reps,null);
+});
+test('sequence and unilateral duration keep units, per-side values and totals separate',()=>{
+ const parts=[{...specs()[0],dose:C.planDose('俯卧撑3组×12/10/8次')},{action:plank,plannedGroups:2,dose:C.planDose('侧桥2组×每侧30秒'),values:[[20,25]]}];
+ const log=C.recordPlanGroups(fresh(),'p',parts,{complete:true});
+ const {byExercise,reps,seconds}=review(log);
+ assert.deepEqual(byExercise[0].setReps,[12,10,8]);
+ assert.deepEqual(byExercise[1].setSeconds,[45,60]);
+ assert.deepEqual(byExercise[1].leftRight,[[20,25],[30,30]]);
+ assert.equal(reps,30);assert.equal(seconds,105);
+ assert.match(C.planGroups(log,log.planProgressItems[0])[1].detail,/20\+25 \/ 30\+30秒/);
+});

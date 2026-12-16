@@ -93,7 +93,7 @@
         for(const id of list(e.linkedFactIds))linked.add(id);
         if(e.planItemId&&e.replacedLegacyProgress)covered.add(e.planItemId);
         const action=lib.get(e.exerciseKey)||{};
-        for(const s of activeSets(e))out.push({id:s.id,date,entryId:e.id,exerciseKey:e.exerciseKey,name:e.displayNameSnapshot||action.displayName||e.exerciseKey,phase:s.phase||'work',mode:e.mode||'reps',reps:number(s.reps),seconds:number(s.durationSeconds),load:number(s.externalLoadKg),leftReps:s.leftReps,rightReps:s.rightReps,source:'sets',action,sessionId:e.sessionId||e.id});
+        for(const s of activeSets(e))out.push({id:s.id,date,entryId:e.id,exerciseKey:e.exerciseKey,name:e.displayNameSnapshot||action.displayName||e.exerciseKey,phase:s.phase||'work',mode:e.mode||'reps',reps:number(s.reps),seconds:number(s.durationSeconds),load:number(s.externalLoadKg),leftReps:s.leftReps,rightReps:s.rightReps,leftSeconds:s.leftSeconds,rightSeconds:s.rightSeconds,quantitySource:s.quantitySource,source:'sets',action,sessionId:e.sessionId||e.id});
       }
       // Only user-stated aggregate values, not the prescribed dose from check marks.
       for(const r of list(log.aiCaptureRecords)){
@@ -106,7 +106,7 @@
         if(p&&covered.has(p.itemId))continue;
         const reps=n>0&&per>0?n*per:!(n>0)&&direct>0?direct:null;
         const seconds=!(n>0)&&duration>0&&['秒','second','分钟','minute'].includes(v.durationUnit)?duration*(['秒','second'].includes(v.durationUnit)?1:60):null;
-        out.push({id:'capture:'+date+':'+r.id,date,exerciseKey:action.exerciseKey,name:action.displayName,phase:'work',mode:action.recordingMode||'reps',groups:n>0?n:null,reps,seconds,source:'legacy-aggregate',action});
+        out.push({id:'capture:'+date+':'+r.id,date,exerciseKey:action.exerciseKey,name:action.displayName,phase:'work',mode:action.recordingMode||'reps',groups:n>0?n:null,reps,seconds,repsPerSet:per>0?per:null,source:'legacy-aggregate',action});
         preciseRecords.add(r.id);aggregateActions.add(action.exerciseKey);if(p)precisePlans.add(p.itemId);
       }
       // Protocol v2 also has a standalone records form. Do not add an overlapping
@@ -122,7 +122,7 @@
         const dur=number(r.duration)||(['秒','second','分钟','minute'].includes(r.unit)?number(r.amount):null),unit=r.durationUnit||r.unit;
         const seconds=!(n>0)&&dur>0&&['秒','second','分钟','minute'].includes(unit)?dur*(['秒','second'].includes(unit)?1:60):null;
         if(!(n>0)&&!(reps>0)&&!(seconds>0))continue;
-        out.push({id:'protocol:'+date+':'+r.recordId,date,exerciseKey:action.exerciseKey,name:action.displayName,phase:'work',mode:action.recordingMode||'reps',groups:n>0?n:null,reps:reps>0?reps:null,seconds,source:'legacy-aggregate',action});
+        out.push({id:'protocol:'+date+':'+r.recordId,date,exerciseKey:action.exerciseKey,name:action.displayName,phase:'work',mode:action.recordingMode||'reps',groups:n>0?n:null,reps:reps>0?reps:null,seconds,repsPerSet:per>0?per:null,source:'legacy-aggregate',action});
         preciseRecords.add(r.recordId);if(r.candidateId)preciseRecords.add(r.candidateId);
         if(p)precisePlans.add(p.itemId);
       }
@@ -178,7 +178,89 @@
     const work=activeSets(entry).filter(s=>s.phase!=='warmup');
     return {groups:work.length,reps:work.reduce((n,s)=>n+(number(s.reps)||0),0),seconds:work.reduce((n,s)=>n+(number(s.durationSeconds)||0),0)};
   }
-  // A direct plan check confirms group counts only. Never invent reps, time or load.
+  function planGroupParts(text){
+    const prescription=String(text).split(/[;；]/)[0];
+    const split=value=>value.split(/[+＋]/).map(s=>s.trim()).filter(Boolean);
+    // Imported plans can put the action list before a colon and the doses after it.
+    const paired=prescription.match(/^(.+[+＋].+?)[:：]\s*(各?\d.*)$/);
+    if(paired){
+      const names=split(paired[1]),doses=split(paired[2]);
+      if(doses.length===names.length||doses.length===1)return names.map((name,i)=>name+' '+(doses[i]||doses[0]));
+    }
+    return split(prescription);
+  }
+  // Both editors use the same prescription. Never pick up rest or tempo in a note.
+  function planDose(part){
+    const text=String(part).split(/[;；]/)[0];
+    const group=/(\d+(?:\s*[-–—~～至]\s*\d+)?)\s*(组|轮)/.exec(text);
+    const after=group?group.index+group[0].length:0;
+    const tail=text.slice(after);
+    const quantity=/(每侧|每边|每组|左右各)?\s*(\d+(?:\.\d+)?(?:\s*[-–—~～至]\s*\d+(?:\.\d+)?|(?:\s*\/\s*\d+)+)?)\s*(次|个|下|reps?|秒|分钟|min|s)/i;
+    const hit=tail.match(/目标\s*(\d+(?:\s*\/\s*\d+)+)(?![\d/])/);
+    const plain=group&&tail.match(/^\s*(?:[xX×*]|每组)\s*(每侧|每边|左右各)?\s*(\d+(?:\s*[-–—~～至]\s*\d+|(?:\s*\/\s*\d+)+)?)\s*$/);
+    const m=hit||plain||tail.match(quantity);
+    // A rest period or tempo following a bare group count is not a set target.
+    if(group&&m&&/休息|间歇|停留|顶峰|离心|组间/.test(tail.slice(0,m.index)))return planDose(text.slice(0,after));
+    const value=m?(hit?hit[1]:m[2]):'';
+    const unit=hit?'次':/^(秒|s)$/i.test(m?.[3])?'秒':/^(分钟|min)$/i.test(m?.[3])?'分钟':'次';
+    const amount=value.replace(/\s/g,'').replace(/[-—~～至]/g,'–');
+    const groups=group?Number(group[1].split(/[-–—~～至]/).pop()):null;
+    const from=m?after+m.index+m[0].indexOf(value):null;
+    const perSide=!hit&&!!m&&/每侧|每边|左右各/.test(m[1]);
+    return {groups,amount,unit,perSide,group,from,to:from===null?null:from+value.length,after};
+  }
+  function setPlanField(part,field,value){
+    const d=planDose(part);
+    const insert=(i,str)=>part.slice(0,i)+str+part.slice(i);
+    if(field==='sets'){
+      if(d.group)return part.replace(d.group[0],value+d.group[2]);
+      if(d.from!=null){
+        const i=part.slice(0,d.from).replace(/(?:每侧|每边|每组|左右各|目标)?\s*$/,'').length;
+        return part.slice(0,i).trimEnd()+' '+value+'组 × '+part.slice(i).trimStart();
+      }
+      return part.trimEnd()+' '+value+'组';
+    }
+    if(d.from!=null){
+      if(!value)return part.slice(0,d.from).replace(/(?:[，,]?\s*目标|[xX×*]\s*)?\s*(?:每侧|每边|每组|左右各)?\s*$/,'')+part.slice(d.to).replace(/^\s*(次|个|下|reps?|分钟|min|秒|s)?/i,'');
+      const suffix=part.slice(d.to);
+      const missingUnit=/目标\s*$/.test(part.slice(0,d.from))&&!value.includes('/')&&!/^\s*(次|个|下)/.test(suffix);
+      return part.slice(0,d.from)+value+(missingUnit?'次':'')+suffix;
+    }
+    if(!value)return part;
+    return d.group?insert(d.after,' × '+value+'次'):part.trimEnd()+' '+value+'次';
+  }
+  function prescribedValue(spec,index){
+    if(!spec.dose||index>=spec.plannedGroups)return null;
+    const {amount,unit,perSide}=spec.dose;
+    if((spec.action.recordingMode==='time')!==(unit!=='次') || !amount || !/^\d+(?:\.\d+)?(?:\/\d+)*$/.test(amount) || (spec.action.laterality==='unilateral'&&!perSide))return null;
+    const parts=amount.split('/');
+    const value=Number(parts.length>1?parts[index]:amount);
+    if(!(value>0)||!Number.isFinite(value))return null;
+    return unit==='分钟'?value*60:value;
+  }
+  function workSets(entries){
+    return entries.flatMap(e=>activeSets(e).filter(s=>s.phase!=='warmup'));
+  }
+  function setFields(action){
+    const seconds=action.recordingMode==='time';
+    return action.laterality==='unilateral'?(seconds?['leftSeconds','rightSeconds']:['leftReps','rightReps']):[seconds?'durationSeconds':'reps'];
+  }
+  function setQuantity(s,spec,i,now){
+    const fields=setFields(spec.action);
+    const proposed=spec.values?.[i];
+    const fixed=prescribedValue(spec,i);
+    const values=proposed||fields.map(()=>fixed);
+    if(values.length!==fields.length)throw Error('请核对每组数量');
+    const patch=Object.fromEntries(fields.map((field,j)=>[field,number(values[j])]));
+    if(fields.every(k=>patch[k]===number(s[k])))return;
+    patch.countOnly=fields.every(k=>patch[k]===null);
+    if(patch.countOnly)Object.assign(patch,{reps:null,durationSeconds:null});
+    const checked=validateSet({...s,...patch},spec.action.recordingMode,spec.action.laterality);
+    if(!checked.ok)throw Error(spec.action.displayName+' 第'+(i+1)+'组：'+checked.errors[0]);
+    for(const key of ['reps','durationSeconds'])patch[key]=checked.set[key];
+    patch.quantitySource=patch.countOnly?null:values.every(v=>number(v)===fixed)?'plan_confirmed':'entered';
+    Object.assign(s,editSet(s,patch,now));
+  }
   function recordPlanGroups(input,itemId,specs,{complete=false,now=new Date().toISOString(),source='quick_groups'}={}){
     const log=copy(input),p=list(log.planProgressItems).find(p=>p.itemId===itemId);
     if(!p)throw new Error('找不到该动作的计划记录，请重新打开计划');
@@ -191,7 +273,7 @@
       if(!a?.exerciseKey||!Number.isInteger(spec.plannedGroups)||spec.plannedGroups<1)throw new Error('计划组数无效');
       const occurrence=spec.occurrence||0;
       let entries=log.exerciseEntries.filter(e=>e.planItemId===itemId&&e.exerciseKey===a.exerciseKey&&(e.occurrence||0)===occurrence);
-      const existing=entries.flatMap(e=>activeSets(e).filter(s=>s.phase!=='warmup'));
+      const existing=workSets(entries);
       const count=complete?Math.max(spec.plannedGroups,existing.length):Number(spec.count);
       if(!Number.isInteger(count)||count<0||count>200)throw new Error('组数请输入 0–200 的整数');
       if(entries.some(e=>list(e.sets).some(s=>s.conflictVersions)))throw new Error('该动作存在同步冲突，请先在历史记录中处理');
@@ -208,12 +290,16 @@
         if(missing<=0)break;
         Object.assign(s,editSet(s,{status:'completed',phase:'work',deletedAt:null},now));missing--;
       }
-      const target=entries[0];
+      const target=entries[entries.length-1];
       while(missing>0){
         let slot=1;while(target.sets.some(s=>s.id===target.id+'_group_'+slot))slot++;
         const id=target.id+'_group_'+slot;
         target.sets.push({id,revisionId:id+'_initial',revision:1,status:'completed',phase:'work',countOnly:true,reps:null,durationSeconds:null,externalLoadKg:null,source,updatedAt:now});missing--;
       }
+      workSets(entries).forEach((set,i)=>{
+        // A completion fills only new sets. Existing measurements and old unknowns survive.
+        if(spec.values?.[i]||(!existing.includes(set)&&set.countOnly))setQuantity(set,spec,i,now);
+      });
       for(const e of entries){
         e.reconciliationState='accepted';e.replacedLegacyProgress=true;e.updatedAt=now;
         e.linkedFactIds=[...new Set([...list(e.linkedFactIds),...list(log.aiCaptureRecords).filter(r=>r.structuredWrite?.itemId===itemId).map(r=>r.id),...list(log.records).filter(r=>r.exerciseKey===a.exerciseKey&&r.planItemId===itemId).flatMap(r=>[r.recordId,r.candidateId]).filter(Boolean)])];
@@ -234,7 +320,17 @@
         actual+=groups;
         if(e.reconciliationState==='accepted')accepted+=groups;
       }
-      return {name:matching[0]?.displayNameSnapshot||p.snapshotDisplayName||target.exerciseKey,target:Number(target.groups)||1,actual,accepted};
+      const sets=workSets(matching);
+      const timed=matching[0]?.mode==='time';
+      const values=sets.map(s=>number(timed?s.durationSeconds:s.reps));
+      const known=values.filter(v=>v!==null);
+      const unit=timed?'秒':'次';
+      const total=known.reduce((sum,n)=>sum+n,0);
+      const paired=matching[0]?.laterality==='unilateral'&&sets.every(s=>s.countOnly||(timed?s.leftSeconds!=null&&s.rightSeconds!=null:s.leftReps!=null&&s.rightReps!=null));
+      const series=paired?sets.map((s,i)=>values[i]===null?'—':(timed?s.leftSeconds:s.leftReps)+'+'+(timed?s.rightSeconds:s.rightReps)):values;
+      const detail=!actual?'':!known.length?'每组数量未记':
+        (paired?'左+右 ':'')+series.map(n=>n??'—').join(' / ')+unit+' · '+(known.length<actual?'已记':'共')+total+unit;
+      return {detail,name:matching[0]?.displayNameSnapshot||p.snapshotDisplayName||target.exerciseKey,target:Number(target.groups)||1,actual,accepted};
     });
   }
   function clearQuickGroups(log,now=new Date().toISOString()){
@@ -317,5 +413,5 @@
     storage.setItem(backupKey,JSON.stringify(data));
     if(!storage.getItem(backupKey))throw new Error('备份未能保存');return true;
   }
-  return {REGIONS,list,copy,uid,number,dayKey,range,validateSet,editSet,mergeSets,mergeEntries,activeSets,migrateLogs,observations,stats,projection,planGroups,recordPlanGroups,clearQuickGroups,rebuildSetProgress,projectWeek,persistBackup};
+  return {REGIONS,list,copy,uid,number,dayKey,range,validateSet,editSet,mergeSets,mergeEntries,activeSets,migrateLogs,observations,stats,projection,planGroupParts,planDose,setPlanField,prescribedValue,workSets,setFields,planGroups,recordPlanGroups,clearQuickGroups,rebuildSetProgress,projectWeek,persistBackup};
 });
