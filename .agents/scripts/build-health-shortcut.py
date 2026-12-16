@@ -147,7 +147,7 @@ def upload(data, stage):
     add("exit")
     end(denied)
     # Only display known diagnostics, never a raw response, token or measurement.
-    reason=match(reply,r'\b(?:Use yyyy-MM-dd|Date out of range|No health values|Invalid sleep (?:range|duration)|Payload too large|(?:Invalid number|Out of range) for (?:weight_kg|body_fat_pct|sleep_min|deep_min|rest_bpm|hrv_ms|steps|active_kcal|rest_kcal|exercise_min|workout_min|workout_kcal|workout_bpm))\b')
+    reason=match(reply,r'\b(?:Use yyyy-MM-dd|Date out of range|No health values|Invalid sleep (?:range|duration)|Payload too large|(?:Invalid number|Out of range) for (?:weight_kg|sleep_min|deep_min|rest_bpm|hrv_ms|steps|active_kcal|rest_kcal|exercise_min|workout_min|workout_kcal|workout_bpm))\b')
     known=cond(reason)
     notice(string(stage+"未成功，接口提示 ",reason,"。请对照设置教程检查。"))
     add("conditional",GroupingIdentifier=known,WFControlFlowMode=1)
@@ -227,7 +227,6 @@ body["weight_kg"]=end(has_weight,empty=True)
 
 comment("当天的健康样本。能量按千卡、HRV 按毫秒。没有样本就留空，避免覆盖旧值。")
 for name,label,fn in [
-    ("body_fat_pct","Body Fat Percentage","latest"),
     ("rest_bpm","Resting Heart Rate","latest"),("hrv_ms","Heart Rate Variability","Average"),
     ("steps","Steps","Sum"),("active_kcal","Active Calories","Sum"),
     ("rest_kcal","Resting Calories","Sum"),("exercise_min","Exercise Minutes","Sum")]:
@@ -236,12 +235,6 @@ for name,label,fn in [
     value=prop(samples)
     if fn!="latest":
         value=stat(value,fn)
-    if name=="body_fat_pct":
-        fraction=cond(value,0,1)
-        op(value,"×",100)
-        add("conditional",GroupingIdentifier=fraction,WFControlFlowMode=1)
-        add("number","Number",WFNumberActionNumber=string(value))
-        value=end(fraction)
     amount(value,name=="steps")
     body[name]=end(present,empty=True)
 

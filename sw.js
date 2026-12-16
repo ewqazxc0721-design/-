@@ -1,9 +1,9 @@
-const CACHE_NAME = "gain-tracker-pwa-v62-health-response";
+const CACHE_NAME = "gain-tracker-pwa-v63-health-12";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CORE_ASSETS = [
   "./index.html",
   "./apple-health.html",
-  "./apple-health.html?v=4",
+  "./apple-health.html?v=5",
   "./training-plan.css?v=1",
   "./training-enhancements.css?v=6",
   "./exercise-media.css?v=4",
@@ -11,10 +11,10 @@ const CORE_ASSETS = [
   "./training-app.css?v=14",
   "./index-liquid-glass-functional.html",
   "./training-controls.js?v=1",
-  "./training-feature-shell.js?v=17",
-  "./training-app.js?v=29",
+  "./training-feature-shell.js?v=18",
+  "./training-app.js?v=30",
   "./coach-engine.js?v=6",
-  "./apple-health.js?v=5",
+  "./apple-health.js?v=6",
   "./coach-runtime.js?v=7",
   "./coach-panel.js?v=5",
   "./training-core.js?v=20261215-counter",

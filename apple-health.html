@@ -21,11 +21,11 @@
 <article class="card">
 <h2>苹果健康同步指南</h2>
 <div class="tool-row">
-  <a class="btn" href="./TrainingHealth.zip?v=4" download="TrainingHealth.zip">下载 ZIP</a>
+  <a class="btn" href="./TrainingHealth.zip?v=5" download="TrainingHealth.zip">下载 ZIP</a>
   <a class="btn-outline" href="./">返回训练记录</a>
 </div>
-<a class="btn-outline full" href="./TrainingHealth.shortcut?v=4" download="TrainingHealth.shortcut">直接下载 .shortcut</a>
-<div class="help">每天同步 10 项指标，标记训练时段后再同步 3 项。</div>
+<a class="btn-outline full" href="./TrainingHealth.shortcut?v=5" download="TrainingHealth.shortcut">直接下载 .shortcut</a>
+<div class="help">日常同步 9 项指标，标记训练时段后再同步 3 项。</div>
 </article>
 <article class="card guide-copy">
 <h2>1　下载并复制上传令牌</h2>
@@ -88,7 +88,7 @@
 </article>
 <article class="card" id="fields">
 <div class="collapsible-card-head">
-  <h2>13 项指标与单位</h2>
+  <h2>12 项指标与单位</h2>
   <button type="button" class="btn-outline collapsible-toggle-btn" id="fieldsBtn" aria-expanded="false" aria-controls="fieldsBody">展开</button>
 </div>
 <div class="collapsible-card-body guide-copy collapsed" id="fieldsBody">
@@ -97,7 +97,6 @@
 <tr><th>JSON 键名</th><th>样本和计算方式</th></tr>
 <tr><td><code>steps</code></td><td>步数总和，整数</td></tr>
 <tr><td><code>weight_kg</code></td><td>近 30 天最新一次体重，按称重日保存，千克</td></tr>
-<tr><td><code>body_fat_pct</code></td><td>最新体脂率，百分数，如 18.2</td></tr>
 <tr><td><code>sleep_min</code></td><td>实际睡眠总分钟</td></tr>
 <tr><td><code>deep_min</code></td><td>深度睡眠分钟</td></tr>
 <tr><td><code>rest_bpm</code></td><td>静息心率，次/分</td></tr>
@@ -109,7 +108,7 @@
 <tr><td><code>workout_kcal</code></td><td>当天训练总千卡</td></tr>
 <tr><td><code>workout_bpm</code></td><td>训练期间平均心率，次/分</td></tr>
 </table>
-<p>以设备实际可选的健康样本为准。对最新值按开始日期从新到旧排序，限制 1 条。体脂率若为小数比例，先乘 100。训练心率只使用训练时间内的样本。多来源相加可能与健康 App 的去重结果不同。</p>
+<p>以设备实际可选的健康样本为准。对最新值按开始日期从新到旧排序，限制 1 条。训练心率只使用训练时间内的样本。多来源相加可能与健康 App 的去重结果不同。</p>
 <p>可选文本字段 <code>day</code> 用「格式化日期 → 自定 → yyyy-MM-dd」。省略时按北京时间当天，补传往日或在其他时区使用时请明确指定日期。最早可传 366 天前的数据。</p>
 </div>
 </article>

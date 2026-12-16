@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   const fields = {
-    weight_kg:["体重","kg"],body_fat_pct:["体脂率","%"],sleep_min:["睡眠","分钟"],
+    weight_kg:["体重","kg"],sleep_min:["睡眠","分钟"],
     deep_min:["深度睡眠","分钟"],rest_bpm:["静息心率","次/分"],hrv_ms:["HRV","ms"],
     steps:["步数","步"],active_kcal:["活动能量","千卡"],rest_kcal:["静息能量","千卡"],
     exercise_min:["锻炼时间","分钟"],workout_min:["训练时长","分钟"],
