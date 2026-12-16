@@ -31,8 +31,8 @@ key = re.search(r'const SUPABASE_PUBLISHABLE_KEY = "(sb_publishable_[\w-]+)"', s
 assert headers["apikey"] == {"string": key}
 assert post["WFURL"] == "https://bzzbdchqrvwdaenydoqm.supabase.co/rest/v1/rpc/health_ingest"
 assert post["WFHTTPMethod"] == "POST"
-assert len(post["WFJSONValues"]["Value"]["WFDictionaryFieldValueItems"]) == 13
-assert all(key not in str(workflow) for key in ("Body Fat Percentage", "body_fat_pct", "体脂率"))
+assert len(post["WFJSONValues"]["Value"]["WFDictionaryFieldValueItems"]) == 12
+assert all(key not in str(workflow) for key in ("Body Fat Percentage", "body_fat_pct", "体脂率", "Exercise Minutes", "exercise_min", "锻炼时间"))
 
 
 def source(token_string):
@@ -47,7 +47,7 @@ def body_params(request):
 
 by_id = {p["UUID"]:(name,p) for name,p in actions if "UUID" in p}
 weight_data, daily = body_params(weight_post), body_params(post)
-assert set(daily) == set("day weight_kg sleep_ranges deep_min rest_bpm hrv_ms steps active_kcal rest_kcal exercise_min workout_min workout_kcal workout_bpm".split())
+assert set(daily) == set("day weight_kg sleep_ranges deep_min rest_bpm hrv_ms steps active_kcal rest_kcal workout_min workout_kcal workout_bpm".split())
 assert set(weight_data) == {"day","weight_kg"}
 assert daily["day"] != weight_data["day"] and daily["weight_kg"] != weight_data["weight_kg"]
 date_format, measured = by_id[weight_data["day"]]
@@ -169,4 +169,4 @@ for sample in [token, " \n" + token + "\r", token[:32] + "\u200b" + token[32:],
     assert simulate(sample) == token
 for sample in ["", " \n", "{}", key, token[:-1], token+"a", token[:-1]+"z", token+token, legacy+legacy]:
     assert simulate(sample) is None
-print("PASS signed file and ZIP, setup question, token and legacy inputs, rejected inputs, fixed upload and 12 metrics")
+print("PASS signed file and ZIP, setup question, token and legacy inputs, rejected inputs, fixed upload and 11 metrics")

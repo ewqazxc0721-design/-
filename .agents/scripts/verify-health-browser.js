@@ -8,7 +8,7 @@ async function checkDownloads(page){
   for(const extension of ["zip","shortcut"]){
     const filename="TrainingHealth."+extension;
     const link=page.locator('a[download="'+filename+'"]');
-    assert.equal(await link.getAttribute("href"),"./"+filename+"?v=5");
+    assert.equal(await link.getAttribute("href"),"./"+filename+"?v=6");
     const [download]=await Promise.all([page.waitForEvent("download"),link.click()]);
     assert.equal(download.suggestedFilename(),filename);
     const bytes=await fs.readFile(await download.path());
@@ -53,7 +53,7 @@ async function verify(browser){
         const q={select(){return q},eq(k,id){q.owner=id;return q},gte(){return q},order(){return q},
           async limit(){return {data:q.owner==="account-a"?[
             {day:"2026-12-16",metrics:{steps:600},updated_at:"2026-12-16T03:00Z"},
-            {day:"2026-12-15",metrics:{steps:8756,weight_kg:55.28,body_fat_pct:18.37,sleep_min:450,unknown:"ignore"},updated_at:"2026-12-15T13:00Z"},
+            {day:"2026-12-15",metrics:{steps:8756,weight_kg:55.28,body_fat_pct:18.37,exercise_min:47,workout_min:32,sleep_min:450,unknown:"ignore"},updated_at:"2026-12-15T13:00Z"},
             {day:"2026-11-30",metrics:{weight_kg:54.2},updated_at:"2026-11-30T13:00Z"}]:[]}}
         };return q;
       }
@@ -138,7 +138,8 @@ async function verify(browser){
   assert.doesNotMatch(await page.innerText("#healthDay"),/体重|55\.28/);
   await page.click('.has-health[data-calendar-date="2026-12-15"]');
   const dayText=await page.locator("#healthDay").innerText();
-  assert.doesNotMatch(dayText,/体脂|18\.37/);
+  assert.match(dayText,/训练时长\s*32\s*分钟/);
+  assert.doesNotMatch(dayText,/锻炼时间|47\s*分钟|体脂|18\.37/);
   assert.match(dayText,/55\.28 kg/);assert.match(dayText,/7小时30分/);assert.match(dayText,/8756/);assert.doesNotMatch(dayText,/ignore/);
   assert.equal(await logs(),before);
   await page.click("#calendarPrevBtn");await page.click('.has-health[data-calendar-date="2026-11-30"]');
@@ -151,7 +152,8 @@ async function verify(browser){
   await tab("tools");await healthToggle.click();
   await verifyToggle(true);
   const context=await ask();
-  assert.doesNotMatch(context,/体脂率\/%|body_fat_pct|18\.37/);
+  assert.match(context,/训练时长/);
+  assert.doesNotMatch(context,/锻炼时间|exercise_min|体脂率\/%|body_fat_pct|18\.37/);
   assert.match(context,/55\.28/);
   assert.match(context,/8756/);assert.doesNotMatch(context,/54\.2|account-a/);
   assert.ok(!context.includes(copiedToken));
@@ -164,7 +166,7 @@ async function verify(browser){
   await page.click("#closeAiCoachPanelBtn");
   const trend=await page.evaluate(()=>AppleHealth.forCoach("trend_analysis"));
   assert.equal(trend.mean90Days["体重/kg"].days,2);
-  assert.doesNotMatch(JSON.stringify(trend),/体脂|body_fat_pct|18\.37/);
+  assert.doesNotMatch(JSON.stringify(trend),/锻炼时间|exercise_min|体脂|body_fat_pct|18\.37/);
   await healthToggle.click();
   await verifyToggle(false);
   assert.doesNotMatch(await ask(),/8756/);
