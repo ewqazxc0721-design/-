@@ -1,0 +1,253 @@
+"""Build an unconfigured iPhone shortcut. No credentials, health records or network access at build time."""
+import plistlib
+import re
+import sys
+import uuid
+from pathlib import Path
+
+actions = []
+def unique():
+    return str(uuid.uuid4()).upper()
+
+def add(kind, out="", **params):
+    ident = "is.workflow.actions." + kind
+    if out:
+        params["UUID"] = unique()
+    actions.append(dict(WFWorkflowActionIdentifier=ident, WFWorkflowActionParameters=params))
+    if out:
+        return dict(Type="ActionOutput", OutputName=out, OutputUUID=params["UUID"])
+
+def serialized(t, v):
+    return dict(WFSerializationType=t, Value=v)
+
+def attach(v):
+    return serialized("WFTextTokenAttachment",v)
+
+def var(name):
+    return dict(Type="Variable",VariableName=name)
+
+def string(*parts):
+    s, refs = "", {}
+    for p in parts:
+        if isinstance(p, str):
+            s += p
+        else:
+            refs["{%d, 1}" % (len(s.encode("utf-16-le"))//2)] = p
+            s += "\ufffc"
+    d = dict(string=s)
+    if refs:
+        d["attachmentsByRange"] = refs
+    return serialized("WFTextTokenString",d)
+
+def fields(data):
+    items=[dict(WFItemType=0, WFKey=string(k), WFValue=string(v)) for k,v in data.items()]
+    return serialized("WFDictionaryFieldValue",dict(WFDictionaryFieldValueItems=items))
+
+def text(*parts):
+    return add("gettext","Text",WFTextActionText=string(*parts))
+
+def fmt(v,pattern):
+    return add("format.date","Formatted Date",WFDate=string(v),WFDateFormatStyle="Custom",
+               WFDateFormat="Custom",WFDateFormatString=pattern,WFTimeFormatStyle="None")
+
+def cond(v,op=100,value=None):
+    extra={}
+    if value is not None:
+        extra["WFNumberValue" if op in (0,1,2,3) else "WFConditionalActionString"]=str(value)
+    g=unique()
+    add("conditional",WFControlFlowMode=0,GroupingIdentifier=g,
+        WFInput={"Type":"Variable","Variable":attach(v)},WFCondition=op,**extra)
+    return g
+
+def end(g,empty=False):
+    if empty:
+        add("conditional",GroupingIdentifier=g,WFControlFlowMode=1)
+        add("nothing")
+    return add("conditional","If Result",GroupingIdentifier=g,WFControlFlowMode=2)
+
+def each(v):
+    g=unique()
+    add("repeat.each","Repeat Item",WFInput=attach(v),WFControlFlowMode=0,GroupingIdentifier=g)
+    return g
+
+def done(g):
+    add("repeat.each","Repeat Results",WFControlFlowMode=2,GroupingIdentifier=g)
+
+def append(name,v):
+    add("appendvariable",WFVariableName=name,WFInput=attach(v))
+
+def notice(msg):
+    add("notification",WFNotificationActionTitle="训练记录 · 苹果健康",WFNotificationActionBody=msg,
+        WFNotificationActionSound=False)
+
+def match(v,pattern):
+    return add("text.match","Matches",WFInput=string(v),WFMatchTextPattern=pattern,WFMatchTextCaseSensitive=False)
+
+def lookup(v,k):
+    return add("getvalueforkey","Dictionary Value",WFInput=attach(v),WFGetDictionaryValueType="Value",
+               WFDictionaryKey=k)
+
+def find(label, window=None, latest=False):
+    rows=[dict(Bounded=True,Property="Type",Operator=4,Removable=False,
+               Values=dict(Enumeration=serialized("WFStringSubstitutableState",label)))]
+    if window:
+        values=dict(Date=attach(window[0]),AnotherDate=attach(window[1]))
+    else:
+        values=dict(Number="7",Unit=16)
+    rows.append(dict(Bounded=True,Property="Start Date",Operator=1003 if window else 1002,
+                     Removable=False,Values=values))
+    filters=serialized("WFContentPredicateTableTemplate",
+        dict(WFActionParameterFilterPrefix=1,WFContentPredicateBoundedDate=False,
+             WFActionParameterFilterTemplates=rows))
+    params=dict(WFContentItemFilter=filters)
+    if latest:
+        params.update(WFContentItemSortProperty="Start Date",WFContentItemSortOrder="Latest First",
+                      WFContentItemLimitEnabled=True,WFContentItemLimitNumber=1)
+    add("nothing")
+    return add("filter.health.quantity","Health Samples",**params)
+
+def prop(sample,key="Value"):
+    return add("properties.health.quantity","Details of Health Samples",
+               WFContentItemPropertyName=key,WFInput=attach(sample))
+
+def op(v,symbol,n):
+    return add("math","Calculation Result",WFInput=attach(v),WFMathOperation=symbol,WFMathOperand=str(n))
+
+def stat(v,fn):
+    return add("statistics","Statistics",WFInput=attach(v),WFStatisticsOperation=fn)
+
+def amount(v,integer=False):
+    value=add("round","Rounded Number",WFInput=attach(v),
+              WFRoundMode="Normal",WFRoundTo="Integer" if integer else "Hundredths")
+    return add("text.replace","Updated Text",WFInput=string(value),
+               WFReplaceTextFind=r"[,，\s]",WFReplaceTextReplace="",WFReplaceTextRegularExpression=True)
+
+def offset(v,hrs):
+    return add("adjustdate","Adjusted Date",WFDate=string(v),WFAdjustOperation="Subtract" if hrs<0 else "Add",
+               WFDuration=serialized("WFQuantityFieldValue",dict(Unit="hr",Magnitude=str(abs(hrs)))))
+
+def seconds(a,b):
+    return add("gettimebetweendates","Time Between Dates",WFInput=string(b),
+               WFTimeUntilFromDate=string(a),WFTimeUntilUnit="Seconds")
+
+def comment(s):
+    add("comment",WFCommentActionText=s)
+
+# The first text is the sole setup question. Keep configuration out of the signed template.
+config = add("gettext","Text",WFTextActionText="{}")
+comment("仅在第一项粘贴网站「工具 → 苹果健康」复制的完整配置。请勿分享填好参数的指令。普通运行同步当天，传入文字「开始」或「结束」标记训练边界。")
+settings=add("detect.dictionary","Dictionary",WFInput=attach(config))
+url,api,token=[lookup(settings,k) for k in ("url","apikey","token")]
+for v,pattern in [(url,r"^https://bzzbdchqrvwdaenydoqm\.supabase\.co/rest/v1/rpc/health_ingest$"),
+                  (api,r"^sb_publishable_[A-Za-z0-9_-]+$"),(token,r"^[a-f0-9]{64}$")]:
+    fail=cond(match(v,pattern),101)
+    notice("请检查第一项中的配置，回网站复制完整配置后重试。")
+    add("exit")
+    end(fail)
+
+now=add("date","Date",WFDateActionMode="Current Date")
+day=fmt(now,"yyyy-MM-dd")
+stamp=fmt(now,"yyyy-MM-dd HH:mm:ss")
+mode=text(dict(Type="ExtensionInput"))
+filename=string("TrainingHealth-",day,".txt")
+for cmd,mark in (("开始","S"),("结束","E")):
+    branch=cond(mode,4,cmd)
+    entry=text(mark,stamp,"\n")
+    add("file.append",WFInput=attach(entry),WFFilePath=filename,WFAppendFileWriteMode="Append",
+        WFAppendFileAddNewLine=True,WFFileStorageService="iCloud Drive")
+    if cmd=="开始":
+        notice("已标记训练开始。结束时请运行结束自动化。")
+        add("exit")
+    end(branch)
+
+comment("当天的健康样本。体重按千克、能量按千卡、HRV 按毫秒。没有样本就留空，避免覆盖旧值。")
+body={"day":day}
+for name,label,fn in [
+    ("weight_kg","Weight","latest"),("body_fat_pct","Body Fat Percentage","latest"),
+    ("rest_bpm","Resting Heart Rate","latest"),("hrv_ms","Heart Rate Variability","Average"),
+    ("steps","Steps","Sum"),("active_kcal","Active Calories","Sum"),
+    ("rest_kcal","Resting Calories","Sum"),("exercise_min","Exercise Minutes","Sum")]:
+    samples=find(label,latest=fn=="latest")
+    present=cond(samples)
+    value=prop(samples)
+    if fn!="latest":
+        value=stat(value,fn)
+    if name=="body_fat_pct":
+        fraction=cond(value,0,1)
+        op(value,"×",100)
+        add("conditional",GroupingIdentifier=fraction,WFControlFlowMode=1)
+        add("number","Number",WFNumberActionNumber=string(value))
+        value=end(fraction)
+    amount(value,name=="steps")
+    body[name]=end(present,empty=True)
+
+comment("按醒来日统计睡眠。仅上传睡着阶段的时间区间，服务端合并重复片段。深睡由所选样本的时长合计。")
+midnight=add("adjustdate","Adjusted Date",WFDate=string(now),WFAdjustOperation="Get Start of Day")
+sleep=find("Sleep",(offset(midnight,-6),offset(midnight,18)))
+loop=each(sleep)
+item=var("Repeat Item")
+stage=prop(item)
+asleep=cond(match(stage,r"(?i)(asleep|core|deep|REM\b|睡着|睡眠中|入睡|已睡|核心|深度|深睡|快速眼动|快速动眼|熟睡|睡眠（|睡眠\(|^睡眠$|^[1345]$)"))
+start=prop(item,"Start Date")
+finish=prop(item,"End Date")
+a=fmt(start,"yyyy-MM-dd HH:mm")
+b=fmt(finish,"yyyy-MM-dd HH:mm")
+append("睡眠区间",text(a,"|",b))
+deep=cond(match(stage,r"(?i)(deep|深度|深睡|熟睡|^4$)"))
+append("深睡秒数",seconds(start,finish))
+end(deep)
+end(asleep)
+done(loop)
+has_sleep=cond(var("睡眠区间"))
+add("text.combine","Combined Text",WFInput=attach(var("睡眠区间")),WFTextSeparator="New Lines")
+body["sleep_ranges"]=end(has_sleep,empty=True)
+has_deep=cond(var("深睡秒数"))
+amount(op(stat(var("深睡秒数"),"Sum"),"÷",60))
+body["deep_min"]=end(has_deep,empty=True)
+
+comment("当天训练起止记录位于快捷指令文件夹，仅保留时间。按成对时段查询活动能量和心率，不用全天数值代替。")
+log=add("documentpicker.open","File",WFGetFilePath=filename,WFFileErrorIfNotFound=False,
+        WFShowFilePicker=False,WFFileStorageService="iCloud Drive")
+has_log=cond(log)
+content=add("detect.text","Text",WFInput=attach(log))
+datepart=r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})"
+pairs=match(content,"S"+datepart+r"\s*E"+datepart)
+workouts=each(pairs)
+def bound(n):
+    raw=add("text.match.getgroup","Group",WFInput=attach(item),WFGetGroupType="Group At Index",WFGroupIndex=n)
+    return add("date","Date",WFDateActionMode="Specified Date",WFDateActionDate=string(raw))
+start,finish=bound(1),bound(2)
+append("训练秒数",seconds(start,finish))
+for name,label in (("训练能量","Active Calories"),("训练心率","Heart Rate")):
+    vals=find(label,(start,finish))
+    has=cond(vals)
+    append(name,prop(vals))
+    end(has)
+done(workouts)
+end(has_log)
+for target,name,fn in (("workout_min","训练秒数","Sum"),("workout_kcal","训练能量","Sum"),("workout_bpm","训练心率","Average")):
+    has=cond(var(name))
+    val=stat(var(name),fn)
+    amount(op(val,"÷",60) if target=="workout_min" else val)
+    body[target]=end(has,empty=True)
+
+comment("只向已核对的训练网站接收端上传。空字符串会被跳过，重复运行按日期更新。")
+resp=add("downloadurl","Contents of URL",WFURL=string(url),WFHTTPMethod="POST",WFHTTPBodyType="JSON",
+         WFHTTPHeaders=fields({"apikey":api,"x-health-token":token}),WFJSONValues=fields(body))
+ok=cond(lookup(resp,"ok"))
+notice("健康数据已同步，可在「历史 → 训练日志」查看。")
+add("conditional",GroupingIdentifier=ok,WFControlFlowMode=1)
+notice("未确认同步。请检查健康权限、配置和网络，解锁后重试。")
+end(ok)
+workflow=dict(WFWorkflowName="训练健康同步",WFWorkflowClientVersion="2700.0.4",
+    WFWorkflowMinimumClientVersion=900,WFWorkflowMinimumClientVersionString="900",
+    WFWorkflowIcon=dict(WFWorkflowIconGlyphNumber=59511,WFWorkflowIconStartColor=4282601983),
+    WFWorkflowInputContentItemClasses=["WFStringContentItem"],WFWorkflowOutputContentItemClasses=[],
+    WFWorkflowHasShortcutInputVariables=True,WFWorkflowHasOutputFallback=False,WFWorkflowTypes=[],
+    WFWorkflowImportQuestions=[dict(ActionIndex=0,Category="Parameter",ParameterKey="WFTextActionText",
+        Text="粘贴「训练网站 → 工具 → 苹果健康 → 复制快捷指令配置」的完整内容。",DefaultValue="")],
+    WFWorkflowActions=actions)
+if __name__=="__main__":
+    xml=plistlib.dumps(workflow,sort_keys=False)
+    Path(sys.argv[1]).write_bytes(re.sub(rb">\s+<",b"><",xml))
+    print(len(actions),"actions,",len(body)-1,"health metrics")

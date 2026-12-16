@@ -56,13 +56,21 @@ async function verify(browser){
   await page.click("#healthSettings summary");
   await page.waitForSelector("#healthPair:enabled");
   await page.click("#healthPair");
-  await page.waitForSelector("#healthToken:visible");
+  await page.click("#healthConfig");
+  const config=JSON.parse(await page.evaluate(()=>window.copied));
+  assert.equal(config.token,"synthetic-private-token");
+  assert.match(config.url,/^https:\/\/bzzbdchqrvwdaenydoqm\.supabase\.co\/rest\/v1\/rpc\/health_ingest$/);
+  assert.match(config.apikey,/^sb_publishable_/);
+  const download=await page.locator("#healthSettings a[download]").getAttribute("href");
+  assert.equal((await (await page.request.get(new URL(download,base).href)).body()).subarray(0,4).toString(),"AEA1");
+  await page.click("#healthKeys summary");
   for(const [btn,re] of [["Url",/rest\/v1\/rpc\/health_ingest$/],["Api",/^sb_publishable_/],["Token",/^synthetic-private-token$/]]){
     await page.click("#health"+btn);
     assert.match(await page.evaluate(()=>window.copied),re);
   }
   assert.equal(await page.evaluate(()=>JSON.stringify(localStorage).includes("synthetic-private-token")),false);
   await page.click("#healthHide");
+  assert.equal(await page.locator("#healthConfig").isVisible(),false);
   await tab("history");
   await page.click('.has-health[data-calendar-date="2026-12-15"]');
   const dayText=await page.locator("#healthDay").innerText();

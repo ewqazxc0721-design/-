@@ -25,8 +25,8 @@
     el("healthRevoke").disabled=busy;
     el("healthKeys").hidden=!paired;
     el("healthBadge").textContent=paired?"已配对":"快捷指令同步";
-    el("healthToken").hidden=el("healthHide").hidden=!token;
-    el("healthKeyNotice").textContent=token?"请现在复制令牌。关闭页面后无法找回，勿分享快捷指令。":"令牌已隐藏。遗失时请重新生成，并更新手机请求头。";
+    el("healthConfig").hidden=el("healthToken").hidden=el("healthHide").hidden=!token;
+    el("healthKeyNotice").textContent=token?"导入时粘贴整段配置。含个人上传令牌，离开页面前请复制，勿分享。":"令牌已隐藏。需要重新导入且未保存配置时，请重新生成令牌并更新旧指令。";
   }
   function showDay(key){
     day=key;
@@ -129,7 +129,7 @@
       if(epoch!==revision)return;
       if(error)throw error;
       paired=data.paired;token=data.token||"";
-      message(paired?"已生成，请复制下方三项到快捷指令。":"已撤销上传令牌，已同步的数据仍可查看。");
+      message(paired?"已生成，请复制下方配置到快捷指令。":"已撤销上传令牌，已同步的数据仍可查看。");
     }catch{
       if(epoch===revision)message("操作未确认，请刷新后重试。");
     }finally{busy=false;status(!!owner)}
@@ -176,7 +176,11 @@
     else localStorage.removeItem(consentKey(owner));
   };
   el("healthPull").onclick=()=>refresh(true);
-  el("healthUrl").onclick=()=>copyText(SUPABASE_URL+"/rest/v1/rpc/health_ingest");
+  const uploadUrl=SUPABASE_URL+"/rest/v1/rpc/health_ingest";
+  el("healthConfig").onclick=()=>{
+    if(token)copyText(JSON.stringify({url:uploadUrl,apikey:SUPABASE_PUBLISHABLE_KEY,token}),"已复制完整配置，请粘贴到导入问题或快捷指令第一项「文本」。请勿转发。");
+  };
+  el("healthUrl").onclick=()=>copyText(uploadUrl);
   el("healthApi").onclick=()=>copyText(SUPABASE_PUBLISHABLE_KEY);
   el("healthToken").onclick=()=>{if(token)copyText(token,"上传令牌已复制，请仅粘贴到快捷指令的 x-health-token 请求头。")};
   el("healthHide").onclick=()=>{token="";status(!!owner)};

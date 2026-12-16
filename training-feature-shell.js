@@ -341,19 +341,24 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
 
       <details class="card" id="healthSettings">
         <summary><strong>苹果健康</strong><span id="healthBadge">快捷指令同步</span></summary>
+        <a href="./TrainingHealth.shortcut" download="训练健康同步.shortcut">下载 iPhone 快捷指令 · 13 项指标 ↓</a>
         <p class="help" id="healthStatus" role="status">使用上方云同步的 GitHub 账号连接。</p>
         <div class="tool-row">
           <button type="button" class="btn" id="healthPair" disabled>生成上传令牌</button>
           <button type="button" class="btn-outline" id="healthPull">刷新数据</button>
         </div>
         <div class="softbox" id="healthKeys" hidden>
-          <strong>快捷指令 · 获取 URL 内容</strong>
-          <p class="help">方法选 POST，请求体选 JSON。点击下方各项复制到快捷指令。</p>
+          <strong>导入「训练健康同步」</strong>
+          <button type="button" class="btn full" id="healthConfig" hidden>复制快捷指令配置</button>
+          <p class="help" id="healthKeyNotice"></p>
+          <button type="button" class="btn-outline full" id="healthHide" hidden>已保存，隐藏令牌</button>
+          <details>
+          <summary>手动配置参数</summary>
+          <p class="help">仅自建指令需要逐项复制。方法选 POST，请求体选 JSON。</p>
           <button type="button" class="btn-outline full" id="healthUrl">复制 URL</button>
           <button type="button" class="btn-outline full" id="healthApi">复制请求头 apikey 的值</button>
           <button type="button" class="btn full" id="healthToken" hidden>复制请求头 x-health-token 的值</button>
-          <p class="help" id="healthKeyNotice"></p>
-          <button type="button" class="btn-outline full" id="healthHide" hidden>已保存，隐藏令牌</button>
+          </details>
         </div>
         <a href="./apple-health.html" target="_blank" rel="noopener">查看 iPhone 设置步骤和字段表 ↗</a>
         <label class="health-consent"><input type="checkbox" id="healthAI" disabled>允许 AI 教练使用苹果健康数据</label>
