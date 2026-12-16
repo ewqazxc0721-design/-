@@ -21,24 +21,25 @@
 <article class="card">
 <h2>苹果健康同步指南</h2>
 <div class="tool-row">
-  <a class="btn" href="./TrainingHealth.zip" download="TrainingHealth.zip">下载 ZIP</a>
+  <a class="btn" href="./TrainingHealth.zip?v=2" download="TrainingHealth.zip">下载 ZIP</a>
   <a class="btn-outline" href="./">返回训练记录</a>
 </div>
-<a class="btn-outline full" href="./TrainingHealth.shortcut" download="TrainingHealth.shortcut">直接下载 .shortcut</a>
+<a class="btn-outline full" href="./TrainingHealth.shortcut?v=2" download="TrainingHealth.shortcut">直接下载 .shortcut</a>
 <div class="help">每天同步 10 项指标，标记训练时段后再同步 3 项。</div>
 </article>
 <article class="card guide-copy">
-<h2>1　下载并复制配置</h2>
+<h2>1　下载并复制上传令牌</h2>
 <ol>
 <li>在 iPhone 的 Safari 点「下载 ZIP」。打开「文件 → 下载项」，轻点 TrainingHealth.zip 解压。若已直接下载 .shortcut，可跳过解压。若下载的是 .html，请勿改名，改用 ZIP 下载。</li>
-<li>在「工具 → 云同步」使用 GitHub 登录。展开「苹果健康」，点「生成上传令牌」，再点「复制快捷指令配置」。整段配置包含上传地址、项目公开标识和你的上传令牌。</li>
-<li>如果已有令牌且保留了完整配置，可直接使用。重新生成会让旧令牌立刻失效。不要分享填过配置的指令或截图。</li>
+<li>在「工具 → 云同步」使用 GitHub 登录。展开「苹果健康」，点「生成上传令牌」，再点「复制上传令牌」。新版已填好上传地址和项目公开标识。</li>
+<li>如果已有令牌，可直接沿用。也可以复制旧版第一项的完整配置，新版会从中提取令牌。只有丢失或撤销令牌时才需要重新生成，重新生成会让旧令牌立刻失效。不要分享填过令牌的指令或截图。</li>
 </ol>
 </article>
 <article class="card guide-copy">
 <h2>2　打开文件并添加</h2>
 <ol>
-<li>在 Safari 下载列表或「文件 → 下载项」中打开刚才的 .shortcut 文件。点「设置快捷指令」，把配置整段粘贴到问题框，再添加。若系统跳过提问，编辑第一项「文本」，把 {} 替换成完整配置。</li>
+<li>打开刚下载的 .shortcut 文件。点「设置快捷指令」，粘贴 64 位上传令牌，再添加。若系统跳过提问，编辑第一项「文本」，把内容全部替换为令牌。</li>
+<li>如果旧版提示第一项配置不完整，请先复制旧指令第一项的内容，再导入新版并选择替换。若保留了两份，记得将自动化改为运行新版。</li>
 <li>解锁后先手动运行一次。按需允许读取健康样本、访问快捷指令文件夹以及连接 <code>bzzbdchqrvwdaenydoqm.supabase.co</code>。令牌不授予读取权限。</li>
 <li>在训练网站「工具 → 苹果健康」点「刷新数据」，到「历史 → 训练日志」点今天，核对红点、步数和睡眠。首次运行不会自动补录以前的训练。</li>
 </ol>

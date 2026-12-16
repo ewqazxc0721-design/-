@@ -8,7 +8,7 @@ async function checkDownloads(page){
   for(const extension of ["zip","shortcut"]){
     const filename="TrainingHealth."+extension;
     const link=page.locator('a[download="'+filename+'"]');
-    assert.equal(await link.getAttribute("href"),"./"+filename);
+    assert.equal(await link.getAttribute("href"),"./"+filename+"?v=2");
     const [download]=await Promise.all([page.waitForEvent("download"),link.click()]);
     assert.equal(download.suggestedFilename(),filename);
     const bytes=await fs.readFile(await download.path());
@@ -44,7 +44,7 @@ async function verify(browser){
       },
       async rpc(name,{op}){
         if(name!=="health_pair")throw Error(name);
-        if(op==="rotate"){paired=true;return {data:{paired,token:"synthetic-private-token"}}}
+        if(op==="rotate"){paired=true;return {data:{paired,token:"0123456789abcdef".repeat(4)}}}
         if(op==="revoke")paired=false;
         return {data:{paired}};
       },
@@ -101,10 +101,9 @@ async function verify(browser){
   await page.click("#healthCollapseBtn");
   await page.click("#healthPair");
   await page.click("#healthConfig");
-  const config=JSON.parse(await page.evaluate(()=>window.copied));
-  assert.equal(config.token,"synthetic-private-token");
-  assert.match(config.url,/^https:\/\/bzzbdchqrvwdaenydoqm\.supabase\.co\/rest\/v1\/rpc\/health_ingest$/);
-  assert.match(config.apikey,/^sb_publishable_/);
+  const copiedToken=await page.evaluate(()=>window.copied);
+  assert.equal(copiedToken,"0123456789abcdef".repeat(4));
+  assert.equal(await page.textContent("#healthConfig"),"复制上传令牌");
   await checkDownloads(page);
   await page.click("#healthManualBtn");
   for(const width of [320,375,390,430,768]){
@@ -117,11 +116,12 @@ async function verify(browser){
     assert.deepEqual(layout,[],String(width));
   }
   await page.setViewportSize({width:390,height:844});
-  for(const [btn,re] of [["Url",/rest\/v1\/rpc\/health_ingest$/],["Api",/^sb_publishable_/],["Token",/^synthetic-private-token$/]]){
+  for(const [btn,re] of [["Url",/^https:\/\/bzzbdchqrvwdaenydoqm\.supabase\.co\/rest\/v1\/rpc\/health_ingest$/],["Api",/^sb_publishable_/],["Token",/^[0-9a-f]{64}$/]]){
     await page.click("#health"+btn);
     assert.match(await page.evaluate(()=>window.copied),re);
   }
-  assert.equal(await page.evaluate(()=>JSON.stringify(localStorage).includes("synthetic-private-token")),false);
+  assert.equal(await page.evaluate(()=>window.copied),copiedToken);
+  assert.equal(await page.evaluate(token=>JSON.stringify(localStorage).includes(token),copiedToken),false);
   await page.click("#healthHide");
   assert.equal(await page.locator("#healthConfig").isVisible(),false);
   await tab("history");
@@ -139,7 +139,8 @@ async function verify(browser){
   await tab("tools");await healthToggle.click();
   await verifyToggle(true);
   const context=await ask();
-  assert.match(context,/8756/);assert.doesNotMatch(context,/synthetic-private-token|54\.2|account-a/);
+  assert.match(context,/8756/);assert.doesNotMatch(context,/54\.2|account-a/);
+  assert.ok(!context.includes(copiedToken));
   await page.click("#aiCoachAvatar");
   await page.fill("#characterChatInput","请结合我最近一周的睡眠和训练分析恢复情况");
   await page.click("#sendCharacterChatBtn");

@@ -346,18 +346,18 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
         </div>
         <div id="healthBody" class="collapsible-card-body collapsed">
           <div class="tool-row">
-            <a class="btn" href="./TrainingHealth.zip" download="TrainingHealth.zip">下载 ZIP</a>
-            <a class="btn-outline" href="./apple-health.html" target="_blank" rel="noopener">设置教程</a>
+            <a class="btn" href="./TrainingHealth.zip?v=2" download="TrainingHealth.zip">下载 ZIP</a>
+            <a class="btn-outline" href="./apple-health.html?v=2" target="_blank" rel="noopener">设置教程</a>
           </div>
-          <div class="help">在「文件」里轻点 ZIP 解压，再打开里面的 TrainingHealth.shortcut 添加快捷指令。</div>
-          <a class="btn-outline full" href="./TrainingHealth.shortcut" download="TrainingHealth.shortcut">直接下载 .shortcut</a>
+          <div class="help">在「文件」里轻点 ZIP 解压，打开 TrainingHealth.shortcut。新版只需粘贴 64 位上传令牌。旧版提示配置不完整时，请重新下载并替换旧指令。</div>
+          <a class="btn-outline full" href="./TrainingHealth.shortcut?v=2" download="TrainingHealth.shortcut">直接下载 .shortcut</a>
           <div class="tool-row">
             <button type="button" class="btn-outline" id="healthPair" disabled>生成上传令牌</button>
             <button type="button" class="btn-outline" id="healthPull">刷新数据</button>
           </div>
           <div class="help" role="status"><span id="healthBadge"></span><span id="healthStatus">请先在上方「云同步」中登录。</span></div>
           <div id="healthKeys" hidden>
-            <button type="button" class="btn full" id="healthConfig" hidden>复制快捷指令配置</button>
+            <button type="button" class="btn full" id="healthConfig" hidden>复制上传令牌</button>
             <div class="help" id="healthKeyNotice"></div>
             <button type="button" class="btn-outline full" id="healthHide" hidden>已保存，隐藏令牌</button>
           </div>

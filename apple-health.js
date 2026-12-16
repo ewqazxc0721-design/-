@@ -27,7 +27,7 @@
     el("healthKeys").hidden=!paired;
     el("healthBadge").textContent=paired?"已配对 · ":"";
     el("healthConfig").hidden=el("healthToken").hidden=el("healthHide").hidden=!token;
-    el("healthKeyNotice").textContent=token?"配置含个人令牌，请在离开页面前复制，勿分享。":"令牌已隐藏。如需重新导入且未保存配置，请重新生成令牌。";
+    el("healthKeyNotice").textContent=token?"离开前复制令牌，粘贴到新版快捷指令的第一项「文本」。请勿分享。":"令牌已隐藏。可沿用已保存的令牌或旧版完整配置。丢失后重新生成会让旧令牌失效。";
   }
   function showDay(key){
     day=key;
@@ -179,7 +179,7 @@
   el("healthPull").onclick=()=>refresh(true);
   const uploadUrl=SUPABASE_URL+"/rest/v1/rpc/health_ingest";
   el("healthConfig").onclick=()=>{
-    if(token)copyText(JSON.stringify({url:uploadUrl,apikey:SUPABASE_PUBLISHABLE_KEY,token}),"已复制完整配置，请粘贴到导入问题或快捷指令第一项「文本」。请勿转发。");
+    if(token)copyText(token,"已复制 64 位上传令牌，请粘贴到新版快捷指令的导入问题或第一项「文本」。");
   };
   el("healthUrl").onclick=()=>copyText(uploadUrl);
   el("healthApi").onclick=()=>copyText(SUPABASE_PUBLISHABLE_KEY);

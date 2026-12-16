@@ -1,4 +1,4 @@
-"""Build an unconfigured iPhone shortcut. No credentials, health records or network access at build time."""
+"""Build the iPhone template with the site's public endpoint and publishable key only."""
 import plistlib
 import re
 import sys
@@ -81,7 +81,12 @@ def notice(msg):
         WFNotificationActionSound=False)
 
 def match(v,pattern):
-    return add("text.match","Matches",WFInput=string(v),WFMatchTextPattern=pattern,WFMatchTextCaseSensitive=False)
+    return add("text.match","Matches",text=string(v),WFMatchTextPattern=pattern,WFMatchTextCaseSensitive=False)
+
+def replace(v,pattern,replacement=""):
+    return add("text.replace","Updated Text",WFInput=string(v),WFReplaceTextFind=pattern,
+               WFReplaceTextReplace=replacement,WFReplaceTextRegularExpression=True,
+               WFReplaceTextCaseSensitive=True)
 
 def lookup(v,k):
     return add("getvalueforkey","Dictionary Value",WFInput=attach(v),WFGetDictionaryValueType="Value",
@@ -133,17 +138,27 @@ def seconds(a,b):
 def comment(s):
     add("comment",WFCommentActionText=s)
 
-# The first text is the sole setup question. Keep configuration out of the signed template.
-config = add("gettext","Text",WFTextActionText="{}")
-comment("仅在第一项粘贴网站「工具 → 苹果健康」复制的完整配置。请勿分享填好参数的指令。普通运行同步当天，传入文字「开始」或「结束」标记训练边界。")
-settings=add("detect.dictionary","Dictionary",WFInput=attach(config))
-url,api,token=[lookup(settings,k) for k in ("url","apikey","token")]
-for v,pattern in [(url,r"^https://bzzbdchqrvwdaenydoqm\.supabase\.co/rest/v1/rpc/health_ingest$"),
-                  (api,r"^sb_publishable_[A-Za-z0-9_-]+$"),(token,r"^[a-f0-9]{64}$")]:
-    fail=cond(match(v,pattern),101)
-    notice("请检查第一项中的配置，回网站复制完整配置后重试。")
-    add("exit")
-    end(fail)
+# Never take the destination from pasted text. Only the upload token is private.
+site=Path(__file__).resolve().parents[2].joinpath("training-app.js").read_text(encoding="utf-8")
+origin="https://bzzbdchqrvwdaenydoqm.supabase.co"
+if f'const SUPABASE_URL = "{origin}"' not in site:
+    raise ValueError("Unexpected Supabase project")
+url=origin+"/rest/v1/rpc/health_ingest"
+api=re.search(r'const SUPABASE_PUBLISHABLE_KEY = "(sb_publishable_[A-Za-z0-9_-]+)"',site)[1]
+config=add("gettext","Text",WFTextActionText="")
+clean=replace(config,r"[\s\u200B-\u200D\uFEFF]+")
+missing=cond(clean,101)
+notice("未填入令牌。请编辑第一项「文本」，粘贴网站复制的 64 位上传令牌。")
+add("exit")
+end(missing)
+# The previous site copied JSON. Accept its token even with iOS smart quotes.
+raw=replace(clean,r'^\{[^{}]*["“”]token["“”][:：]["“”]([0-9a-f]{64})["“”]\}$',"$1")
+token=replace(raw,r"^(?![0-9a-f]{64}$).+$")
+invalid=cond(token,101)
+notice("上传令牌格式有误。请从「工具 → 苹果健康」复制 64 位上传令牌，替换第一项的全部文字。")
+add("exit")
+end(invalid)
+comment("请勿分享填好令牌的指令。普通运行同步当天，传入文字「开始」或「结束」标记训练边界。")
 
 now=add("date","Date",WFDateActionMode="Current Date")
 day=fmt(now,"yyyy-MM-dd")
@@ -199,7 +214,7 @@ end(deep)
 end(asleep)
 done(loop)
 has_sleep=cond(var("睡眠区间"))
-add("text.combine","Combined Text",WFInput=attach(var("睡眠区间")),WFTextSeparator="New Lines")
+add("text.combine","Combined Text",text=attach(var("睡眠区间")),WFTextSeparator="New Lines")
 body["sleep_ranges"]=end(has_sleep,empty=True)
 has_deep=cond(var("深睡秒数"))
 amount(op(stat(var("深睡秒数"),"Sum"),"÷",60))
@@ -214,7 +229,7 @@ datepart=r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})"
 pairs=match(content,"S"+datepart+r"\s*E"+datepart)
 workouts=each(pairs)
 def bound(n):
-    raw=add("text.match.getgroup","Group",WFInput=attach(item),WFGetGroupType="Group At Index",WFGroupIndex=n)
+    raw=add("text.match.getgroup","Group",matches=attach(item),WFGetGroupType="Group At Index",WFGroupIndex=n)
     return add("date","Date",WFDateActionMode="Specified Date",WFDateActionDate=string(raw))
 start,finish=bound(1),bound(2)
 append("训练秒数",seconds(start,finish))
@@ -232,12 +247,16 @@ for target,name,fn in (("workout_min","训练秒数","Sum"),("workout_kcal","训
     body[target]=end(has,empty=True)
 
 comment("只向已核对的训练网站接收端上传。空字符串会被跳过，重复运行按日期更新。")
-resp=add("downloadurl","Contents of URL",WFURL=string(url),WFHTTPMethod="POST",WFHTTPBodyType="JSON",
+resp=add("downloadurl","Contents of URL",WFURL=url,WFHTTPMethod="POST",WFHTTPBodyType="JSON",
          WFHTTPHeaders=fields({"apikey":api,"x-health-token":token}),WFJSONValues=fields(body))
 ok=cond(lookup(resp,"ok"))
 notice("健康数据已同步，可在「历史 → 训练日志」查看。")
 add("conditional",GroupingIdentifier=ok,WFControlFlowMode=1)
-notice("未确认同步。请检查健康权限、配置和网络，解锁后重试。")
+denied=cond(lookup(resp,"code"),4,"42501")
+notice("服务器拒绝了令牌。若已重新生成或撤销，请把有效的新令牌粘贴到第一项。")
+add("conditional",GroupingIdentifier=denied,WFControlFlowMode=1)
+notice("未确认同步。请检查当天是否有健康数据、读取权限及网络，解锁后重试。")
+end(denied)
 end(ok)
 workflow=dict(WFWorkflowName="训练健康同步",WFWorkflowClientVersion="2700.0.4",
     WFWorkflowMinimumClientVersion=900,WFWorkflowMinimumClientVersionString="900",
@@ -245,7 +264,7 @@ workflow=dict(WFWorkflowName="训练健康同步",WFWorkflowClientVersion="2700.
     WFWorkflowInputContentItemClasses=["WFStringContentItem"],WFWorkflowOutputContentItemClasses=[],
     WFWorkflowHasShortcutInputVariables=True,WFWorkflowHasOutputFallback=False,WFWorkflowTypes=[],
     WFWorkflowImportQuestions=[dict(ActionIndex=0,Category="Parameter",ParameterKey="WFTextActionText",
-        Text="粘贴「训练网站 → 工具 → 苹果健康 → 复制快捷指令配置」的完整内容。",DefaultValue="")],
+        Text="粘贴「训练网站 → 工具 → 苹果健康 → 复制上传令牌」的 64 位令牌。无需填写网址或 API Key。",DefaultValue="")],
     WFWorkflowActions=actions)
 if __name__=="__main__":
     xml=plistlib.dumps(workflow,sort_keys=False)
