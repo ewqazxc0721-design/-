@@ -1,10 +1,10 @@
-const CACHE_NAME = "gain-tracker-pwa-v65-set-reps";
+const CACHE_NAME = "gain-tracker-pwa-v66-plan-card";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CORE_ASSETS = [
   "./index.html",
   "./apple-health.html",
   "./apple-health.html?v=6",
-  "./training-plan.css?v=2",
+  "./training-plan.css?v=3",
   "./training-enhancements.css?v=7",
   "./exercise-media.css?v=4",
   "./plan-editor.css?v=8",
@@ -12,7 +12,7 @@ const CORE_ASSETS = [
   "./index-liquid-glass-functional.html",
   "./training-controls.js?v=1",
   "./training-feature-shell.js?v=19",
-  "./training-app.js?v=32",
+  "./training-app.js?v=33",
   "./coach-engine.js?v=7",
   "./apple-health.js?v=7",
   "./coach-runtime.js?v=8",

@@ -52,13 +52,20 @@ async function verify(browser){
   await fill('[data-quantity="0-2-0"]','8');
   for(let i=0;i<3;i++)await click('#te-overlay [data-step="1"]');
   await page.waitForSelector('#te-overlay',{state:'hidden'});
-  const actual=()=>page.locator('.day-panel.active .plan-actual').first().textContent();
-  assert.match(await actual(),/12 \/ 10 \/ 8次 · 共30次/);
+  const checkPlanCard=async()=>{
+    const card=page.locator('.day-panel.active .day-row').first();
+    assert.equal(await card.locator('.check-btn').getAttribute('aria-pressed'),'true');
+    assert.equal(await card.locator('.day-item').textContent(),'俯卧撑 3组 × 12次；动作放慢');
+    assert.equal(await card.locator('.plan-progress-chip').textContent(),'3/3组');
+    assert.equal(await page.locator('#planContainer .plan-actual').count(),0);
+    assert.doesNotMatch(await page.locator('.day-panel.active').textContent(),/已做|共\d+次/);
+  };
+  await checkPlanCard();
   await record();
   assert.deepEqual(await values(),['12','10','8']);
   await fill('[data-quantity="0-1-0"]','9');
   await click('[data-te="save-quick-groups"]');
-  assert.match(await actual(),/共29次/);
+  await checkPlanCard();
   await click('[data-item="d0_i1"]');
   assert.deepEqual(await values(),['','','45','45']);
   await fill('[data-quantity="0-0-0"]','11');
@@ -66,6 +73,7 @@ async function verify(browser){
   await fill('[data-quick-count="1"]','1');
   await click('[data-te="save-quick-groups"]');
   await click('[data-day-complete="0"]');
+  await checkPlanCard();
   const summary=()=>page.evaluate(()=>CoachRuntime.insights().week.byExercise);
   const details=await summary();
   assert.deepEqual(details.map(d=>d.setReps||d.setSeconds),[[12,9,8],[11,null],[45,45],[6,5,5,4]]);
@@ -83,6 +91,7 @@ async function verify(browser){
   }
   await page.reload();await ready();
   await page.evaluate(()=>{setActivePlanDay(0);switchTab('plan',false);});
+  await checkPlanCard();
   await click('[data-check="d0_i0"]');
   assert.equal((await summary()).length,3);
   assert.deepEqual(errors,[]);

@@ -360,7 +360,7 @@ function getDailyLogs(){
 function getPlanDayProgressItems(day, index, week, logs){
   const log = logs[week.dates[inferPlanWeekday(day, index) - 1]];
   const items = log?.planProgressItems;
-  return Array.isArray(items) ? items.map(p=>({...p,actualGroups:window.TrainingCore?.planGroups?.(log,p)||[]})) : [];
+  return Array.isArray(items) ? items : [];
 }
 
 // Keep an adjacent day on each side where possible. The two middle
@@ -394,12 +394,10 @@ function renderPlanDay(d, dayIndex, model){
     const progress = progressItems.find(entry => entry?.planCheckKey === key)
       || progressItems.find(entry => entry?.snapshotItemText === item);
     const chip = renderPlanProgressChip(progress);
-    const parts = progress?.actualGroups||[];
-    const actual = parts.filter(g=>g.actual).map(g=>`<span class="plan-actual">已做 ${parts.length>1?escapeHtml(g.name)+' ':''}${g.actual}组 · ${escapeHtml(g.detail)}</span>`).join('');
     const target = escapeHtml(item).replace(/(\d+\s*(?:组|轮)\s*(?:[,，]?\s*目标|[xX×*])?\s*(?:每侧|每组|每边)?\s*\d+(?:\.\d+)?(?:\s*[-–—~～至/]\s*\d+)*(?:次|个|下|秒|分钟)?)/g,'<strong>$1</strong>');
     return `
       <div class="day-row guide-clickable ${done ? "done" : ""} ${hit ? "search-hit" : ""} ${guideActive ? "guide-active" : ""}" data-guide-open="${dayIndex}" data-guide-item="${escapeHtml(item)}" data-guide-day="${escapeHtml(d.day)}">
-        <div class="day-item${chip ? ' has-progress' : ''}">${target}${actual}</div>
+        <div class="day-item${chip ? ' has-progress' : ''}">${target}</div>
         ${chip}
         <button class="btn-outline te-record-open" type="button" data-te="open-plan" data-day="${dayIndex}" data-text="${escapeHtml(item)}" data-item="${key}">记录组数</button>
         <button class="check-btn ${done ? "done" : ""}" data-check="${key}" aria-label="完成打卡" aria-pressed="${done}">${done ? "✓" : ""}</button>

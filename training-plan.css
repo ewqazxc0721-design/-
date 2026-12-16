@@ -7,7 +7,6 @@
 #planContainer .day-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(44px,max-content);gap:5px 9px;align-items:center;min-height:0;padding:8px 12px}
 #planContainer .day-row .day-item{grid-column:1/-1;min-width:0;width:auto;max-width:none;line-height:1.5;font-size:14px;word-break:normal;overflow-wrap:anywhere}
 #planContainer .day-item strong{font-weight:650;font-variant-numeric:tabular-nums}
-#planContainer .plan-actual{display:block;margin-top:4px;color:var(--muted);font-size:13px;line-height:1.5;font-variant-numeric:tabular-nums}
 #planContainer .day-row>.te-record-open{grid-column:1;grid-row:2;justify-self:start;max-width:none;min-height:44px;padding:8px 12px;margin:0;white-space:nowrap;font-size:12px}
 #planContainer .day-row>.check-btn{grid-column:2;grid-row:2;justify-self:end;flex-shrink:0;margin:0;width:44px;height:44px}
 #planContainer .day-item.has-progress{grid-column:1;grid-row:1}
