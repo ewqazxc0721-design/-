@@ -53,8 +53,38 @@ async function verify(browser){
   const before=await logs();
   const tab=name=>page.click('.tab[data-tab="'+name+'"]');
   await tab("tools");
-  await page.click("#healthSettings summary");
+  const appearance=selector=>page.locator(selector).evaluate(async el=>{
+    await Promise.allSettled(el.getAnimations().map(a=>a.finished));
+    const s=getComputedStyle(el);
+    return ["fontFamily","fontSize","fontWeight","lineHeight","color","backgroundColor","borderRadius","boxShadow","padding","minHeight"].map(k=>s[k]);
+  });
+  const healthToggle=page.locator("#healthAI");
+  const verifyToggle=async active=>{
+    assert.equal(await healthToggle.getAttribute("aria-pressed"),String(active));
+    assert.match(await healthToggle.textContent(),active?/开启$/:/关闭$/);
+    assert.deepEqual(await appearance("#healthAI"),await appearance(active?"#cloudLoginBtn":"#cloudLogoutBtn"));
+  };
+  assert.equal(await page.locator("#healthBody").isVisible(),false);
+  assert.deepEqual(await appearance("#healthSettings h2"),await appearance(".collapsible-card-head:has(#cloudSyncCollapseBtn) h2"));
+  assert.deepEqual(await appearance("#healthCollapseBtn"),await appearance("#cloudSyncCollapseBtn"));
+  await page.click("#healthCollapseBtn");
+  assert.equal(await page.locator("#healthCollapseBtn").getAttribute("aria-expanded"),"true");
   await page.waitForSelector("#healthPair:enabled");
+  await verifyToggle(false);
+  const primary=await appearance("#cloudLoginBtn"),secondary=await appearance("#cloudLogoutBtn");
+  assert.deepEqual(await appearance("#healthBody a[download]"),primary);
+  assert.deepEqual(await appearance("#healthBody a[target]"),secondary);
+  await page.click("#cloudSyncCollapseBtn");
+  const geometry=selector=>page.locator(selector).evaluate(el=>{
+    const {x,width,height}=el.getBoundingClientRect();
+    return [x,width,height,getComputedStyle(el.parentElement).marginTop];
+  });
+  assert.deepEqual(await geometry("#healthBody a[download]"),await geometry("#cloudLoginBtn"));
+  assert.deepEqual(await geometry("#healthPull"),await geometry("#cloudRestoreBtn"));
+  await page.click("#cloudSyncCollapseBtn");
+  await page.click("#healthCollapseBtn");
+  assert.equal(await page.locator("#healthBody").isVisible(),false);
+  await page.click("#healthCollapseBtn");
   await page.click("#healthPair");
   await page.click("#healthConfig");
   const config=JSON.parse(await page.evaluate(()=>window.copied));
@@ -63,7 +93,17 @@ async function verify(browser){
   assert.match(config.apikey,/^sb_publishable_/);
   const download=await page.locator("#healthSettings a[download]").getAttribute("href");
   assert.equal((await (await page.request.get(new URL(download,base).href)).body()).subarray(0,4).toString(),"AEA1");
-  await page.click("#healthKeys summary");
+  await page.click("#healthManualBtn");
+  for(const width of [320,375,390,430,768]){
+    await page.setViewportSize({width,height:844});
+    const layout=await page.locator("#healthSettings").evaluate(card=>{
+      const controls=[...card.querySelectorAll("button,a")].filter(b=>b.offsetWidth);
+      return controls.filter(b=>b.scrollWidth>b.clientWidth+1||b.offsetHeight<44||
+        b.getBoundingClientRect().right>card.getBoundingClientRect().right).map(b=>b.textContent);
+    });
+    assert.deepEqual(layout,[],String(width));
+  }
+  await page.setViewportSize({width:390,height:844});
   for(const [btn,re] of [["Url",/rest\/v1\/rpc\/health_ingest$/],["Api",/^sb_publishable_/],["Token",/^synthetic-private-token$/]]){
     await page.click("#health"+btn);
     assert.match(await page.evaluate(()=>window.copied),re);
@@ -83,7 +123,8 @@ async function verify(browser){
     return requests.at(-1);
   };
   assert.doesNotMatch(await ask(),/8756/);
-  await tab("tools");await page.check("#healthAI");
+  await tab("tools");await healthToggle.click();
+  await verifyToggle(true);
   const context=await ask();
   assert.match(context,/8756/);assert.doesNotMatch(context,/synthetic-private-token|54\.2|account-a/);
   await page.click("#aiCoachAvatar");
@@ -94,13 +135,14 @@ async function verify(browser){
   assert.match(requests.at(-1),/分析恢复情况/);
   await page.click("#closeAiCoachPanelBtn");
   assert.equal((await page.evaluate(()=>AppleHealth.forCoach("trend_analysis"))).mean90Days["体重/kg"].days,2);
-  await page.uncheck("#healthAI");
+  await healthToggle.click();
+  await verifyToggle(false);
   assert.doesNotMatch(await ask(),/8756/);
   await page.click("#healthRevoke");
   await page.waitForSelector("#healthKeys",{state:"hidden"});
-  await page.check("#healthAI");
+  await healthToggle.click();
   await page.evaluate(()=>{window.uid="account-b";window.authCb("SIGNED_IN",{user:{id:window.uid}})});
-  assert.equal(await page.isChecked("#healthAI"),false);
+  await verifyToggle(false);
   assert.equal(await page.locator(".has-health").count(),0);
   assert.doesNotMatch(await ask(),/8756/);
   await page.evaluate(()=>{window.uid=null;window.authCb("SIGNED_OUT",null)});
@@ -108,9 +150,15 @@ async function verify(browser){
   assert.equal(await logs(),before);
   assert.deepEqual(errors,[]);
   await page.goto(base+"apple-health.html");
-  await page.click("#setup summary");
+  assert.deepEqual(await appearance("a[download]"),primary);
+  assert.deepEqual(await appearance("#setupBtn"),await appearance("#manualBtn"));
+  await page.click("#setupBtn");
   await page.click("#copy");
   assert.match(await page.evaluate(()=>window.copied),/create or replace function public.health_ingest/);
+  await page.click("#sqlTextBtn");
+  assert.equal(await page.locator("#sqlPreview").isVisible(),true);
+  await page.setViewportSize({width:320,height:700});
+  assert.deepEqual(errors,[]);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   console.log("PASS",browser.browserType().name(),"pair, copy, calendar, AI opt-in & opt-out, trend, revoke, account change, logout, guide");
 }

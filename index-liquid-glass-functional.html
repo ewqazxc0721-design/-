@@ -12,18 +12,19 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="format-detection" content="telephone=no" />
 
-  <link rel="preload" href="./training-app.js?v=24" as="script" fetchpriority="low" />
+  <link rel="preload" href="./training-app.js?v=25" as="script" fetchpriority="low" />
   <script id="trainingRuntimeAssets" type="application/json">
     {
-      "styles": ["./training-enhancements.css?v=6","./exercise-media.css?v=4","./plan-editor.css?v=7","./training-app.css?v=13"],
+      "styles": ["./training-enhancements.css?v=6","./exercise-media.css?v=4","./plan-editor.css?v=7","./training-app.css?v=14"],
       "scripts": [
-        "./training-feature-shell.js?v=12",
+        "./training-controls.js?v=1",
+        "./training-feature-shell.js?v=13",
         "./training-core.js?v=20261215-counter",
         "./training-records.js?v=1",
-        "./training-app.js?v=24",
+        "./training-app.js?v=25",
         "./training-ui.js?v=13",
         "./coach-engine.js?v=6",
-        "./apple-health.js?v=2",
+        "./apple-health.js?v=3",
         "./coach-runtime.js?v=7",
         "./coach-panel.js?v=5",
         "./exercise-media.js?v=2",
@@ -51,6 +52,9 @@
 #plan .collapsible-card-head button{flex-shrink:0;white-space:nowrap;padding:10px 15px;min-width:62px}
 }
 :root{
+--glass-spring:cubic-bezier(.2,.86,.24,1);
+--dark-glass-surface:rgba(31,41,55,.88);
+--glass-rim:inset 0 0 0 1px #ffffff90;
 --bg:#f6f8fb;
 --card:#ffffff;
 --text:#0f172a;
@@ -91,7 +95,17 @@ color:#106451;
 min-height:44px;
 font-weight:600;
 }
-button, :where([role="button"]:not(svg *)){
+@media (prefers-reduced-transparency:reduce), (prefers-contrast:more){
+:root{--dark-glass-surface:#1f2937}
+}
+a:where(.btn,.btn-outline){
+display:inline-flex;
+align-items:center;
+justify-content:center;
+text-decoration:none;
+text-align:center;
+}
+button, a:where(.btn,.btn-outline), :where([role="button"]:not(svg *)){
 box-sizing:border-box;
 font-family:inherit;
 -webkit-appearance:none;
@@ -101,7 +115,7 @@ user-select:none;
 touch-action:manipulation;
 cursor:pointer;
 }
-button:where(:not(.tab,.day-tab,.view-tab,.ai-coach-avatar)), :where([role="button"]:not(svg *)){
+button:where(:not(.tab,.day-tab,.view-tab,.ai-coach-avatar)), a:where(.btn,.btn-outline), :where([role="button"]:not(svg *)){
 --surface:rgba(255,255,255,.82);
 --rim:var(--glass-rim);
 --depth:0 2px 5px #172e480d,0 4px 10px #172e4808;
@@ -448,9 +462,6 @@ white-space:normal;
     [data-training-starting] #aiCoachPet {display:none}
     /* Navigation stays in the first paint, including offline and file launches. */
     :root {
-      --glass-spring:cubic-bezier(.2,.86,.24,1);
-      --dark-glass-surface:rgba(31,41,55,.88);
-      --glass-rim:inset 0 0 0 1px #ffffff90;
       --floating-depth:0 1px 2px #091c3812, 0 6px 20px #192e4b1b, 0 14px 38px #192e4b0e;
       --dock-size:66px;
       --dock-gap:10px;
@@ -590,7 +601,6 @@ white-space:normal;
     }
     @media (prefers-reduced-transparency:reduce), (prefers-contrast:more) {
       .tabs, .day-tabs, .view-switch, .ai-coach-avatar { background-color:#f1f5f9; }
-      :root { --dark-glass-surface:#1f2937; }
     }
     @media (prefers-reduced-motion:reduce) {
       .day-tabs.ready:not(.tracking) .day-strip, .ready > [data-lens], .day-tabs.ready > [data-lens], .tab, .day-tab, .view-tab, .view-tab > span, .tab-content, .day-tab-content, .ai-coach-avatar { transition:none; }

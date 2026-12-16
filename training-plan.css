@@ -16,6 +16,9 @@
 #plan .collapsible-card-head button{flex-shrink:0;white-space:nowrap;padding:10px 15px;min-width:62px}
 }
 :root{
+      --glass-spring:cubic-bezier(.2,.86,.24,1);
+      --dark-glass-surface:rgba(31,41,55,.88);
+      --glass-rim:inset 0 0 0 1px #ffffff90;
       --bg:#f6f8fb;
       --card:#ffffff;
       --text:#0f172a;
@@ -56,7 +59,17 @@ body{
       min-height:44px;
       font-weight:600;
     }
-button, :where([role="button"]:not(svg *)){
+@media (prefers-reduced-transparency:reduce), (prefers-contrast:more){
+      :root{--dark-glass-surface:#1f2937}
+    }
+a:where(.btn,.btn-outline){
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      text-decoration:none;
+      text-align:center;
+    }
+button, a:where(.btn,.btn-outline), :where([role="button"]:not(svg *)){
       box-sizing:border-box;
       font-family:inherit;
       -webkit-appearance:none;
@@ -66,7 +79,7 @@ button, :where([role="button"]:not(svg *)){
       touch-action:manipulation;
       cursor:pointer;
     }
-button:where(:not(.tab,.day-tab,.view-tab,.ai-coach-avatar)), :where([role="button"]:not(svg *)){
+button:where(:not(.tab,.day-tab,.view-tab,.ai-coach-avatar)), a:where(.btn,.btn-outline), :where([role="button"]:not(svg *)){
       --surface:rgba(255,255,255,.82);
       --rim:var(--glass-rim);
       --depth:0 2px 5px #172e480d,0 4px 10px #172e4808;

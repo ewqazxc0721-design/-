@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.16-health-shortcut";
+    const APP_VERSION = "v2026.12.16-health-controls";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -8964,32 +8964,12 @@
       }
     }
 
-    function setCollapsibleCardState(btn, body, collapsed){
-      if(body) body.classList.toggle("collapsed", collapsed);
-      if(btn){
-        btn.textContent = collapsed ? "展开" : "收起";
-        btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
-      }
-    }
-
-    function bindDefaultCollapsedCard(btnId, bodyId){
-      const btn = $(btnId);
-      const body = $(bodyId);
-      if(!btn || !body) return;
-      setCollapsibleCardState(btn, body, true);
-      btn.onclick = () => {
-        const collapsed = !body.classList.contains("collapsed");
-        setCollapsibleCardState(btn, body, collapsed);
-        if(!collapsed && bodyId === "exerciseLibraryBody") renderExerciseLibrary();
-        if(!collapsed && bodyId === "planTemplateBody") window.PlanEditor?.refresh();
-      };
-    }
-
     function bindDefaultCollapsedCards(){
-      bindDefaultCollapsedCard("exerciseLibraryCollapseBtn", "exerciseLibraryBody");
-
-      bindDefaultCollapsedCard("planTemplateCollapseBtn", "planTemplateBody");
+      bindDefaultCollapsedCard("exerciseLibraryCollapseBtn", "exerciseLibraryBody", renderExerciseLibrary);
+      bindDefaultCollapsedCard("planTemplateCollapseBtn", "planTemplateBody", () => window.PlanEditor?.refresh());
       bindDefaultCollapsedCard("cloudSyncCollapseBtn", "cloudSyncBody");
+      bindDefaultCollapsedCard("healthCollapseBtn", "healthBody", () => window.AppleHealth?.refresh(true));
+      bindDefaultCollapsedCard("healthManualBtn", "healthManualBody");
     }
 
     function updateAiPetVisibility(){
@@ -9037,25 +9017,24 @@
       }, Math.max(1500, durationMs || settings.bubbleDurationMs || 4000));
     }
 
+    function setSettingsToggle(id, label, enabled){
+      const btn = $(id);
+      if(!btn) return;
+      btn.textContent = `${label}：${enabled ? "开启" : "关闭"}`;
+      btn.classList.toggle("btn", enabled);
+      btn.classList.toggle("btn-outline", !enabled);
+      btn.setAttribute("aria-pressed", String(enabled));
+    }
+
     function updateAiSettingsUi(){
       const settings = getAiSettings();
       updateAiSettingsCollapseUi();
-      const setBtn = (id, label, enabled) => {
-        const btn = $(id);
-        if(!btn) return;
-        btn.textContent = `${label}：${enabled ? "开启" : "关闭"}`;
-        btn.className = enabled ? "btn" : "btn-outline";
-      };
-      setBtn("aiEnabledBtn", "AI 教练", settings.enabled);
-      setBtn("aiPetEnabledBtn", "桌宠反馈", settings.deskPetEnabled);
-      setBtn("aiBubbleEnabledBtn", "聊天气泡", settings.bubbleEnabled);
-      setBtn("aiQuietModeBtn", "安静模式", settings.quietMode);
-      setBtn("aiAutoTrainingCaptureBtn", "训练自动记录", settings.autoTrainingCapture);
-      const syncBtn = $("aiSyncKeyBtn");
-      if(syncBtn){
-        syncBtn.textContent = `同步key：${settings.syncApiKeyToCloud ? "开启" : "关闭"}`;
-        syncBtn.className = settings.syncApiKeyToCloud ? "btn" : "btn-outline";
-      }
+      setSettingsToggle("aiEnabledBtn", "AI 教练", settings.enabled);
+      setSettingsToggle("aiPetEnabledBtn", "桌宠反馈", settings.deskPetEnabled);
+      setSettingsToggle("aiBubbleEnabledBtn", "聊天气泡", settings.bubbleEnabled);
+      setSettingsToggle("aiQuietModeBtn", "安静模式", settings.quietMode);
+      setSettingsToggle("aiAutoTrainingCaptureBtn", "训练自动记录", settings.autoTrainingCapture);
+      setSettingsToggle("aiSyncKeyBtn", "同步key", settings.syncApiKeyToCloud);
       const fields = {
         aiApiMode: settings.apiMode,
         aiApiBaseUrl: settings.apiBaseUrl,
@@ -10588,12 +10567,7 @@
     }
 
     function updateAutoSyncUi(){
-      const btn = $("cloudAutoSyncBtn");
-      if(btn){
-        const on = isAutoSyncEnabled();
-        btn.textContent = `自动同步：${on ? "开启" : "关闭"}`;
-        btn.className = on ? "btn" : "btn-outline";
-      }
+      setSettingsToggle("cloudAutoSyncBtn", "自动同步", isAutoSyncEnabled());
       const hint = $("cloudAutoSyncHint");
       if(hint){
         hint.textContent = isAutoSyncEnabled()

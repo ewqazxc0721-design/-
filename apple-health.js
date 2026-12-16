@@ -17,16 +17,17 @@
   let owner=null, revision=0, lastRead=0, pending=null, busy=false, token="", paired=false;
   let day="", visibleMonth="";
   function status(ready=false){
-    el("healthAI").checked=allowed(owner);
+    setSettingsToggle("healthAI","AI 教练读取健康数据",allowed(owner));
     el("healthAI").disabled=!owner||(!ready&&!allowed(owner));
     el("healthPair").disabled=!ready||busy;
     el("healthPair").textContent=paired?"重新生成令牌":"生成上传令牌";
-    el("healthRevoke").hidden=!paired;
+    el("healthAdvanced").hidden=!paired;
+    if(!paired)setCollapsibleCardState(el("healthManualBtn"),el("healthManualBody"),true);
     el("healthRevoke").disabled=busy;
     el("healthKeys").hidden=!paired;
-    el("healthBadge").textContent=paired?"已配对":"快捷指令同步";
+    el("healthBadge").textContent=paired?"已配对 · ":"";
     el("healthConfig").hidden=el("healthToken").hidden=el("healthHide").hidden=!token;
-    el("healthKeyNotice").textContent=token?"导入时粘贴整段配置。含个人上传令牌，离开页面前请复制，勿分享。":"令牌已隐藏。需要重新导入且未保存配置时，请重新生成令牌并更新旧指令。";
+    el("healthKeyNotice").textContent=token?"配置含个人令牌，请在离开页面前复制，勿分享。":"令牌已隐藏。如需重新导入且未保存配置，请重新生成令牌。";
   }
   function showDay(key){
     day=key;
@@ -129,7 +130,7 @@
       if(epoch!==revision)return;
       if(error)throw error;
       paired=data.paired;token=data.token||"";
-      message(paired?"已生成，请复制下方配置到快捷指令。":"已撤销上传令牌，已同步的数据仍可查看。");
+      message(paired?"等待快捷指令上传数据。":"已撤销上传令牌，已同步的数据仍可查看。");
     }catch{
       if(epoch===revision)message("操作未确认，请刷新后重试。");
     }finally{busy=false;status(!!owner)}
@@ -167,13 +168,13 @@
     if(task==="trend_analysis")result.mean90Days=Object.fromEntries(Object.entries(averages).map(([k,v])=>[k,{mean:+(v.sum/v.days).toFixed(2),days:v.days}]));
     return result;
   }
-  el("healthSettings").addEventListener("toggle",e=>{if(e.target.open)refresh(true)});
   el("healthPair").onclick=()=>change("rotate");
   el("healthRevoke").onclick=()=>change("revoke");
-  el("healthAI").onchange=e=>{
+  el("healthAI").onclick=()=>{
     if(!owner)return;
-    if(e.target.checked)localStorage.setItem(consentKey(owner),"1");
-    else localStorage.removeItem(consentKey(owner));
+    if(allowed(owner))localStorage.removeItem(consentKey(owner));
+    else localStorage.setItem(consentKey(owner),"1");
+    setSettingsToggle("healthAI","AI 教练读取健康数据",allowed(owner));
   };
   el("healthPull").onclick=()=>refresh(true);
   const uploadUrl=SUPABASE_URL+"/rest/v1/rpc/health_ingest";
@@ -184,7 +185,8 @@
   el("healthApi").onclick=()=>copyText(SUPABASE_PUBLISHABLE_KEY);
   el("healthToken").onclick=()=>{if(token)copyText(token,"上传令牌已复制，请仅粘贴到快捷指令的 x-health-token 请求头。")};
   el("healthHide").onclick=()=>{token="";status(!!owner)};
-  const watch=()=>document.visibilityState==="visible"&&(el("history").classList.contains("active")||el("healthSettings").open);
+  const watch=()=>document.visibilityState==="visible"&&(el("history").classList.contains("active")||
+    (el("tools").classList.contains("active")&&!el("healthBody").classList.contains("collapsed")));
   document.addEventListener("visibilitychange",()=>{if(watch())refresh(true)});
   window.addEventListener("pagehide",()=>{token="";status(!!owner)});
   window.addEventListener("pageshow",e=>{if(e.persisted)refresh(true)});

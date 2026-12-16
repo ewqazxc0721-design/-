@@ -320,15 +320,15 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
           <button class="btn-outline collapsible-toggle-btn" id="cloudSyncCollapseBtn" type="button" aria-expanded="false" aria-controls="cloudSyncBody">展开</button>
         </div>
         <div id="cloudSyncBody" class="collapsible-card-body collapsed">
-          <div class="tool-row" style="margin-top:12px;">
+          <div class="tool-row">
             <button class="btn" id="cloudLoginBtn">使用 GitHub 登录</button>
             <button class="btn-outline" id="cloudLogoutBtn">退出登录</button>
           </div>
-          <div class="tool-row" style="margin-top:12px;">
+          <div class="tool-row">
             <button class="btn" id="cloudSyncBtn">立即同步到云端</button>
             <button class="btn-outline" id="cloudRestoreBtn">从云端恢复到本机</button>
           </div>
-          <div class="tool-row" style="margin-top:12px;">
+          <div class="tool-row">
             <button class="btn-outline" id="cloudAutoSyncBtn">自动同步：关闭</button>
             <button class="btn-outline" id="aiSyncKeyBtn" type="button">同步key：开启</button>
           </div>
@@ -339,32 +339,45 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
         </div>
       </div>
 
-      <details class="card" id="healthSettings">
-        <summary><strong>苹果健康</strong><span id="healthBadge">快捷指令同步</span></summary>
-        <a href="./TrainingHealth.shortcut" download="训练健康同步.shortcut">下载 iPhone 快捷指令 · 13 项指标 ↓</a>
-        <p class="help" id="healthStatus" role="status">使用上方云同步的 GitHub 账号连接。</p>
-        <div class="tool-row">
-          <button type="button" class="btn" id="healthPair" disabled>生成上传令牌</button>
-          <button type="button" class="btn-outline" id="healthPull">刷新数据</button>
+      <div class="card" id="healthSettings">
+        <div class="collapsible-card-head">
+          <h2>苹果健康</h2>
+          <button class="btn-outline collapsible-toggle-btn" id="healthCollapseBtn" type="button" aria-expanded="false" aria-controls="healthBody">展开</button>
         </div>
-        <div class="softbox" id="healthKeys" hidden>
-          <strong>导入「训练健康同步」</strong>
-          <button type="button" class="btn full" id="healthConfig" hidden>复制快捷指令配置</button>
-          <p class="help" id="healthKeyNotice"></p>
-          <button type="button" class="btn-outline full" id="healthHide" hidden>已保存，隐藏令牌</button>
-          <details>
-          <summary>手动配置参数</summary>
-          <p class="help">仅自建指令需要逐项复制。方法选 POST，请求体选 JSON。</p>
-          <button type="button" class="btn-outline full" id="healthUrl">复制 URL</button>
-          <button type="button" class="btn-outline full" id="healthApi">复制请求头 apikey 的值</button>
-          <button type="button" class="btn full" id="healthToken" hidden>复制请求头 x-health-token 的值</button>
-          </details>
+        <div id="healthBody" class="collapsible-card-body collapsed">
+          <div class="tool-row">
+            <a class="btn" href="./TrainingHealth.shortcut" download="训练健康同步.shortcut">下载快捷指令</a>
+            <a class="btn-outline" href="./apple-health.html" target="_blank" rel="noopener">设置教程</a>
+          </div>
+          <div class="tool-row">
+            <button type="button" class="btn-outline" id="healthPair" disabled>生成上传令牌</button>
+            <button type="button" class="btn-outline" id="healthPull">刷新数据</button>
+          </div>
+          <div class="help" role="status"><span id="healthBadge"></span><span id="healthStatus">请先在上方「云同步」中登录。</span></div>
+          <div id="healthKeys" hidden>
+            <button type="button" class="btn full" id="healthConfig" hidden>复制快捷指令配置</button>
+            <div class="help" id="healthKeyNotice"></div>
+            <button type="button" class="btn-outline full" id="healthHide" hidden>已保存，隐藏令牌</button>
+          </div>
+          <button type="button" class="btn-outline full" id="healthAI" aria-pressed="false" aria-describedby="healthAIHint" disabled>AI 教练读取健康数据：关闭</button>
+          <div class="help" id="healthAIHint">开启后，聊天、复盘和调整计划会向 AI 服务发送近 7 天的每日数值。趋势分析还会发送近 90 天均值。关闭后停止附加，已有聊天记录保留。</div>
+          <div class="ai-settings-subsection" id="healthAdvanced" hidden>
+            <div class="collapsible-card-head">
+              <h3>手动配置参数</h3>
+              <button class="btn-outline collapsible-toggle-btn" id="healthManualBtn" type="button" aria-expanded="false" aria-controls="healthManualBody">展开</button>
+            </div>
+            <div id="healthManualBody" class="collapsible-card-body collapsed">
+              <div class="help">仅自建快捷指令需要逐项复制。方法选 POST，请求体选 JSON。</div>
+              <div class="tool-row">
+                <button type="button" class="btn-outline" id="healthUrl">复制 URL</button>
+                <button type="button" class="btn-outline" id="healthApi">复制 apikey</button>
+              </div>
+              <button type="button" class="btn-outline full" id="healthToken" hidden>复制 x-health-token</button>
+            </div>
+            <button type="button" class="btn-danger full" id="healthRevoke">撤销上传令牌</button>
+          </div>
         </div>
-        <a href="./apple-health.html" target="_blank" rel="noopener">查看 iPhone 设置步骤和字段表 ↗</a>
-        <label class="health-consent"><input type="checkbox" id="healthAI" disabled>允许 AI 教练使用苹果健康数据</label>
-        <div class="help">默认关闭。开启后，聊天、复盘和调整计划会将近 7 天的每日数值发给已配置的 AI 服务。趋势分析还会附上近 90 天均值。关闭后停止附加，已有聊天记录保留。</div>
-        <button type="button" class="btn-outline full" id="healthRevoke" hidden>撤销上传令牌</button>
-      </details>
+      </div>
       <div class="card">
         <h2>网页背景</h2>
         <div class="tool-row" style="margin-top:12px;">
