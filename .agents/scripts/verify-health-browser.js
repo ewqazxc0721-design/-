@@ -2,7 +2,20 @@
 // Local, synthetic accounts only. All external services are intercepted.
 const {chromium,webkit,devices}=require("playwright");
 const assert=require("node:assert/strict");
+const fs=require("node:fs/promises");
 const base="http://127.0.0.1:8765/";
+async function checkDownloads(page){
+  for(const extension of ["zip","shortcut"]){
+    const filename="TrainingHealth."+extension;
+    const link=page.locator('a[download="'+filename+'"]');
+    assert.equal(await link.getAttribute("href"),"./"+filename);
+    const [download]=await Promise.all([page.waitForEvent("download"),link.click()]);
+    assert.equal(download.suggestedFilename(),filename);
+    const bytes=await fs.readFile(await download.path());
+    assert.ok(bytes.equals(await fs.readFile(filename)),filename+" bytes differ");
+    assert.equal(bytes.subarray(0,4).toString(),extension==="zip"?"PK\x03\x04":"AEA1");
+  }
+}
 async function verify(browser){
   const page=await browser.newPage({...devices["iPhone 13"],deviceScaleFactor:1,serviceWorkers:"block"});
   page.setDefaultTimeout(6000);
@@ -72,14 +85,15 @@ async function verify(browser){
   await page.waitForSelector("#healthPair:enabled");
   await verifyToggle(false);
   const primary=await appearance("#cloudLoginBtn"),secondary=await appearance("#cloudLogoutBtn");
-  assert.deepEqual(await appearance("#healthBody a[download]"),primary);
+  assert.deepEqual(await appearance("#healthBody a.btn[download]"),primary);
+  assert.deepEqual(await appearance("#healthBody a.btn-outline[download]"),secondary);
   assert.deepEqual(await appearance("#healthBody a[target]"),secondary);
   await page.click("#cloudSyncCollapseBtn");
   const geometry=selector=>page.locator(selector).evaluate(el=>{
     const {x,width,height}=el.getBoundingClientRect();
     return [x,width,height,getComputedStyle(el.parentElement).marginTop];
   });
-  assert.deepEqual(await geometry("#healthBody a[download]"),await geometry("#cloudLoginBtn"));
+  assert.deepEqual(await geometry("#healthBody a.btn[download]"),await geometry("#cloudLoginBtn"));
   assert.deepEqual(await geometry("#healthPull"),await geometry("#cloudRestoreBtn"));
   await page.click("#cloudSyncCollapseBtn");
   await page.click("#healthCollapseBtn");
@@ -91,8 +105,7 @@ async function verify(browser){
   assert.equal(config.token,"synthetic-private-token");
   assert.match(config.url,/^https:\/\/bzzbdchqrvwdaenydoqm\.supabase\.co\/rest\/v1\/rpc\/health_ingest$/);
   assert.match(config.apikey,/^sb_publishable_/);
-  const download=await page.locator("#healthSettings a[download]").getAttribute("href");
-  assert.equal((await (await page.request.get(new URL(download,base).href)).body()).subarray(0,4).toString(),"AEA1");
+  await checkDownloads(page);
   await page.click("#healthManualBtn");
   for(const width of [320,375,390,430,768]){
     await page.setViewportSize({width,height:844});
@@ -150,7 +163,8 @@ async function verify(browser){
   assert.equal(await logs(),before);
   assert.deepEqual(errors,[]);
   await page.goto(base+"apple-health.html");
-  assert.deepEqual(await appearance("a[download]"),primary);
+  assert.deepEqual(await appearance("a.btn[download]"),primary);
+  await checkDownloads(page);
   assert.deepEqual(await appearance("#setupBtn"),await appearance("#manualBtn"));
   await page.click("#setupBtn");
   await page.click("#copy");

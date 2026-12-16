@@ -346,9 +346,11 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
         </div>
         <div id="healthBody" class="collapsible-card-body collapsed">
           <div class="tool-row">
-            <a class="btn" href="./TrainingHealth.shortcut" download="训练健康同步.shortcut">下载快捷指令</a>
+            <a class="btn" href="./TrainingHealth.zip" download="TrainingHealth.zip">下载 ZIP</a>
             <a class="btn-outline" href="./apple-health.html" target="_blank" rel="noopener">设置教程</a>
           </div>
+          <div class="help">在「文件」里轻点 ZIP 解压，再打开里面的 TrainingHealth.shortcut 添加快捷指令。</div>
+          <a class="btn-outline full" href="./TrainingHealth.shortcut" download="TrainingHealth.shortcut">直接下载 .shortcut</a>
           <div class="tool-row">
             <button type="button" class="btn-outline" id="healthPair" disabled>生成上传令牌</button>
             <button type="button" class="btn-outline" id="healthPull">刷新数据</button>

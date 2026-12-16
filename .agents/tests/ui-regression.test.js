@@ -319,6 +319,28 @@ test("weekly record page exposes the AI weekly summary draft and refresh control
   assert.match(html, /基于训练日历/);
 });
 
+test("offline page fallback never supplies HTML for Apple Health downloads", async () => {
+  const origin = "https://test.invalid";
+  const listeners = {};
+  const self = {
+    location: { origin, href: origin + "/-/sw.js" },
+    addEventListener(type, callback) { listeners[type] = callback; }
+  };
+  const caches = { match: async key => key === "./index.html" ? "<html>" : undefined };
+  const fetch = async () => { throw Error("offline"); };
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, "sw.js"), "utf8"), { self, URL, caches, fetch });
+  function navigate(file) {
+    let result;
+    const request = { method: "GET", mode: "navigate", url: origin + "/-/" + file };
+    listeners.fetch({ request, respondWith(promise) { result = promise; } });
+    return result;
+  }
+  assert.equal(await navigate(""), "<html>");
+  for (const file of ["TrainingHealth.shortcut", "TrainingHealth.zip?v=1"]) {
+    assert.equal(await navigate(file), undefined);
+  }
+});
+
 test("PWA manifest and exercise library assets referenced by the page exist", () => {
   const html = readPageWithAssets();
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");

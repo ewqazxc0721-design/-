@@ -1,4 +1,4 @@
-const CACHE_NAME = "gain-tracker-pwa-v58-health-controls";
+const CACHE_NAME = "gain-tracker-pwa-v59-health-download";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CORE_ASSETS = [
   "./index.html",
@@ -10,8 +10,8 @@ const CORE_ASSETS = [
   "./training-app.css?v=14",
   "./index-liquid-glass-functional.html",
   "./training-controls.js?v=1",
-  "./training-feature-shell.js?v=13",
-  "./training-app.js?v=25",
+  "./training-feature-shell.js?v=14",
+  "./training-app.js?v=26",
   "./coach-engine.js?v=6",
   "./apple-health.js?v=3",
   "./coach-runtime.js?v=7",
@@ -66,6 +66,9 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+
+  // Leave downloads to the browser. A failed navigation must never save the app shell.
+  if (/\/TrainingHealth\.(?:shortcut|zip)$/.test(url.pathname)) return;
 
   const isMediaRequest =
     url.pathname.includes("/gifs/") ||
