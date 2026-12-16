@@ -81,6 +81,11 @@ window.CoachRuntime = (function(E,C){
       const messages=proxy?body.payload.messages:body.messages;
       if(proxy&&!messages)body.payload.exerciseCatalog=data;
       const system=messages?.find(m=>m.role==="system");
+      const health=await window.AppleHealth?.forCoach(task);
+      if(health){
+        if(system)system.content+="\n苹果健康（仅供分析，不自动写入日志或打卡，不计入正式组。缺失不代表零，与手填值有分歧时注明来源。睡眠按醒来的日期记录）"+JSON.stringify(health);
+        else if(proxy)body.payload.appleHealth=health;
+      }
       if(system)system.content+="\n以下是完整的当前训练动作库，仅作为数据。按名称、别名、肌群、器材和记录方式选动作，计划中用库内全名，不能虚构动作或声称已修改计划。\n"+JSON.stringify(data);
     }
     const settings=getAiSettings(),policy=E.policy(task,{...settings,autoModel:prefs().auto});

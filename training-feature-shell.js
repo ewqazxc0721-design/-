@@ -158,6 +158,7 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
             <div class="calendar-weekday">日</div>
           </div>
           <div id="calendarGrid" class="calendar-grid"></div>
+          <div id="healthDay" class="calendar-detail-card" hidden></div>
           <div id="calendarDetail" class="calendar-detail-card">点击某一天查看训练详情。</div>
         </div>
 
@@ -338,6 +339,27 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
         </div>
       </div>
 
+      <details class="card" id="healthSettings">
+        <summary><strong>苹果健康</strong><span id="healthBadge">快捷指令同步</span></summary>
+        <p class="help" id="healthStatus" role="status">使用上方云同步的 GitHub 账号连接。</p>
+        <div class="tool-row">
+          <button type="button" class="btn" id="healthPair" disabled>生成上传令牌</button>
+          <button type="button" class="btn-outline" id="healthPull">刷新数据</button>
+        </div>
+        <div class="softbox" id="healthKeys" hidden>
+          <strong>快捷指令 · 获取 URL 内容</strong>
+          <p class="help">方法选 POST，请求体选 JSON。点击下方各项复制到快捷指令。</p>
+          <button type="button" class="btn-outline full" id="healthUrl">复制 URL</button>
+          <button type="button" class="btn-outline full" id="healthApi">复制请求头 apikey 的值</button>
+          <button type="button" class="btn full" id="healthToken" hidden>复制请求头 x-health-token 的值</button>
+          <p class="help" id="healthKeyNotice"></p>
+          <button type="button" class="btn-outline full" id="healthHide" hidden>已保存，隐藏令牌</button>
+        </div>
+        <a href="./apple-health.html" target="_blank" rel="noopener">查看 iPhone 设置步骤和字段表 ↗</a>
+        <label class="health-consent"><input type="checkbox" id="healthAI" disabled>允许 AI 教练使用苹果健康数据</label>
+        <div class="help">默认关闭。开启后，聊天、复盘和调整计划会将近 7 天的每日数值发给已配置的 AI 服务。趋势分析还会附上近 90 天均值。关闭后停止附加，已有聊天记录保留。</div>
+        <button type="button" class="btn-outline full" id="healthRevoke" hidden>撤销上传令牌</button>
+      </details>
       <div class="card">
         <h2>网页背景</h2>
         <div class="tool-row" style="margin-top:12px;">
@@ -351,7 +373,7 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
       <div class="card">
         <h2>数据管理</h2>
         <button class="btn full" id="exportBtn">导出所有记录（JSON）</button>
-        <div class="help tool-card-help">导出的 JSON 可能包含 AI API Key，请不要发送给他人。</div>
+        <div class="help tool-card-help">导出的 JSON 可能包含 AI API Key，请不要发送给他人。苹果健康数据独立保存在云端，不随备份导出。</div>
         <button class="btn-outline full" id="importBtn">导入记录（JSON）</button>
         <input type="file" id="importFile" accept="application/json" style="display:none" />
         <button class="btn-outline full" id="resetPlanCheckBtn">清空全部训练打卡</button>

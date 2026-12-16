@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.15-coach-plan";
+    const APP_VERSION = "v2026.12.16-apple-health";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -176,7 +176,8 @@
     function bindSupabaseAuthStateListener(){
       if(supabaseAuthStateSubscribed || !sb?.auth?.onAuthStateChange) return;
       supabaseAuthStateSubscribed = true;
-      sb.auth.onAuthStateChange((event) => {
+      sb.auth.onAuthStateChange((event,session) => {
+        window.AppleHealth?.authChanged(session?.user?.id);
         refreshCloudUi().catch(() => {});
         if((event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "INITIAL_SESSION") && isAutoSyncEnabled()){
           resolveAutoSyncState("auth state change").catch((err) => {
@@ -13933,6 +13934,7 @@
       const year = calendarCursor.getFullYear();
       const month = calendarCursor.getMonth();
       monthLabel.textContent = formatMonthLabel(calendarCursor);
+      window.AppleHealth?.month(year,month);
 
       const firstDay = new Date(year, month, 1);
       const firstWeekday = (firstDay.getDay() + 6) % 7;
@@ -14050,6 +14052,7 @@
       if(!box) return;
       const logs = getDailyLogs();
       const log = logs[selectedCalendarDate];
+      window.AppleHealth?.showDay(selectedCalendarDate);
 
       if(!log){
         box.innerHTML = `
@@ -14547,6 +14550,7 @@
         panel.classList.toggle("active", panel === section);
       });
       if(name === "history") renderHistory();
+      if(name === "history" || name === "tools") window.AppleHealth?.refresh();
       if(name === "record") window.TrainingEnhancements?.refreshSession();
       if(name === "plan") dayDock?.sync();
       mainDock?.sync({ animate });

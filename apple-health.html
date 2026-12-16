@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>苹果健康同步指南 · 训练记录</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5fa;color:#19263b;font:16px/1.7 -apple-system,BlinkMacSystemFont,sans-serif}
+main{max-width:700px;margin:auto;padding:max(18px,env(safe-area-inset-top)) 14px 72px}
+article,details{background:white;border-radius:22px;padding:18px;margin:14px 0;box-shadow:0 3px 18px #20304e08}
+h1{font-size:26px;line-height:1.3;margin:14px 0 8px}h2,summary{font-size:18px;margin:0;font-weight:700}
+summary{cursor:pointer}ol,ul{padding-left:21px;margin-bottom:0}li+li{margin-top:10px}
+a{color:#235296}p{margin:8px 0}code{font-size:.9em;background:#edf2fa;border-radius:5px;padding:2px 4px;overflow-wrap:anywhere}
+button{border:0;background:#24344b;color:white;min-height:44px;border-radius:24px;padding:8px 18px;font:inherit}
+small{color:#50647c;font-size:14px}table{width:100%;font-size:14px;border-collapse:collapse;margin-top:10px}td,th{padding:6px 0;text-align:left;border-bottom:1px solid #e5eaf1}th{font-weight:600;color:#536681}
+</style>
+<main>
+<a href="./">‹ 返回训练记录</a>
+<h1>用快捷指令同步苹果健康</h1>
+<small>先用一个指标跑通，再增加其他数据。自动化运行时不必打开网站。</small>
+<article>
+<h2>1　连接你的账号</h2>
+<ol>
+<li>进入训练网站的「工具 → 云同步（Supabase）」，使用 GitHub 登录。健康同步独立运行，无需打开训练备份自动同步。</li>
+<li>展开「苹果健康」，点「生成上传令牌」。保持此页面打开，逐项复制 URL、apikey 和 x-health-token 的值。令牌只能上传，不能读取记录。不要分享带令牌的快捷指令。</li>
+<li>如果显示“云端尚未启用”，请看下方「站点首次配置」。已配对的账号无需重复生成。</li>
+</ol>
+</article>
+<article>
+<h2>2　创建「同步今日步数」</h2>
+<ol>
+<li>打开 iPhone「快捷指令」，点右上角 ＋，新建快捷指令，命名为「同步今日步数」。</li>
+<li>添加「查找健康样本」。类型选「步数」，开始日期选「是今天」，不要限制条数。若有手表和手机，建议先限定一个来源，避免重复计步。</li>
+<li>添加「获取健康样本的详细信息」，选择「值」。也可以点上一步的蓝色变量，选择「值」。添加「计算统计数据」，选「总和」，输入用刚才的值。先用「快速查看」确认输出是数字。</li>
+<li>对空结果加「如果」判断。没有样本时停止此快捷指令，避免把缺失值写成 0。</li>
+<li>添加「URL」，从网站复制 URL 粘贴。添加「获取 URL 内容」，展开选项，将方法改为 <code>POST</code>。</li>
+<li>在「头部」或「标头」里加两项，名称分别是 <code>apikey</code> 和 <code>x-health-token</code>，值分别粘贴网站上对应按钮复制的内容。无需填写 Authorization。</li>
+<li>请求体选 <b>JSON</b>，添加「数字」字段，键名为 <code>steps</code>。点值的位置，选择第 3 步的「总和」变量。只发数字，不带“步”或千位逗号。</li>
+<li>最后添加「快速查看」查看请求结果。解锁手机后运行一次，允许读取所选健康数据并允许连接项目域名。看到 <code>"ok":true</code> 后去网站「工具 → 苹果健康 → 刷新数据」，再看「历史 → 训练日志」对应日期。成功后移除所有「快速查看」，避免自动化等待操作。</li>
+</ol>
+</article>
+<article>
+<h2>3　设为自动运行</h2>
+<p>进入「快捷指令 → 自动化 → ＋ → 特定时间」，例如每天 22:30，选择「立即运行」，选取刚建的快捷指令。旧版系统可关闭「运行前询问」。</p>
+<p>再建一个「App → 健康 → 打开时」自动化作为补同步。也可在 Apple Watch 体能训练结束后触发，但需要另外配置训练指标。触发条件本身不会自动上传训练详情。</p>
+<p>手机锁屏时可能读不到数据。建议为昨天再复制一份指令，筛选“昨天”的样本并传入昨天的日期，次日解锁后补齐。每次发送整日最新值，同一天同一指标以后一次上传为准。</p>
+</article>
+<details open><summary>扩展指标与单位</summary>
+<p>复制步数指令，替换样本类型、计算方式和 JSON 字段名即可。也可以把多项数字放在同一个请求体里。缺失字段不会覆盖之前的值。</p>
+<table>
+<tr><th>JSON 键名</th><th>样本和计算方式</th></tr>
+<tr><td><code>steps</code></td><td>步数总和，整数</td></tr>
+<tr><td><code>weight_kg</code></td><td>当天最新体重，千克</td></tr>
+<tr><td><code>body_fat_pct</code></td><td>最新体脂率，百分数，如 18.2</td></tr>
+<tr><td><code>sleep_min</code></td><td>实际睡眠总分钟</td></tr>
+<tr><td><code>deep_min</code></td><td>深度睡眠分钟</td></tr>
+<tr><td><code>rest_bpm</code></td><td>静息心率，次/分</td></tr>
+<tr><td><code>hrv_ms</code></td><td>心率变异性平均值，毫秒</td></tr>
+<tr><td><code>active_kcal</code></td><td>活动能量总和，千卡</td></tr>
+<tr><td><code>rest_kcal</code></td><td>静息能量总和，千卡</td></tr>
+<tr><td><code>exercise_min</code></td><td>Apple 锻炼时间总分钟</td></tr>
+<tr><td><code>workout_min</code></td><td>当天训练总分钟</td></tr>
+<tr><td><code>workout_kcal</code></td><td>当天训练总千卡</td></tr>
+<tr><td><code>workout_bpm</code></td><td>训练期间平均心率，次/分</td></tr>
+</table>
+<p>以设备实际可选的健康样本为准。对最新值按开始日期从新到旧排序，限制 1 条。体脂率若为小数比例，先乘 100。训练心率只使用训练时间内的样本。多来源相加可能与健康 App 的去重结果不同。</p>
+<p>可选文本字段 <code>day</code> 用「格式化日期 → 自定 → yyyy-MM-dd」。省略时按北京时间当天，补传往日或在其他时区使用时请明确指定日期。最早可传 366 天前的数据。</p>
+</details>
+<details><summary>跨午夜睡眠怎么同步</summary>
+<ol>
+<li>以醒来日期作为 <code>day</code>。查找最近两天的睡眠样本，仅保留睡着、核心、深度和快速动眼睡眠，排除卧床和清醒。</li>
+<li>选择「重复每一项」，将每条的开始和结束日期分别「格式化日期」为 <code>yyyy-MM-dd HH:mm</code>。在「文本」中用英文竖线连接两个变量，如 <code>2026-12-15 23:30|2026-12-16 07:10</code>。</li>
+<li>用「合并文本」将重复结果按新行连接。传入 JSON 文本字段 <code>sleep_ranges</code>。服务器只统计前日 18 点到当日 18 点，合并重复、重叠时段，只保存总分钟数。</li>
+<li>如果已有准确的实际睡眠分钟，可直接传 <code>sleep_min</code>，二选一。白天补觉后重新上传当天全部片段。</li>
+</ol>
+</details>
+<details><summary>历史、AI 教练和隐私</summary>
+<p>历史日历的红点表示当天有健康数据。即使没有训练日志也能查看。健康数据独立保存，不自动完成计划，不覆盖手填值。训练备份和删除训练日志均不影响这些数据。</p>
+<p>要让教练分析，请在「工具 → 苹果健康」启用 AI 授权，再问“结合我最近一周的睡眠和训练，今天的计划怎么调整？”授权只对本机当前账号生效。已有聊天内容可能随上下文继续发送。</p>
+<p>撤销令牌会停止该令牌上传。重新生成时要替换所有相关快捷指令的请求头。令牌仅在生成后临时可复制，保存后请点「已保存，隐藏令牌」。</p>
+</details>
+<details id="setup"><summary>排查错误与站点首次配置</summary>
+<p>401 或 403 请检查两个请求头及令牌是否已重置。找不到函数请核对字段拼写、大小写和接口是否启用。数值错误请检查是否带了单位。不要将 API Key、GitHub 密码或管理员密钥填入上传令牌。</p>
+<p>仅项目管理员首次操作。把 <a href="./supabase-health.sql">数据库脚本</a> 全文复制到现有项目的 <a href="https://supabase.com/dashboard/project/bzzbdchqrvwdaenydoqm/sql/new">SQL Editor</a>，执行后回网站点「刷新数据」。此脚本不会修改训练备份表。</p>
+<button id="copy" type="button" disabled>复制数据库脚本</button>
+<span id="copyStatus" role="status"></span>
+<details><summary>审阅 SQL 全文</summary><pre id="sqlPreview" style="overflow:auto;max-height:55vh;white-space:pre-wrap;overflow-wrap:anywhere"></pre></details>
+</details>
+</main>
+<script>
+const setup=document.getElementById("setup"),btn=document.getElementById("copy"),result=document.getElementById("copyStatus");
+if(location.hash==="#setup")setup.open=true;
+setup.ontoggle=async()=>{
+  if(!setup.open||!btn.disabled)return;
+  try{
+    const resp=await fetch("./supabase-health.sql");
+    const sql=await resp.text();
+    if(!resp.ok||!sql.includes("create or replace function public.health_ingest("))throw Error();
+    document.getElementById("sqlPreview").textContent=sql;
+    btn.disabled=false;
+    btn.onclick=async()=>{
+      try{await navigator.clipboard.writeText(sql);result.textContent="已复制，请在 SQL Editor 审阅后运行。"}
+      catch{result.textContent="请打开上方数据库脚本，手动复制全文。"}
+    };
+  }catch{result.textContent="请联网后打开上方数据库脚本。"}
+};
+</script>
+</html>
