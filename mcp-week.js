@@ -1,6 +1,5 @@
 // Shared by the Pages companion and the offline tests.
 (function(root){
-  const metrics=['weight_kg','sleep_min','deep_min','rest_bpm','hrv_ms','steps','active_kcal','rest_kcal','workout_min','workout_kcal','workout_bpm'];
   const list=x=>Array.isArray(x)?x:[];
   function calendar(now){
     const today=new Date(+now+28800000).toISOString().slice(0,10);
@@ -8,7 +7,7 @@
     const dates=Array.from({length:7},(_,i)=>new Date(base+(i-offset)*86400000).toISOString().slice(0,10));
     return {today,start:dates[0],end:dates[6],dates};
   }
-  async function week(row,health,library,now=new Date()){
+  async function week(row,library,now=new Date()){
     const {today,start,end,dates}=calendar(now), f=row.form_json||{};
     const logs=row.daily_logs_json??f.__dailyLogs??{},checks=row.plan_checks_json??f.__planChecks??{};
     const template=normalizePlanTemplate(row.plan_template_json?.days||row.plan_template_json?.modules?row.plan_template_json:f.__planTemplate);
@@ -32,12 +31,8 @@
       return {date,index,focus:day.focus,items:day.items,temporary:!!active,checked,actual,
         completedItems:list(log.completedItems).filter(s=>typeof s==='string'),editable:!locked};
     });
-    const appleHealth=health===null?null:health.filter(r=>dates.includes(r.day)&&r.day<=today).map(r=>({
-      date:r.day,uploadedAt:r.updated_at,metrics:Object.fromEntries(metrics.filter(m=>Number.isFinite(r.metrics?.[m])).map(m=>[m,r.metrics[m]]))
-    })).filter(r=>Object.keys(r.metrics).length);
-    return {start,end,today,revision,cloudUpdatedAt:f.__updatedAt||row.updated_at,days,appleHealth,
-      healthMissing:dates.filter(d=>d<=today&&!appleHealth?.some(r=>r.date===d)),
-      note:'actual 每行是一个有效组或一条历史汇总。空值未记录，checked 和 completedItems 不重复累加。健康数据为独立来源，不叠加训练时长。'};
+    return {start,end,today,revision,cloudUpdatedAt:f.__updatedAt||row.updated_at,days,
+      note:'actual 每行是一个有效组或一条历史汇总。空值未记录，checked 和 completedItems 不重复累加。苹果健康请由 AI 单独调用 Health 插件。'};
   }
   function change(row,w,args,now=new Date()){
     const {date,revision,items,focus,preview}=args;

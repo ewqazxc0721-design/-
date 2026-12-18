@@ -4,7 +4,7 @@
   const $=id=>document.getElementById(id);
   const status=s=>$('status').textContent=s;
   const fail=msg=>{throw Error(msg)};
-  const {calendar,week,change}=TrainingWeek;
+  const {week,change}=TrainingWeek;
   const client=supabase.createClient("https://bzzbdchqrvwdaenydoqm.supabase.co","sb_publishable_NshT086od8vjfXFIhGvrkw_DgqzzXAL",{auth:{detectSessionInUrl:false}});
   const owner=async()=>(await client.auth.getSession()).data?.session?.user?.id;
   const uid=await owner();
@@ -28,7 +28,7 @@
   $('off').hidden=!saved;
   $('off').onclick=()=>{stopped=true;localStorage.removeItem(bucket);location.reload()};
   const post=async data=>{
-    const r=await fetch('http://127.0.0.1:18379/week',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(data),cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(5000)});
+    const r=await fetch('http://127.0.0.1:18379/training-v2',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(data),cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(5000)});
     return r.json();
   };
   const authorised=async device=>!stopped&&get()?.device===device&&get()?.pub===pub&&(await owner())===uid;
@@ -40,19 +40,26 @@
   let library;
   async function run(job,device){
     if(!await authorised(device))fail('请重新配对或登录');
-    const {start,today}=calendar(new Date());
-    const [row,health]=await Promise.all([read(),client.from('health_daily').select('day,metrics,updated_at').eq('user_id',uid).gte('day',start).lte('day',today).order('day')]);
+    const row=await read();
     if(!library)library=(await (await fetch('训练动作库/actions.json')).json()).actions;
-    const w=await week(row,health.error?null:health.data,[...library,...(Array.isArray(row.form_json.__customExerciseLibrary)?row.form_json.__customExerciseLibrary:[])]);
+    const actions=[...library,...(Array.isArray(row.form_json.__customExerciseLibrary)?row.form_json.__customExerciseLibrary:[])];
+    const w=await week(row,actions);
     if(!await authorised(device))fail('登录状态已变化');
     const meta=JSON.parse(localStorage.getItem('gain-local-state-meta')||'{}');
-    w.localNewer=Date.parse(meta.updated_at)>Date.parse(w.cloudUpdatedAt);
-    $('summary').textContent=w.start+' 至 '+w.end+'\n有实际记录 '+w.days.filter(d=>d.actual.length).length+' 天 · 苹果健康 '+(w.appleHealth?w.appleHealth.length+' 天':'读取失败')+(w.localNewer?'\n本机数据较新，请先同步。':'');
+    // Calendar navigation and UI changes also advance the app-wide timestamp.
+    // Compare the training content before recommending an upload.
+    const newer=Date.parse(meta.updated_at)>Date.parse(w.cloudUpdatedAt);
+    const local=await week({form_json:{__tempDailyPlanOverrides:getTempDailyPlanOverrides(),__trainingSession:getTrainingSession()},
+      plan_template_json:getPlanTemplate(),daily_logs_json:getDailyLogs(),plan_checks_json:getPlanChecks()},actions);
+    w.localDifferences=w.days.filter((d,i)=>JSON.stringify(d)!==JSON.stringify(local.days[i])).map(d=>d.date);
+    w.localNewer=newer&&w.localDifferences.length>0;
+    $('summary').textContent=w.start+' 至 '+w.end+'\n有实际训练记录 '+w.days.filter(d=>d.actual.length).length+' 天'+
+      (w.localNewer?'\n本机训练数据有差异，请先核对同步。':w.localDifferences.length?'\n训练页和云端有差异，请检查同步。':'\n本机与云端的本周训练数据一致。');
     if(job.action==='week')return w;
     if(job.action!=='edit')fail('工具不可用');
     const {updated,result}=change(row,w,job.args);
+    if(w.localNewer&&w.localDifferences.includes(result.date))fail('浏览器中该日的训练内容有变化，请先核对同步');
     if(result.preview)return result;
-    if(w.localNewer)fail('浏览器存在更新的内容，请先同步');
     if(!row.form_json.__updatedAt||!Number.isFinite(Date.parse(w.cloudUpdatedAt))||Date.parse(w.cloudUpdatedAt)>=Date.now())fail('无法确认云端版本，请先同步');
     let query=client.from('app_state').update(updated).eq('user_id',uid).eq('form_json->>__updatedAt',row.form_json.__updatedAt);
     if(row.updated_at)query=query.eq('updated_at',row.updated_at);
