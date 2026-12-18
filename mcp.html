@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>本机连接 · 一周训练记录</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff4f7;color:#142942;font:16px/1.65 system-ui,sans-serif}main{max-width:600px;margin:8vh auto;padding:24px}
+section{background:white;border-radius:24px;padding:24px;box-shadow:0 8px 28px #1933490b}h1{font-size:28px;margin:22px 0 14px}h2{font-size:18px;margin:0 0 8px}p{margin:12px 0;color:#50647a}a{color:#125968;text-decoration:none}
+button{font:inherit;font-weight:600;background:#13695e;color:white;border:0;border-radius:14px;padding:12px 18px;cursor:pointer;margin-top:14px}
+#off{color:#9c3535;background:#fff0ec}small{display:block;color:#50647a;margin:16px 4px}code{color:#126459;word-break:break-all}#summary{white-space:pre-line}label{display:block;margin-top:14px}input{accent-color:#13695e}
+</style>
+<main>
+<a href="./">‹ 一周训练记录</a>
+<h1>本机 MCP 连接</h1>
+<section>
+<h2 id="status" role="status">正在检查登录状态…</h2>
+<p id="summary"></p>
+<div id="pair" hidden>
+<p>核对本机终端显示的设备指纹后再授权。配对后，本机助手可读取云端本周计划、训练项目和苹果健康每日数值，也可修改本周尚未开始的训练日。登录凭据留在网页中。</p>
+<code id="fp"></code><br>
+<button id="allow">授权这台电脑</button>
+</div>
+<button id="off" hidden>断开并取消配对</button>
+</section>
+<small>使用时保持此页打开。关闭页面即暂停连接。修改仅影响当周云端计划，其他设备需同步后查看。请先同步有改动的设备。健康数据由 iPhone 快捷指令上传。</small>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="training-plan-view.js"></script>
+<script src="training-core.js?v=20261216-reps"></script>
+<script src="mcp-week.js?v=1"></script>
+<script src="mcp-page.js?v=1"></script>
+</html>

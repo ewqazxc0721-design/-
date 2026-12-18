@@ -1,0 +1,108 @@
+(async()=>{
+  'use strict';
+  if(window.top!==window.self)return;
+  const $=id=>document.getElementById(id);
+  const status=s=>$('status').textContent=s;
+  const fail=msg=>{throw Error(msg)};
+  const {calendar,week,change}=TrainingWeek;
+  const client=supabase.createClient("https://bzzbdchqrvwdaenydoqm.supabase.co","sb_publishable_NshT086od8vjfXFIhGvrkw_DgqzzXAL",{auth:{detectSessionInUrl:false}});
+  const owner=async()=>(await client.auth.getSession()).data?.session?.user?.id;
+  const uid=await owner();
+  if(!uid)return status('请返回训练网页，用 GitHub 登录后再打开此页');
+  const bucket='training-local-v1:'+uid;
+  const get=()=>JSON.parse(localStorage.getItem(bucket)||'null');
+  const subtle=crypto.subtle,ec={name:'ECDH',namedCurve:'P-256'};
+  const hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+  const decode=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
+  function encode(bytes){
+    let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.slice(i,i+8192));
+    return btoa(s);
+  }
+  let saved=get(), privateKey,pub,stopped=false;
+  if(saved){
+    privateKey=await subtle.importKey('jwk',saved.privateKey,ec,true,['deriveBits']);pub=saved.pub;
+  }else{
+    const keys=await subtle.generateKey(ec,true,['deriveBits']);
+    privateKey=keys.privateKey;pub=encode(new Uint8Array(await subtle.exportKey('raw',keys.publicKey)));
+  }
+  $('off').hidden=!saved;
+  $('off').onclick=()=>{stopped=true;localStorage.removeItem(bucket);location.reload()};
+  const post=async data=>{
+    const r=await fetch('http://127.0.0.1:18379/week',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(data),cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(5000)});
+    return r.json();
+  };
+  const authorised=async device=>!stopped&&get()?.device===device&&get()?.pub===pub&&(await owner())===uid;
+  async function read(){
+    const {data,error}=await client.from('app_state').select('*').eq('user_id',uid).limit(2);
+    if(error||data?.length!==1)fail('需要唯一一份已同步的云端存档');
+    return data[0];
+  }
+  let library;
+  async function run(job,device){
+    if(!await authorised(device))fail('请重新配对或登录');
+    const {start,today}=calendar(new Date());
+    const [row,health]=await Promise.all([read(),client.from('health_daily').select('day,metrics,updated_at').eq('user_id',uid).gte('day',start).lte('day',today).order('day')]);
+    if(!library)library=(await (await fetch('训练动作库/actions.json')).json()).actions;
+    const w=await week(row,health.error?null:health.data,[...library,...(Array.isArray(row.form_json.__customExerciseLibrary)?row.form_json.__customExerciseLibrary:[])]);
+    if(!await authorised(device))fail('登录状态已变化');
+    const meta=JSON.parse(localStorage.getItem('gain-local-state-meta')||'{}');
+    w.localNewer=Date.parse(meta.updated_at)>Date.parse(w.cloudUpdatedAt);
+    $('summary').textContent=w.start+' 至 '+w.end+'\n有实际记录 '+w.days.filter(d=>d.actual.length).length+' 天 · 苹果健康 '+(w.appleHealth?w.appleHealth.length+' 天':'读取失败')+(w.localNewer?'\n本机数据较新，请先同步。':'');
+    if(job.action==='week')return w;
+    if(job.action!=='edit')fail('工具不可用');
+    const {updated,result}=change(row,w,job.args);
+    if(result.preview)return result;
+    if(w.localNewer)fail('浏览器存在更新的内容，请先同步');
+    if(!row.form_json.__updatedAt||!Number.isFinite(Date.parse(w.cloudUpdatedAt))||Date.parse(w.cloudUpdatedAt)>=Date.now())fail('无法确认云端版本，请先同步');
+    let query=client.from('app_state').update(updated).eq('user_id',uid).eq('form_json->>__updatedAt',row.form_json.__updatedAt);
+    if(row.updated_at)query=query.eq('updated_at',row.updated_at);
+    if(row.id!=null)query=query.eq('id',row.id);
+    const {data,error}=await query.select('user_id');
+    if(error||data?.length!==1)fail('版本冲突或未确认写入，请重新读取');
+    const again=await read();
+    const day=w.days.find(d=>d.date===result.date);
+    const actual=again.form_json.__tempDailyPlanOverrides?.[day.index];
+    if(actual?.updatedAt!==updated.form_json.__updatedAt||actual.focus!==result.after.focus||JSON.stringify(actual.items)!==JSON.stringify(result.after.items))fail('云端回读不匹配，请重新读取');
+    $('summary').textContent=result.date+' 的计划已保存到云端。返回训练页同步后查看。';
+    return {...result,verified:true};
+  }
+  status(saved?'已配对，等待本机请求':'请在本机启动配对');
+  async function poll(){
+    const nonce=hex(crypto.getRandomValues(new Uint8Array(16)));
+    let msg;
+    try{msg=await post({pub,nonce})}catch{return}
+    if(msg.unpaired)return status('本机未识别此浏览器，请重新配对');
+    if(!msg.request)return;
+    const {device}=msg;
+    if(saved&&saved.device!==device)return status('电脑指纹已变化，已拒绝连接');
+    const publicKey=await subtle.importKey('raw',decode(device),ec,false,[]);
+    const bits=await subtle.deriveBits({name:'ECDH',public:publicKey},privateKey,256);
+    const key=await subtle.importKey('raw',await subtle.digest('SHA-256',bits),'AES-GCM',false,['encrypt','decrypt']);
+    const bytes=decode(msg.request);
+    const job=JSON.parse(new TextDecoder().decode(await subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},key,bytes.slice(12))));
+    if(job.kind!=='request'||job.nonce!==nonce)return;
+    if(!saved){
+      if(!job.pair||job.action!=='week')return status('请先运行本机配对');
+      $('fp').textContent=hex(await subtle.digest('SHA-256',decode(device))).slice(0,16);
+      status('请核对设备指纹');$('pair').hidden=false;
+      await new Promise(resolve=>{$('allow').onclick=resolve});
+      saved={pub,device,privateKey:await subtle.exportKey('jwk',privateKey)};
+      localStorage.setItem(bucket,JSON.stringify(saved));$('pair').hidden=true;$('off').hidden=false;
+    }
+    status('正在核对云端记录…');
+    const response={id:job.id,kind:'result'};
+    try{response.value=await run(job,device)}catch(e){response.error=/^[\u4e00-\u9fff]/.test(e.message)?e.message:'云端读取或校验失败，请检查网络和登录'}
+    if(!await authorised(device))return status('连接已取消');
+    const iv=crypto.getRandomValues(new Uint8Array(12));
+    const payload=await subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(response)));
+    const body=new Uint8Array(12+payload.byteLength);body.set(iv);body.set(new Uint8Array(payload),12);
+    const ack=await post({pub,nonce,answer:encode(body)});
+    status(response.error||(ack.received?'已连接 · '+new Date().toLocaleTimeString('zh-CN'):'请求过期，请重新读取'));
+  }
+  async function loop(){
+    if(stopped)return;
+    try{await poll()}catch{status('连接未确认，请检查本机服务与浏览器权限')}
+    setTimeout(loop,document.hidden?3500:1500);
+  }
+  loop();
+})().catch(()=>{document.getElementById('status').textContent='加载失败，请检查网络后刷新'});
