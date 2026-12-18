@@ -11,23 +11,23 @@ button{font:inherit;font-weight:600;background:#13695e;color:white;border:0;bord
 #off{color:#9c3535;background:#fff0ec}small{display:block;color:#50647a;margin:16px 4px}code{color:#126459;word-break:break-all}#summary{white-space:pre-line}label{display:block;margin-top:14px}input{accent-color:#13695e}
 </style>
 <main>
-<a href="./">‹ 一周训练记录</a>
+<a href="./?mcp=1">打开训练记录和计时器 →</a>
 <h1>本机 MCP 连接</h1>
 <section>
 <h2 id="status" role="status">正在检查登录状态…</h2>
 <p id="summary"></p>
 <div id="pair" hidden>
-<p>核对本机终端显示的设备指纹后再授权。配对后，本机助手可读取云端本周计划、训练项目，也可修改本周尚未开始的训练日。登录凭据留在网页中。</p>
+<p>核对本机终端显示的设备指纹后再授权。配对后，本机助手可读取和编辑指定日的训练记录、控制计时器，也可修改本周尚未开始的训练计划。登录凭据留在网页中。</p>
 <code id="fp"></code><br>
 <button id="allow">授权这台电脑</button>
 </div>
 <button id="off" hidden>断开并取消配对</button>
 </section>
-<small>使用时保持此页打开。关闭页面即暂停连接。修改仅影响当周云端计划，其他设备需同步后查看。请先同步有改动的设备。此连接只处理训练记录和计划。周报由 AI 单独调用 Health 插件读取苹果健康。</small>
+<small>周报和计划调整使用此页。记录动作或控制计时器时，请打开上方训练页并保持前台。关闭对应页面即暂停连接。请先同步有改动的设备。此连接只处理训练记录和计划。周报由 AI 单独调用 Health 插件读取苹果健康。</small>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="training-plan-view.js"></script>
 <script src="training-core.js?v=20261216-reps"></script>
 <script src="mcp-week.js?v=2"></script>
-<script src="mcp-page.js?v=2"></script>
+<script src="mcp-page.js?v=3"></script>
 </html>

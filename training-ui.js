@@ -218,11 +218,11 @@
     if(!session){const day=getPlanDays()[dayIndex]||{},isPlanned=date===getDateForPlanDayInCurrentWeek(day.day,dayIndex);session={id:C.uid('session'),status:'active',dayIndex,date,dayName:isPlanned?(day.day||'训练'):'自由训练 / 补记',focus:isPlanned?(day.focus||''):'',items:isPlanned?C.list(day.items):[],events:[],startedAt:new Date().toISOString()};}
     session.setEntries=C.list(session.setEntries);return session;
   }
-  function planGroupContext(dayIndex,text,key='',logs=getDailyLogs()){
+  function planGroupContext(dayIndex,text,key='',logs=getDailyLogs(),snapshotDate=''){
     const day=getPlanDays()[dayIndex];if(!day)throw new Error('找不到训练日');
     const itemIndex=key?Number(key.match(/_i(\d+)$/)?.[1]):day.items.indexOf(text);
     if(itemIndex<0||!Number.isInteger(itemIndex))throw new Error('找不到计划动作');
-    const date=getDateForPlanDayInCurrentWeek(day.day,dayIndex);
+    const date=snapshotDate||getDateForPlanDayInCurrentWeek(day.day,dayIndex);
     const saved=logs[date];
     const log=saved?.allItems?.length&&Array.isArray(saved.planProgressItems)?saved:buildDailyLogShell(date,saved||{});
     const p=log.planProgressItems.find(p=>p.planCheckKey==='d'+dayIndex+'_i'+itemIndex);
@@ -669,4 +669,9 @@
   },true);
   document.addEventListener('keydown',event=>{const m=event.target.closest('[data-muscle]');if(m&&(event.key==='Enter'||event.key===' ')){event.preventDefault();selectMuscle(m);}});
   mount();
+  if(typeof location!=='undefined' && location.search && new URLSearchParams(location.search).get('mcp')==='1' && window.top===window.self){
+    window.TrainingLiveAdapter={planGroupContext,prepareEntry,editing:()=>!!editor||!!quickContext};
+    loadExternalScript('./mcp-live.js?v=1').then(()=>loadExternalScript('./mcp-page.js?v=3'))
+      .catch(()=>{document.title='MCP 加载失败 · 一周训练记录'});
+  }
 })();

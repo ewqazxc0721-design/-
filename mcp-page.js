@@ -2,10 +2,11 @@
   'use strict';
   if(window.top!==window.self)return;
   const $=id=>document.getElementById(id);
-  const status=s=>$('status').textContent=s;
+  const live=!!window.TrainingLiveAdapter;
+  const status=s=>{if(!live)$('status').textContent=s;else document.title='一周训练记录 · MCP '+s};
   const fail=msg=>{throw Error(msg)};
-  const {week,change}=TrainingWeek;
-  const client=supabase.createClient("https://bzzbdchqrvwdaenydoqm.supabase.co","sb_publishable_NshT086od8vjfXFIhGvrkw_DgqzzXAL",{auth:{detectSessionInUrl:false}});
+  const {week,change}=window.TrainingWeek||{};
+  const client=live?await getSupabaseClient():supabase.createClient("https://bzzbdchqrvwdaenydoqm.supabase.co","sb_publishable_NshT086od8vjfXFIhGvrkw_DgqzzXAL",{auth:{detectSessionInUrl:false}});
   const owner=async()=>(await client.auth.getSession()).data?.session?.user?.id;
   const uid=await owner();
   if(!uid)return status('请返回训练网页，用 GitHub 登录后再打开此页');
@@ -19,16 +20,19 @@
     return btoa(s);
   }
   let saved=get(), privateKey,pub,stopped=false;
+  if(live&&!saved)return status('未配对');
   if(saved){
     privateKey=await subtle.importKey('jwk',saved.privateKey,ec,true,['deriveBits']);pub=saved.pub;
   }else{
     const keys=await subtle.generateKey(ec,true,['deriveBits']);
     privateKey=keys.privateKey;pub=encode(new Uint8Array(await subtle.exportKey('raw',keys.publicKey)));
   }
+  if(!live){
   $('off').hidden=!saved;
   $('off').onclick=()=>{stopped=true;localStorage.removeItem(bucket);location.reload()};
+  }
   const post=async data=>{
-    const r=await fetch('http://127.0.0.1:18379/training-v2',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(data),cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(5000)});
+    const r=await fetch('http://127.0.0.1:18379/'+(live?'training-live-v1':'training-v2'),{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(data),cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(5000)});
     return r.json();
   };
   const authorised=async device=>!stopped&&get()?.device===device&&get()?.pub===pub&&(await owner())===uid;
@@ -40,6 +44,7 @@
   let library;
   async function run(job,device){
     if(!await authorised(device))fail('请重新配对或登录');
+    if(live)return window.TrainingLive.run(job,{client,uid,read,canWrite:()=>authorised(device)});
     const row=await read();
     if(!library)library=(await (await fetch('训练动作库/actions.json')).json()).actions;
     const actions=[...library,...(Array.isArray(row.form_json.__customExerciseLibrary)?row.form_json.__customExerciseLibrary:[])];
@@ -108,8 +113,9 @@
   }
   async function loop(){
     if(stopped)return;
+    if(live&&get()?.pub!==pub)return status('已断开');
     try{await poll()}catch{status('连接未确认，请检查本机服务与浏览器权限')}
-    setTimeout(loop,document.hidden?3500:1500);
+    setTimeout(loop,live?(document.hidden?1000:500):document.hidden?3500:1500);
   }
   loop();
-})().catch(()=>{document.getElementById('status').textContent='加载失败，请检查网络后刷新'});
+})().catch(()=>{if(window.TrainingLiveAdapter)document.title='MCP 未连接 · 一周训练记录';else document.getElementById('status').textContent='加载失败，请检查网络后刷新'});
