@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.19-records";
+    const APP_VERSION = "v2026.12.19-weekly-fill";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -221,6 +221,11 @@
     ];
 
     const defaultForm = Object.fromEntries(formKeys.map((key) => [key, ""]));
+    const feedbackWeights=Array.from({length:7},(_,i)=>"weight"+(i+1));
+    const feedbackHealthKeys=[...feedbackWeights,"avgSleep","latestSleep"];
+    const feedbackKeys=[...feedbackHealthKeys,"trainingDays","pushupBest","pullupBest","pullupTotal"];
+    const feedbackManual=new Set(),feedbackHealth=new Set();
+    let feedbackWeek="",feedbackSnapshot=false;
 
     const EXERCISE_GUIDES = [
       {
@@ -3446,7 +3451,7 @@
       return null;
     }
 
-    function getRecentWeeklyHistoryForTrend(months = 3, now = new Date(), history = getHistory()){
+    function getRecentWeeklyHistoryForTrend(months = 3, now = new Date(), history = getHistoryForCoach()){
       const safeMonths = Math.max(1, Number(months) || 3);
       const end = now instanceof Date && Number.isFinite(now.getTime())
         ? new Date(now.getFullYear(), now.getMonth(), now.getDate())
@@ -3867,7 +3872,7 @@
 
 
     function getWeeklyRecordsForCharacterChat(limit = 5){
-      return getHistory().slice(0, limit).map((entry) => ({
+      return getHistoryForCoach().slice(0, limit).map((entry) => ({
         weekLabel: entry.weekLabel || "",
         createdAt: entry.createdAt || "",
         avgWeight: entry.avgWeight || "",
@@ -9798,7 +9803,7 @@
     }
 
     function buildCoachJsonPayload(sourceEntry = null){
-      const data = sourceEntry || getForm();
+      const data = sourceEntry ? feedbackForCoach(sourceEntry) : getForm();
       const weights = [data.weight1,data.weight2,data.weight3,data.weight4,data.weight5,data.weight6,data.weight7].map((v) => v || "");
       const checks = sourceEntry?.planChecksSnapshot || getPlanChecks();
       const days = getPlanDays();
@@ -10379,6 +10384,8 @@
       }
       if($("avgSleep")) $("avgSleep").value = summary.avgSleep;
       if($("latestSleep")) $("latestSleep").value = summary.latestSleep;
+      markFeedbackEdit("avgSleep");
+      markFeedbackEdit("latestSleep");
       updateSummary();
       queueAutoSync("导入睡眠 CSV");
       if(statusEl){
@@ -12199,7 +12206,7 @@
     }
 
     function getRecentHistoryBrief(limit = 3){
-      return getHistory().slice(0, limit).map((entry) => ({
+      return getHistoryForCoach().slice(0, limit).map((entry) => ({
         weekLabel: entry.weekLabel || "",
         avgWeight: entry.avgWeight || "",
         completionPercent: entry.completionPercent || "",
@@ -12311,7 +12318,7 @@
         completedItems,
         totalCount: (day.items || []).length,
         weeklyForm: getForm(),
-        sleep: $("avgSleep")?.value || "",
+        sleep: getForm().avgSleep || "",
         latestSleep: $("latestSleep")?.value || "",
         notes: $("notes")?.value || "",
         encouragementContext: buildAiCoachEncouragementContext(safeDayIndex, options)
@@ -12393,7 +12400,7 @@
         const payload = {
           current: buildCoachJsonPayload(),
           calendarDailyLogs: Object.values(getDailyLogs()).sort((a, b) => String(a.date || "").localeCompare(String(b.date || ""))),
-          recentHistory: getHistory().slice(0, 3),
+          recentHistory: getHistoryForCoach().slice(0, 3),
           planTemplate: getPlanTemplate(),
           planCheckSummary: getPlanCheckSummaryJson()
         };
@@ -12421,7 +12428,7 @@
       try{
         const payload = {
           current: buildCoachJsonPayload(),
-          recentHistory: getHistory().slice(0, 3),
+          recentHistory: getHistoryForCoach().slice(0, 3),
           currentPlan: getPlanTemplate(),
           currentWeekLabel: $("weekLabel")?.value || formatCurrentWeekLabel()
         };
@@ -12462,7 +12469,7 @@
     }
 
     function applyFormPatchWithoutOverwriting(patch){
-      const data = getForm();
+      const data = getForm("view");
       const conflicts = [];
       Object.entries(patch || {}).forEach(([key, value]) => {
         if(!formKeys.includes(key)) return;
@@ -12480,7 +12487,13 @@
           conflicts.forEach((item) => { data[item.key] = item.next; });
         }
       }
-      setForm(data);
+      for(const key of formKeys){
+        if(data[key]!==$(key).value.trim()){
+          $(key).value=data[key];
+          markFeedbackEdit(key);
+        }
+      }
+      updateSummary();
       queueAutoSync("AI 解析训练记录");
       return conflicts.length;
     }
@@ -12575,7 +12588,7 @@
       const now = new Date();
       const calendarDailyLogs = getRecentCalendarLogsForTrend(3, now, getDailyLogs());
       const currentForm = getForm();
-      const recentHistory = getRecentWeeklyHistoryForTrend(3, now, getHistory());
+      const recentHistory = getRecentWeeklyHistoryForTrend(3, now, getHistoryForCoach());
       const planCheckSummary = getPlanCheckSummaryJson();
       const trendContext = buildTrendAnalysisContext({
         now,
@@ -12868,19 +12881,110 @@
       reader.readAsText(file);
     }
 
-    function getForm(){
-      const data = {};
-      formKeys.forEach((key) => {
-        data[key] = $(key).value.trim();
-      });
+    // Automatic values are a live view, never a draft. Saved weeks are fixed snapshots.
+    function feedbackForCoach(entry){
+      if(!Array.isArray(entry?.healthFields)||window.AppleHealth?.canShareWithCoach?.())return entry;
+      const data={...entry};
+      for(const key of entry.healthFields)if(feedbackHealthKeys.includes(key))data[key]="";
+      if("avgWeight" in data)data.avgWeight=calcAverage(feedbackWeights.map(key=>data[key]));
+      delete data.healthFields;
       return data;
     }
 
-    function setForm(data){
-      formKeys.forEach((key) => {
-        $(key).value = data && data[key] ? data[key] : "";
+    function getHistoryForCoach(){
+      return getHistory().map(feedbackForCoach);
+    }
+
+    function getForm(mode="coach"){
+      const data={};
+      formKeys.forEach(key=>{
+        const field=$(key);
+        data[key]=mode==="draft" && field.dataset?.feedbackAuto ? "" : field.value.trim();
       });
+      const healthFields=[...feedbackHealth].filter(key=>data[key]);
+      if(healthFields.length)data.healthFields=healthFields;
+      if(mode==="draft" && feedbackManual.size){
+        data.feedbackOverrides=[...feedbackManual];
+        if(feedbackSnapshot)data.feedbackSnapshot=true;
+        else if(feedbackWeek)data.feedbackWeek=feedbackWeek;
+      }
+      return mode==="coach"?feedbackForCoach(data):data;
+    }
+
+    function setForm(data){
+      feedbackManual.clear();
+      feedbackHealth.clear();
+      feedbackSnapshot=!!(data?.id||data?.feedbackSnapshot);
+      feedbackWeek=data?.feedbackWeek||"";
+      formKeys.forEach(key=>{
+        const field=$(key);
+        field.value=data?.[key]??"";
+        if(field.dataset)delete field.dataset.feedbackAuto;
+        if(!feedbackKeys.includes(key))return;
+        if(feedbackSnapshot || field.value || data?.feedbackOverrides?.includes?.(key))feedbackManual.add(key);
+        if(feedbackHealthKeys.includes(key)&&data?.healthFields?.includes?.(key))feedbackHealth.add(key);
+      });
+      refreshWeeklyFeedback();
       updateSummary();
+    }
+
+    function markFeedbackEdit(key){
+      if(!feedbackKeys.includes(key))return;
+      feedbackWeek=getCurrentWeekRange().start;
+      feedbackManual.add(key);
+      feedbackHealth.delete(key);
+      if($(key).dataset)delete $(key).dataset.feedbackAuto;
+    }
+
+    function refreshWeeklyFeedback(){
+      if(!$("weeklyFeedbackModal")?.open)return;
+      const now=new Date(),week=getCurrentWeekRange(now),today=formatDateKey(now);
+      const hint=$("recordHealthWeight"),sleepHint=$("feedbackSleepHint");
+      hint.hidden=false;
+      if(feedbackSnapshot || (feedbackWeek && feedbackWeek!==week.start)){
+        hint.textContent="已保留原记录的数值。点「恢复自动填写」可改用本周数据。";
+        sleepHint.textContent="";
+        return;
+      }
+      const health=window.AppleHealth?.weeklyFeedback?.(now);
+      const values=window.TrainingCore?.weeklyFeedbackMetrics?.(getDailyLogs(),getExerciseLibrary(),{from:week.start,to:today})||{};
+      if(health){
+        for(const {date,kg} of health.weights){
+          const key=feedbackWeights[week.dates.indexOf(date)];
+          if(key)values[key]=kg;
+        }
+        values.avgSleep=health.avgSleep;
+        values.latestSleep=health.latestSleep;
+      }
+      feedbackKeys.forEach(key=>{
+        if(feedbackManual.has(key))return;
+        const field=$(key),value=values[key];
+        field.value=value==null?"":String(value);
+        if(value==null)delete field.dataset.feedbackAuto;
+        else field.dataset.feedbackAuto="1";
+        if(value!=null&&feedbackHealthKeys.includes(key))feedbackHealth.add(key);
+        else feedbackHealth.delete(key);
+      });
+      hint.textContent="浅蓝色为自动值，可直接修改。"+(health?.weights.length
+        ?`苹果健康已同步本周 ${health.weights.length} 天体重。`:"本周尚无已同步的体重。");
+      sleepHint.textContent=health?.sleepDays
+        ?`按醒来日期统计，共 ${health.sleepDays} 天。`+(health.latestSleep?"":"暂无入睡时间，可手动填写。")
+        :"本周尚无已同步的睡眠，可手动填写或导入。";
+      $("autoAvg").textContent=calcAverage(feedbackWeights.map(key=>$(key).value))||"未填写";
+    }
+    window.WeeklyFeedback={refresh:refreshWeeklyFeedback};
+
+    function restoreWeeklyAutomatic(){
+      if(feedbackManual.size && !confirm("用本周苹果健康和训练日志重新填写体重、睡眠和训练数字？未记录的项目会留空，饮食、状态和备注保留。"))return;
+      if(feedbackSnapshot || (feedbackWeek && feedbackWeek!==getCurrentWeekRange().start))$("weekLabel").value=formatCurrentWeekLabel();
+      feedbackSnapshot=false;
+      feedbackWeek="";
+      feedbackManual.clear();
+      feedbackHealth.clear();
+      refreshWeeklyFeedback();
+      updateSummary();
+      queueAutoSync("恢复周反馈自动填写");
+      window.AppleHealth?.refresh(true);
     }
 
     function calcAverage(arr){
@@ -12890,7 +12994,7 @@
     }
 
     function buildCurrentSummary(){
-      const data = getForm();
+      const data = getForm("view");
       const weights = [
         data.weight1,data.weight2,data.weight3,data.weight4,data.weight5,data.weight6,data.weight7
       ];
@@ -12899,7 +13003,7 @@
 
       return [
         `每周反馈：${data.weekLabel || "未填写周次"}`,
-        `7天空腹体重：${weights.map((v) => v || "-").join(" / ")}`,
+        `7天体重：${weights.map((v) => v || "-").join(" / ")}`,
         `周平均体重：${avg || "-"} kg`,
         `平均睡眠：${data.avgSleep || "-"}`,
         `最晚入睡时间：${data.latestSleep || "-"}`,
@@ -12917,14 +13021,9 @@
 
     function updateSummary(){
       if(trainingRecords.busy)return trainingRecords.after("updateSummary",updateSummary);
-      const data = getForm();
-      const weights = [
-        data.weight1,data.weight2,data.weight3,data.weight4,data.weight5,data.weight6,data.weight7
-      ];
-      const avg = calcAverage(weights);
-      $("autoAvg").textContent = avg || "未填写";
+      $("autoAvg").textContent=calcAverage(feedbackWeights.map(key=>$(key).value))||"未填写";
       $("summaryPreview").textContent = buildCurrentSummary();
-      appState.patch({ form:data }, { reason:"表单内容更新" });
+      appState.patch({ form:getForm("draft") }, { reason:"表单内容更新" });
     }
 
     function parseDateKey(key){
@@ -14150,7 +14249,9 @@
     }
 
     function saveWeek(){
-      const data = getForm();
+      refreshWeeklyFeedback();
+      const data = getForm("view");
+      if(!data.weekLabel)data.weekLabel=formatCurrentWeekLabel();
       const days = getPlanDays();
       const checks = getPlanChecks();
       const weights = [
@@ -14188,13 +14289,13 @@
     }
 
     function hasUnsavedCurrentForm(){
-      const data = getForm();
+      const data = getForm("draft");
       return formKeys.some((key) => String(data[key] || "").trim());
     }
 
     function backupCurrentDraft(reason = "before_load_history_record"){
       const backup = {
-        form: getForm(),
+        form: getForm("draft"),
         planChecks: getPlanChecks(),
         tempDailyPlanOverrides: getTempDailyPlanOverrides(),
         dailyLogs: getDailyLogs(),
@@ -14234,7 +14335,7 @@
     function entryToSummaryText(entry){
       return [
         `每周反馈：${entry.weekLabel || "未填写周次"}`,
-        `7天空腹体重：${[entry.weight1,entry.weight2,entry.weight3,entry.weight4,entry.weight5,entry.weight6,entry.weight7].map((v) => v || "-").join(" / ")}`,
+        `7天体重：${[entry.weight1,entry.weight2,entry.weight3,entry.weight4,entry.weight5,entry.weight6,entry.weight7].map((v) => v || "-").join(" / ")}`,
         `周平均体重：${entry.avgWeight || "-"} kg`,
         `平均睡眠：${entry.avgSleep || "-"}`,
         `最晚入睡时间：${entry.latestSleep || "-"}`,
@@ -14255,7 +14356,15 @@
       if(!dialog || dialog.open)return;
       dialog.showModal();
       dialog.querySelector(".record-scroll").scrollTop=0;
-      if(id==="weeklyFeedbackModal")window.AppleHealth?.refresh();
+      if(id==="weeklyFeedbackModal"){
+        const week=getCurrentWeekRange();
+        if(feedbackWeek && feedbackWeek!==week.start && !feedbackSnapshot){
+          backupCurrentDraft("before_week_rollover");
+          setForm(defaultForm);
+        }
+        refreshWeeklyFeedback();
+        window.AppleHealth?.refresh();
+      }
     }
 
     function openHistoryRecordModal(entry){
@@ -14269,7 +14378,7 @@
         ["俯卧撑最高一组",entry.pushupBest],["引体最高一组",entry.pullupBest],
         ["本周引体总量",entry.pullupTotal],["打卡完成率",entry.completionPercent]
       ];
-      const notes=[["7 天空腹体重（kg）",weights.join(" / ")],["饮食情况",entry.diet],
+      const notes=[["7 天体重（kg）",weights.join(" / ")],["饮食情况",entry.diet],
         ["本周状态",entry.status],["备注",entry.notes],["计划打卡",entry.planSummary||"暂无打卡记录"]];
       $("historyRecordModalContent").innerHTML=`
         <h3>${escapeHtml(entry.weekLabel || "未命名周次")}</h3>
@@ -14321,6 +14430,7 @@
 
     function renderHistory(){
       if(trainingRecords.busy)return trainingRecords.after("renderHistory",renderHistory);
+      refreshWeeklyFeedback();
       renderCalendar();
       renderCalendarDetail();
       window.TrainingEnhancements?.refreshHistory();
@@ -15378,8 +15488,22 @@
     }
 
     // Bind app controls after the feature shell is present.
+    $("weeklyFeedbackRestore").onclick=restoreWeeklyAutomatic;
+    $("weeklyFeedbackModal").addEventListener("close",()=>{
+      for(const key of feedbackKeys){
+        const field=$(key);
+        if(!field.dataset?.feedbackAuto)continue;
+        field.value="";
+        delete field.dataset.feedbackAuto;
+        feedbackHealth.delete(key);
+      }
+      $("recordHealthWeight").textContent="";
+      $("feedbackSleepHint").textContent="";
+      $("summaryPreview").textContent="";
+    });
     formKeys.forEach((key) => {
       $(key).addEventListener("input", () => {
+        markFeedbackEdit(key);
         updateSummary();
         queueAutoSync("表单内容更新");
       });

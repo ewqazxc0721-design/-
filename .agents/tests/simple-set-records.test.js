@@ -153,3 +153,88 @@ test('sequence and unilateral duration keep units, per-side values and totals se
  assert.equal(reps,30);assert.equal(seconds,105);
  assert.match(C.planGroups(log,log.planProgressItems[0])[1].detail,/20\+25 \/ 30\+30秒/);
 });
+
+const feedbackLibrary=require('../../训练动作库/actions.json').actions;
+const feedbackWeek={from:'2026-11-09',to:'2026-11-15'};
+const weeklyMetrics=logs=>C.weeklyFeedbackMetrics(logs,feedbackLibrary,feedbackWeek);
+const weeklyEntry=(exerciseKey,...reps)=>({id:'entry-'+exerciseKey,exerciseKey,sets:reps.map((v,i)=>({
+  id:exerciseKey+'-'+i,status:'completed',...(typeof v==='object'&&v!==null?v:{reps:v})
+}))});
+const emptyWeek={trainingDays:null,pushupBest:null,pullupBest:null,pullupTotal:null};
+
+test('weekly feedback counts distinct strength days in the inclusive week, using completed work sets only',()=>{
+ const monday=weeklyEntry('pullup',6,5,{reps:30,phase:'warmup'},{reps:50,deletedAt:'2026-11-09'},{reps:90,conflictVersions:[{}]},{status:'planned',reps:80});
+ const logs={
+   '2026-11-08':{exerciseEntries:[weeklyEntry('pullup',80)]},
+   '2026-11-09':{exerciseEntries:[monday,monday,weeklyEntry('standard-pushup',12,17,14)]},
+   '2026-11-10':{exerciseEntries:[{...weeklyEntry('standard-pushup',88),planText:'热身：俯卧撑'}]},
+   '2026-11-11':{exerciseEntries:[weeklyEntry('walk',{durationSeconds:180})]},
+   '2026-11-12':{planProgressItems:[{itemId:'a',exerciseKey:'pullup',targetAmount:4,completedAmount:0,repsPerSet:30}]},
+   '2026-11-15':{exerciseEntries:[weeklyEntry('pullup',7),weeklyEntry('wide-pushup',19)]},
+   '2026-11-16':{exerciseEntries:[weeklyEntry('standard-pushup',80)]}
+ };
+ const snapshot=JSON.stringify(logs);
+ assert.deepEqual(weeklyMetrics(logs),{trainingDays:2,pushupBest:19,pullupBest:7,pullupTotal:18});
+ assert.equal(JSON.stringify(logs),snapshot);
+ monday.sets[0].reps=9;
+ logs['2026-11-15'].exerciseEntries=[];
+ assert.deepEqual(weeklyMetrics(logs),{trainingDays:1,pushupBest:17,pullupBest:9,pullupTotal:14});
+ logs['2026-11-09'].exerciseEntries=[];
+ assert.deepEqual(weeklyMetrics(logs),emptyWeek);
+});
+
+test('weekly feedback matches full exercise variants and skips activation, holds and other pull movements',()=>{
+ const excluded=['scapular-pull','horizontal-pullup','eccentric-pullup','pull-up-hold','dead-hang-grip','lat-pulldown-band','pullup-or-band-pulldown','scapular-pushup'];
+ const entries=[weeklyEntry('opengym-3211',15),weeklyEntry('opengym-1326',4),weeklyEntry('opengym-0253',6),
+   weeklyEntry('opengym-4718',5),...excluded.map(key=>weeklyEntry(key,80))];
+ assert.deepEqual(weeklyMetrics({'2026-11-10':{exerciseEntries:entries}}),{trainingDays:1,pushupBest:15,pullupBest:6,pullupTotal:15});
+});
+
+test('weekly feedback leaves missing quantities blank and respects quick completion edits and undo',()=>{
+ const metrics=log=>C.weeklyFeedbackMetrics({[log.date]:log},[push],feedbackWeek);
+ assert.deepEqual(weeklyMetrics({}),emptyWeek);
+ const log=fresh();
+ log.planProgressItems[0].completedAmount=3;
+ assert.deepEqual(metrics(log),{...emptyWeek,trainingDays:1});
+ const counted=record(fresh(),2);
+ assert.deepEqual(metrics(counted),{...emptyWeek,trainingDays:1});
+ const written=C.recordPlanGroups(fresh(),'p',[{...specs(2)[0],dose:C.planDose('俯卧撑3组×12次')}]);
+ assert.deepEqual(metrics(written),{...emptyWeek,trainingDays:1,pushupBest:12});
+ assert.deepEqual(metrics(record(written,0)),emptyWeek);
+});
+
+test('weekly feedback reads explicit AI and legacy quantities once, keeping totals distinct from single-set bests',()=>{
+ const log={
+   aiCaptureRecords:[{id:'ai1',recordType:'training_fact',originalValue:{exercise:'引体向上',sets:3,reps:19,bestSetReps:8},structuredWrite:{itemId:'p'}}],
+   planProgressItems:[{itemId:'p',exerciseKey:'pullup',completedAmount:3,unit:'组'}],
+   records:[{recordId:'ai1',type:'plan_progress',exerciseKey:'pullup',sets:3,reps:19}],
+   extraTrainingEvents:[{id:'mirror',sourceMessageId:'ai1',exerciseKey:'pullup',amount:19,unit:'次'}]
+ };
+ const logs={'2026-11-09':log,'2026-11-10':{records:[{recordId:'old',type:'extra_training',exerciseKey:'pullup',amount:2,unit:'组',repsPerSet:7}]},
+   '2026-11-11':{extraTrainingEvents:[{id:'x',exerciseKey:'pullup',amount:30,unit:'次'},{id:'y',exerciseKey:'standard-pushup',bestSetReps:20}]}};
+ assert.deepEqual(weeklyMetrics(logs),{trainingDays:3,pushupBest:20,pullupBest:8,pullupTotal:63});
+ log.exerciseEntries=[{...weeklyEntry('pullup',5,6),linkedFactIds:['ai1'],planItemId:'p',replacedLegacyProgress:true}];
+ assert.deepEqual(weeklyMetrics(logs),{trainingDays:3,pushupBest:20,pullupBest:7,pullupTotal:55});
+ assert.deepEqual(weeklyMetrics({'2026-11-11':logs['2026-11-11']}),{trainingDays:1,pushupBest:20,pullupBest:null,pullupTotal:30});
+});
+
+test('an independent extra workout survives a same-exercise plan edit, without double counting its projection',()=>{
+ const log={
+   exerciseEntries:[{...weeklyEntry('pullup',5),planItemId:'a',replacedLegacyProgress:true}],
+   planProgressItems:[{itemId:'a',exerciseKey:'pullup',completedAmount:1}],
+   records:[{recordId:'r1',extraEventId:'x',type:'extra_training',exerciseKey:'pullup',sets:2,repsPerSet:6}],
+   extraTrainingEvents:[{id:'x',exerciseKey:'pullup',amount:2,unit:'组',repsPerSet:6}],
+   aiCaptureRecords:[{id:'pending',recordType:'training_fact',originalValue:{exercise:'引体向上',sets:4,repsPerSet:30},structuredWrite:{status:'pending_confirmation'}}]
+ };
+ assert.deepEqual(weeklyMetrics({'2026-11-10':log}),{trainingDays:1,pushupBest:null,pullupBest:6,pullupTotal:17});
+ log.records[0].revoked=true;
+ assert.deepEqual(weeklyMetrics({'2026-11-10':log}),{trainingDays:1,pushupBest:null,pullupBest:5,pullupTotal:5});
+});
+
+test('a rest day checklist is not a strength workout, but genuine extra exercises still count',()=>{
+ const log={dayType:'note_only',exerciseEntries:[{...weeklyEntry('standard-pushup',1),planItemId:'rest',planText:'不进行俯卧撑、引体向上或力竭训练'}],
+   planProgressItems:[{itemId:'rest',exerciseKey:'standard-pushup',completedAmount:1}]};
+ assert.deepEqual(weeklyMetrics({'2026-11-10':log}),emptyWeek);
+ log.exerciseEntries.push(weeklyEntry('pullup',3));
+ assert.deepEqual(weeklyMetrics({'2026-11-10':log}),{trainingDays:1,pushupBest:null,pullupBest:3,pullupTotal:3});
+});

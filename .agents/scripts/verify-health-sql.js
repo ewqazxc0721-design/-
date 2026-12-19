@@ -36,7 +36,7 @@ const sql=require("node:fs").readFileSync("supabase-health.sql","utf8");
   await login(1);assert.equal(await read(),undefined);
   assert.equal((await pair("status")).paired,false);
   await login(0);
-  assert.deepEqual(await read(),{weight_kg:56.4,steps:3711,sleep_min:450});
+  assert.deepEqual(await read(),{weight_kg:56.4,steps:3711,sleep_min:450,bedtime_min:1380});
   assert.equal(await get("select count(*)::int v from public.health_daily"),1);
   await asPhone(token);
   for(let i=0;i<2;i++){
@@ -46,12 +46,38 @@ const sql=require("node:fs").readFileSync("supabase-health.sql","utf8");
   await login(0);
   assert.equal(await get("select count(*)::int v from public.health_daily"),2);
   assert.deepEqual(await get("select metrics as v from public.health_daily where day=$1",[prev]),{weight_kg:54.82});
-  assert.deepEqual(await get("select metrics as v from public.health_daily where day=$1",[d]),{weight_kg:56.4,steps:3711,sleep_min:450});
+  const today=()=>get("select metrics as v from public.health_daily where day=$1",[d]);
+  assert.deepEqual(await today(),{weight_kg:56.4,steps:3711,sleep_min:450,bedtime_min:1380});
+  // Derive onset in the shortcut's local time even if the DB timezone differs.
+  await db.exec("set time zone 'Asia/Tokyo'");
+  let weight=56.4;
+  const checkSleep=async(sleepRanges,minutes,expected)=>{
+    await asPhone(token);
+    await get("select public.health_ingest(day=>$1,sleep_ranges=>$2,sleep_min=>$3) as v",[d,sleepRanges,minutes]);
+    await login(0);
+    assert.deepEqual(await today(),{weight_kg:weight,steps:3711,...expected});
+  };
+  const night=[
+    d+" 13:00|"+d+" 16:00",prev+" 21:30|"+prev+" 21:55",
+    d+" 02:40|"+d+" 03:20",d+" 01:20|"+d+" 02:10",d+" 04:00|"+d+" 05:20"
+  ].join("\n");
+  await checkSleep(night,null,{sleep_min:375,bedtime_min:1520});
+  weight=56.5;
+  await asPhone(token);await get("select public.health_ingest(day=>$1,weight_kg=>$2) as v",[d,String(weight)]);
+  await login(0);assert.equal((await today()).bedtime_min,1520);
+  await checkSleep(null,"400",{sleep_min:400});
+  await checkSleep(prev+" 19:30|"+prev+" 21:30\n"+d+" 00:10|"+d+" 07:10",null,{sleep_min:540,bedtime_min:1450});
+  await checkSleep(d+" 09:30|"+d+" 10:45\n"+d+" 12:00|"+d+" 15:00",null,{sleep_min:255});
+  await checkSleep(prev+" 17:30|"+prev+" 21:30\n"+d+" 17:30|"+d+" 18:45",null,{sleep_min:240});
+  await asPhone(token);
+  await assert.rejects(get("select health_private.ingest($1) as v",['{"bedtime_min":1500}']),/Invalid number/);
+  await assert.rejects(get("select public.health_ingest(sleep_ranges=>$1,sleep_min=>'60') as v",[night]),/one sleep format/);
+  await login(0);
   const next=(await pair("rotate")).token;
   await asPhone(token);await assert.rejects(push("60",null,null),/token/);
   await asPhone(next);await push("56.7",null,null);
   await login(0);assert.equal((await get("select metrics as v from public.health_daily where day=$1",[d])).weight_kg,56.7);
   await pair("revoke");await asPhone(next);await assert.rejects(push("60",null,null),/token/);
   await db.close();
-  console.log("PASS schema reapply, scoped reads, denied writes, pairing, validation, partial updates, duplicates, overnight/overlapping sleep, rotation and revocation");
+  console.log("PASS schema reapply, scoped reads, denied writes, pairing, validation, partial updates, duplicates, overnight/overlapping sleep, main bedtime, naps, rotation and revocation");
 })().catch(e=>{console.error(e.message,e.where,e.detail);process.exitCode=1});

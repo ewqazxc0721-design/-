@@ -12,7 +12,7 @@
 
 [安装与配对指南](./training-mcp/README.md) · [本机连接与周计划](https://ewqazxc0721-design.github.io/-/mcp.html) · [逐组记录与倒计时](https://ewqazxc0721-design.github.io/-/?mcp=1)
 
-支持从 Codex 读取训练、调整本周尚未开始的计划、勾选动作、补记或纠正每组数据，以及控制网页倒计时。服务通过本机 stdio 运行。
+支持从 Codex 读取训练、调整本周尚未开始的计划、勾选动作、补记或纠正每组数据，以及控制网页倒计时。另行授权后，`training_health` 可只读获取本周体重和睡眠摘要。服务通过本机 stdio 运行。
 
 ## 文件说明
 

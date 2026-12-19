@@ -231,6 +231,13 @@
   async function run(job,io){
     const args=job.args;
     if(job.action==='timer')return timer(args);
+    if(job.action==='health'){
+      if(!io.uid||!await io.canWrite())fail('请重新配对或登录');
+      if(!window.AppleHealth?.forLocalMcp)fail('请刷新训练控制页，等待苹果健康加载完成');
+      const {from,to,weights,sleepDays,avgSleep,latestSleep}=await window.AppleHealth.forLocalMcp(io.uid);
+      if(!await io.canWrite())fail('登录或配对状态已变化');
+      return {from,to,weights:weights.map(({date,kg})=>({date,kg})),sleepDays,avgSleep,latestSleep};
+    }
     if(!['day','record'].includes(job.action))fail('未知工具');
     const row=await io.read(),s=snapshot(args.date,row);
     const bytes=new TextEncoder().encode(JSON.stringify([io.uid,s.date,today(),row.updated_at,row.form_json.__updatedAt,s.original]));

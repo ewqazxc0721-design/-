@@ -16,10 +16,12 @@ try {
   assert.deepEqual(tools.tools.map((t) => t.name).sort(), [
     'training_day',
     'training_edit_day',
+    'training_health',
     'training_record',
     'training_timer',
     'training_week',
   ]);
+  assert.equal(tools.tools.find((t) => t.name === 'training_health').annotations.readOnlyHint, true);
   if (!process.argv.includes('--list')) {
     async function call(name, args) {
       const r = await client.callTool({ name, arguments: args });

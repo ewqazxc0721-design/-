@@ -1654,6 +1654,13 @@ html:has(.record-dialog[open]),body:has(.record-dialog[open]){overflow:hidden;ov
 .record-scroll>.label:first-child,.record-scroll>:first-child,.record-scroll h3{margin-top:0}
 .record-dialog .record-actions{margin:0;flex:none}
 .record-dialog :is(input,textarea){font-family:inherit;min-width:0}
+.record-dialog .feedback-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 6px}
+.record-dialog .feedback-head :is(.label,button){margin:0}
+.record-dialog .feedback-head button{width:auto;flex:none}
+.record-dialog .grid7 label{display:grid;gap:4px;min-width:0;text-align:center;font-size:12px;color:var(--muted)}
+.record-dialog .grid7 label input{margin:0}
+.record-dialog input[data-feedback-auto]{background:#edf5ff!important;color:#205995!important;border-color:#bfd8f4!important}
+.record-dialog #recordHealthWeight{margin:0 0 9px}
 .record-dialog .grid7{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
 .record-dialog .grid7 input{text-align:center;padding-inline:3px;font-variant-numeric:tabular-nums}
 .record-dialog .grid2{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}

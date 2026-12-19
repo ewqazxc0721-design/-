@@ -81,10 +81,26 @@
     }
     return Array.from(map.values());
   }
-  function activeSets(e){return list(e.sets).filter(s=>s.status==='completed'&&!s.deletedAt&&!s.conflictVersions);}
+  function activeSets(e){return list(e.sets).filter(s=>s.status==='completed'&&!s.deletedAt&&!s.deleted&&!s.revoked&&!s.conflictVersions);}
   function migrateLogs(logs){
     const out=copy(logs||{});for(const log of Object.values(out)){log.schemaVersion=Math.max(3,Number(log.schemaVersion)||0);log.exerciseEntries=list(log.exerciseEntries);}return out;
   }
+  // Older journal formats can report a session total and a single-set best
+  // independently. A total alone must never become a personal set record.
+  function aggregateDose(value){
+    const amount=number(value.amount);
+    const groups=number(value.sets)||(['组','set'].includes(value.unit)?amount:null);
+    const per=number(value.repsPerSet),best=number(value.bestSetReps);
+    const reps=groups>0&&per>0?groups*per:number(value.reps)||(['次','个','下','rep','reps'].includes(value.unit)?amount:null);
+    const unit=value.durationUnit||value.unit,duration=number(value.duration)||(unit===value.unit?amount:null);
+    const seconds=!(groups>0)&&duration>0&&['秒','second','分钟','minute'].includes(unit)?duration*(['分钟','minute'].includes(unit)?60:1):null;
+    if(!(groups>0||reps>0||best>0||seconds>0||per>0))return null;
+    return {groups:groups>0?groups:null,reps:reps>0?reps:null,seconds,repsPerSet:per>0?per:null,bestSetReps:best>0?best:null};
+  }
+  const planPhase=(log,text,phase='work')=>{
+    if(/^\s*热身\s*[：:]/.test(text||''))return 'warmup';
+    return log.dayType==='note_only'||/^\s*不进行/.test(text||'')?'recovery':phase;
+  };
   function observations(logs,library){
     const lib=new Map(list(library).map(a=>[a.exerciseKey,a])),out=[];
     for(const [date,log] of Object.entries(logs||{})){
@@ -92,64 +108,83 @@
       for(const e of list(log.exerciseEntries)){
         for(const id of list(e.linkedFactIds))linked.add(id);
         if(e.planItemId&&e.replacedLegacyProgress)covered.add(e.planItemId);
+        if(e.deletedAt||e.deleted||e.revoked)continue;
         const action=lib.get(e.exerciseKey)||{};
-        for(const s of activeSets(e))out.push({id:s.id,date,entryId:e.id,exerciseKey:e.exerciseKey,name:e.displayNameSnapshot||action.displayName||e.exerciseKey,phase:s.phase||'work',mode:e.mode||'reps',reps:number(s.reps),seconds:number(s.durationSeconds),load:number(s.externalLoadKg),leftReps:s.leftReps,rightReps:s.rightReps,leftSeconds:s.leftSeconds,rightSeconds:s.rightSeconds,quantitySource:s.quantitySource,source:'sets',action,sessionId:e.sessionId||e.id});
+        const phase=e.planItemId||e.planText?planPhase(log,e.planText,e.phase):e.phase;
+        for(const s of activeSets(e))out.push({id:s.id,date,entryId:e.id,exerciseKey:e.exerciseKey,name:e.displayNameSnapshot||action.displayName||e.exerciseKey,phase:phase&&phase!=='work'?phase:s.phase||'work',mode:e.mode||'reps',reps:number(s.reps),seconds:number(s.durationSeconds),load:number(s.externalLoadKg),leftReps:s.leftReps,rightReps:s.rightReps,leftSeconds:s.leftSeconds,rightSeconds:s.rightSeconds,quantitySource:s.quantitySource,source:'sets',action,sessionId:e.sessionId||e.id});
       }
       // Only user-stated aggregate values, not the prescribed dose from check marks.
       for(const r of list(log.aiCaptureRecords)){
-        if(r.revoked||linked.has(r.id)||r.recordType!=='training_fact')continue;
-        const v=(r.userModified?r.currentValue:r.originalValue)||r.currentValue||r.originalValue||{},p=list(log.planProgressItems).find(p=>p.itemId===r.structuredWrite?.itemId||p.planCheckKey===r.structuredWrite?.planCheckKey);
-        const action=lib.get(r.exerciseKey||p?.exerciseKey)||list(library).find(a=>a.displayName===v.exercise||list(a.aliases).includes(v.exercise));
-        if(!action)continue;
-        const n=number(v.sets),direct=number(v.reps),per=number(v.repsPerSet),duration=number(v.duration);
-        if(!(n>0)&&!(direct>0)&&!(duration>0))continue;
-        if(p&&covered.has(p.itemId))continue;
-        const reps=n>0&&per>0?n*per:!(n>0)&&direct>0?direct:null;
-        const seconds=!(n>0)&&duration>0&&['秒','second','分钟','minute'].includes(v.durationUnit)?duration*(['秒','second'].includes(v.durationUnit)?1:60):null;
-        out.push({id:'capture:'+date+':'+r.id,date,exerciseKey:action.exerciseKey,name:action.displayName,phase:'work',mode:action.recordingMode||'reps',groups:n>0?n:null,reps,seconds,repsPerSet:per>0?per:null,source:'legacy-aggregate',action});
+        if(r.recordType!=='training_fact')continue;
+        const write=r.structuredWrite;
+        if(r.revoked||r.deleted||r.deletedAt||linked.has(r.id)||['pending_confirmation','skipped'].includes(write?.status)){
+          if(r.id)preciseRecords.add(r.id);
+          if(write?.eventId)preciseRecords.add(write.eventId);
+          continue;
+        }
+        const v=(r.userModified?r.currentValue:r.originalValue)||r.currentValue||r.originalValue||{};
+        const p=list(log.planProgressItems).find(p=>(write?.itemId&&p.itemId===write.itemId)||(write?.planCheckKey&&p.planCheckKey===write.planCheckKey));
+        const action=lib.get(r.exerciseKey||v.exerciseKey||p?.exerciseKey)||list(library).find(a=>a.displayName===v.exercise||list(a.aliases).includes(v.exercise));
+        const dose=aggregateDose(v);
+        if(!action||!dose||p&&covered.has(p.itemId))continue;
+        const phase=p?planPhase(log,p.snapshotItemText,v.phase||r.phase):v.phase||r.phase||'work';
+        out.push({id:'capture:'+date+':'+r.id,date,exerciseKey:action.exerciseKey,name:action.displayName,phase,mode:action.recordingMode||'reps',...dose,source:'legacy-aggregate',action});
+        if(write?.eventId)preciseRecords.add(write.eventId);
         preciseRecords.add(r.id);aggregateActions.add(action.exerciseKey);if(p)precisePlans.add(p.itemId);
       }
       // Protocol v2 also has a standalone records form. Do not add an overlapping
       // AI projection for the same action again when explicit linkage is unavailable.
       for(const r of list(log.records)){
-        if(r.revoked||r.deleted||r.deletedAt||!['plan_progress','extra_training','training_fact'].includes(r.type)||linked.has(r.recordId)||linked.has(r.candidateId))continue;
+        if(!['plan_progress','extra_training','training_fact'].includes(r.type))continue;
+        const ids=[r.recordId,r.candidateId,r.extraEventId].filter(Boolean);
+        if(r.revoked||r.deleted||r.deletedAt||ids.some(id=>linked.has(id)||preciseRecords.has(id))){
+          ids.forEach(id=>preciseRecords.add(id));
+          continue;
+        }
         const action=lib.get(r.exerciseKey)||list(library).find(a=>a.displayName===r.exerciseName||list(a.aliases).includes(r.exerciseName));
-        if(!action||aggregateActions.has(action.exerciseKey))continue;
-        const p=list(log.planProgressItems).find(p=>p.exerciseKey===action.exerciseKey);
-        if(p&&covered.has(p.itemId))continue;
-        const n=number(r.sets)||(['组','set'].includes(r.unit)?number(r.amount):null),per=number(r.repsPerSet);
-        const reps=n>0&&per>0?n*per:number(r.reps)||(['次','rep'].includes(r.unit)?number(r.amount):null);
-        const dur=number(r.duration)||(['秒','second','分钟','minute'].includes(r.unit)?number(r.amount):null),unit=r.durationUnit||r.unit;
-        const seconds=!(n>0)&&dur>0&&['秒','second','分钟','minute'].includes(unit)?dur*(['秒','second'].includes(unit)?1:60):null;
-        if(!(n>0)&&!(reps>0)&&!(seconds>0))continue;
-        out.push({id:'protocol:'+date+':'+r.recordId,date,exerciseKey:action.exerciseKey,name:action.displayName,phase:'work',mode:action.recordingMode||'reps',groups:n>0?n:null,reps:reps>0?reps:null,seconds,repsPerSet:per>0?per:null,source:'legacy-aggregate',action});
-        preciseRecords.add(r.recordId);if(r.candidateId)preciseRecords.add(r.candidateId);
+        if(!action)continue;
+        const extra=r.type==='extra_training'||r.extraEventId&&!r.planItemId;
+        const p=!extra&&list(log.planProgressItems).find(p=>r.planItemId?p.itemId===r.planItemId:p.exerciseKey===action.exerciseKey);
+        const mirrored=!extra&&aggregateActions.has(action.exerciseKey)&&(!r.planItemId||precisePlans.has(r.planItemId));
+        if(mirrored||(p&&covered.has(p.itemId))){
+          ids.forEach(id=>preciseRecords.add(id));
+          continue;
+        }
+        const dose=aggregateDose(r);
+        if(!dose)continue;
+        const phase=p?planPhase(log,p.snapshotItemText,r.phase):r.phase||'work';
+        out.push({id:'protocol:'+date+':'+(r.recordId||r.candidateId),date,exerciseKey:action.exerciseKey,name:action.displayName,phase,mode:action.recordingMode||'reps',...dose,source:'legacy-aggregate',action});
+        ids.forEach(id=>preciseRecords.add(id));
         if(p)precisePlans.add(p.itemId);
       }
       // Legacy projections are only used when not replaced by explicitly linked detail.
       for(const p of list(log.planProgressItems)){
-        if(covered.has(p.itemId)||precisePlans.has(p.itemId)||!(Number(p.completedAmount)>0))continue;
+        if(p.revoked||p.deletedAt||p.deleted||covered.has(p.itemId)||precisePlans.has(p.itemId)||!(Number(p.completedAmount)>0))continue;
         const action=lib.get(p.exerciseKey)||{};
         // Old check marks may be derived from a plan, not a user stated actual dose.
         if(p.setRecordManaged&&!(Number(p.setRecordBaseAmount)>0))continue;
-        out.push({id:'legacy:'+date+':'+p.itemId,date,exerciseKey:p.exerciseKey,name:p.snapshotDisplayName||action.displayName||p.exerciseKey,phase:'work',mode:action.recordingMode||'reps',groups:null,reps:null,seconds:null,source:'legacy-completion',action});
+        out.push({id:'legacy:'+date+':'+p.itemId,date,exerciseKey:p.exerciseKey,name:p.snapshotDisplayName||action.displayName||p.exerciseKey,phase:planPhase(log,p.snapshotItemText,p.phase),mode:action.recordingMode||'reps',groups:null,reps:null,seconds:null,source:'legacy-completion',action});
       }
       for(const e of list(log.extraTrainingEvents)){
-        if(e.revoked||linked.has(e.id)||linked.has(e.sourceRecordId)||linked.has(e.sourceMessageId)||preciseRecords.has(e.sourceMessageId))continue;
-        const action=lib.get(e.exerciseKey)||{},n=number(e.amount);
-        out.push({id:'extra:'+date+':'+e.id,date,exerciseKey:e.exerciseKey,name:e.snapshotDisplayName||action.displayName||e.exerciseKey,phase:'work',mode:action.recordingMode||'reps',groups:e.unit==='组'?n:null,reps:/^(次|个|下)$/.test(e.unit||'')?n:null,seconds:e.unit==='秒'?n:e.unit==='分钟'&&n!==null?n*60:null,source:'legacy-aggregate',action});
+        if(e.revoked||e.deleted||e.deletedAt||e.countsTowardTraining===false||[e.id,e.sourceRecordId,e.sourceMessageId].some(id=>id&&(linked.has(id)||preciseRecords.has(id))))continue;
+        const action=lib.get(e.exerciseKey)||{};
+        const dose=aggregateDose(e);
+        if(!dose&&!(number(e.amount)>0))continue;
+        out.push({id:'extra:'+date+':'+e.id,date,exerciseKey:e.exerciseKey,name:e.snapshotDisplayName||action.displayName||e.exerciseKey,phase:e.phase||'work',mode:action.recordingMode||'reps',...dose,source:'legacy-aggregate',action});
       }
     }
     return out;
   }
+  const isRecovery=row=>row.phase==='recovery'||row.action.category==='recovery'||['stretch','mobility','cardio'].includes(row.action.exerciseType);
   function stats(logs,library,period){
     const rows=observations(logs,library).filter(r=>(!period?.from||r.date>=period.from)&&(!period?.to||r.date<=period.to));
     const muscles=Object.fromEntries(Object.keys(REGIONS).map(k=>[k,{primary:0,secondary:0,unknown:0,rows:[]}]));
     const days={},actions={},seen=new Set();let groups=0,reps=0,seconds=0,volume=0,legacy=0,detail=0,unknown=0,conflicts=0;
     for(const log of Object.values(logs||{}))for(const e of list(log.exerciseEntries))for(const s of list(e.sets))if(s.conflictVersions)conflicts++;
     for(const r of rows){
-      if(seen.has(r.id))continue;seen.add(r.id);
-      const recovery=r.action.category==='recovery'||['stretch','mobility','cardio'].includes(r.action.exerciseType);
+      const key=r.id?r.date+':'+r.id:r;
+      if(seen.has(key))continue;seen.add(key);
+      const recovery=isRecovery(r);
       const warmup=r.phase==='warmup',n=r.source==='sets'?1:r.groups;
       const d=days[r.date]||(days[r.date]={strength:false,recovery:false,groups:0,rows:[]});d.rows.push(r);
       if(recovery)d.recovery=true;else if(!warmup)d.strength=true;
@@ -173,6 +208,31 @@
       if(r.load!==null&&r.load!==undefined&&r.reps!==null&&r.reps!==undefined)p.volume+=r.load*r.reps;
     }
     return {rows,days,muscles,actions,groups,reps,seconds,volume,detail,legacy,unknown,conflicts,trainingDays:Object.values(days).filter(d=>d.strength).length,recoveryDays:Object.values(days).filter(d=>d.recovery).length};
+  }
+  // Compare full repetitions. Activation drills, holds, horizontal rows and
+  // eccentric-only negatives are separate exercises even when named 引体.
+  function feedbackExercise(row){
+    if(row.mode==='time'||row.action.exerciseType==='choice')return null;
+    const name=String(row.action.displayName||row.name||row.exerciseKey||'');
+    if(/肩胛|悬垂|停留|静止|下拉|水平|离心|scapular|hang|hold|horizontal|eccentric|negative/i.test(name))return null;
+    if(/俯卧撑|push[- ]?ups?\b/i.test(name))return 'pushup';
+    if(/引体|(?:pull|chin)[- ]?ups?\b/i.test(name))return 'pullup';
+    return null;
+  }
+  function weeklyFeedbackMetrics(logs,library,period=range()){
+    const week=Object.fromEntries(Object.entries(logs||{}).filter(([date,log])=>log&&date>=period.from&&date<=period.to));
+    const {days,trainingDays}=stats(week,library);
+    const result={trainingDays:trainingDays||null,pushupBest:null,pullupBest:null,pullupTotal:null};
+    for(const day of Object.values(days))for(const row of day.rows){
+      if(row.phase==='warmup'||isRecovery(row))continue;
+      const family=feedbackExercise(row);
+      if(!family)continue;
+      const best=row.source==='sets'?row.reps:row.bestSetReps||row.repsPerSet||(row.groups===1?row.reps:null);
+      const field=family+'Best';
+      if(Number.isInteger(best)&&best>0)result[field]=Math.max(result[field]||0,best);
+      if(family==='pullup'&&Number.isInteger(row.reps)&&row.reps>0)result.pullupTotal=(result.pullupTotal||0)+row.reps;
+    }
+    return result;
   }
   function projection(entry){
     const work=activeSets(entry).filter(s=>s.phase!=='warmup');
@@ -413,5 +473,5 @@
     storage.setItem(backupKey,JSON.stringify(data));
     if(!storage.getItem(backupKey))throw new Error('备份未能保存');return true;
   }
-  return {REGIONS,list,copy,uid,number,dayKey,range,validateSet,editSet,mergeSets,mergeEntries,activeSets,migrateLogs,observations,stats,projection,planGroupParts,planDose,setPlanField,prescribedValue,workSets,setFields,planGroups,recordPlanGroups,clearQuickGroups,rebuildSetProgress,projectWeek,persistBackup};
+  return {REGIONS,list,copy,uid,number,dayKey,range,validateSet,editSet,mergeSets,mergeEntries,activeSets,migrateLogs,observations,stats,weeklyFeedbackMetrics,projection,planGroupParts,planDose,setPlanField,prescribedValue,workSets,setFields,planGroups,recordPlanGroups,clearQuickGroups,rebuildSetProgress,projectWeek,persistBackup};
 });

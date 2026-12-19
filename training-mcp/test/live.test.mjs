@@ -37,7 +37,7 @@ function setup() {
     now: new Date(2026, 11, 19, 12),
     localStorageValues: { 'gain-plan-template': JSON.stringify(template) },
   });
-  Object.assign(c, { TextEncoder, crypto, setInterval: () => 1, clearInterval: () => {} });
+  Object.assign(c, { TextEncoder, crypto, URL, URLSearchParams, setInterval: () => 1, clearInterval: () => {} });
   c.window.crypto = crypto;
   const run = (code) => vm.runInContext(code, c);
   run(read('training-core.js'));
@@ -240,6 +240,60 @@ test('named timed extra and unilateral details', async () => {
   });
   assert.equal(b.entries[1].sets[0].reps, 21);
 });
+test('health requires this control tab and account, sharing only this week’s weight and sleep', async () => {
+  const { run, call, row } = setup();
+  const before = structuredClone(row());
+  run('window.self=window.top=window; location={search:"?mcp=1"}; document.addEventListener=()=>{};' +
+      'document.getElementById("healthDay").replaceChildren=()=>{}; setTimeout=()=>1;' +
+      'setSettingsToggle=setCollapsibleCardState=()=>{};');
+  run(read('apple-health.js'));
+  const health = run('window.AppleHealth');
+  const toggle = run('document.getElementById("healthMcp")');
+  const records = [
+    { day: '2026-12-13', metrics: { weight_kg: 75, sleep_min: 150 } },
+    { day: '2026-12-14', metrics: { weight_kg: 70, sleep_min: 480, bedtime_min: 1395, steps: 12000 } },
+    { day: '2026-12-19', metrics: { sleep_min: 420, bedtime_min: 1520, rest_bpm: 57 } },
+    { day: '2026-12-20', metrics: { weight_kg: 72, sleep_min: 390 } },
+  ];
+  let owner = 'demo', reads = 0;
+  const client = {
+    auth: { getSession: async () => ({ data: { session: { user: { id: owner } } } }) },
+    rpc: async (name, { op }) => {
+      assert.equal(name, 'health_pair');
+      assert.equal(op, 'status');
+      return { data: { paired: true } };
+    },
+    from(name) {
+      reads++;
+      assert.equal(name, 'health_daily');
+      return {
+        select() { return this; },
+        eq(key, value) { assert.equal(key, 'user_id'); assert.equal(value, owner); return this; },
+        gte() { return this; },
+        order() { return this; },
+        limit() { return { data: records }; },
+      };
+    },
+  };
+  run('(client)=>{getSupabaseClient=async()=>client}')(client);
+  health.authChanged(owner);
+  await assert.rejects(call('health', {}), /授权/);
+  assert.equal(reads, 0);
+  toggle.onclick();
+  assert.equal(health.canShareWithCoach(), false);
+  const result = await call('health', {});
+  assert.deepEqual(structuredClone(result), {
+    from: '2026-12-14', to: '2026-12-19', weights: [{ date: '2026-12-14', kg: 70 }],
+    sleepDays: 2, avgSleep: '7小时30分', latestSleep: '01:20',
+  });
+  toggle.onclick();
+  await assert.rejects(call('health', {}), /授权/);
+  toggle.onclick();
+  owner = 'another-user';
+  await assert.rejects(call('health', {}), /登录/);
+  await assert.rejects(call('health', {}), /授权/);
+  assert.deepEqual(row(), before);
+});
 test('control native timer without writing cloud data', async () => {
   const { call, row } = setup(),
     cmd = (operation, seconds) => call('timer', { operation, seconds });
@@ -317,7 +371,7 @@ test('upgrade v68 to current release and load the offline shell and all runtime 
     return (await done).text();
   }
   const shell = await serve('./?mcp=1', 'navigate');
-  assert.ok(shell.includes('training-ui.js?v=16'));
+  assert.equal(shell, read('index.html'));
   const files = JSON.parse(
     shell.match(/<script id="trainingRuntimeAssets" type="application\/json">([\s\S]*?)<\/script>/)[1],
   );

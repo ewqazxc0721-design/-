@@ -50,7 +50,7 @@
         completedItems:list(log.completedItems).filter(s=>typeof s==='string'),editable:!reason,lockReason:reason};
     });
     return {start,end,today,revision,cloudUpdatedAt:f.__updatedAt||row.updated_at,days,
-      note:'actual 每行是一个有效组或一条历史汇总。空值未记录，checked 和 completedItems 不重复累加。苹果健康请由 AI 单独调用 Health 插件。'};
+      note:'actual 每行是一个有效组或一条历史汇总。空值未记录，checked 和 completedItems 不重复累加。此工具不包含健康数据。仅在用户明确需要且另行授权后可使用 training_health。'};
   }
   function change(row,w,args,now=new Date(),library=[]){
     const {date,revision,items,focus,preview}=args;

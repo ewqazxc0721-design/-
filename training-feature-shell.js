@@ -243,7 +243,7 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
         <div id="healthBody" class="collapsible-card-body collapsed">
           <div class="tool-row">
             <a class="btn" href="./TrainingHealth.zip?v=6" download="TrainingHealth.zip">下载 ZIP</a>
-            <a class="btn-outline" href="./apple-health.html?v=7" target="_blank" rel="noopener">设置教程</a>
+            <a class="btn-outline" href="./apple-health.html?v=8" target="_blank" rel="noopener">设置教程</a>
           </div>
           <div class="help">解压并打开 TrainingHealth.shortcut，粘贴 64 位上传令牌。首次解锁运行并授权后，可用「特定时间」自动同步，无需打开「健康」。</div>
           <a class="btn-outline full" href="./TrainingHealth.shortcut?v=6" download="TrainingHealth.shortcut">直接下载 .shortcut</a>
@@ -260,6 +260,10 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
           </div>
           <button type="button" class="btn-outline full" id="healthAI" aria-pressed="false" aria-describedby="healthAIHint" disabled>AI 教练读取健康数据：关闭</button>
           <div class="help" id="healthAIHint">开启后，聊天、复盘和调整计划会向 AI 服务发送近 7 天的每日数值。趋势分析还会发送近 90 天均值。关闭后停止附加，已有聊天记录保留。</div>
+          <div id="healthMcpAccess" hidden>
+            <button type="button" class="btn-outline full" id="healthMcp" aria-pressed="false" aria-describedby="healthMcpHint" disabled>本机 MCP 读取本周体重和睡眠：关闭</button>
+            <div class="help" id="healthMcpHint">仅允许已配对的本机读取本周每日体重、平均睡眠和最晚入睡。刷新、离开控制页或退出登录后关闭。</div>
+          </div>
           <div class="ai-settings-subsection" id="healthAdvanced" hidden>
             <div class="collapsible-card-head">
               <h3>手动配置参数</h3>
@@ -290,7 +294,7 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
       <div class="card">
         <h2>数据管理</h2>
         <button class="btn full" id="exportBtn">导出所有记录（JSON）</button>
-        <div class="help tool-card-help">导出的 JSON 可能包含 AI API Key，请不要发送给他人。苹果健康数据独立保存在云端，不随备份导出。</div>
+        <div class="help tool-card-help">导出的 JSON 可能包含 AI API Key，请不要发送给他人。备份含已保存的周反馈，不含苹果健康原始数据。</div>
         <button class="btn-outline full" id="importBtn">导入记录（JSON）</button>
         <input type="file" id="importFile" accept="application/json" style="display:none" />
         <button class="btn-outline full" id="resetPlanCheckBtn">清空全部训练打卡</button>
@@ -358,16 +362,13 @@ document.body.insertAdjacentHTML("beforeend", String.raw`
         <label class="label" for="weekLabel">周次</label>
         <input id="weekLabel" placeholder="例如：12 月第 3 周" />
 
-        <label class="label">7天空腹体重（kg）</label>
+        <div class="feedback-head">
+          <span class="label">本周体重（kg）</span>
+          <button type="button" class="mini-btn btn-outline" id="weeklyFeedbackRestore">恢复自动填写</button>
+        </div>
         <div class="help" id="recordHealthWeight" hidden></div>
         <div class="grid7">
-          <input id="weight1" aria-label="周一空腹体重" placeholder="周一" inputmode="decimal" />
-          <input id="weight2" aria-label="周二空腹体重" placeholder="周二" inputmode="decimal" />
-          <input id="weight3" aria-label="周三空腹体重" placeholder="周三" inputmode="decimal" />
-          <input id="weight4" aria-label="周四空腹体重" placeholder="周四" inputmode="decimal" />
-          <input id="weight5" aria-label="周五空腹体重" placeholder="周五" inputmode="decimal" />
-          <input id="weight6" aria-label="周六空腹体重" placeholder="周六" inputmode="decimal" />
-          <input id="weight7" aria-label="周日空腹体重" placeholder="周日" inputmode="decimal" />
+          ${Array.from("一二三四五六日",(day,i)=>`<label><span>周${day}</span><input id="weight${i+1}" aria-label="周${day}体重" placeholder="—" inputmode="decimal" /></label>`).join("")}
         </div>
 
         <div class="softbox">自动计算周平均体重：<b id="autoAvg">未填写</b></div>
@@ -383,6 +384,7 @@ document.body.insertAdjacentHTML("beforeend", String.raw`
           </div>
         </div>
 
+        <div class="help" id="feedbackSleepHint"></div>
         <div class="sleep-csv-import-card">
           <div>
             <div class="sleep-csv-import-title">AutoSleep 睡眠数据</div>
@@ -414,6 +416,8 @@ document.body.insertAdjacentHTML("beforeend", String.raw`
           </div>
         </div>
 
+        <div class="help">按本周训练日志统计。只记组数、没记次数的动作不计入最高次数和总次数。</div>
+
         <label class="label" for="diet">饮食执行情况</label>
         <textarea id="diet" placeholder="例如：三顿基本吃满，晚饭有两天吃得偏少"></textarea>
 
@@ -427,7 +431,7 @@ document.body.insertAdjacentHTML("beforeend", String.raw`
         <button class="btn-outline full" id="aiNextPlanBtn" type="button">根据本周情况生成下周计划</button>
         <button class="btn-outline full" id="restoreDraftBackupBtn" type="button" style="display:none;">恢复上次被覆盖前的草稿</button>
         <button class="btn-outline full" id="clearBtn">清空当前填写</button>
-        <div class="help">草稿保存在本机，清除浏览器数据前请备份。</div>
+        <div class="help">手动修改会保留。保存本周后，表中的体重和睡眠会随周记录同步和备份。</div>
       <pre id="summaryPreview" style="display:none"></pre>
 
       <div class="card" id="aiWeeklyFeedbackCard" style="display:none;">

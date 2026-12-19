@@ -257,7 +257,7 @@ function loadApp({ formValues = {}, localStorageValues = {}, localStorageOptions
       entryToSummaryText
     };
   `, context);
-  return { api: context.__testApi, localStorage };
+  return { api: context.__testApi, localStorage, context };
 }
 
 test("character chat intent classifier keeps ordinary chat out of training capture", () => {
@@ -637,6 +637,62 @@ test("active training session records extra completed work instead of only check
   assert.equal(api.getPlanChecks().d3_i4, undefined, "extra work alone should not mark the whole planned item complete");
   assert.equal(log.aiCaptureRecords[0].currentValue.exercise, "侧平举");
   assert.equal(log.aiCaptureRecords[0].currentValue.sets, 1);
+});
+
+test("weekly feedback keeps edited fields across a draft reload without freezing live statistics", () => {
+  const {context,api}=loadApp();
+  const run=source=>vm.runInContext(source,context);
+  const field=id=>context.document.getElementById(id);
+  const health={weights:[{date:"2026-05-11",kg:60},{date:"2026-05-12",kg:61}],sleepDays:2,avgSleep:"7小时30分",latestSleep:"01:05"};
+  let consent=false;
+  context.window.AppleHealth={weeklyFeedback:()=>health,canShareWithCoach:()=>consent,refresh:()=>{},month:()=>{},showDay:()=>{}};
+  const workout={trainingDays:2,pushupBest:23,pullupBest:7,pullupTotal:16};
+  context.window.TrainingCore={weeklyFeedbackMetrics:()=>({...workout})};
+  field("weeklyFeedbackModal").open=true;
+  run("refreshWeeklyFeedback()");
+  assert.equal(field("autoAvg").textContent,"60.50");
+  assert.equal(field("latestSleep").value,"01:05");
+  assert.equal(field("pullupBest").value,"7");
+  assert.equal(run("getForm('draft').weight1"),"");
+  assert.equal(run("getForm('draft').trainingDays"),"");
+  assert.equal(run("buildCoachJsonPayload().body.averageWeightKg"),"");
+  assert.equal(run("buildCoachJsonPayload().body.averageSleep"),"");
+  field("weight1").value="62";
+  field("pushupBest").value="";
+  field("pullupBest").value="9";
+  run('["weight1","pushupBest","pullupBest"].forEach(markFeedbackEdit);updateSummary()');
+  const draft=api.readLocal().form;
+  assert.equal(draft.weight1,"62");
+  assert.equal(draft.weight2,"");
+  assert.equal(draft.avgSleep,"");
+  assert.equal(draft.pullupBest,"9");
+  workout.pullupTotal=24;
+  health.weights[1].kg=60;
+  health.avgSleep="8小时";
+  run("data=>setForm(data)")(draft);
+  assert.equal(field("autoAvg").textContent,"61.00");
+  assert.equal(field("pushupBest").value,"");
+  assert.equal(field("pullupBest").value,"9");
+  assert.equal(field("pullupTotal").value,"24");
+  assert.equal(field("avgSleep").value,"8小时");
+  api.saveWeek();
+  const entry=api.getHistory()[0];
+  assert.equal(entry.avgWeight,"61.00");
+  assert.equal(entry.avgSleep,"8小时");
+  assert.equal(run("getHistoryForCoach()[0].avgWeight"),"62.00");
+  assert.equal(run("getHistoryForCoach()[0].latestSleep"),"");
+  consent=true;
+  assert.equal(run("getHistoryForCoach()[0].avgWeight"),"61.00");
+  assert.equal(run("buildCoachJsonPayload().body.latestSleep"),"01:05");
+  run("setForm(getHistory()[0])");
+  health.weights[1].kg=58;
+  run("refreshWeeklyFeedback()");
+  assert.equal(field("weight2").value,"60");
+  run("restoreWeeklyAutomatic()");
+  assert.equal(field("pushupBest").value,"23");
+  assert.equal(field("pullupBest").value,"7");
+  assert.equal(field("weight2").value,"58");
+  assert.equal(api.getHistory()[0].weight2,"60");
 });
 
 test("saving a weekly record keeps its plan snapshot without adding the retired draft", () => {

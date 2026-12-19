@@ -67,6 +67,7 @@ declare
     "workout_min":[0,1440],"workout_kcal":[0,50000],"workout_bpm":[10,300]}';
   k text; v text; n numeric;
   a timestamp; b timestamp; spans tsmultirange := '{}'; line text;
+  sleep_window tsrange; bedtime timestamp; replace_keys text[] := '{}';
 begin
   if secret ~ '^[0-9a-f]{64}$' then
     select user_id into uid from health_private.devices
@@ -101,15 +102,39 @@ begin
       end if;
       a:=split_part(line,'|',1)::timestamp; b:=split_part(line,'|',2)::timestamp;
       if b<a or b-a>interval '24 hours' then raise exception 'Invalid sleep duration'; end if;
-      spans:=spans+tsmultirange(tsrange(a,b,'[)') * tsrange(d-interval '6 hours',d+interval '18 hours','[)'));
+      spans:=spans+tsmultirange(tsrange(a,b,'[)'));
     end loop;
-    select sum(extract(epoch from upper(r)-lower(r))/60) into n from unnest(spans) as r;
+    -- Keep wall-clock timestamps local to the shortcut. Count every minute asleep
+    -- in the window once, but only derive bedtime from the longest night block.
+    -- Brief awakenings join stages without adding awake minutes to sleep.
+    sleep_window:=tsrange(d-interval '6 hours',d+interval '18 hours','[)');
+    with pieces as (
+      select lower(r) as onset, upper(r * sleep_window)-lower(r * sleep_window) as asleep,
+        lower(r)-lag(upper(r)) over (order by lower(r)) as gap
+      from unnest(spans) as r where r && sleep_window
+    ), blocks as (
+      select onset, asleep, count(*) filter (where gap>interval '30 minutes') over (order by onset) as block_id
+      from pieces
+    ), sessions as (
+      select min(onset) as started, sum(asleep) as duration from blocks group by block_id
+    )
+    select extract(epoch from sum(duration))/60,
+      (select started from sessions
+        where duration>=interval '90 minutes' and started>=lower(sleep_window) and started<d+interval '12 hours'
+        order by duration desc, started limit 1)
+      into n,bedtime from sessions;
     if n>0 then m:=m||jsonb_build_object('sleep_min',round(n)); end if;
+    -- Minutes since the previous midnight: 23:00 = 1380, 01:00 = 1500.
+    if bedtime is not null then
+      m:=m||jsonb_build_object('bedtime_min',(extract(epoch from bedtime-(d-1)::timestamp)/60)::int);
+    end if;
   end if;
   if m='{}'::jsonb then raise exception 'No health values'; end if;
+  -- Replace derived bedtime with its source, never on an unrelated partial upload.
+  if m ? 'sleep_min' then replace_keys:=array['bedtime_min']; end if;
   insert into public.health_daily as h(user_id,day,metrics) values(uid,d,m)
-    on conflict(user_id,day) do update set metrics=h.metrics||excluded.metrics,updated_at=now()
-    where h.metrics is distinct from h.metrics||excluded.metrics;
+    on conflict(user_id,day) do update set metrics=(h.metrics-replace_keys)||excluded.metrics,updated_at=now()
+    where h.metrics is distinct from (h.metrics-replace_keys)||excluded.metrics;
   return jsonb_build_object('ok',true,'day',d);
 end $$;
 
