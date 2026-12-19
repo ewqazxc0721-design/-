@@ -226,6 +226,9 @@
     const saved=logs[date];
     const log=saved?.allItems?.length&&Array.isArray(saved.planProgressItems)?saved:buildDailyLogShell(date,saved||{});
     const p=log.planProgressItems.find(p=>p.planCheckKey==='d'+dayIndex+'_i'+itemIndex);
+    if(/^(不进行|不做|避免|禁止|暂停训练)/.test(text.trim())&&!C.list(log.exerciseEntries).some(e=>e.planItemId===p?.itemId&&C.activeSets(e).length)){
+      return {dayIndex,text,date,log,p:null,specs:[]};
+    }
     if(!p&&log.dayType==='note_only'&&log.allItems[itemIndex]===text&&!isTrackablePlanProgressItemText(text)){
       return {dayIndex,text,date,log,p:null,specs:[]};
     }
@@ -233,7 +236,9 @@
     // A plus block contains multiple exercises; "or" names an alternative, not extra work.
     const alternatives=/或/.test(text),parts=C.planGroupParts(text),specs=[];
     for(const part of parts){
-      const segment=alternatives?part.split('或')[0]:part;
+      // Match the specific movement before short aliases such as 臂屈伸 or 俯卧撑.
+      const original=alternatives?part.split('或')[0]:part;
+      const segment=original.replace(/双杠辅助臂屈伸/g,'双杠臂屈伸').replace(/折刀俯卧撑/g,'下犬式俯卧撑');
       const matches=lib().filter(a=>a.exerciseType!=='choice').flatMap(a=>[a.displayName,...C.list(a.aliases)].filter(Boolean).map(name=>({a,name}))).filter(x=>segment.includes(x.name)).sort((a,b)=>b.name.length-a.name.length);
       const action={...(matches[0]?.a||getExerciseActionForPlanItem(segment))},dose=C.planDose(part);
       if(dose.amount&&dose.unit!=='次')action.recordingMode='time';
@@ -241,6 +246,13 @@
       const parsed=parsePlanItemTrainingDose(part);
       const groups=dose.groups||Number(parsed.plannedSets)||
         (dose.amount||parsed.plannedDurationText||parsed.plannedRepsText?1:Number(parsePlanItemTrainingDose(text).plannedSets)||1);
+      // Keep an existing linked entry addressable when aliases evolve.
+      const prior=C.list(p.simpleSetTargets)[specs.length];
+      const linked=prior&&C.list(log.exerciseEntries).find(e=>e.planItemId===p.itemId&&e.exerciseKey===prior.exerciseKey&&C.activeSets(e).length);
+      if(original!==segment&&linked&&linked.exerciseKey!==action.exerciseKey){
+        action.exerciseKey=linked.exerciseKey;
+        action.displayName=linked.displayNameSnapshot;
+      }
       const occurrence=specs.filter(s=>s.action.exerciseKey===action.exerciseKey).length;
       const entries=C.list(log.exerciseEntries).filter(e=>e.planItemId===p.itemId&&e.exerciseKey===action.exerciseKey&&(e.occurrence||0)===occurrence);
       const recorded=entries.reduce((n,e)=>n+C.projection(e).groups,0);

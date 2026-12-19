@@ -1,4 +1,4 @@
-const CACHE_NAME = "gain-tracker-pwa-v67-mcp-live";
+const CACHE_NAME = "gain-tracker-pwa-v68-mcp-alias";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CORE_ASSETS = [
   "./index.html",
@@ -19,7 +19,7 @@ const CORE_ASSETS = [
   "./coach-panel.js?v=5",
   "./training-core.js?v=20261216-reps",
   "./training-records.js?v=1",
-  "./training-ui.js?v=15",
+  "./training-ui.js?v=16",
   "./exercise-media.js?v=2",
   "./训练动作库/media-manifest.json",
   "./plan-editor-ui.js?v=8",
