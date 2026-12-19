@@ -276,6 +276,8 @@ function normalizeTempDailyPlanOverrides(raw = {}){
       message: String(value.message || "").trim(),
       createdAt: value.createdAt || new Date().toISOString(),
       updatedAt: value.updatedAt || value.createdAt || "",
+      ...(Array.isArray(value.previousItems)&&Array.isArray(value.rowOrigins)&&value.rowOrigins.length===items.length
+        ?{previousItems:normalizePlanItemsList(value.previousItems),rowOrigins:value.rowOrigins.slice()}:{}),
       weekStart,
       deletedAt: value.deletedAt || ""
     };

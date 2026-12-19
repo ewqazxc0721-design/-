@@ -85,6 +85,7 @@ function setup() {
           },
           select() {
             assert.equal(conditions['form_json->>__updatedAt'], row.form_json.__updatedAt);
+            assert.equal(conditions['form_json->>__syncRevision'], row.form_json.__syncRevision);
             if (conflict) return { data: [] };
             row = JSON.parse(JSON.stringify({ ...row, ...patch }));
             const tick = c.Date.now() + 100;
@@ -166,6 +167,35 @@ test('check, uncheck, restore and preserve identities', async () => {
   const b = await write(input);
   assert.equal(a.entries[0].sets[0].setId, b.entries[0].sets[0].setId);
   assert.equal(row().form_json.other, 'keep');
+});
+test('each live write changes the sync revision and updates local and cloud weekly summaries together', async () => {
+  const { write, row, run, day, call } = setup();
+  const local = () => run("getAiWeeklySummaries()['2026-12-14']");
+  const remote = () => row().form_json.__aiWeeklySummaries['2026-12-14'];
+  const input = { operation: 'check', row: 'd4_i0' };
+  await write(input);
+  const version = row().form_json.__syncRevision;
+  assert.ok(version);
+  assert.equal(remote().completedItemCount, 1);
+  assert.deepEqual(structuredClone(local()), remote());
+  const { revision } = await day();
+  row().form_json.__syncRevision = 'peer';
+  await assert.rejects(call('record', { ...input, date: '2026-12-18', preview: false, revision }), /记录版本已变化/);
+  await write({ ...input, operation: 'uncheck' });
+  assert.notEqual(row().form_json.__syncRevision, 'peer');
+  assert.equal(remote().completedItemCount, 0);
+  assert.deepEqual(structuredClone(local()), remote());
+});
+test('live check never overwrites unsynced calendar fields or a local deletion', async () => {
+  for (const edit of ["log.note='new'", "log.weight='60'", "log.bodyState.sleep='7'", "log.feedbackEvents=[{id:'f'}]", "markRemoved('day:2026-12-18')"]) {
+    const { write, day, run, row } = setup();
+    await write({ operation: 'check', row: 'd4_i0' });
+    const version = row().form_json.__syncRevision;
+    run("const logs=getDailyLogs(),log=logs['2026-12-18'];"+edit+";setDailyLogs(logs)");
+    assert.equal((await day()).localDiffers, true, edit);
+    await assert.rejects(write({ operation: 'check', row: 'd4_i1' }), /本机不一致/);
+    assert.equal(row().form_json.__syncRevision, version);
+  }
 });
 test('specific aliases and rest reminders never fabricate the wrong exercise', async () => {
   const { day, write, row } = setup();

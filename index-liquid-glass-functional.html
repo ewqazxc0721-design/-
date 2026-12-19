@@ -12,17 +12,17 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="format-detection" content="telephone=no" />
 
-  <link rel="preload" href="./training-app.js?v=47" as="script" fetchpriority="low" />
+  <link rel="preload" href="./training-app.js?v=48" as="script" fetchpriority="low" />
   <script id="trainingRuntimeAssets" type="application/json">
     {
       "styles": ["./training-enhancements.css?v=7","./exercise-media.css?v=5","./plan-editor.css?v=8","./training-app.css?v=17"],
       "scripts": [
         "./training-controls.js?v=1",
         "./training-feature-shell.js?v=23",
-        "./training-core.js?v=20261219-group-edits",
-        "./training-records.js?v=1",
-        "./training-app.js?v=47",
-        "./training-ui.js?v=23",
+        "./training-core.js?v=20261219-cloud-consistency",
+        "./training-records.js?v=2",
+        "./training-app.js?v=48",
+        "./training-ui.js?v=24",
         "./coach-engine.js?v=7",
         "./apple-health.js?v=9",
         "./coach-runtime.js?v=8",
@@ -969,6 +969,8 @@ function normalizeTempDailyPlanOverrides(raw = {}){
       message: String(value.message || "").trim(),
       createdAt: value.createdAt || new Date().toISOString(),
       updatedAt: value.updatedAt || value.createdAt || "",
+      ...(Array.isArray(value.previousItems)&&Array.isArray(value.rowOrigins)&&value.rowOrigins.length===items.length
+        ?{previousItems:normalizePlanItemsList(value.previousItems),rowOrigins:value.rowOrigins.slice()}:{}),
       weekStart,
       deletedAt: value.deletedAt || ""
     };

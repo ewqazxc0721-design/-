@@ -1,3 +1,4 @@
+const { cloudTable } = require("./cloud-fixture");
 const { readAppBeforeDom } = require("./webapp-sources");
 const assert = require("node:assert/strict");
 const path = require("node:path");
@@ -792,48 +793,6 @@ test("local version falls back to persisted plan check metadata", () => {
   assert.equal(api.chooseAutoSyncDirection({missing:true,known:true}), "blocked");
 });
 
-function cloudTable(){
-  const db={row:null,reads:0,attempts:0,writes:0};
-  db.client={
-    auth:{getUser:async()=>({data:{user:{id:"tester"}}})},
-    from(name){
-      assert.equal(name,"app_state");
-      const filters={};
-      let update,insert;
-      return {
-        select(){return this;},limit(){return this;},abortSignal(){return this;},
-        eq(key,value){filters[key]=value;return this;},
-        insert(data){insert=data;return this;},update(data){update=data;return this;},
-        async then(resolve,reject){
-          try{
-            if(!update&&!insert){
-              db.reads++;
-              if(db.offline) throw Error("offline");
-              await db.onRead?.();
-              return resolve({data:db.invalid?null:db.row?[structuredClone(db.row)]:[]});
-            }
-            db.attempts++;
-            await db.beforeWrite?.();
-            if(update){
-              assert.equal(filters.user_id,"tester");
-              for(const [key,value] of Object.entries(filters)){
-                const actual=key.startsWith("form_json->>")?db.row.form_json[key.slice(12)]:db.row[key];
-                if(value!==actual) return resolve({data:[]});
-              }
-            }
-            if(insert && db.row) return resolve({error:{code:"23505"}});
-            db.writes++;
-            db.row=structuredClone({...db.row,...(insert||update)});
-            await db.afterWrite?.();
-            resolve({data:[structuredClone(db.row)]});
-          }catch(error){reject(error);}
-        }
-      };
-    }
-  };
-  return db;
-}
-
 function device(db,values={},journal=new Map(),localStorageOptions={}){
   const {api,localStorage,context}=loadApp({localStorageValues:{"supabase-auto-sync-enabled":"1",...values},localStorageOptions});
   api.setupCloud(db.client,async(key,value,{keepExisting=false}={})=>{
@@ -844,6 +803,63 @@ function device(db,values={},journal=new Map(),localStorageOptions={}){
     reload:()=>device(db,localStorage._store,journal),state:()=>api.readLocal(),
     edit:patch=>api.changeLocal(patch)};
 }
+
+test("legacy schemas keep every available training column and restore weekly history",async()=>{
+  for(const missing of [["plan_template_json"],["updated_at"],["daily_logs_json","history_json"],["plan_checks_json","history_json","updated_at"]]){
+    const db=cloudTable(),a=device(db);
+    db.validateWrite=row=>{
+      const key=missing.find(k=>k in row);
+      if(key)return {code:"PGRST204",message:"Could not find the '"+key+"' column of 'app_state' in the schema cache"};
+    };
+    for(const n of [1,2]){
+      a.edit({history:[{id:n}],dailyLogs:{"2026-05-12":{note:String(n)}},planChecks:{["d1_i"+n]:true}});
+      assert.ok(await a.run(),a.api.hint());
+    }
+    const b=device(db);
+    assert.ok(await b.run(),b.api.hint());
+    assert.equal(b.state().history[0].id,2);
+    assert.equal(b.state().dailyLogs["2026-05-12"].note,"2");
+    assert.deepEqual(Object.keys(b.state().planChecks),["d1_i2"]);
+    for(const k of ["daily_logs_json","history_json","plan_checks_json","plan_template_json","updated_at"]){
+      assert.equal(k in db.row,!missing.includes(k),k);
+    }
+  }
+});
+
+test("a refused column or incomplete training receipt cannot mark the device as synced",async()=>{
+  const date="2026-05-12";
+  for(const field of ["permission","history_json","daily_logs_json","plan_checks_json","__dailyLogs","__planCheckMeta","__aiWeeklySummaries"]){
+    const db=cloudTable(),a=device(db);
+    if(field==="permission")db.validateWrite=()=>({code:"42501",message:"permission denied for column daily_logs_json"});
+    else db.afterWrite=()=>{delete (field.startsWith("__")?db.row.form_json:db.row)[field];};
+    a.edit({dailyLogs:{[date]:{note:"saved locally"}},planChecks:{d1_i2:true},history:[{id:5}]});
+    assert.equal(await a.run(),false,field);
+    assert.equal(db.attempts,1);
+    assert.match(a.api.hint(),field==="permission"?/permission denied/:/返回的训练数据/);
+    assert.ok(JSON.parse(a.localStorage.getItem("gain-cloud-marker-v2")).dirty);
+    assert.equal(a.reload().state().dailyLogs[date].note,"saved locally");
+  }
+});
+
+test("an AI record correction survives a peer check and incompatible corrections keep both copies",async()=>{
+  const date="2026-05-12";
+  const record=(reps,extra=false)=>({dailyLogs:{[date]:{date,records:[{recordId:"exercise",currentValue:{reps}}],
+    completedItems:extra?["squat"]:[]}},planChecks:extra?{d1_i2:true}:{}});
+  for(const reverse of [false,true]){
+    const db=cloudTable(),a=device(db),b=device(db);
+    a.edit(record(10));assert.ok(await a.run());assert.ok(await b.run());
+    a.edit(record(8));b.edit(record(10,true));
+    const [x,y]=reverse?[b,a]:[a,b];
+    assert.ok(await x.run());assert.ok(await y.run());assert.ok(await x.run());
+    assert.equal(db.row.daily_logs_json[date].records[0].currentValue.reps,8);
+    assert.ok(db.row.plan_checks_json.d1_i2);
+    a.edit(record(9,true));b.edit(record(7,true));
+    assert.ok(await a.run());assert.equal(await b.run(),false);
+    assert.match(b.api.hint(),/同一条训练记录/);
+    assert.equal(db.row.daily_logs_json[date].records[0].currentValue.reps,9);
+    assert.equal(b.state().dailyLogs[date].records[0].currentValue.reps,7);
+  }
+});
 
 test("old device opening with existing checks downloads the newer cloud, with zero writes even if its clock is ahead",async()=>{
   const db=cloudTable(), a=device(db);

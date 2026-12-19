@@ -43,6 +43,26 @@
   function editSet(original,patch,now=new Date().toISOString()){
     return {...copy(original),...copy(patch),id:original.id,baseRevisionId:original.revisionId||null,ancestorRevisionIds:[...new Set([...list(original.ancestorRevisionIds),original.revisionId].filter(Boolean))],revisionId:uid('rev'),revision:(original.revision||0)+1,updatedAt:now};
   }
+  // A plan set has a stable ID. Two offline check-ins can record the exact
+  // same measurement with different revision IDs and times.
+  function sameSetContent(a,b){
+    if(a.conflictVersions||b.conflictVersions||!a.revisionId||!b.revisionId)return false;
+    const fields=({revision,revisionId,baseRevisionId,ancestorRevisionIds,updatedAt,createdAt,
+      resolvedRevisionIds,conflictResolvedAt,deletedAt,source,...measurement})=>({
+      ...measurement,deletedAt:!!deletedAt,source:source==='plan_check'?'quick_groups':source
+    });
+    const left=fields(a),right=fields(b);
+    return [...new Set([...Object.keys(left),...Object.keys(right)])]
+      .every(key=>JSON.stringify(left[key]??null)===JSON.stringify(right[key]??null));
+  }
+  function coalesceSetRevisions(a,b){
+    const [winner,other]=[a,b].sort((x,y)=>(y.revision||0)-(x.revision||0)||
+      String(y.updatedAt||'').localeCompare(String(x.updatedAt||''))||String(y.revisionId).localeCompare(String(x.revisionId)));
+    const ancestors=new Set([...list(winner.ancestorRevisionIds),...list(other.ancestorRevisionIds),
+      ...list(other.resolvedRevisionIds),winner.baseRevisionId,other.baseRevisionId,other.revisionId].filter(Boolean));
+    ancestors.delete(winner.revisionId);
+    return {...copy(winner),ancestorRevisionIds:[...ancestors]};
+  }
   function mergeSets(a,b){
     const map=new Map();
     for(const s of [...list(a),...list(b)]){
@@ -61,6 +81,7 @@
         if(s.conflictResolvedAt&&!old.conflictResolvedAt)map.set(s.id,copy(s));
         continue;
       }
+      if(sameSetContent(old,s)){map.set(s.id,coalesceSetRevisions(old,s));continue;}
       const variants=[...(old.conflictVersions||[]),old,...(s.conflictVersions||[]),s].map(v=>{const x=copy(v);delete x.conflictVersions;return x;});
       const unique=Array.from(new Map(variants.map(v=>[v.revisionId||JSON.stringify(v),v])).values());
       const winner=copy([...unique].sort((x,y)=>(y.revision||0)-(x.revision||0)||String(y.updatedAt||'').localeCompare(String(x.updatedAt||''))||String(y.revisionId||'').localeCompare(String(x.revisionId||'')))[0]);
@@ -78,6 +99,44 @@
     while(used.has(id))id=base+'_copy_'+(++n);
     return id;
   }
+  function renamePlanEntry(log,e,id){
+    const base=e.id;
+    e.id=id;
+    for(const s of list(e.sets)){
+      if(!s.id?.startsWith(base+'_group_'))continue;
+      const old=s.id;
+      s.id=id+old.slice(base.length);
+      for(const v of list(s.conflictVersions))v.id=s.id;
+      if(e.acceptedSetDoses?.[old]){
+        e.acceptedSetDoses[s.id]=e.acceptedSetDoses[old];
+        delete e.acceptedSetDoses[old];
+      }
+    }
+    for(const p of list(log.planProgressItems)){
+      if(p.itemId===e.planItemId&&p.doseRevisionSource===base)p.doseRevisionSource=id;
+    }
+  }
+  // A first check on each side of a reorder creates IDs from two different
+  // positions. Align only newly generated rows, never independent manual sets.
+  function alignPlanEntryIds(log,target,common){
+    const peers=list(target?.exerciseEntries);
+    if(!peers.length)return;
+    const known=new Set(list(common?.exerciseEntries).map(e=>e.id));
+    const used=new Set([...peers,...list(log.exerciseEntries)].map(e=>e.id));
+    const generated=e=>String(e.id).startsWith('plan_groups_');
+    const key=e=>JSON.stringify([e.planItemId,e.exerciseKey,e.occurrence||0]);
+    const linked=peers.filter(e=>generated(e)&&e.planItemId&&!known.has(e.id));
+    for(const e of list(log.exerciseEntries)){
+      if(!generated(e)||known.has(e.id))continue;
+      const match=e.planItemId&&linked.find(x=>key(x)===key(e));
+      const collision=peers.some(x=>x.id===e.id);
+      if(!match&&!collision)continue;
+      const next=match?match.id:availableEntryId(e.id,used);
+      if(next===e.id)continue;
+      used.add(next);
+      renamePlanEntry(log,e,next);
+    }
+  }
   function normalizePlanLog(log){
     const entries=list(log?.exerciseEntries);
     if(entries.length<2)return log;
@@ -94,29 +153,17 @@
       if(entry.planItemId&&seen.get(base).planItemId===entry.planItemId)continue;
       if(result===log)result=copy(log);
       const e=result.exerciseEntries[i],id=availableEntryId(base,used);
-      used.add(id);e.id=id;
-      for(const s of list(e.sets)){
-        if(!s.id?.startsWith(base+'_group_'))continue;
-        const old=s.id;
-        s.id=id+old.slice(base.length);
-        for(const v of list(s.conflictVersions))v.id=s.id;
-        if(e.acceptedSetDoses?.[old]){
-          e.acceptedSetDoses[s.id]=e.acceptedSetDoses[old];
-          delete e.acceptedSetDoses[old];
-        }
-      }
-      for(const p of list(result.planProgressItems)){
-        if(p.itemId===e.planItemId&&p.doseRevisionSource===base)p.doseRevisionSource=id;
-      }
+      used.add(id);
+      renamePlanEntry(result,e,id);
     }
     return result;
   }
-  function mergeEntries(a,b){
+  function mergeEntries(a,b,chooseEntry){
     const map=new Map();
     for(const e of [...list(a),...list(b)]){
       if(!e||!e.id)continue;const old=map.get(e.id);
       if(!old){map.set(e.id,copy(e));continue;}
-      const latest=String(e.updatedAt||'')>String(old.updatedAt||'')?e:old;
+      const latest=chooseEntry?.(old,e)||(String(e.updatedAt||'')>String(old.updatedAt||'')?e:old);
       map.set(e.id,{...copy(latest),linkedFactIds:[...new Set([...list(old.linkedFactIds),...list(e.linkedFactIds)])],sets:mergeSets(old.sets,e.sets)});
     }
     return Array.from(map.values());
@@ -363,12 +410,15 @@
     patch.quantitySource=patch.countOnly?null:values.every(v=>number(v)===fixed)?'plan_confirmed':'entered';
     Object.assign(s,editSet(s,patch,now));
   }
+  function planSetTargets(specs){
+    return specs.map(s=>({exerciseKey:s.action.exerciseKey,groups:s.plannedGroups,occurrence:s.occurrence||0,displayName:s.action.displayName}));
+  }
   function recordPlanGroups(input,itemId,specs,{complete=false,now=new Date().toISOString(),source='quick_groups'}={}){
     const log=copy(normalizePlanLog(input)),p=list(log.planProgressItems).find(p=>p.itemId===itemId);
     if(!p)throw new Error('找不到该动作的计划记录，请重新打开计划');
     if(!list(specs).length)throw new Error('该计划没有可记录的动作');
     log.exerciseEntries=list(log.exerciseEntries);log.schemaVersion=Math.max(3,Number(log.schemaVersion)||0);
-    p.simpleSetTargets=specs.map(s=>({exerciseKey:s.action.exerciseKey,groups:s.plannedGroups,occurrence:s.occurrence||0}));
+    p.simpleSetTargets=planSetTargets(specs);
     p.setRecordManaged=true;p.setRecordBaseAmount=0;p.groupRecordUpdatedAt=now;p.updatedAt=now;
     for(const spec of specs){
       const a=spec.action;
@@ -448,7 +498,7 @@
       const series=paired?sets.map((s,i)=>values[i]===null?'—':(timed?s.leftSeconds:s.leftReps)+'+'+(timed?s.rightSeconds:s.rightReps)):values;
       const detail=!actual?'':!known.length?'每组数量未记':
         (paired?'左+右 ':'')+series.map(n=>n??'—').join(' / ')+unit+' · '+(known.length<actual?'已记':'共')+total+unit;
-      return {detail,name:matching[0]?.displayNameSnapshot||p.snapshotDisplayName||target.exerciseKey,target:Number(target.groups)||1,actual,accepted};
+      return {detail,name:matching[0]?.displayNameSnapshot||target.displayName||p.snapshotDisplayName||target.exerciseKey,target:Number(target.groups)||1,actual,accepted};
     });
   }
   function clearQuickGroups(log,now=new Date().toISOString()){
@@ -522,6 +572,9 @@
     for(const [index,date] of dates.entries()){
       const log=logs[date];
       if(!log)continue;
+      // A set belongs to its calendar day even when it was corrected in a
+      // different week, or another device's clock crosses midnight first.
+      const weekStart=range('week',new Date(date+'T12:00:00')).from;
       const prefix='d'+index+'_i';
       const rows=list(log.planProgressItems),done=new Set(list(log.completedItems));
       if(log.planEditedAt){
@@ -541,7 +594,7 @@
         if(!complete){delete checks[key];delete meta[key];continue;}
         if(reminder)continue;
         checks[key]=true;
-        if(p.setRecordManaged)meta[key]={source:'set_records',updatedAt:p.groupRecordUpdatedAt||log.updatedAtIso||p.updatedAt||''};
+        if(p.setRecordManaged)meta[key]={source:'set_records',updatedAt:p.groupRecordUpdatedAt||log.updatedAtIso||p.updatedAt||'',weekStart};
       }
     }
   }
@@ -552,5 +605,5 @@
     storage.setItem(backupKey,JSON.stringify(data));
     if(!storage.getItem(backupKey))throw new Error('备份未能保存');return true;
   }
-  return {REGIONS,list,copy,uid,number,dayKey,range,validateSet,editSet,mergeSets,mergeEntries,normalizePlanLog,activeSets,migrateLogs,observations,stats,weeklyFeedbackMetrics,projection,planGroupParts,planDose,planSourceText,setPlanField,prescribedValue,workSets,setFields,planGroups,recordPlanGroups,clearQuickGroups,rebuildSetProgress,isRestInstruction,syncReminderProgress,projectWeek,persistBackup};
+  return {REGIONS,list,copy,uid,number,dayKey,range,validateSet,editSet,mergeSets,mergeEntries,normalizePlanLog,alignPlanEntryIds,activeSets,migrateLogs,observations,stats,weeklyFeedbackMetrics,projection,planGroupParts,planDose,planSourceText,setPlanField,prescribedValue,workSets,setFields,planGroups,planSetTargets,recordPlanGroups,clearQuickGroups,rebuildSetProgress,isRestInstruction,syncReminderProgress,projectWeek,persistBackup};
 });

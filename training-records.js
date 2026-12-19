@@ -1473,7 +1473,7 @@ const TrainingRecords = (function(){
 
   // Deletion generations travel in the existing backup/cloud JSON.
   // A new record made after a deletion belongs to that newer generation.
-  function reconcileDeletions(first,second,week){
+  function reconcileDeletions(first,second,week,base){
     const a=first.recordDeletions||{},b=second.recordDeletions||{},marks={};
     for(const key of new Set([...Object.keys(a),...Object.keys(b)])){
       if(!/^(?:day:\d{4}-\d{2}-\d{2}|week:[\w-]+)$/.test(key))continue;
@@ -1494,7 +1494,9 @@ const TrainingRecords = (function(){
       const history=state.history.filter(item=>!marks["week:"+item?.id]);
       return {...state,recordDeletions:marks,dailyLogs,planChecks,planCheckMeta,history};
     };
-    return [prune(first),prune(second)];
+    // A replacement saved after a deletion has no ancestor in the prior
+    // generation. Retaining the old row would turn a re-entry into a conflict.
+    return (base?[first,second,base]:[first,second]).map(prune);
   }
 
   const factIds={records:"recordId",aiCaptureRecords:"id",extraTrainingEvents:"id",feedbackEvents:"id"};

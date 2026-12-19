@@ -28,9 +28,14 @@
     const f=row.form_json,logs=row.daily_logs_json??f.__dailyLogs??{},checks=planChecksForWeek(row.plan_checks_json??f.__planChecks??{},f.__planCheckMeta);
     const dates=recordWeekDates(),i=dates.indexOf(date),index=i<0?getPlanDayIndexForDate(date):i;
     const saved=logs[date],local=getDailyLogs()[date],day=getPlanDays()[index];
-    const fields=l=>['exerciseEntries','records','aiCaptureRecords','extraTrainingEvents','completedItems'].map(k=>C.list(l?.[k]));
+    // A live write replaces this date locally. Check the user's other fields
+    // as well as the sets before allowing a cloud row to replace a local log.
+    const fields=l=>[l?.note||'',logBodyFields(l||{}),l?.aiDailySummary?.userModified?l.aiDailySummary.text:'',
+      ...['exerciseEntries','records','aiCaptureRecords','extraTrainingEvents','feedbackEvents','captureAttempts','completedItems'].map(k=>C.list(l?.[k]))];
+    const generation=()=>getRecordDeletionMarks()['day:'+date]||0;
     const relevant=o=>Object.keys(o).filter(k=>k.startsWith('d'+index+'_i')&&o[k]).sort();
-    let mismatch=!same(fields(saved),fields(local))||i>=0&&!eq(relevant(checks),relevant(getPlanChecks()));
+    let mismatch=!same(fields(saved),fields(local))||generation()!==(f.__recordDeletions?.['day:'+date]||0)||
+      i>=0&&!eq(relevant(checks),relevant(getPlanChecks()));
     if(i>=0){
       const tpl=normalizePlanTemplate(row.plan_template_json?.days||row.plan_template_json?.modules?row.plan_template_json:f.__planTemplate);
       const override=normalizeTempDailyPlanOverrides(f.__tempDailyPlanOverrides)[index];
@@ -47,7 +52,7 @@
     log.exerciseEntries=C.list(log.exerciseEntries);
     const session=s=>s?.date===date&&isOpenTrainingSession(s);
     const busy=session(getTrainingSession())||session(f.__trainingSession)||ui.editing();
-    const guard=()=>JSON.stringify([getDailyLogs()[date],getPlanDays()[index],getPlanChecks(),getTrainingSession()]);
+    const guard=()=>JSON.stringify([generation(),getDailyLogs()[date],getPlanDays()[index],getPlanChecks(),getTrainingSession()]);
     return {date,index,dates,log,logs,checks,meta:f.__planCheckMeta||{},mismatch,busy,guard,original:guard()};
   }
   const context=(s,row)=>{
@@ -170,7 +175,7 @@
     s.log.schemaVersion=Math.max(3,Number(s.log.schemaVersion)||0);
     s.log.updatedAtIso=now;s.log.updatedAt=new Date(now).toLocaleString('zh-CN');
     s.log.completedCount=C.list(s.log.completedItems).length;
-    s.log.aiDailySummary=generateAiDailySummaryForLog(s.log);
+    if(!s.log.aiDailySummary?.userModified)s.log.aiDailySummary=generateAiDailySummaryForLog(s.log);
   }
   async function save(s,row,io,stamp){
     const {date,log,dates}=s, f=row.form_json;
@@ -181,21 +186,29 @@
       else{delete checks[s.note.row];delete meta[s.note.row]}
     }
     if(!f.__updatedAt||!(Date.parse(f.__updatedAt)<Date.parse(stamp)))fail('无法核对存档版本，请先同步');
-    const patch={form_json:{...f,__dailyLogs:logs,__planChecks:checks,__planCheckMeta:meta,__updatedAt:stamp,__lastCloudSyncAt:stamp}};
+    const range=getCurrentWeekRange(parseDateKey(date)),revision=crypto.randomUUID();
+    const refreshWeek=(all,days)=>({...all,[range.start]:{
+      ...buildWeeklyDraft(range,days,all?.[range.start]),generatedAt:stamp,localUpdatedAt:stamp
+    }});
+    const patch={form_json:{...f,__dailyLogs:logs,__planChecks:checks,__planCheckMeta:meta,
+      __aiWeeklySummaries:refreshWeek(f.__aiWeeklySummaries,logs),__syncRevision:revision,__updatedAt:stamp,__lastCloudSyncAt:stamp}};
     if('updated_at' in row)patch.updated_at=stamp;
     if('daily_logs_json' in row)patch.daily_logs_json=logs;
     if('plan_checks_json' in row)patch.plan_checks_json=checks;
     if(!await io.canWrite()||s.guard()!==s.original||ui.editing()||trainingRecords.busy||autoSyncInFlight)fail('登录或训练内容已变化，请重新读取');
-    C.persistBackup(localStorage,[DAILY_LOGS_KEY,PLAN_CHECKS_KEY,PLAN_CHECK_META_KEY],'training-before-mcp-v1');
+    C.persistBackup(localStorage,[DAILY_LOGS_KEY,PLAN_CHECKS_KEY,PLAN_CHECK_META_KEY,AI_WEEKLY_SUMMARIES_KEY],'training-before-mcp-v1');
     let query=io.client.from('app_state').update(patch).eq('user_id',io.uid).eq('form_json->>__updatedAt',f.__updatedAt);
+    if(f.__syncRevision)query=query.eq('form_json->>__syncRevision',f.__syncRevision);
     if(row.updated_at)query=query.eq('updated_at',row.updated_at);
     if(row.id!=null)query=query.eq('id',row.id);
     const result=await query.select('user_id');
     if(result.error||result.data?.length!==1)fail('保存存在冲突或失败，请重新读取，勿重复提交');
     const after=await io.read();
     const saved=(after.daily_logs_json??after.form_json.__dailyLogs)?.[date];
-    if(after.form_json.__updatedAt!==stamp||saved?.updatedAtIso!==stamp||!same(saved.exerciseEntries,log.exerciseEntries)||
-       !same(after.plan_checks_json??after.form_json.__planChecks,checks))fail('云端结果未确认，请重新读取，勿重复提交');
+    if(after.form_json.__syncRevision!==revision||after.form_json.__updatedAt!==stamp||saved?.updatedAtIso!==stamp)
+      fail('云端结果未确认，请重新读取，勿重复提交');
+    try{verifyCloudTrainingWrite(cloneAppStateValue(patch),after);}
+    catch{fail('云端结果未确认，请重新读取，勿重复提交');}
     if(!await io.canWrite()||s.guard()!==s.original||ui.editing()||trainingRecords.busy)fail('云端已保存，网页有新变化，已保留本机数据，请核对同步');
     try{
       const localLogs=getDailyLogs(),localChecks=getPlanChecks(),localMeta=getPlanCheckMeta();
@@ -207,7 +220,8 @@
           if(meta[k])localMeta[k]=meta[k];else delete localMeta[k];
         }
       }
-      trainingRecords.save({[DAILY_LOGS_KEY]:localLogs,[PLAN_CHECKS_KEY]:localChecks,[PLAN_CHECK_META_KEY]:localMeta});
+      trainingRecords.save({[DAILY_LOGS_KEY]:localLogs,[PLAN_CHECKS_KEY]:localChecks,[PLAN_CHECK_META_KEY]:localMeta,
+        [AI_WEEKLY_SUMMARIES_KEY]:refreshWeek(getAiWeeklySummaries(),localLogs)});
       appState.load();renderPlan();renderHistory();updateSummary();renderTrainingCaptureCards();
       if(getDailyLogs()[date]?.updatedAtIso!==stamp)fail('本机校验失败');
     }catch{fail('云端已保存，本机未确认，请同步后核对，勿重复提交')}
@@ -230,7 +244,7 @@
     }
     if(!['day','record'].includes(job.action))fail('未知工具');
     const row=await io.read(),s=snapshot(args.date,row);
-    const bytes=new TextEncoder().encode(JSON.stringify([io.uid,s.date,today(),row.updated_at,row.form_json.__updatedAt,s.original]));
+    const bytes=new TextEncoder().encode(JSON.stringify([io.uid,s.date,today(),row.updated_at,row.form_json.__updatedAt,row.form_json.__syncRevision,s.original]));
     const revision=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
     if(job.action==='day')return {...describe(s,args.search),revision};
     if(args.revision!==revision)fail('记录版本已变化，请重新读取指定日期');

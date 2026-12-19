@@ -235,32 +235,7 @@
     const source=C.planSourceText(log,p);
     if(!p||(p.snapshotItemText!==text&&source!==text))throw new Error('计划快照已变化，请重新打开训练计划');
     text=source;
-    // A plus block contains multiple exercises; "or" names an alternative, not extra work.
-    const alternatives=/或/.test(text),parts=C.planGroupParts(text),specs=[];
-    for(const part of parts){
-      // Match the specific movement before short aliases such as 臂屈伸 or 俯卧撑.
-      const original=alternatives?part.split('或')[0]:part;
-      const segment=original.replace(/双杠辅助臂屈伸/g,'双杠臂屈伸').replace(/折刀俯卧撑/g,'下犬式俯卧撑');
-      const matches=lib().filter(a=>a.exerciseType!=='choice').flatMap(a=>[a.displayName,...C.list(a.aliases)].filter(Boolean).map(name=>({a,name}))).filter(x=>segment.includes(x.name)).sort((a,b)=>b.name.length-a.name.length);
-      const action={...(matches[0]?.a||getExerciseActionForPlanItem(segment))},dose=C.planDose(part);
-      if(dose.amount&&dose.unit!=='次')action.recordingMode='time';
-      if(dose.perSide)action.laterality='unilateral';
-      const groups=getPlanGroupCount(part,text,dose);
-      // Keep an existing linked entry addressable when aliases evolve.
-      const prior=C.list(p.simpleSetTargets)[specs.length];
-      const linked=prior&&C.list(log.exerciseEntries).find(e=>e.planItemId===p.itemId&&e.exerciseKey===prior.exerciseKey&&C.activeSets(e).length);
-      if(original!==segment&&linked&&linked.exerciseKey!==action.exerciseKey){
-        action.exerciseKey=linked.exerciseKey;
-        action.displayName=linked.displayNameSnapshot;
-      }
-      const occurrence=specs.filter(s=>s.action.exerciseKey===action.exerciseKey).length;
-      const entries=C.list(log.exerciseEntries).filter(e=>e.planItemId===p.itemId&&e.exerciseKey===action.exerciseKey&&(e.occurrence||0)===occurrence);
-      const recorded=entries.reduce((n,e)=>n+C.projection(e).groups,0);
-      // Keep the measurement type of historical entries when the library changes.
-      if(entries[0]?.mode)action.recordingMode=entries[0].mode;
-      if(entries[0]?.laterality)action.laterality=entries[0].laterality;
-      specs.push({action,occurrence,plannedGroups:groups,count:recorded,recorded,dose,sets:C.workSets(entries)});
-    }
+    const {specs,alternatives}=getPlanGroupSpecs(text,log,p);
     return {dayIndex,text,date,log,p,specs,alternatives};
   }
   let quickContext=null,timerHome=null;
@@ -508,7 +483,9 @@
     if(!log)log={schemaVersion:3,date,dayType:'training',planProgressItems:[],extraTrainingEvents:[],aiCaptureRecords:[]};
     log=C.copy(log);log.schemaVersion=3;
     const prepared=entries.map(e=>prepareEntry(log,e,C.list(log.exerciseEntries).find(saved=>saved.id===e.id)));
-    log.exerciseEntries=C.mergeEntries(C.list(log.exerciseEntries),prepared);
+    // This edit was prepared against the current local entry. An equal or
+    // earlier device time must not discard the user's explicit confirmation.
+    log.exerciseEntries=C.mergeEntries(C.list(log.exerciseEntries),prepared,(_,edited)=>edited);
     C.rebuildSetProgress(log);
     log.updatedAtIso=new Date().toISOString();logs[date]=log;
     const planDates=prepared.some(e=>e.planItemId)?[date]:[];
@@ -692,7 +669,7 @@
   mount();
   if(typeof location!=='undefined' && location.search && new URLSearchParams(location.search).get('mcp')==='1' && window.top===window.self){
     window.TrainingLiveAdapter={planGroupContext,prepareEntry,editing:()=>!!editor||!!quickContext};
-    loadExternalScript('./mcp-live.js?v=5').then(()=>loadExternalScript('./mcp-page.js?v=4'))
+    loadExternalScript('./mcp-live.js?v=6').then(()=>loadExternalScript('./mcp-page.js?v=4'))
       .catch(()=>{document.title='MCP 加载失败 · 一周训练记录'});
   }
 })();
