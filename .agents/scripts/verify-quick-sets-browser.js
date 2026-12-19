@@ -44,7 +44,7 @@ return await (async()=>{
  verifyViews(0);
  click('[data-check="d0_i0"]');check('checking again restores three groups without duplicates',stats().groups===3);
  document.querySelector('#planContainer .day-panel.active .te-record-open').click();
- check('record opens only the bound exercise group count',document.querySelector('#te-overlay h2').textContent.includes('俯卧撑')&&document.querySelector('[data-quick-count]').value==='3'&&!document.querySelector('[data-field="phase"]')&&!document.querySelector('#te-picker-action'));
+ check('record opens only the bound exercise group count',document.querySelector('#te-overlay .wo-counter label').textContent.includes('俯卧撑')&&document.querySelector('[data-quick-count]').value==='3'&&!document.querySelector('[data-field="phase"]')&&!document.querySelector('#te-picker-action'));
  const input=document.querySelector('[data-quick-count]');input.value='2';click('[data-te="save-quick-groups"]');
  check('saving two groups updates facts and unchecks an incomplete plan',stats().groups===2&&!getPlanChecks().d0_i0&&!getTrainingSession());
  verifyViews(2);
@@ -54,9 +54,11 @@ return await (async()=>{
  }
  click('[data-check="d0_i0"]');check('checking after a partial record tops up only the missing group',stats().groups===3);
  click('[data-check="d0_i1"]');check('timed exercise records fixed seconds',stats().groups===5&&stats().seconds===90);
- click('[data-check="d0_i2"]');check('compound plan records each action and its own planned groups',stats().groups===11&&getPlanChecks().d0_i2,getDailyLogs()[date].exerciseEntries);
- document.querySelectorAll('#planContainer .day-panel.active .te-record-open')[2].click();
- check('compound group editor stays within the selected block',document.querySelectorAll('[data-quick-count]').length===2);
+ const part=(i,key)=>document.querySelectorAll('[data-'+key+'="d0_i2"]')[i].click();
+ part(0,'check');check('first action has its own check',stats().groups===9&&!getPlanChecks().d0_i2);
+ part(1,'check');check('both checked actions complete the legacy row',stats().groups===11&&getPlanChecks().d0_i2);
+ part(0,'item');
+ check('only the selected action has a counter',counts().length===1&&counts()[0]===4);
  click('[data-te="save-quick-groups"]');check('saving unchanged counts is idempotent',stats().groups===11);
  const logs=getDailyLogs();check('all quick records use the selected plan calendar date',Object.keys(logs).every(d=>d===date));
  check('no shared header or manual calendar button',!document.querySelector('.hero,[data-record-daily-log]'));
@@ -76,7 +78,12 @@ return await (async()=>{
  switchTab('history',false);click('[data-te="history-mode"][data-value="stats"]');
  check('statistics card reads the same checked groups',document.querySelectorAll('#te-statistics .te-metric strong')[1].textContent==='11');
  click('#historyNav [data-value="logs"]');
- check('compound daily detail includes both parts',document.querySelectorAll('.calendar-progress-item:last-child .calendar-progress-badges').length===2);
+ const dayRows=Array.from(document.querySelectorAll('#calendarDetail .calendar-progress-item'));
+ check('calendar counts each exercise on a legacy line separately',dayRows.length===4&&document.querySelector('#calendarDetail .mini-grid').textContent.includes('完成项：4/4'),dayRows.map(e=>e.textContent.trim()));
+ check('squat and curl retain their own goal, quantities and completion',dayRows.slice(-2).every((row,i)=>
+   row.querySelectorAll('.calendar-progress-badges').length===1&&row.classList.contains('completed')&&
+   row.textContent.includes(i?'卷腹':'深蹲')&&row.textContent.includes(i?'实际 2组 / 计划 2组':'实际 4组 / 计划 4组')&&
+   row.textContent.includes(i?'共30次':'共40次')),dayRows.slice(-2).map(e=>e.textContent.trim()));
  switchTab('plan',false);setActivePlanDay(0);
  click('[data-item="d0_i2"]');document.querySelector('[data-quick-count="0"]').value='0';click('[data-te="save-quick-groups"]');
  click('[data-item="d0_i2"]');check('zero part stays zero after reopening',document.querySelector('[data-quick-count="0"]').value==='0');
@@ -84,17 +91,19 @@ return await (async()=>{
  click('#weeklyResetBtn');verifyViews(0);
  for(const first of [0,1]){
    const targets=[4,2],last=1-first;
-   click('[data-item="d0_i2"]');
-   check('independent counters begin at zero',counts().join(',')==='0,0');
-   for(let n=0;n<targets[first];n++)step(first);
-   check('one target alone never closes or checks the block',!overlay.hidden&&counts()[last]===0&&counts()[first]===targets[first]&&!getPlanChecks().d0_i2);
-   step(last);click('[data-te="save-quick-groups"]');
+   part(first,'item');
+   check('each action starts at zero',counts().join(',')==='0');
+   for(let n=0;n<targets[first];n++)step(0);
+   check('the first action closes without completing its sibling',overlay.hidden&&!getPlanChecks().d0_i2&&stats().groups===targets[first]);
+   part(last,'item');
+   check('the other action still starts at zero',counts()[0]===0);
+   step(0);click('[data-te="save-quick-groups"]');
    check('manual partial save keeps the block incomplete',!getPlanChecks().d0_i2&&stats().groups===targets[first]+1);
-   click('[data-item="d0_i2"]');
-   check('reopening resumes each saved counter',counts()[first]===targets[first]&&counts()[last]===1);
-   for(let n=1;n<targets[last];n++)step(last);
-   check('only the final plus submits the whole block',overlay.hidden&&getPlanChecks().d0_i2&&getDailyLogs()[date].completedCount===1&&stats().groups===6);
-   click('[data-check="d0_i2"]');
+   part(last,'item');
+   check('reopening resumes that action',counts().length===1&&counts()[0]===1);
+   for(let n=1;n<targets[last];n++)step(0);
+   check('both actions complete the block once',overlay.hidden&&getPlanChecks().d0_i2&&getDailyLogs()[date].completedCount===1&&stats().groups===6);
+   part(first,'check');part(last,'check');
  }
  click('[data-day-complete="0"]');check('recheck after reset',stats().groups===11);
  localStorage.setItem('gain-quick-sets-verification',JSON.stringify({results,date,groups:11}));

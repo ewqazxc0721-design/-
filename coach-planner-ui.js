@@ -8,6 +8,27 @@ window.createCoachPlanner=function(context){
   const dismissKey=()=>"gain-coach-welcome-v1:"+(cloudAccount||"device");
   let loaded=false,skipped=false,sequence=0,busy=false,controller=null;
   let form=P.normalize(),notes="",revision="",draft=null,editing=null,screen="form",error="";
+
+  const equipment=()=>window.TrainingEnhancements?.personalStock?.()||{};
+  function owned(){
+    const W=window.TrainingWorkout;
+    if(!W)return [];
+    const keys=new Set(W.listStock(equipment()).map(row=>row.kind));
+    return W.catalogue.filter(type=>keys.has(type.key)).map(type=>type.name);
+  }
+  function poolFor(profile){
+    const W=window.TrainingWorkout,stock=equipment();
+    const library=getExerciseLibrary();
+    if(!W||!Object.keys(stock).length)return P.catalog(profile,library);
+    const mine=owned(),chosen=profile.gear.filter(name=>mine.includes(name));
+    const candidates=library.filter(a=>{
+      const needsWeight=a.equipment?.some(key=>W.item(key)?.weights);
+      return !needsWeight||W.available(W.loadProfile(a),stock).length;
+    });
+    return P.catalog({...profile,gear:chosen},candidates);
+  }
+
+  let gearPicked=false;
   function fresh(){
     if(!loaded||skipped)return false;
     if(localStorage.getItem(dismissKey())==="1"||getHistory()?.length||isOpenTrainingSession(getTrainingSession()))return false;
@@ -28,7 +49,7 @@ window.createCoachPlanner=function(context){
     try{localStorage.setItem(dismissKey(),"1");}catch{}
   }
   function reset(){
-    leave();draft=null;form=P.normalize();screen="form";notes="";revision="";error="";editing=null;
+    leave();draft=null;gearPicked=false;form=P.normalize();screen="form";notes="";revision="";error="";editing=null;
   }
   function accountChanged(){
     reset();skipped=false;loaded=!isAutoSyncEnabled();
@@ -53,6 +74,7 @@ window.createCoachPlanner=function(context){
     if(!values)return false;
     reset();
     notes=values.constraints||"";
+    gearPicked=values.gear.length>0||/徒手|无器械|不用器材/.test(text);
     form={...form,...values,gear:values.gear.length?values.gear:["徒手"],targets:values.targets.length?values.targets:["全身"]};
     show("planner");
     return true;
@@ -74,7 +96,7 @@ window.createCoachPlanner=function(context){
     const template=getPlanTemplate(),settings=template.meta.coachSetup;
     const {goal,level,gear,targets,minutes,weekdays}=settings;
     const profile=P.normalize({goal,level,gear,targets,minutes,weekdays});
-    const pool=P.catalog(profile,getExerciseLibrary());
+    const pool=poolFor(profile);
     const days=template.days.map((day,i)=>{
       const weekday=i+1;
       if(!profile.weekdays.includes(weekday)){
@@ -97,7 +119,7 @@ window.createCoachPlanner=function(context){
     const current=snapshot();
     if(!current.untouched&&!current.week?.slots.every((s,i)=>s.index===i))
       throw Error("当前模板的日期不完整或顺序不规则，请先在训练计划管理中检查周一至周日。");
-    if(current.version!==draft.version||JSON.stringify(P.catalog(draft.profile,getExerciseLibrary()))!==JSON.stringify(draft.pool))
+    if(current.version!==draft.version||JSON.stringify(poolFor(draft.profile))!==JSON.stringify(draft.pool))
       throw Error("计划、动作库或训练进度已经变化。请返回修改需求，重新生成预览。");
     return current;
   }
@@ -143,23 +165,25 @@ window.createCoachPlanner=function(context){
       return btn("choose",v,pressed,`data-choice="${name}" data-value="${value}" aria-pressed="${pressed}"`);
     }).join("")}</div></fieldset>`;
   function formHtml(){
-    const ai=configured();
+    const ai=configured(),mine=owned();
+    if(!gearPicked&&!draft)form.gear=mine.length?mine:["徒手"];
+    const gearOptions=mine.length?["徒手",...mine]:P.gear.filter(name=>["徒手","哑铃","弹力带","单杠","训练凳","健身房"].includes(name)||form.gear.includes(name));
     return `${!draft&&getPlanTemplate().meta.coachSetup?btn("saved","修改已保存的定制计划"):""}
     <section class="cp-box cp-stack">
-      <div><h3>你想怎么练？</h3><small>不用先打卡或连接苹果健康。先选目标和时间，我会排好七天，留出休息日。</small></div>
+      <div><h3>你想怎么练？</h3></div>
       <div class="planner-grid">${select("goal","训练目标",P.goals,form.goal)}${select("level","训练经验",P.levels,form.level)}</div>
       ${choices("targets","想练的部位 · 可多选",P.targets,form.targets)}
       <div class="planner-grid">${select("days","每周训练",[1,2,3,4,5,6,7],form.weekdays.length,n=>n+" 天")}
         ${select("minutes","每次可用时间",P.minutes,form.minutes,n=>n+" 分钟")}</div>
       ${choices("weekdays","训练日 · 点选调整",P.week,form.weekdays)}
-      ${choices("gear","可用器材 · 可多选",P.gear,form.gear)}
+      ${choices("gear",mine.length?"我的器材":"可用器材",gearOptions,form.gear)}
     </section>
     <section class="cp-box cp-stack">
-      <div><h3>身体数据 · 选填</h3><small>留空也能生成。这里填写的数据不会存入训练日志。</small></div>
+      <div><h3>身体数据 · 选填</h3></div>
       <div class="planner-grid body-fields">${P.bodyFields.map(([key,name,unit,min,max])=>`<label>${name} (${unit})<input data-field="${key}" inputmode="${key==="age"?"numeric":"decimal"}" type="number" min="${min}" max="${max}" step="${key==="age"?1:"any"}" placeholder="选填" autocomplete="off" value="${esc(form[key]??"")}"></label>`).join("")}</div>
       ${ai||notes?`<label>给 AI 的补充要求 · 选填<textarea data-field="notes" maxlength="400" rows="2" placeholder="例如，不安排跳跃动作">${esc(notes)}</textarea></label>`:""}
       ${ai?`<small>选择 AI 生成会将上述资料、要求和可用动作发送给你配置的 AI 服务。请勿填写姓名或密钥。</small>`:
-        `<small>尚未启用 AI 或未配置连接。你可以先用本机方案，或前往工具设置 AI。本机方案按目标、经验、时间和器材编排，不使用身体数据。</small>`}
+        `<small>AI 未连接，本机方案不使用身体数据。</small>`}
       ${ai?btn("ai","用 AI 生成一周计划",true):btn("local","在本机生成一周计划",true)}
       <div class="cp-actions">${ai?btn("local","仅用本机生成"):btn("settings","设置 AI 教练")}${draft?btn("resume","返回原预览"):btn("back","返回聊天")}</div>
     </section>`;
@@ -172,7 +196,7 @@ window.createCoachPlanner=function(context){
     return `<section class="cp-box cp-stack">
         <div class="cp-row"><strong>一周计划预览</strong><span>${source}${source==="当前模板"?"":" · 未保存"}</span></div>
         <div class="planner-overview">${esc(template.meta.goal)}<br>每周 ${profile.weekdays.length} 天 · 每次可用 ${profile.minutes} 分钟</div>
-        <small>每次先热身，组间间隔 ${P.interval(profile)} 秒，按状态调整。点各天的“修改”可换动作或改组数。</small>
+        <small>每次先热身，组间间隔 ${P.interval(profile)} 秒，按状态调整。</small>
         <div class="cp-actions">${btn("form","修改需求")}${btn("discard","放弃草稿")}</div>
       </section>
       <section class="cp-box planner-week" aria-label="七天安排">${template.modules.map((m,i)=>m.type==="rest"?
@@ -184,7 +208,7 @@ window.createCoachPlanner=function(context){
         }).join("")}</ul></article>`).join("")}
       </section>
       ${ai?`<section class="cp-box cp-stack"><label>让 AI 修改方案<textarea data-field="revision" maxlength="400" rows="2" placeholder="例如，周三改成哑铃练背，其他天不变">${esc(revision)}</textarea></label>
-          <small>将本次资料、草稿和修改要求发给已配置的 AI。改训练日或器材请点“修改需求”。</small>${btn("revise","让 AI 修改")}</section>`:""}
+          <small>修改时会将本次资料、草稿和要求发送给 AI。</small>${btn("revise","让 AI 修改")}</section>`:""}
       <section class="cp-box cp-stack">
         <strong>设为每周训练计划</strong>
         <small>确认后保存训练偏好和每周模板，更新本周尚未开始的日期。身体数据和补充要求不会写入模板。历史日志和已经记录的训练不会被覆盖。${keep.length?"本周保留原安排的日期有"+keep.join("、")+"，下周起按新模板执行。":""}</small>
@@ -225,6 +249,7 @@ window.createCoachPlanner=function(context){
   function changeChoice(data){
     const key=data.choice,initial=key==="targets"?"全身":key==="gear"?"徒手":null;
     const v=key==="weekdays"?Number(data.value):data.value;
+    if(key==="gear")gearPicked=true;
     let values=form[key].filter(x=>x!==initial);
     if(initial===v)values=[];
     else if(values.includes(v))values=values.filter(x=>x!==v);
@@ -254,7 +279,7 @@ window.createCoachPlanner=function(context){
   }
   async function generate(useAI,revise){
     const profile=revise?draft.profile:P.normalize(form);
-    const current=snapshot(),pool=P.catalog(profile,getExerciseLibrary());
+    const current=snapshot(),pool=poolFor(profile);
     if(!pool.length)throw Error("暂时没有可用的动作，请检查动作库是否加载成功。");
     if(revise)guard();
     const change=(revise?revision:notes).trim();

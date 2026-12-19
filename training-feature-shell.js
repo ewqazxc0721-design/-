@@ -127,6 +127,13 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
       </div>
 
 
+      <div class="card workout-settings-card">
+        <div class="collapsible-card-head">
+          <h2>训练设置</h2>
+          <button class="btn-outline" type="button" data-te="workout-settings">设置</button>
+        </div>
+      </div>
+
       <div class="card">
         <div class="ai-settings-head">
           <h2>AI 教练设置</h2>
@@ -154,7 +161,6 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
               <select id="aiModel"><option value="deepseek-flash">Flash 1214</option><option value="deepseek-v4-pro">V4 Pro</option></select>
             </div>
           </div>
-          <div class="help ai-direct-field">DeepSeek V4.1 Flash 1214 使用 deepseek-flash，随官方版本更新。</div>
           <label class="label ai-direct-field">API Base URL</label>
           <input class="ai-direct-field" id="aiApiBaseUrl" placeholder="https://api.deepseek.com" />
           <label class="label ai-direct-field">API Key</label>

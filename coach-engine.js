@@ -310,6 +310,10 @@
       result.sources=items.map(r=>r.reps==null&&r.seconds==null?null:r.quantitySource||"recorded");
       const sides=items.map(r=>timed?[r.leftSeconds,r.rightSeconds]:[r.leftReps,r.rightReps]);
       if(sides.some(pair=>pair.some(Number.isFinite)))result.leftRight=sides;
+      if(items.some(r=>r.load!=null)){
+        result.setLoadsKg=items.map(r=>r.load??null);
+        result.setEquipment=items.map(r=>r.gear?{kind:r.gear.kind,kg:r.gear.kg,count:r.gear.count}:null);
+      }
       return result;
     });
   }
@@ -373,7 +377,7 @@
     return {today,current:summary(week),previous:summary(last),actions,body,links};
   }
   const show=n=>n==null?"未记录":String(n);
-  function query(text,{library,logs,days,checks,today,session},data){
+  function query(text,{library,logs,days,checks,today,session},data,progress){
     const cmd=parse(text,library);
     if(cmd.kind!=="query")return null;
     const names=identify(text,library);
@@ -385,8 +389,9 @@
     if(!date)return {answer:"请确认日期。"};
     const dayIndex=(new Date(date+"T12:00:00").getDay()+6)%7;
     if(/剩|未完成|还要|还没|今天.*(练什么|计划|进度)/.test(text)){
-      const day=days[dayIndex],items=date===today?list(day?.items).filter((t,i)=>!checks[`d${dayIndex}_i${i}`]):list(logs[date]?.planProgressItems).filter(p=>p.status!=="completed").map(p=>p.snapshotItemText);
-      const answer=items.length?date+" 待完成\n"+items.map((s,i)=>`${i+1}. ${s}`).join("\n"):date===today&&day?.items?.length?"今天的计划都已勾选。":"没有可核对的当日计划。";
+      const day=days[dayIndex],view=progress?.(dayIndex,date);
+      const items=view?.pending??(date===today?list(day?.items).filter((t,i)=>!checks[`d${dayIndex}_i${i}`]):list(logs[date]?.planProgressItems).filter(p=>p.status!=="completed").map(p=>p.snapshotItemText));
+      const answer=items.length?date+" 待完成\n"+items.map((s,i)=>`${i+1}. ${s}`).join("\n"):date===today&&day?.items?.length?"今天的计划都已勾选。":view?.total?date+" 的计划都已完成。":"没有可核对的当日计划。";
       return {answer,items};
     }
     if(names.length>1)return {answer:"你指的是"+names.map(a=>a.displayName).join("还是")+"？"};

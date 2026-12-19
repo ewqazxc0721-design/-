@@ -71,6 +71,7 @@ globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom){
       "lat-stretch",
       "hip-flexor-stretch"
     ]);
+    const PERSONAL_EQUIPMENT_KEY = "gain-personal-equipment-v1";
     const EXERCISE_GUIDES = [
       {
         id:"decline-pushup",
@@ -814,6 +815,8 @@ globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom){
         secondaryMuscles:uniqueCleanList(action?.secondaryMuscles || fallback.secondaryMuscles || []),
         movementTags:uniqueCleanList(action?.movementTags || fallback.movementTags || []),
         equipment:uniqueCleanList(action?.equipment || fallback.equipment || []),
+        ...(typeof action?.supportsLoad === "boolean" ? {supportsLoad:action.supportsLoad} : {}),
+        ...([1,2].includes(action?.equipmentCount) ? {equipmentCount:action.equipmentCount} : {}),
         exerciseType:action?.exerciseType || fallback.exerciseType || "strength",
         recordingMode:action?.recordingMode || fallback.recordingMode || "reps",
         laterality:action?.laterality || fallback.laterality || "bilateral",
@@ -918,7 +921,7 @@ globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom){
         "single-arm-db-row":["单臂划船"],
         "band-face-pull":["面拉","弹力带面拉"],
         "reverse-fly":["反向飞鸟","后束飞鸟"],
-        "side-plank":["侧平板","侧向平板支撑"],
+        "side-plank":["侧平板","侧向平板支撑","侧平板支撑"],
         walk:["轻松散步","可轻松散步"],
         "general-stretch":["胸、背、髋、肩轻拉伸","轻拉伸","胸、背、肩、髋轻度拉伸"],
         "opengym-1430":["双杠辅助臂屈伸"],

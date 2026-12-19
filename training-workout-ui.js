@@ -1,0 +1,807 @@
+'use strict';
+window.createWorkoutUI = function(ui){
+  const { $,esc,openSheet,closeSheet,planGroupContext,attachTimer,notify,showDay,editorEntry,applyEditorLoad }=ui;
+  const W=window.TrainingWorkout,C=window.TrainingCore;
+  const cache=new Map(),expanded=new Set();
+  let quick=null,view='',returnView='',selection=null,adding=null,dirty=false,priorView='',delay=0;
+  let wakeState='idle',timerOwner=null,clock=0,session=null;
+  const wakeKey='gain-workout-keep-awake';
+  const scope=()=>cloudAccount||'local';
+  const drafts=W.draftStore(localStorage,scope);
+  const glyph={
+    close:'M6 6l12 12 M18 6L6 18',back:'M19 12H5 M12 5l-7 7 7 7',next:'M9 5l7 7-7 7',
+    down:'M5 9l7 7 7-7',up:'M5 15l7-7 7 7',plus:'M4 12h16 M12 4v16',check:'m4 12 5 5 11-11',
+    dumbbell:'M2 9v6 M5 6v12 M19 6v12 M22 9v6 M5 12h14 M2 12h3 M19 12h3',
+    barbell:'M1 12h22 M4 6v12 M7 4v16 M17 4v16 M20 6v12',kettlebell:'M8 9a5 5 0 1 1 8 0 M6 10q6-3 12 0l2 5q1 6-8 6t-8-6Z',
+    machine:'M3 21h18 M5 21V3h14v18 M12 3v6 M9 9h6v3H9z M9 13h6v3H9z M9 17h6v3H9z',
+    cable:'M3 21V4h17 M16 4a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M16 4v12h-4l4-5 4 5h-4 M5 21h4',
+    vest:'M8 3l-4 2 2 4-3 3 2 9h14l2-9-3-3 2-4-4-2q-4 5-8 0Z M12 7v14 M7 13h2 M15 13h2',
+    belt:'M3 6q9-4 18 0v7q-9 4-18 0Z M7 15q5 12 10 0 M10 9h4v4h-4z',
+    bench:'M2 11h20v4H2Z M5 15v5 M19 15v5 M3 8h12',
+    'pull-up-bar':'M3 20V5h18v15 M6 5v3 M18 5v3',
+    'parallel-pull-up-bar':'M3 20V5h18v15 M8 5v6 M16 5v6',
+    'parallel-bars':'M3 20V10l7-6v11 M14 20V10l7-6v11 M1 20h4 M12 20h4',
+    fingerboard:'M3 5h18v14H3Z M6 9h4 M14 9h4 M6 13h2 M11 13h2 M16 13h2',
+    band:'M4 12C8 4 21 2 21 8S12 20 6 20q-6 0-2-8Z M5 17q4 0 9-5',
+    support:'M3 7h18v4H3z M5 11v9 M19 11v9 M5 16h14',
+    clock:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z M12 7v5l4 2',
+    info:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z M9 12h6'
+  };
+  const icon=(k,n=18)=>`<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${glyph[k]||glyph.dumbbell}"/></svg>`;
+  const btn=(cmd,label,cls='btn-outline',attrs='')=>`<button type="button" data-te="${cmd}" class="${cls}" ${attrs}>${label}</button>`;
+  const round=(cmd,name,k,attrs='')=>btn(cmd,icon(k,20),'btn-outline wo-round',`aria-label="${esc(name)}" ${attrs}`);
+  const back=()=>round('wo-back','返回','back');
+  const close=()=>round('close','关闭','close');
+  const line=(cmd,name,end,attrs='',key='')=>btn(cmd,`${key?icon(key,20):''}<span>${name}</span><b>${end}</b>${icon('next',15)}`,'wo-line',attrs);
+  function panel(page,title,body,foot='',left='',right=close()){
+    view=page;
+    openSheet(`<div class="te-head wo-head">${left}<h2>${esc(title)}</h2>${right}</div>`,body+'<div id="te-status" class="te-status" role="status"></div>',foot);
+    const overlay=$('te-overlay');
+    overlay.dataset.workout=page;
+    overlay.querySelector('.te-sheet').setAttribute('aria-label',title);
+  }
+  function stock(){
+    const owner=readSyncMarker().owner;
+    if(owner&&cloudAccount&&owner!==cloudAccount)return {};
+    return getPersonalEquipment();
+  }
+  function showInventory(){
+    const all=stock(),groups=W.catalogue.filter(t=>W.listStock(all,t.key).length);
+    const owned=groups.map(type=>{
+      const key=type.key,items=W.listStock(all,key),attr=`data-kind="${key}"`;
+      const row=`${icon(key,21)}<strong>${type.name}</strong>`;
+      if(!type.weights)return `<div class="wo-item">${row}${round('wo-remove','移除'+type.name,'close',`data-stock="${key}"`)}</div>`;
+      const open=expanded.has(key);
+      return `<div class="wo-inventory">
+        ${btn('wo-fold',`${row}<small>${items.length} 种规格</small>${icon(open?'up':'down')}`,'wo-item',`${attr} aria-expanded="${open}"`)}
+        ${open?`<div class="wo-specs">${items.map(g=>`<div class="wo-item"><strong>${g.kg} kg</strong>
+          ${key==='dumbbell'?btn('wo-count',g.count===2?'一对':'单只','btn-outline wo-small',`data-stock="${g.id}" aria-label="${g.kg} kg ${g.count===2?'一对，改为单只':'单只，改为一对'}"`):''}
+          ${round('wo-remove','移除'+g.kg+' kg '+type.name,'close',`data-stock="${g.id}"`)}</div>`).join('')}
+          ${btn('wo-specs',icon('plus',15)+'添加规格','wo-link',attr)}</div>`:''}</div>`;
+    }).join('');
+    panel('inventory','我的器材',owned?`<div class="wo-list">${owned}</div>`:'<div class="te-empty">还没有器材</div>',
+      btn('wo-add',icon('plus')+'添加器材','btn wo-add'),returnView?back():'',returnView?'':close());
+  }
+  function showCatalogue(){
+    const data=stock();
+    function group(weighted){
+      return `<div class="wo-list">${W.catalogue.filter(t=>!!t.weights===weighted).map(type=>{
+        const n=W.listStock(data,type.key).length;
+        const end=type.weights?(n?n+' 种规格':''):n?'已添加':'';
+        return btn('wo-type',`${icon(type.key,21)}<strong>${type.name}</strong><small>${end}</small>${icon(type.weights?'next':n?'check':'plus')}`,
+          'wo-item',`data-kind="${type.key}" ${n&&!type.weights?'disabled':''}`);
+      }).join('')}</div>`;
+    }
+    panel('catalogue','添加器材',`<h3 class="wo-caption">负重器材</h3>${group(true)}<h3 class="wo-caption">其他器材</h3>${group(false)}`,'',back(),'');
+  }
+  function showSpecs(){
+    const {kind,chosen,count}=adding,type=W.item(kind),data=stock();
+    const options=[...new Set([...type.weights,...chosen,...W.listStock(data,kind).map(g=>g.kg)])].sort((a,b)=>a-b);
+    const counts=kind==='dumbbell'?`<div class="wo-quantity">${[1,2].map(n=>btn('wo-quantity',n===1?'单只':'一对','btn-outline wo-small',`aria-pressed="${count===n}" data-n="${n}"`)).join('')}</div>`:'';
+    const list=options.map(kg=>{
+      const exists=data[W.stockKey(kind,kg)];
+      return btn('wo-weight',kg+' kg','btn-outline wo-small',`data-kg="${kg}" aria-pressed="${chosen.has(kg)}" ${exists?'disabled':''}`);
+    }).join('');
+    panel('specs','添加规格',`<div class="wo-row"><h3 class="wo-caption">${type.name} · ${type.unit}</h3>${counts}</div>
+      <div class="wo-grid">${list}</div>
+      <div class="wo-input"><input id="wo-custom" type="number" min="0.001" max="9999" step="0.001" inputmode="decimal" placeholder="其他规格" aria-label="其他规格"><span>kg</span>${btn('wo-custom','选取','btn-outline wo-small')}</div>`,
+      btn('wo-save-stock',chosen.size?'添加（'+chosen.size+'）':'添加','btn',chosen.size?'':'disabled'),back(),'');
+  }
+  function inventoryClick(cmd,b){
+    const {kind,stock:id}=b.dataset;
+    switch(cmd){
+      case 'my-equipment':returnView='';showInventory();break;
+      case 'wo-manage':returnView='pick';showInventory();break;
+      case 'wo-add':showCatalogue();break;
+      case 'wo-fold':
+        if(expanded.has(kind))expanded.delete(kind);else expanded.add(kind);
+        keepScroll(showInventory);break;
+      case 'wo-type':case 'wo-specs':{
+        if(!W.item(kind)?.weights){
+          savePersonalEquipment({...stock(),[W.stockKey(kind)]:1});showInventory();
+        }else{
+          adding={kind,chosen:new Set(),count:kind==='dumbbell'?2:1,origin:view};showSpecs();
+        }
+        break;
+      }
+      case 'wo-weight':case 'wo-custom':{
+        const kg=cmd==='wo-custom'?Number($('wo-custom').value):Number(b.dataset.kg);
+        if(!W.validWeight(kg))throw Error('请输入有效的公斤数，最多三位小数');
+        if(stock()[W.stockKey(adding.kind,kg)])throw Error('该规格已经添加');
+        if(cmd==='wo-weight'&&adding.chosen.has(kg))adding.chosen.delete(kg);else adding.chosen.add(kg);
+        keepScroll(showSpecs);break;
+      }
+      case 'wo-quantity':adding.count=Number(b.dataset.n);keepScroll(showSpecs);break;
+      case 'wo-save-stock':{
+        const data=stock();
+        for(const kg of adding.chosen)data[W.stockKey(adding.kind,kg)]??=adding.count;
+        savePersonalEquipment(data);expanded.add(adding.kind);showInventory();break;
+      }
+      case 'wo-count':{
+        const data=stock();
+        if(!data[id])throw Error('器材已变更，请重新打开');
+        data[id]=data[id]===1?2:1;savePersonalEquipment(data);keepScroll(showInventory);break;
+      }
+      case 'wo-remove':{
+        const data=stock(),g=W.listStock(data).find(x=>x.id===id);
+        if(!g||!confirm('移除'+W.item(g.kind).name+(g.kg?' '+g.kg+' kg':'')+'？已记录的训练会保留。'))break;
+        delete data[id];savePersonalEquipment(data);keepScroll(showInventory);break;
+      }
+    }
+  }
+  function keepScroll(fn){
+    const y=$('te-overlay').querySelector('.te-sheet-body').scrollTop;
+    fn();$('te-overlay').querySelector('.te-sheet-body').scrollTop=y;
+  }
+
+  function recordDetail(card){
+    const saved=card.items.flatMap(({spec})=>spec.sets.map(set=>({set,action:spec.action})));
+    if(!saved.length)return '';
+    const rows=saved.map(({set,action},i)=>{
+      const fields=C.setFields(action),unit=action.recordingMode==='time'?'秒':'次';
+      const amount=fields.every(k=>set[k]==null)?'—':fields.map((k,j)=>(fields.length===2?(j?'右 ':'左 '):'')+(set[k]??'—')).join(' / ')+' '+unit;
+      const gear=W.readWeight(set);
+      return `<div><b>第 ${i+1} 组</b><span>${gear?esc(W.weightText(gear,gear.kind!=='dumbbell')):''}</span><span>${esc(amount)}</span></div>`;
+    }).join('');
+    return btn('wo-log','查看记录'+icon('down',14),'wo-link wo-log-link','aria-expanded="false"')+`<div class="wo-log" hidden>${rows}</div>`;
+  }
+  // All three screens count movements, not the storage slots of older combined rows.
+  function movementCards(day,index,log,checks,snapshots){
+    const progress=new Map(C.list(log.planProgressItems).map(p=>[p.planCheckKey,p]));
+    const rows=day.items.map((text,i)=>{
+      const key='d'+index+'_i'+i,source=snapshots?snapshots[i]:progress.get(key);
+      const done=snapshots?source.targetAmount>0&&Number(source.completedAmount)>=Number(source.targetAmount):!!checks[key];
+      const reminder=C.isRestInstruction(log,text,source)||(!source&&getPlanDayType(day)==='note_only'&&!isTrackablePlanProgressItemText(text));
+      const specs=reminder?[]:getPlanGroupSpecs(C.planSourceText(log,source)||text,log,source).specs;
+      return {key,text,source,specs,done};
+    });
+    return W.dayGroups(rows,C.planGroupParts);
+  }
+  function dayProgress(day,index,log,checks){
+    const cards=movementCards(day,index,log||{},checks);
+    return {total:cards.length,pending:cards.filter(c=>!c.done).map(c=>c.text)};
+  }
+  function calendarProgress(log){
+    // Historical dates use their original snapshot, even after a week is rearranged.
+    if(!log)return null;
+    const items=getCalendarPlanProgressItems(log);
+    const seen=new Set();
+    if(!items.some(p=>{
+      const key=p.exerciseKey||p.snapshotDisplayName||p.snapshotItemText;
+      if(seen.has(key)||/[+＋]/.test(p.snapshotItemText))return true;
+      seen.add(key);return false;
+    }))return null;
+    const day={items:items.map(p=>p.snapshotItemText||p.snapshotDisplayName||'')};
+    const cards=movementCards(day,0,log,{},items);
+    if(cards.every(c=>c.simple))return null;
+    const parts=new Map();
+    const projected=cards.map(c=>{
+      if(c.simple)return c.source;
+      const action=c.items[0].spec.action,name=action.displayName;
+      const rows=c.items.flatMap(x=>x.spec.sets);
+      const accepted=c.items.reduce((n,x)=>n+Math.min(x.spec.plannedGroups,x.spec.accepted),0);
+      const item={snapshotDisplayName:name,snapshotItemText:c.text,unit:'组',targetAmount:c.goal,
+        completedAmount:c.done?c.goal:accepted,status:c.done?'completed':'active'};
+      if(rows.length)parts.set(item,[{name,actual:c.actual,target:c.goal,accepted:c.done?c.actual:accepted,detail:C.groupDetail(rows,action)}]);
+      return item;
+    });
+    return {items:projected,parts,completed:cards.filter(c=>c.done).length,total:cards.length};
+  }
+  function planCards(day,index,logs,checks){
+    const date=getDateForPlanDayInCurrentWeek(day.day,index);
+    const cards=movementCards(day,index,logs[date]||{},checks);
+    for(const c of cards){
+      c.detail=recordDetail(c);
+      if(c.group)readCardDraft(c,date);
+    }
+    cache.set(index,{date,cards});
+    return cards;
+  }
+  function cardState(dayIndex,card,logs){
+    const contexts=new Map(),day=getPlanDays()[dayIndex];
+    const sources=card.items.map(({key,slot,text,spec})=>{
+      const item=parsePlanCheckKey(key);
+      if(!item||day?.items[item.itemIndex]!==text)throw Error('计划已变化，请重新打开');
+      if(!contexts.has(key))contexts.set(key,planGroupContext(dayIndex,text,key,logs));
+      const ctx=contexts.get(key),fresh=ctx.specs[slot];
+      if(!ctx.p||!fresh||fresh.action.exerciseKey!==spec.action.exerciseKey||
+          ctx.date!==cache.get(dayIndex)?.date)throw Error('计划已变化，请重新打开');
+      return {key,slot,ctx,spec:fresh};
+    });
+    const date=sources[0].ctx.date;
+    const signature=JSON.stringify([date,sources.map(({key,slot,ctx,spec})=>[
+      key,slot,ctx.p.itemId,ctx.p.snapshotItemText,spec.action.exerciseKey,spec.action.recordingMode,
+      spec.action.laterality,spec.plannedGroups,spec.dose,spec.sets.map(s=>[s.id,s.revisionId])
+    ])]);
+    return {sources,contexts,date,signature};
+  }
+  // Save every affected plan line in one transaction, skipping unrelated slots on legacy lines.
+  function commitCard(state,logs,complete,rows){
+    const {contexts,sources,date}=state;
+    let nextLog;
+    for(const [key,ctx] of contexts){
+      const specs=ctx.specs.map((spec,j)=>{
+        const owner=sources.findIndex(s=>s.key===key&&s.slot===j);
+        if(owner===-1)return {...spec,unchanged:true};
+        if(!rows)return {...spec,count:0};
+        const sets=rows.filter(row=>row.owner===owner);
+        return {...spec,count:sets.length,values:sets.map(row=>readValues(row,spec.action)),
+          loads:sets.map(row=>checkedGear(row,spec.action)),
+          verified:sets.map(row=>!row.base||row.edited)};
+      });
+      nextLog=C.recordPlanGroups(nextLog||ctx.log,ctx.p.itemId,specs,
+        {complete,source:rows?'quick_groups':'plan_check',sessionId:session?.date===date?session.id:''});
+    }
+    logs[date]=nextLog;
+    commitTrainingEntries(logs,{},{planDates:[date]});
+  }
+  function checkCard(button){
+    try{
+      const key=button.dataset.check,dayIndex=parsePlanCheckKey(key).dayIndex;
+      const card=cache.get(dayIndex)?.cards[Number(button.dataset.workoutCard)];
+      if(!card||card.key!==key)throw Error('计划已变化，请重新打开');
+      if(card.simple){ui.toggleCheck(key);return;}
+      const logs=getDailyLogs(),state=cardState(dayIndex,card,logs);
+      commitCard(state,logs,!card.done);
+    }catch(e){alert('未能更新打卡，'+e.message);}
+  }
+  function checkedGear(row,action){
+    if(!row.loadChanged)return row.base?undefined:null;
+    const g=row.gear;
+    if(!g)return null;
+    const id=g.source==='stock'?W.stockKey(g.kind,g.kg):g.source;
+    return W.choice(W.loadProfile(action),stock(),id,g.kg,g.kind);
+  }
+  function readValues(row,action){
+    if(row.invalid?.some(Boolean))throw Error('请核对每组数量');
+    const values=row.values.map(v=>v===''||v==null?null:Number(v));
+    if(values.every(v=>v===null))return values;
+    const fields=C.setFields(action);
+    const checked=C.validateSet(Object.fromEntries(fields.map((k,i)=>[k,values[i]])),action.recordingMode,action.laterality);
+    if(!checked.ok)throw Error(checked.errors[0]);
+    return values;
+  }
+  function makeRow(owner,spec,index){
+    const s=spec.sets[index],fields=C.setFields(spec.action);
+    return {owner,base:s?.id||null,gear:W.readWeight(s),loadChanged:false,edited:false,
+      values:fields.map(k=>String((s?s[k]:C.prescribedValue(spec,index))??''))};
+  }
+  function initialRows(sources){
+    const existing=[],pending=[];
+    sources.forEach(({spec},owner)=>{
+      for(let i=0;i<Math.max(spec.sets.length,spec.plannedGroups);i++){
+        (i<spec.sets.length?existing:pending).push(makeRow(owner,spec,i));
+      }
+    });
+    const goal=sources.reduce((n,{spec})=>n+spec.plannedGroups,0);
+    return {rows:existing.concat(pending),count:existing.length,goal,target:existing.length+pending.length};
+  }
+  function extendRows(q,n){
+    const owner=q.sources.length-1;
+    while(q.rows.length<n)q.rows.push(makeRow(owner,q.sources[owner].spec,q.rows.length));
+  }
+
+  function makeQuick(dayIndex,card){
+    const state=cardState(dayIndex,card,getDailyLogs()),action=state.sources[0].spec.action;
+    const rows=initialRows(state.sources);
+    if(rows.target>200)throw Error('合计超过 200 组，请检查计划');
+    return {...state,...rows,id:drafts.key(state.date,card.group),scope:scope(),action,
+      profile:W.loadProfile(action),dayIndex,card,version:null,draftStatus:''};
+  }
+  function fits(saved,q){
+    return saved?.signature===q.signature&&Number.isInteger(saved.count)&&saved.count>=0&&saved.count<=saved.rows.length&&
+      saved.rows.length>=q.target&&saved.rows.every((row,i)=>row&&Number.isInteger(row.owner)&&
+      row.owner===(q.rows[i]?.owner??q.sources.length-1)&&row.base===(q.rows[i]?.base??null)&&
+      Array.isArray(row.values)&&row.values.length===C.setFields(q.action).length);
+  }
+  function openPlan(index,text,key='',cardIndex){
+    const day=getPlanDays()[index];
+    if(!day)throw Error('找不到训练日');
+    const cards=cache.get(index)?.cards||planCards(day,index,getDailyLogs(),getPlanChecks());
+    const card=cardIndex!=null?cards[Number(cardIndex)]:cards.find(c=>c.key===key||c.text===text);
+    if(!card||key&&card.key!==key)throw Error('计划已变化，请刷新页面');
+    if(!card.items.length){alert('这项提醒只需勾选。');return;}
+    quick=makeQuick(index,card);
+    dirty=false;
+    let saved;
+    try{saved=drafts.read(quick.id);}catch{quick.draftStatus='无法读取本机草稿';}
+    if(saved){
+      quick.version=saved.version;
+      if(!fits(saved,quick)){
+        quick.stale=true;
+        panel('conflict','记录已变化',`<h3 class="wo-caption">${esc(quick.action.displayName)} · ${quick.date}</h3>
+          <p>本机草稿 ${esc(saved.count)} 组，当前记录 ${quick.count} 组。计划或训练记录已更改，草稿未写入。</p>
+          <div class="wo-log">${saved.rows.map((r,i)=>`<div><b>第 ${i+1} 组</b><span>${esc(W.weightText(r?.gear))}</span><span>${esc(C.list(r?.values).join(' / '))}</span></div>`).join('')}</div>`,
+          btn('close','保留草稿')+btn('wo-discard','放弃草稿','btn'));
+        return;
+      }
+      Object.assign(quick,{count:saved.count,rows:saved.rows,draftStatus:'已恢复本机草稿'});
+    }
+    renderQuick();
+  }
+  function draftMessage(text){
+    if(!quick)return;
+    quick.draftStatus=text;
+    const label=$('wo-draft');
+    if(label)label.textContent=text;
+    if($('wo-discard'))$('wo-discard').hidden=!quick.version;
+  }
+  function currentDraft(q){
+    if((drafts.read(q.id)?.version??null)===q.version)return true;
+    draftMessage('草稿已在其他页面更新，请重新打开');
+    return false;
+  }
+  function persist(){
+    clearTimeout(delay);
+    const q=quick;
+    if(!q||!dirty||q.scope!==scope())return true;
+    try{
+      if(!currentDraft(q))return false;
+      const version=C.uid('draft');
+      drafts.write(q.id,{signature:q.signature,stamp:stamp(q.card),version,rows:q.rows,count:q.count});
+      q.card.draft={rows:q.rows,count:q.count};
+      q.version=version;dirty=false;
+      draftMessage('已暂存到本机');
+      return true;
+    }catch{
+      draftMessage('暂存失败，请保存组数');return false;
+    }
+  }
+  function changed(typing=false){
+    dirty=true;
+    clearTimeout(delay);
+    draftMessage('正在暂存');
+    if(typing)delay=setTimeout(persist,240);
+    else persist();
+    refreshEstimate();
+  }
+  function discard(){
+    if(!quick||!confirm('放弃这个动作的本机草稿？已保存的记录会保留。'))return;
+    const {dayIndex,card,id,version}=quick;
+    if(drafts.read(id)?.version!==version)throw Error('草稿已变化，请重新打开。');
+    drafts.clear(id);card.draft=null;
+    dirty=false;
+    quick=null;
+    const index=cache.get(dayIndex).cards.indexOf(card);
+    if(index<0){closeSheet();return;}
+    openPlan(dayIndex,card.text,card.key,index);
+  }
+  function saveQuickGroups(){
+    const q=quick;
+    if(!q||q.stale||q.saving||view!=='record'||$('te-overlay').hidden)return;
+    if(q.scope!==scope())throw Error('账号已切换，请重新打开');
+    if(!countValid())throw Error('组数请输入 0–200 的整数');
+    if(Number($('quick-count-0').value)!==q.count)adjustCount();
+    // Final writes, including auto-completion, must use the same draft revision as autosave.
+    if(!currentDraft(q))return;
+    const logs=getDailyLogs(),state=cardState(q.dayIndex,q.card,logs);
+    if(state.signature!==q.signature)throw Error('记录已变化，请收起后重新打开核对');
+    const rows=q.rows.slice(0,q.count);
+    for(const [i,row] of rows.entries()){
+      try{
+        readValues(row,q.action);
+        checkedGear(row,q.action);
+        if(row.pendingWeight)throw Error('请确认手填重量或选择跳过');
+      }catch(e){throw Error('第 '+(i+1)+' 组，'+e.message);}
+    }
+    q.saving=true;
+    try{
+      commitCard(state,logs,false,rows);
+      dirty=false;clearTimeout(delay);
+      try{if(q.version&&drafts.read(q.id)?.version===q.version)drafts.clear(q.id);}
+      catch{alert('组数已保存，本机草稿未能清除。');}
+      quick=null;closeSheet();
+    }catch(e){q.saving=false;throw e;}
+  }
+
+  function footerDraft(){
+    return `<div class="wo-local"><span id="wo-draft" role="status">${esc(quick.draftStatus)}</span>
+      ${btn('wo-discard','放弃草稿','wo-link',`id="wo-discard" ${quick.version?'':'hidden'}`)}</div>`;
+  }
+  function displayGoal(q){
+    // A saved over-target set in one old slot cannot replace a missing set in another.
+    return q.sources.length>1?q.target:q.goal;
+  }
+  function renderQuick(){
+    const q=quick,name=esc(q.action.displayName),{dose}=q.sources[0].spec;
+    const singleDose=q.sources.every(({spec})=>JSON.stringify(spec.dose)===JSON.stringify(dose));
+    const goal=singleDose&&dose?.amount?(dose.perSide?'每侧 ':'每组 ')+dose.amount+' '+dose.unit:'';
+    panel('record','记录组数',`<div class="wo-counter">
+      <div class="wo-row"><label for="quick-count-0">${name}</label><small>${esc(goal)}</small></div>
+      <div class="te-quick-input" role="group" aria-label="${name}组数">
+        ${btn('step-groups',renderStepIcon(false),'btn-outline',`data-step="-1" aria-label="${name}减少一组"`)}
+        <div class="wo-value"><input id="quick-count-0" data-quick-count="0" type="number" inputmode="numeric" min="0" max="200" step="1" required value="${q.count}" aria-label="${name}完成组数"><b>/ ${displayGoal(q)} 组</b></div>
+        ${btn('step-groups',renderStepIcon(true),'btn',`data-step="1" aria-label="${name}增加一组"`)}
+      </div>
+      <div class="wo-track"><span id="wo-progress"></span></div>
+      <div id="wo-now"></div>
+      ${line('wo-details','逐组设置',(q.profile?'器材与':'')+(q.action.recordingMode==='time'?'时长':'次数'),'')}
+    </div><div class="wo-note">${icon('clock',15)}<span id="wo-current-eta"></span></div>${footerDraft()}
+    <div id="quickTimerSlot"></div>`,btn('close','稍后继续')+btn('save-quick-groups','保存组数','btn'));
+    attachTimer();
+    paintCount();
+    setClock();
+  }
+  function paintCount(){
+    const q=quick;
+    $('wo-progress').style.width=Math.min(q.count/displayGoal(q)*100,100)+'%';
+    $('quick-count-0').style.width=Math.max(1,String(q.count).length)+'.2ch';
+    const i=Math.min(q.count,q.rows.length-1),row=q.rows[i];
+    $('wo-now').innerHTML=q.profile?line('wo-pick',`第 ${i+1} 组器材`,row.gear?esc(W.weightText(row.gear)):'选择器材',
+      `data-index="${i}"`,row.gear?.kind==='body'?'check':row.gear?.kind||q.profile.kinds[0]):'';
+    $('te-status').textContent='';
+    refreshEstimate();
+  }
+  function countValid(){
+    const input=$('quick-count-0');
+    return !!input?.validity.valid&&input.value!=='';
+  }
+  function adjustCount(){
+    if(!countValid()){$('te-status').textContent='请输入 0–200 的整数';return;}
+    quick.count=Number($('quick-count-0').value);
+    extendRows(quick,quick.count);
+    paintCount();
+    changed();
+  }
+  function step(button){
+    if(!quick||view!=='record'||$('te-overlay').hidden)return;
+    if(!countValid())throw Error('组数请输入 0–200 的整数');
+    const input=$('quick-count-0'),before=Number(input.value),delta=Number(button.dataset.step);
+    input.value=stepCounter(before,delta,200);
+    if(before===Number(input.value))return;
+    adjustCount();
+    if(delta===1&&before+1===quick.target)saveQuickGroups();
+  }
+  function showDetails(){
+    const q=quick,time=q.action.recordingMode==='time',unit=time?'秒':'次';
+    const groups=q.rows.slice(0,Math.max(displayGoal(q),q.count)).map((row,i)=>{
+      const label='第 '+(i+1)+' 组',state=i<q.count?'已记':i===q.count?'下一组':'待记';
+      const load=q.profile?btn('wo-pick',`${row.gear?esc(W.weightText(row.gear)):'选择器材'}${icon('next',13)}`,
+        'btn-outline wo-picker',`data-index="${i}" aria-label="${label}器材 ${esc(W.weightText(row.gear))}"`):'';
+      const values=row.values.map((v,j)=>{
+        const side=row.values.length===2?(j?'右':'左'):'';
+        return `<label>${side}<input type="number" min="${side?0:time?0.001:1}" step="${time?'any':'1'}" inputmode="${time?'decimal':'numeric'}"
+          data-wo-row="${i}" data-wo-field="${j}" value="${esc(v)}" aria-label="${label}${side}${time?'秒数':'次数'}" placeholder="—">${unit}</label>`;
+      }).join('');
+      return `<div class="wo-group"><div><b>${label}</b><small class="${i===q.count?'wo-next':''}">${state}</small></div>${load}<div class="wo-fields">${values}</div></div>`;
+    }).join('');
+    panel('details','逐组设置',`<div class="wo-row"><h3 class="wo-caption">${esc(q.action.displayName)}</h3><small>已记 ${q.count} / ${displayGoal(q)} 组</small></div>
+      <div class="wo-list ${q.profile?'':'wo-plain'}"><div class="wo-group wo-title"><span>组次</span>
+      ${q.profile?`<span>${q.profile.kinds.length===1&&q.profile.kinds[0]==='dumbbell'?'每只重量':'器材'}</span>`:''}
+      <span>${time?'时长':'次数'}</span></div>${groups}</div>${footerDraft()}`,
+      btn('wo-back','返回记录组数'),back(),btn('wo-back','完成','btn wo-small'));
+    $('te-overlay').querySelector('.te-sheet-body').scrollTop=q.detailTop||0;
+  }
+  function input(t){
+    if(!quick||qClosed())return;
+    if(t.matches('[data-quick-count]'))adjustCount();
+    if(t.matches('[data-wo-row]')){
+      const row=quick.rows[Number(t.dataset.woRow)],j=Number(t.dataset.woField);
+      row.values[j]=t.value;row.edited=true;
+      (row.invalid??=[])[j]=!t.validity.valid;
+      changed(true);
+    }
+    if(t.id==='wo-manual'&&selection?.index!=null){
+      const row=quick.rows[selection.index];
+      row.pendingWeight=t.value;
+      row.pendingKind=selection.kind;
+      changed(true);
+    }
+  }
+  function qClosed(){return $('te-overlay').hidden||quick.stale;}
+
+  function profileForEntry(e){
+    const action=getExerciseLibrary().find(a=>a.exerciseKey===e.exerciseKey);
+    return W.loadProfile({...action,displayName:action?.displayName||e.displayNameSnapshot,
+      equipmentCount:e.equipmentCount||action?.equipmentCount,recordingMode:e.mode,laterality:e.laterality});
+  }
+  function editorPicker(e,s,i){
+    if(!profileForEntry(e))return '';
+    const gear=W.readWeight(s);
+    return btn('wo-edit-pick',`${gear?esc(W.weightText(gear,true)):'选择器材'}${icon('next',14)}`,
+      'btn-outline wo-picker',`data-id="${esc(s.id)}" data-index="${i}" aria-label="第 ${i+1} 组器材 ${esc(W.weightText(gear))}"`);
+  }
+  function openPick(b,editor=false){
+    const i=Number(b.dataset.index);
+    priorView=editor?'editor':view;
+    if(view==='details')quick.detailTop=$('te-overlay').querySelector('.te-sheet-body').scrollTop;
+    const entry=editor?editorEntry():null,id=editor?b.dataset.id:null;
+    const profile=editor?profileForEntry(entry):W.loadProfile(quick.sources[quick.rows[i].owner].spec.action);
+    const row=editor?null:quick.rows[i];
+    const gear=editor?W.readWeight(entry.sets.find(s=>s.id===id)):row.gear;
+    const kind=[row?.pendingKind,gear?.kind].find(k=>profile.kinds.includes(k))||profile.kinds[0];
+    selection={profile,index:i,id,gear,kind,input:row?.pendingWeight||''};
+    showPick();
+  }
+  function showPick(){
+    returnView='';
+    const {profile,gear,kind,index}=selection;
+    const options=W.available(profile,stock());
+    const option=(id,label,selected,key='')=>btn('wo-use',`${key?icon(key,20):''}<strong>${label}</strong>${selected?icon('check'):''}`,
+      'wo-item',`data-choice="${id}" aria-pressed="${selected}"`);
+    const choices=options.map(g=>option(g.id,esc(W.weightText(g,true)),g.kind===gear?.kind&&g.kg===gear.kg&&g.count===gear.count,g.kind)).join('');
+    const current=W.item(kind);
+    const types=profile.kinds.length>1?`<div class="wo-types">${profile.kinds.map(k=>
+      btn('wo-kind',W.item(k).name,'btn-outline wo-small',`data-kind="${k}" aria-pressed="${k===kind}"`)).join('')}</div>`:'';
+    const manual=`<div class="wo-manual">${types}<label for="wo-manual">${current.name} · ${current.unit}</label><div class="wo-input">
+      <input id="wo-manual" type="number" min="0.001" max="9999" step="0.001" inputmode="decimal" placeholder="手填重量"
+        value="${esc(selection.input||(gear?.source==='manual'&&gear.kind===kind?gear.kg:''))}"><span>kg${kind==='dumbbell'&&profile.pair?' × 2':''}</span>
+        ${btn('wo-use','确定','btn wo-small','data-choice="manual"')}</div></div>`;
+    panel('pick','第 '+(index+1)+' 组器材',`<div class="wo-row"><h3 class="wo-caption">${options.length?'可用器材':'暂无匹配的器材'}</h3>${btn('wo-manage','我的器材'+icon('next',14),'wo-link')}</div>
+      ${options.length?'':manual}<div class="wo-list">${choices}
+      ${profile.body?option('body','自重',gear?.kind==='body'):''}${option('none','不记重量',!gear)}</div>`,'',back(),'');
+  }
+  function selectGear(id){
+    const {index,kind,profile}=selection;
+    const result=W.choice(profile,stock(),id,Number($('wo-manual')?.value),kind);
+    if(priorView==='editor'){
+      const target=selection.id;
+      selection=null;view='';
+      applyEditorLoad(target,result);
+      return;
+    }
+    Object.assign(quick.rows[index],{gear:result,loadChanged:true,edited:true,pendingWeight:'',pendingKind:''});
+    changed();goBack();
+  }
+  function goBack(){
+    switch(view){
+      case 'specs':if(adding.origin==='inventory')showInventory();else showCatalogue();break;
+      case 'catalogue':showInventory();break;
+      case 'inventory':if(returnView==='pick')showPick();else closeSheet();break;
+      case 'pick':
+        selection=null;
+        if(priorView==='editor'){view='';ui.renderEditor();}
+        else if(priorView==='details')showDetails();
+        else renderQuick();
+        break;
+      case 'details':
+        for(const [i,row] of quick.rows.slice(0,Math.max(displayGoal(quick),quick.count)).entries()){
+          try{readValues(row,quick.action);}catch(e){throw Error('第 '+(i+1)+' 组，'+e.message);}
+        }
+        renderQuick();break;
+      default:closeSheet();
+    }
+  }
+
+  function stamp(card){
+    return JSON.stringify(card.items.map(({key,slot,text,spec})=>[key,slot,text,spec.plannedGroups,spec.sets.map(s=>[s.id,s.revisionId])]));
+  }
+  function readCardDraft(card,date){
+    const id=drafts.key(date,card.group);
+    card.draft=null;
+    try{
+      const d=drafts.read(id);
+      if(d?.stamp===stamp(card)&&Number.isInteger(d.count)&&d.count>=0&&d.count<=d.rows.length)card.draft=d;
+    }catch{}
+  }
+  function remaining(card,progress){
+    if(!card.items.length||card.done&&!progress)return [];
+    const sources=card.items;
+    const goal=sources.reduce((n,x)=>n+Math.max(x.spec.plannedGroups,x.spec.sets.length),0);
+    const count=progress?.count??card.actual,rows=progress?.rows||initialRows(sources).rows;
+    const durations=[];
+    for(let i=count;i<goal;i++){
+      const row=rows[i],spec=sources[row?.owner]?.spec;
+      if(!spec)continue;
+      if(spec.action.recordingMode==='time'){
+        const seconds=row.values.reduce((total,v)=>total+Number(v||0),0);
+        durations.push(seconds>0?seconds:null);
+      }else durations.push(45*(spec.action.laterality==='unilateral'?2:1));
+    }
+    return durations;
+  }
+
+  // Persist only the association with the running timer. Controls and time values belong to the timer tool.
+  const timerKey='gain-workout-rest-owner-v1';
+  function ownTimer(owner){
+    timerOwner=owner;
+    try{
+      if(owner)sessionStorage.setItem(timerKey,JSON.stringify({...owner,scope:scope()}));
+      else sessionStorage.removeItem(timerKey);
+    }catch{}
+  }
+  function readTimerOwner(){
+    try{
+      const stored=JSON.parse(sessionStorage.getItem(timerKey)||'null');
+      timerOwner=stored?.scope===scope()?stored:null;
+    }catch{timerOwner=null;}
+  }
+  readTimerOwner();
+
+  function rest(date,card){
+    if(!timerOwner||timerOwner.date!==date||(card&&timerOwner.group!==card.group))return 0;
+    const ms=timerRunning?timerEndAt-Date.now():timerRemainingMs;
+    return Math.max(0,Math.ceil(ms/1000))||0;
+  }
+  function refreshEstimate(){
+    const q=quick;
+    if(q&&!q.stale&&view==='record'&&$('wo-current-eta')){
+      const durations=remaining(q.card,q);
+      const seconds=W.estimate([{durations}],rest(q.date,q.card));
+      $('wo-current-eta').textContent=!durations.length?'本动作已达标':durations.includes(null)?'本动作还剩 '+durations.length+' 组':'本动作约剩 '+W.timeText(seconds);
+    }
+    const targets=document.querySelectorAll('[data-day-eta],[data-coach-eta]');
+    if(!targets.length)return;
+    const day=session&&cache.get(Number(session.dayIndex));
+    const visible=day&&day.date===session.date;
+    let text='';
+    if(visible){
+      const actions=day.cards.map(card=>{
+        const current=q&&q.scope===scope()&&!q.stale&&q.date===day.date&&q.card.group===card.group;
+        return {durations:remaining(card,current?q:card.draft)};
+      });
+      const seconds=W.estimate(actions,rest(day.date));
+      const groups=actions.reduce((n,a)=>n+a.durations.length,0);
+      const end=new Date(Date.now()+seconds*1000);
+      const at=[end.getHours(),end.getMinutes()].map(x=>String(x).padStart(2,'0')).join(':');
+      text=!groups?'本次训练已达标':actions.some(a=>a.durations.includes(null))?`本次还剩 ${groups} 组`:
+        `本次约剩 ${W.timeText(seconds)} · 预计 ${at} 结束`;
+    }
+    for(const el of targets){
+      el.hidden=!(visible&&Number(el.dataset.dayEta??el.dataset.coachEta)===Number(session.dayIndex));
+      if(!el.hidden&&el.textContent!==text)el.textContent=text;
+    }
+  }
+  function setClock(){
+    clearInterval(clock);clock=0;
+    if(!document.hidden&&(session||quick))clock=setInterval(refreshEstimate,1000);
+    refreshEstimate();
+  }
+  // The countdown remains the original tool. Observe its owner without driving the clock.
+  document.addEventListener('click',event=>{
+    const b=event.target.closest('#timerStartBtn,#timerResetBtn,#timerPauseBtn,[data-timer-preset]');
+    if(!b)return;
+    if(b.id==='timerStartBtn'&&!timerRunning){
+      ownTimer(view==='record'&&quick?{date:quick.date,group:quick.card.group}:null);
+    }else if(b.id==='timerResetBtn'||b.hasAttribute('data-timer-preset'))ownTimer(null);
+    queueMicrotask(refreshEstimate);
+  },true);
+
+  const preference=()=>localStorage.getItem(wakeKey)==='1';
+  const wake=W.wakeManager({
+    request:navigator.wakeLock?.request?()=>navigator.wakeLock.request('screen'):null,
+    update(value){wakeState=value;updateSwitch();}
+  });
+  function updateSwitch(){
+    if(view!=='settings')return;
+    const on=preference();
+    const labels={idle:'开始训练后生效',pending:'正在申请',active:'常亮中',released:'系统已暂停常亮',blocked:'系统未允许常亮',unavailable:'当前浏览器不支持常亮'};
+    $('wo-switch')?.setAttribute('aria-checked',String(on));
+    if($('wo-wake-state'))$('wo-wake-state').textContent=!on?'已关闭':!navigator.wakeLock?.request?labels.unavailable:labels[wakeState];
+    if($('wo-retry'))$('wo-retry').hidden=!(on&&['released','blocked'].includes(wakeState));
+  }
+  function settings(){
+    panel('settings','训练设置',`<div class="wo-list"><div class="wo-item"><div>
+      <strong>训练时保持屏幕常亮</strong><small id="wo-wake-state" role="status"></small></div>
+      ${btn('wo-wake','<span></span>','wo-switch','role="switch" id="wo-switch" aria-label="训练时保持屏幕常亮"')}</div></div>
+      ${btn('wo-retry','重新申请','btn-outline','id="wo-retry" hidden')}`);
+    updateSwitch();
+  }
+  function syncWake(retry=false){
+    const wanted=!!session&&!document.hidden&&preference();
+    wake.sync(wanted?session.id:'',retry&&wanted);
+    updateSwitch();
+  }
+  let suspendedSession='';
+  function sessionChanged(){
+    const active=getTrainingSession();
+    const owner=active&&readSyncMarker().owner;
+    const permitted=!owner||cloudAccount===owner;
+    session=permitted&&isOpenTrainingSession(active)&&active.workout&&active.id!==suspendedSession?active:null;
+    syncWake();
+    setClock();
+  }
+  function accountChanged(){
+    if(view)closeSheet();
+    expanded.clear();
+    if(!cloudAccount)ownTimer(null);else readTimerOwner();
+    suspendedSession=!cloudAccount?getTrainingSession()?.id:'';
+    session=null;wake.sync('');
+    for(const day of cache.values())for(const card of day.cards)if(card.group)readCardDraft(card,day.date);
+    sessionChanged();
+  }
+  function clearLocal(){
+    dirty=false;quick=null;clearTimeout(delay);
+    drafts.clearAll();localStorage.removeItem(wakeKey);
+    cache.clear();ownTimer(null);accountChanged();
+  }
+  function closing(){
+    if(!persist()&&!confirm('本机暂存失败，仍要关闭并放弃未保存的输入吗？'))return false;
+    clearTimeout(delay);dirty=false;
+    view='';returnView='';selection=null;quick=null;adding=null;
+    setClock();return true;
+  }
+  document.addEventListener('focusout',event=>{
+    if(event.target.matches?.('[data-wo-row],#wo-manual,[data-quick-count]'))persist();
+  });
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)persist();
+    sessionChanged();
+  });
+  window.addEventListener('pagehide',()=>{persist();wake.sync('');clearInterval(clock);});
+  window.addEventListener('pageshow',sessionChanged);
+  window.addEventListener('storage',event=>{
+    if(event.key===wakeKey)syncWake();
+    if(event.key?.startsWith('gain-quick-draft-v1:')){
+      if(quick&&!quick.stale&&quick.id===event.key){
+        try{currentDraft(quick);}catch{draftMessage('无法读取本机草稿');}
+      }
+      for(const day of cache.values())for(const card of day.cards)if(card.group)readCardDraft(card,day.date);
+      refreshEstimate();
+    }
+  });
+
+  function recordHistory(h){
+    const date=new Date(),to=C.dayKey(date);
+    date.setDate(date.getDate()-29);
+    const from=C.dayKey(date);
+    const days=[...h.days.values()].filter(d=>d.date>=from&&d.date<=to).sort((a,b)=>b.date.localeCompare(a.date));
+    const fields=['total','load'].filter(field=>days.some(d=>d[field]>0));
+    if(!fields.length)return '';
+    const charts=fields.map((field,i)=>{
+      const rows=days.filter(d=>d[field]>0),high=Math.max(...rows.map(d=>d[field]));
+      const unit=field==='load'?'kg':h.unit;
+      return `<div data-trend-panel="${field}" ${i?'hidden':''}>${rows.map(day=>btn('wo-source',
+        `<time>${esc(day.date.slice(5))}</time><span><i style="width:${day[field]/high*100}%"></i></span><b>${day[field]} ${unit}</b>`,
+        'wo-history-bar',`data-date="${esc(day.date)}"`)).join('')}</div>`;
+    }).join('');
+    return `<details class="wo-trend"><summary>近 30 天趋势</summary><div class="wo-types">${fields.map((field,i)=>
+      btn('wo-trend',field==='load'?'最大外加重量':h.unit==='秒'?'总时长':'总次数','btn-outline wo-small',`data-field="${field}" aria-pressed="${i===0}"`)).join('')}</div>${charts}</details>`;
+  }
+  function personalRecord(action){
+    const history=W.recordBook(C.observations(getDailyLogs(),getExerciseLibrary()),action.exerciseKey);
+    if(!history.length)return '';
+    const cards=history.map(h=>{
+      const g=h.gear,gear=g?.kind==='body'?'自重':W.item(g?.kind)?.name||'';
+      const caption=[g?.count===2?'双哑铃':gear,h.side?'左右侧':'',h.unit==='秒'?'计时':'次数'].filter(Boolean).join(' · ');
+      const labels={single:h.side?'单组两侧合计最高':h.unit==='秒'?'单组最长':'单组最高',daily:'单日最高总量',left:'左侧最高',right:'右侧最高',load:'最大外加重量'};
+      const cells=Object.entries(labels).map(([key,label])=>{
+        const best=h.metrics[key];
+        if(!best)return '';
+        const value=best.value+(key==='load'?' kg':' '+h.unit);
+        const annotation=key==='load'&&g?.count===2?'每只 '+best.value/2+' kg':key==='single'&&best.load>0?'外加 '+best.load+' kg':'';
+        return btn('wo-source',`<small>${label}</small><strong>${value}</strong>${annotation?`<small>${annotation}</small>`:''}<time>${esc(best.date)}</time>`,'btn-outline wo-best',`data-date="${esc(best.date)}"`);
+      }).join('');
+      const sessions=h.knownSessions?h.sessions.size+' 次':h.days.size+' 天';
+      const summary=btn('wo-source',`<small>累计训练</small><strong>${sessions}</strong><small>上次训练</small><time>${esc(h.recent)}</time>`,'btn-outline wo-best',`data-date="${esc(h.recent)}"`);
+      return `<div class="wo-record"><b>${esc(caption)}</b><div class="wo-bests">${cells}${summary}</div>${recordHistory(h)}</div>`;
+    }).join('');
+    return `<section class="wo-records"><h3>个人纪录</h3>${cards}</section>`;
+  }
+  function click(cmd,b){
+    switch(cmd){
+      case 'wo-back':goBack();break;
+      case 'wo-details':showDetails();break;
+      case 'wo-discard':discard();break;
+      case 'wo-pick':case 'wo-edit-pick':openPick(b,cmd==='wo-edit-pick');break;
+      case 'wo-kind':
+        selection.kind=b.dataset.kind;selection.input='';
+        if(quick){Object.assign(quick.rows[selection.index],{pendingWeight:'',pendingKind:selection.kind});changed();}
+        showPick();break;
+      case 'wo-use':selectGear(b.dataset.choice);break;
+      case 'wo-log':{
+        const log=b.nextElementSibling;
+        log.hidden=!log.hidden;
+        b.innerHTML=log.hidden?'查看记录'+icon('down',14):'收起记录'+icon('up',14);
+        b.setAttribute('aria-expanded',String(!log.hidden));break;
+      }
+      case 'workout-settings':settings();break;
+      case 'wo-wake':localStorage.setItem(wakeKey,preference()?'0':'1');syncWake();break;
+      case 'wo-retry':syncWake(true);break;
+      case 'wo-source':{
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(b.dataset.date))break;
+        if(editorEntry()){notify('请先保存或关闭当前编辑');closePlanGuideModal();break;}
+        closePlanGuideModal();showDay(b.dataset.date);break;
+      }
+      case 'wo-trend':{
+        const chart=b.closest('.wo-trend');
+        chart.querySelectorAll('[data-field]').forEach(el=>el.setAttribute('aria-pressed',String(el===b)));
+        chart.querySelectorAll('[data-trend-panel]').forEach(el=>{el.hidden=el.dataset.trendPanel!==b.dataset.field;});
+        break;
+      }
+      default:inventoryClick(cmd,b);
+    }
+  }
+  return {stock,planCards,dayProgress,calendarProgress,checkCard,openPlan,editorPicker,personalRecord,input,step,saveQuickGroups,click,closing,
+    accountChanged,clearLocal,sessionChanged,refreshEstimate,persist,editing:()=>!!quick||!!view};
+};

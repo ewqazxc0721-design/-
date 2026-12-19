@@ -39,6 +39,8 @@ function setup() {
   });
   Object.assign(c, { TextEncoder, crypto, URL, URLSearchParams, setInterval: () => 1, clearInterval: () => {} });
   c.window.crypto = crypto;
+  c.document.addEventListener ??= () => {};
+  c.window.addEventListener ??= () => {};
   const run = (code) => vm.runInContext(code, c);
   run(read('training-core.js'));
   c.window.TrainingCore = c.TrainingCore;
@@ -50,6 +52,9 @@ function setup() {
   run(
     'renderPlan=renderHistory=updateSummary=renderTrainingCaptureCards=unlockTimerAudio=()=>{};stopHtmlAlarm=stopFallbackBeepLoop=()=>{};',
   );
+  run(read('training-workout.js'));
+  c.window.TrainingWorkout = c.TrainingWorkout;
+  run(read('training-workout-ui.js'));
   const ui = read('training-ui.js');
   run(
     ui.slice(0, ui.indexOf('  document.addEventListener(')) +

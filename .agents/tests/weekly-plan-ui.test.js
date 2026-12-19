@@ -27,6 +27,8 @@ function checklist(storage={}){
  context.alert=message=>assert.fail(message);
  // Run both the real UI handlers and the set clock in the same isolated week.
  vm.runInContext(read('training-core.js')+'\nwindow.TrainingCore=TrainingCore;',context);
+ vm.runInContext(read('training-workout.js')+'\nwindow.TrainingWorkout=TrainingWorkout;',context);
+ vm.runInContext(read('training-workout-ui.js'),context);
  vm.runInContext(read('training-ui.js').replace('  mount();','  window.testRecords={planGroupContext,saveEntries};mount();'),context);
  const date=api.getCurrentWeekRange().dates[5];
  return {...app,date,click:i=>context.togglePlanCheck('d5_i'+i),log:()=>api.getDailyLogs()[date],
@@ -786,4 +788,125 @@ test('off-week presets and invalid source dates cannot replace a scheduled day',
 });
 test('invalid weekly orders do not overwrite plans',()=>{
  const {api,localStorage}=shell(),before=JSON.stringify(localStorage._store);assert.throws(()=>api.applyWeeklyDayOrder([0,0,1,2,3,4,5]));assert.equal(JSON.stringify(localStorage._store),before);
+});
+
+function visibleExerciseCards(app){
+ const {api,context}=app;
+ return context.window.TrainingEnhancements.planCards(api.getPlanDays()[5],5,api.getDailyLogs(),api.getPlanChecks());
+}
+function tapCard(app,index){
+ const card=visibleExerciseCards(app)[index];
+ app.context.window.TrainingEnhancements.checkCard({dataset:{check:card.key,workoutCard:String(index)}});
+}
+test('one card per movement keeps legacy plan slots independent, including repeated movements',()=>{
+ const a=checklist();
+ trainingDay(a,['标准俯卧撑2组×10次 + 深蹲2组×8次','标准俯卧撑1组×12次','平板支撑2组×30秒']);
+ const cards=visibleExerciseCards(a);
+ assert.equal(cards.length,3);
+ assert.deepEqual(Array.from(cards,c=>[c.goal,c.items.length]),[[3,2],[2,1],[2,1]]);
+ tapCard(a,0);
+ assert.deepEqual(Array.from(visibleExerciseCards(a),c=>[c.done,c.actual]),[[true,3],[false,0],[false,0]]);
+ assert.deepEqual(totals(a),[3,32,0,3]);
+ const grouped=a.api.renderCalendarDetailForDate(a.date);
+ assert.match(grouped,/10 \/ 10 \/ 12次 · 共32次/);
+ assert.equal((grouped.match(/class="calendar-progress-item /g)||[]).length,3);
+ tapCard(a,1);tapCard(a,2);
+ assert.deepEqual(totals(a),[7,48,60,3]);
+ const before=structuredClone(a.log().exerciseEntries.filter(e=>e.exerciseKey!=='standard-pushup'));
+ tapCard(a,0);
+ assert.deepEqual(totals(a),[4,16,60,0]);
+ assert.deepEqual(structuredClone(a.log().exerciseEntries.filter(e=>e.exerciseKey!=='standard-pushup')),before);
+ assert.deepEqual(Array.from(visibleExerciseCards(a),c=>c.done),[false,true,true]);
+ a.context.window.TrainingEnhancements.completeDay(5);
+ assert.deepEqual(totals(a),[7,48,60,3]);
+});
+test('equipment survives cloud restore, concurrent additions, a removal and unrelated check edits',async()=>{
+ const {a,b}=await trainingPair(x=>x.context.savePersonalEquipment({'dumbbell:10':2,fingerboard:1}));
+ const stock=x=>structuredClone(x.context.getPersonalEquipment());
+ assert.deepEqual(stock(b),{'dumbbell:10':2,fingerboard:1});
+ a.context.savePersonalEquipment({...stock(a),'parallel-bars':1,'dumbbell:8':2});
+ b.context.savePersonalEquipment({...stock(b),'barbell:40':1});
+ a.click(0);b.click(1);
+ await converge(a,b);
+ const common={'dumbbell:10':2,'dumbbell:8':2,'parallel-bars':1,fingerboard:1,'barbell:40':1};
+ assert.deepEqual(stock(a),common);assert.deepEqual(stock(b),common);
+ const removed=stock(a);delete removed['dumbbell:10'];
+ a.context.savePersonalEquipment(removed);
+ b.context.savePersonalEquipment({...stock(b),'dumbbell:6':2});
+ await converge(a,b);
+ assert.deepEqual(stock(a),{...removed,'dumbbell:6':2});
+ assert.deepEqual(stock(b),stock(a));
+ assert.deepEqual(totals(a),[5,56,0,3]);
+ a.context.savePersonalEquipment({});
+ await converge(a,b);
+ assert.deepEqual(stock(b),{});
+});
+test('load snapshots survive removal from inventory, full-day check, cloud sync, and cancellation of a different action',async()=>{
+ const {a,b}=await trainingPair(null,['哑铃飞鸟3组×15次','标准俯卧撑3组×10次']);
+ const {api,date,context}=a,logs=api.getDailyLogs(),text=api.getPlanDays()[5].items[0];
+ const q=context.window.testRecords.planGroupContext(5,text,'d5_i0',logs);
+ const loads=[10,8,6].map(kg=>({kind:'dumbbell',kg,count:2,source:'stock'}));
+ context.savePersonalEquipment({'dumbbell:10':2,'dumbbell:8':2,'dumbbell:6':2});
+ logs[date]=context.TrainingCore.recordPlanGroups(q.log,q.p.itemId,[{...q.specs[0],count:3,values:[[12],[11],[9]],loads}]);
+ api.commitTrainingEntries(logs,{},{planDates:[date]});
+ context.window.TrainingEnhancements.completeDay(5);
+ context.savePersonalEquipment({});
+ await converge(a,b);
+ b.click(1);
+ await converge(b,a);
+ for(const app of [a,b]){
+   const entry=app.log().exerciseEntries.find(e=>e.exerciseKey===q.specs[0].action.exerciseKey);
+   const actual=app.context.TrainingCore.activeSets(entry);
+   assert.deepEqual(Array.from(actual,s=>[s.reps,s.externalLoadKg,s.equipmentSnapshot.kg]),[[12,20,10],[11,16,8],[9,12,6]]);
+   assert.match(visibleExerciseCards(app)[0].detail,/10 kg × 2 只/);
+   assert.doesNotMatch(visibleExerciseCards(app)[0].detail,/共|kg·次/);
+   assert.deepEqual(structuredClone(app.context.getPersonalEquipment()),{});
+ }
+});
+test('explicit per-set unit and equipment count override generic action defaults for new records',async()=>{
+ const a=checklist();
+ const library=JSON.parse(fs.readFileSync(path.join(__dirname,'../../训练动作库/actions.json'),'utf8'));
+ await a.context.loadExerciseLibraryFromFiles({ok:true,json:async()=>library});
+ const specs=text=>a.context.getPlanGroupSpecs(text,{},null).specs[0];
+ const W=a.context.window.TrainingWorkout;
+ assert.equal(specs('主动悬垂 2组 × 30次').action.recordingMode,'reps');
+ assert.equal(specs('主动悬垂 2组 × 30秒').action.recordingMode,'time');
+ assert.equal(W.loadProfile(specs('双哑铃杯式深蹲 4组 × 15次').action).pair,true);
+ assert.equal(W.loadProfile(specs('哑铃杯式深蹲 4组 × 15次').action).pair,false);
+ assert.equal(W.loadProfile(specs('弹力绳肩外旋 2组 × 每侧12次').action),null);
+ assert.deepEqual(Array.from(W.loadProfile(specs('双杠臂屈伸 3组 × 15次').action).kinds),['belt','vest']);
+});
+
+test('split movement counts agree across the calendar and the coach, and unchecking one keeps the other measurements',()=>{
+ const a=checklist(),ui=a.context.window.TrainingEnhancements;
+ trainingDay(a,['热身：肩绕环1分钟 + 弹力绳肩外旋2组 x 每侧12次','折刀俯卧撑3组 x 15次',
+   '哑铃肩推3组 x 15次','哑铃侧平举4组 x 15次','弹力绳面拉3组 x 20次','腹部补充：平板支撑2组 x 120秒']);
+ const day=a.api.getPlanDays()[5];
+ recordRow(a,2,[[9,11,13]]);
+ tapCard(a,0);
+ const saved=a.log(),original=JSON.stringify(saved);
+ const progress=()=>ui.dayProgress(day,5,a.log(),a.api.getPlanChecks());
+ assert.equal(progress().total,7);
+ assert.equal(progress().pending.length,5);
+ assert.match(progress().pending[0],/^弹力绳肩外旋/);
+ const grid=ui.calendarProgress(saved);
+ assert.deepEqual([grid.completed,grid.total],[2,7]);
+ assert.equal(JSON.stringify(saved),original);
+ const detail=a.api.renderCalendarDetailForDate(a.date);
+ assert.match(detail,/完成项：2\/7/);
+ assert.match(detail,/肩绕环 · 实际 1组 \/ 计划 1组 · 60秒/);
+ assert.doesNotMatch(detail,/肩绕环1分钟 \+ 弹力绳/);
+ assert.match(detail,/9 \/ 11 \/ 13次 · 共33次/);
+ const engine=require('../../coach-engine.js');
+ const result=engine.query('我今天还剩哪些动作没做？',{logs:a.api.getDailyLogs(),library:a.api.getExerciseLibrary(),days:a.api.getPlanDays(),checks:a.api.getPlanChecks(),today:a.date},{},progress);
+ assert.equal(result.items.length,5);assert.doesNotMatch(result.answer,/肩绕环|哑铃肩推/);
+ tapCard(a,0);
+ assert.equal(progress().pending.length,6);
+ assert.equal(ui.calendarProgress(a.log()).completed,1);
+ assert.match(a.api.renderCalendarDetailForDate(a.date),/完成项：1\/7/);
+ assert.match(a.api.renderCalendarDetailForDate(a.date),/9 \/ 11 \/ 13次 · 共33次/);
+ // An old calendar date still reflects the plan from that day.
+ trainingDay(a,['平板支撑1组×30秒']);
+ assert.equal(ui.calendarProgress(saved).total,7);
+ assert.equal(JSON.stringify(saved),original);
 });

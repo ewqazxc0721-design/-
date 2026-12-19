@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.19-coach-planner";
+    const APP_VERSION = "v2026.12.20-workout-v1";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -70,6 +70,7 @@
       "lat-stretch",
       "hip-flexor-stretch"
     ]);
+    const PERSONAL_EQUIPMENT_KEY = "gain-personal-equipment-v1";
     const CUSTOM_EXERCISE_LIBRARY_KEY = "gain-exercise-library-custom";
     const EXERCISE_TEMPLATE_DRAFTS_KEY = "gain-exercise-template-drafts";
     const ACTIVE_TRAINING_REFERENCE_KEY = "gain-active-training-reference";
@@ -942,6 +943,8 @@
         secondaryMuscles:uniqueCleanList(action?.secondaryMuscles || fallback.secondaryMuscles || []),
         movementTags:uniqueCleanList(action?.movementTags || fallback.movementTags || []),
         equipment:uniqueCleanList(action?.equipment || fallback.equipment || []),
+        ...(typeof action?.supportsLoad === "boolean" ? {supportsLoad:action.supportsLoad} : {}),
+        ...([1,2].includes(action?.equipmentCount) ? {equipmentCount:action.equipmentCount} : {}),
         exerciseType:action?.exerciseType || fallback.exerciseType || "strength",
         recordingMode:action?.recordingMode || fallback.recordingMode || "reps",
         laterality:action?.laterality || fallback.laterality || "bilateral",
@@ -1114,7 +1117,7 @@
         "single-arm-db-row":["单臂划船"],
         "band-face-pull":["面拉","弹力带面拉"],
         "reverse-fly":["反向飞鸟","后束飞鸟"],
-        "side-plank":["侧平板","侧向平板支撑"],
+        "side-plank":["侧平板","侧向平板支撑","侧平板支撑"],
         walk:["轻松散步","可轻松散步"],
         "general-stretch":["胸、背、髋、肩轻拉伸","轻拉伸","胸、背、肩、髋轻度拉伸"],
         "opengym-1430":["双杠辅助臂屈伸"],
@@ -1470,7 +1473,7 @@
       const actions = getFilteredExerciseLibrary();
       const library = getExerciseLibrary();
       if(status){
-        status.textContent = `已加载 ${library.length} 个动作；当前显示 ${actions.length} 个。`;
+        status.textContent = actions.length===library.length ? "" : `找到 ${actions.length} 个动作`;
       }
       if(activeExerciseLibraryKey && !actions.some((action) => action.exerciseKey === activeExerciseLibraryKey)){
         activeExerciseLibraryKey = "";
@@ -1774,6 +1777,26 @@
       return safe;
     }
 
+    function normalizePersonalEquipment(value){
+      return window.TrainingWorkout?.normalizeStock(value) || asPlainObject(value,{});
+    }
+
+    function getPersonalEquipment(){
+      return normalizePersonalEquipment(safeJsonParse(trainingRecords.storage.getItem(PERSONAL_EQUIPMENT_KEY)||"{}",{}));
+    }
+
+    function savePersonalEquipment(next){
+      const owner=readSyncMarker().owner;
+      if(owner&&cloudAccount&&owner!==cloudAccount)throw Error("请切回本机记录所属的账号");
+      const stock=normalizePersonalEquipment(next);
+      if(sameCloudValue(stock,getPersonalEquipment()))return;
+      trainingRecords.run(()=>{
+        domainPersistence.setJson(PERSONAL_EQUIPMENT_KEY,stock);
+        trainingRecords.after("equipment",()=>appState.load());
+        queueAutoSync("更新我的器材");
+      });
+    }
+
     function createAppStateDefaults(){
       return {
         form: { ...defaultForm },
@@ -1812,6 +1835,7 @@
         trainingCaptureCards: [],
         trainingSession: null,
         formDraftBackup: null,
+        personalEquipment: {},
         customExerciseLibrary: [],
         exerciseTemplateDrafts: [],
         updatedAt: ""
@@ -1909,6 +1933,7 @@
         trainingCaptureCards: jsonField(TRAINING_CAPTURE_CARDS_KEY, [], (value) => asArray(value, [])),
         trainingSession: jsonField(TRAINING_SESSION_KEY, null, (value) => value && typeof value === "object" ? value : null),
         formDraftBackup: jsonField(FORM_DRAFT_BACKUP_KEY, null, (value) => value && typeof value === "object" ? value : null),
+        personalEquipment: jsonField(PERSONAL_EQUIPMENT_KEY, {}, normalizePersonalEquipment),
         customExerciseLibrary: jsonField(CUSTOM_EXERCISE_LIBRARY_KEY, [], (value) => asArray(value, []).map((action) => normalizeExerciseLibraryAction(action))),
         exerciseTemplateDrafts: jsonField(EXERCISE_TEMPLATE_DRAFTS_KEY, [], (value) => asArray(value, []))
       };
@@ -1948,6 +1973,7 @@
         __activeRecordProtocolId: "activeRecordProtocolId",
         __recordProtocolDebug: "recordProtocolDebug",
         __trainingSession: "trainingSession",
+        __personalEquipment: "personalEquipment",
         __customExerciseLibrary: "customExerciseLibrary",
         __exerciseTemplateDrafts: "exerciseTemplateDrafts"
       };
@@ -2014,6 +2040,7 @@
         trainingCaptureCards: asArray(source.trainingCaptureCards, defaults.trainingCaptureCards),
         trainingSession: source.trainingSession && typeof source.trainingSession === "object" ? source.trainingSession : defaults.trainingSession,
         formDraftBackup: source.formDraftBackup && typeof source.formDraftBackup === "object" ? source.formDraftBackup : defaults.formDraftBackup,
+        personalEquipment: normalizePersonalEquipment(source.personalEquipment),
         customExerciseLibrary: asArray(source.customExerciseLibrary, defaults.customExerciseLibrary).map((action) => normalizeExerciseLibraryAction(action)),
         exerciseTemplateDrafts: asArray(source.exerciseTemplateDrafts, defaults.exerciseTemplateDrafts),
         updatedAt: normalizeAppStateString(source.updatedAt, defaults.updatedAt)
@@ -2187,6 +2214,7 @@
           trainingCaptureCards: snapshot.trainingCaptureCards,
           trainingSession: snapshot.trainingSession,
           formDraftBackup: snapshot.formDraftBackup,
+          personalEquipment: snapshot.personalEquipment,
           customExerciseLibrary: snapshot.customExerciseLibrary,
           exerciseTemplateDrafts: snapshot.exerciseTemplateDrafts,
           updatedAt: snapshot.updatedAt
@@ -2563,6 +2591,7 @@
           ? {...preferred.trainingSession, setEntries:window.TrainingCore.mergeEntries(preferred.trainingSession.setEntries, secondary.trainingSession.setEntries)}
           : preferred.trainingSession,
         trainingCaptureCards: mergeCloudUniqueArray(preferred.trainingCaptureCards, secondary.trainingCaptureCards),
+        personalEquipment: {...secondary.personalEquipment,...preferred.personalEquipment},
         customExerciseLibrary: mergeCloudUniqueArray(preferred.customExerciseLibrary, secondary.customExerciseLibrary),
         exerciseTemplateDrafts: mergeCloudUniqueArray(preferred.exerciseTemplateDrafts, secondary.exerciseTemplateDrafts),
         lastCloudSyncAt: updatedAt || preferred.lastCloudSyncAt || secondary.lastCloudSyncAt,
@@ -2668,7 +2697,7 @@
       "planTemplate","tempDailyPlanOverrides","pageBackground","aiWeeklySummaries","aiSettings",
       "aiFeedbackHistory","aiLastFeedback","aiPetState","aiPetIcon","aiMilestones",
       "characterCards","activeCharacterCardId","characterChatHistory","recordProtocols",
-      "activeRecordProtocolId","recordProtocolDebug","trainingSession","customExerciseLibrary","exerciseTemplateDrafts"
+      "activeRecordProtocolId","recordProtocolDebug","trainingSession","personalEquipment","customExerciseLibrary","exerciseTemplateDrafts"
     ];
 
     function cloudContent(snapshot){
@@ -2806,7 +2835,7 @@
       const realigned=new Set();
       base=alignCloudPlanDays(ancestor,left,right,dates,realigned);
       const result = {...local};
-      const maps = ["form","planChecks","aiMilestones"];
+      const maps = ["form","planChecks","aiMilestones","personalEquipment"];
       const lists = ["history","aiFeedbackHistory","characterChatHistory","customExerciseLibrary","exerciseTemplateDrafts"];
       for(const key of cloudFields){
         if(key==="recordDeletions"){
@@ -5388,23 +5417,31 @@
         const segment=original.replace(/双杠辅助臂屈伸/g,'双杠臂屈伸').replace(/折刀俯卧撑/g,'下犬式俯卧撑');
         const matches=getExerciseLibrary().filter(a=>a.exerciseType!=='choice').flatMap(a=>[a.displayName,...C.list(a.aliases)].filter(Boolean).map(name=>({a,name}))).filter(x=>segment.includes(x.name)).sort((a,b)=>b.name.length-a.name.length);
         const action={...(matches[0]?.a||getExerciseActionForPlanItem(segment))},dose=C.planDose(part);
+        // An explicit plan unit takes priority over the library default for new records.
+        // Previously saved entries keep their original unit and side below.
         if(dose.amount&&dose.unit!=='次')action.recordingMode='time';
+        else if(dose.amount&&/^\s*(?:次|个|下|reps?)/i.test(part.slice(dose.to)))action.recordingMode='reps';
+        if(/双哑铃|两只哑铃|双手各持(?:一只)?哑铃/.test(segment))action.equipmentCount=2;
+        if(/单只哑铃|单手持(?:一只)?哑铃/.test(segment))action.equipmentCount=1;
         if(dose.perSide)action.laterality='unilateral';
         const groups=getPlanGroupCount(part,text,dose);
         // Keep an existing linked entry addressable when aliases evolve.
         const prior=C.list(p?.simpleSetTargets)[specs.length];
         const linked=prior&&C.list(log?.exerciseEntries).find(e=>e.planItemId===p.itemId&&e.exerciseKey===prior.exerciseKey&&C.activeSets(e).length);
-        if(original!==segment&&linked&&linked.exerciseKey!==action.exerciseKey){
+        if(linked&&linked.exerciseKey!==action.exerciseKey){
+          const originalAction=getExerciseLibrary().find(a=>a.exerciseKey===linked.exerciseKey);
+          if(originalAction)Object.assign(action,originalAction);
           action.exerciseKey=linked.exerciseKey;
           action.displayName=linked.displayNameSnapshot;
         }
         const occurrence=specs.filter(s=>s.action.exerciseKey===action.exerciseKey).length;
-        const entries=C.list(log?.exerciseEntries).filter(e=>e.planItemId===p.itemId&&e.exerciseKey===action.exerciseKey&&(e.occurrence||0)===occurrence);
+        const entries=C.list(log?.exerciseEntries).filter(e=>p?.itemId&&e.planItemId===p.itemId&&e.exerciseKey===action.exerciseKey&&(e.occurrence||0)===occurrence);
         const recorded=entries.reduce((n,e)=>n+C.projection(e).groups,0);
         // Keep the measurement type of historical entries when the library changes.
         if(entries[0]?.mode)action.recordingMode=entries[0].mode;
         if(entries[0]?.laterality)action.laterality=entries[0].laterality;
-        specs.push({action,occurrence,plannedGroups:groups,count:recorded,recorded,dose,sets:C.workSets(entries)});
+        const accepted=C.workSets(entries.filter(e=>e.reconciliationState==='accepted')).length;
+        specs.push({action,occurrence,plannedGroups:groups,count:recorded,recorded,accepted,dose,sets:C.workSets(entries)});
       }
       return {specs,alternatives};
     }
@@ -8135,6 +8172,7 @@
       queueAutoSync("训练会话状态更新");
       trainingRecords.after("session",()=>{
         appState.load();
+        window.TrainingEnhancements?.sessionChanged?.();
         renderTrainingCaptureCards();
       });
       return session;
@@ -8172,6 +8210,7 @@
       const session = {
         id:`session_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
         status:"active",
+        workout:true,
         dayIndex,
         dayName:day.day || `第${dayIndex + 1}天`,
         date:getDateForPlanDayInCurrentWeek(day.day, dayIndex),
@@ -11253,6 +11292,7 @@
         __activeRecordProtocolId: normalized.activeRecordProtocolId,
         __recordProtocolDebug: normalized.recordProtocolDebug,
         __trainingSession: normalized.trainingSession,
+        __personalEquipment: normalized.personalEquipment,
         __customExerciseLibrary: normalized.customExerciseLibrary,
         __exerciseTemplateDrafts: normalized.exerciseTemplateDrafts,
         __lastCloudSyncAt: updatedAt,
@@ -11478,7 +11518,9 @@
 
     function setCloudAccount(uid=""){
       if(cloudAccount===uid)return;
+      window.TrainingEnhancements?.accountChanging?.();
       cloudAccount=uid;
+      window.TrainingEnhancements?.accountChanged?.();
       window.CoachPanel?.planner?.accountChanged();
       refreshCalendarCloudStatus();
       const button = $("cloudLegacyBackupBtn");
@@ -13196,6 +13238,7 @@
         checks,
         openSession,
         progressItems:getPlanDayProgressItems(day, index, week, logs),
+        cards:window.TrainingEnhancements?.planCards?.(day,index,logs,checks),
         guideQuery:planGuideQuery,
         guideItem:activeGuideItemText,
         guideDay:activeGuideDayName
@@ -13206,13 +13249,15 @@
       container.querySelectorAll("[data-check]").forEach((btn) => {
         btn.onclick = (e) => {
           e.stopPropagation();
-          togglePlanCheck(btn.getAttribute("data-check"));
+          if(btn.dataset.workoutCard!==undefined&&window.TrainingEnhancements?.checkCard){
+            window.TrainingEnhancements.checkCard(btn);
+          }else togglePlanCheck(btn.getAttribute("data-check"));
         };
       });
 
       container.querySelectorAll("[data-guide-open]").forEach((row) => {
         row.onclick = (e) => {
-          if(e.target.closest(".check-btn")) return;
+          if(e.target.closest(".check-btn,.wo-log")) return;
           openInlineGuide(row.getAttribute("data-guide-day"), row.getAttribute("data-guide-item"));
         };
       });
@@ -14430,7 +14475,8 @@
         const key = formatDateKey(date);
         const log = logs[key];
         const label = log ? getDayTypeLabel(log.focus || log.planDay || "") : "";
-        const completedText = log ? `${log.completedCount || 0}/${log.totalItems || 0}` : "";
+        const movements=window.TrainingEnhancements?.calendarProgress?.(log);
+        const completedText = log ? `${movements?.completed ?? log.completedCount ?? 0}/${movements?.total ?? log.totalItems ?? 0}` : "";
         cells.push(`
           <button type="button" aria-pressed="${key === selectedCalendarDate}" aria-label="${key}" aria-haspopup="dialog" aria-controls="calendarDayModal" class="calendar-cell ${log ? "has-log" : ""} ${key === selectedCalendarDate ? "selected" : ""} ${key === todayKey ? "today" : ""}" data-calendar-date="${key}">
             <div class="calendar-day-num">${day}</div>
@@ -14500,7 +14546,7 @@
       return { totalItems, completedItems, amountText };
     }
 
-    function renderCalendarPlanProgressList(log,progressItems){
+    function renderCalendarPlanProgressList(log,progressItems,details){
       if(!progressItems.length) return "<li>暂无记录</li>";
       return progressItems.map((item) => {
         const unit = item.unit || "项";
@@ -14509,7 +14555,7 @@
         const remaining = Math.max(0, target - completed);
         const isCompleted = target > 0 && completed >= target;
         const plannedText = item.snapshotItemText || [item.plannedRepsText, item.plannedDurationText].filter(Boolean).join(" · ");
-        const parts=window.TrainingCore?.planGroups?.(log,item)||[];
+        const parts=details?.get(item)||window.TrainingCore?.planGroups?.(log,item)||[];
         const badges=parts.map(({name,actual,target,accepted,detail})=>{
           const status=actual!==accepted?"计划待核对":actual>target?`超出 ${actual-target}组`:actual<target?`未完成 ${target-actual}组`:"已完成";
           return `<div class="calendar-progress-badges">
@@ -14552,7 +14598,8 @@
       const {weight,sleep}=logBodyFields(log);
       const opened={weight,sleep,note:log.note||""};
       const generation=getRecordDeletionMarks()["day:"+selectedCalendarDate];
-      const progressItems = getCalendarPlanProgressItems(log);
+      const movements=window.TrainingEnhancements?.calendarProgress?.(log);
+      const progressItems = movements?.items||getCalendarPlanProgressItems(log);
       const progressSummary = getCalendarProgressSummary(progressItems);
       const actual=log.exerciseEntries?.length&&window.TrainingCore?.stats
         ? window.TrainingCore.stats({[selectedCalendarDate]:log},getExerciseLibrary()) : null;
@@ -14583,13 +14630,13 @@
         <div class="help" style="margin-top:6px;">训练重点：${escapeHtml(log.focus || "-")}</div>
         ${log.isTemporaryPlan ? `<div class="softbox" style="margin-top:10px;">这一天记录的是单日调整计划。${escapeHtml(log.aiAdjustMessage || "")}</div>` : ""}
         <div class="mini-grid" style="margin-top:12px;">
-          <div class="mini">完成项：${escapeHtml(String(log.completedCount??progressSummary.completedItems))}/${escapeHtml(String(log.totalItems||progressSummary.totalItems))}</div>
+          <div class="mini">完成项：${escapeHtml(String(movements?.completed??log.completedCount??progressSummary.completedItems))}/${escapeHtml(String(movements?.total??(log.totalItems||progressSummary.totalItems)))}</div>
           <div class="mini">${actual?`正式组：${actual.groups}组`:`完成量：${escapeHtml(progressSummary.amountText || "-")}`}</div>
           <div class="mini" id="calendarCloudStatus">${saved?"云端："+escapeHtml(getDailyLogCloudStatus(log)):"尚未记录"}</div>
         </div>
 
         <div class="label">当天计划进度</div>
-        <ul class="calendar-items calendar-progress-list">${renderCalendarPlanProgressList(log,progressItems)}</ul>
+        <ul class="calendar-items calendar-progress-list">${renderCalendarPlanProgressList(log,progressItems,movements?.parts)}</ul>
 
         <div class="label">自动捕捉记录</div>
         <ul class="calendar-items">
@@ -15146,6 +15193,7 @@
       suppressAutoSync = true;
       try{
         const state = appState.clearLocalData({ reason:"清空本地记录" });
+        window.TrainingEnhancements?.clearLocal?.();
         applyAppStateToUi(state, { reason:"清空本地记录" });
       }finally{
         suppressAutoSync = false;

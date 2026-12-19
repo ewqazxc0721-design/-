@@ -11,7 +11,9 @@
   const levels=["刚开始","有些基础","规律训练"];
   const minutes=[20,30,45,60];
   const equipment={"徒手":[],"哑铃":["dumbbell"],"弹力带":["band"],"单杠":["pull-up-bar"],
-    "训练凳":["bench"],"健身房":["bench","dumbbell","barbell","parallel-bars","pull-up-bar","parallel-pull-up-bar","support"]};
+    "壶铃":["kettlebell"],"杠铃":["barbell"],"固定器械":["machine"],"拉力器":["cable"],
+    "负重背心":["vest"],"负重腰带":["belt"],"双杠":["parallel-bars"],"指力板":["fingerboard"],
+    "稳固支撑":["support"],"对握单杠":["parallel-pull-up-bar"],"训练凳":["bench"],"健身房":["bench","dumbbell","barbell","parallel-bars","pull-up-bar","parallel-pull-up-bar","support"]};
   const gear=Object.keys(equipment);
   const bodyFields=[["age","年龄","岁",1,120],["height","身高","cm",50,260],["weight","体重","kg",10,500]];
   const schedules=[[],[1],[1,4],[1,3,5],[1,2,4,6],[1,2,4,5,6],[1,2,3,4,5,6],[1,2,3,4,5,6,7]];
@@ -72,7 +74,7 @@
     const restrictions=t.match(/(?:不要|不练|不想练|不做|不用|不能|不安排|避开|避免|不方便|不适合|不希望|杜绝)[^，。,；;！？]{1,80}/g);
     if(restrictions)result.constraints=restrictions.join("，").slice(0,400);
     result.targets=targets.slice(1).filter((s,i)=>groups[i].test(positive));
-    result.gear=gear.slice(1).filter(g=>positive.replaceAll("弹力绳","弹力带").includes(g));
+    result.gear=gear.slice(1).filter(g=>(g==="单杠"?positive.replaceAll("对握单杠",""):positive).replaceAll("弹力绳","弹力带").includes(g));
     result.goal=goals.find(g=>t.includes(g))||(/力量/.test(t)?"提升力量":goals[0]);
     result.level=/新手|零基础|没有.*基础/.test(t)?levels[0]:/规律训练|进阶/.test(t)?levels[2]:/有.*基础/.test(t)?levels[1]:levels[0];
     return result;

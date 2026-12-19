@@ -67,7 +67,7 @@
     closeDelete();
     const regions=window.TrainingCore?.REGIONS||{};
     host.innerHTML=`<div class="pe-scope"><label for="pe-scope">保存范围</label><select id="pe-scope"><option value="week">本周所选星期</option><option value="template">所选星期 + 后续周模板</option></select><span>${esc(getDateForPlanDayInCurrentWeek(current.day,current.index))}</span></div>
-      <p class="help">每组可填固定值（12）、区间（8–12）或逐组数量（12/10/8）。组合动作可分别设置。</p>
+      <p class="help">每组可填固定值（12）、区间（8–12）或逐组数量（12/10/8）。</p>
       <ol id="pe-rows" class="pe-rows">${current.rows.map(row=>`<li class="pe-row">
         <div class="pe-line">
           <label class="pe-text"><span></span><textarea rows="3">${esc(row.text)}</textarea></label>

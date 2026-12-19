@@ -444,21 +444,25 @@ function renderPlanDay(d, dayIndex, model){
   const sessionOnThisDay = isOpenTrainingSession(openSession) && Number(openSession.dayIndex) === dayIndex;
   const sessionOnAnotherDay = isOpenTrainingSession(openSession) && Number(openSession.dayIndex) !== dayIndex;
   const restOnly=d.moduleType==="rest"&&!d.items.length;
-  const itemsHtml = d.items.map((item, itemIndex) => {
-    const key = `d${dayIndex}_i${itemIndex}`;
-    const done = !!checks[key];
+  const itemsHtml = (model.cards || d.items).map((row, itemIndex) => {
+    const card = model.cards ? row : null;
+    const item = card ? card.text : row;
+    const key = card?.key || `d${dayIndex}_i${itemIndex}`;
+    const done = card ? card.done : !!checks[key];
+    const index = card ? ` data-workout-card="${itemIndex}"` : "";
     const hit = guideQuery && doesGuideMatchQuery(item, guideQuery);
     const guideActive = guideItem && item === guideItem && d.day === guideDay;
     const progress = progressItems.find(entry => entry?.planCheckKey === key)
       || progressItems.find(entry => entry?.snapshotItemText === item);
-    const chip = renderPlanProgressChip(progress);
+    const chip = done ? "" : renderPlanProgressChip(card && !card.simple ? {targetAmount:card.goal,completedAmount:card.actual,unit:"组"} : progress);
     const target = escapeHtml(item).replace(/(\d+\s*(?:组|轮)\s*(?:[,，]?\s*目标|[xX×*])?\s*(?:每侧|每组|每边)?\s*\d+(?:\.\d+)?(?:\s*[-–—~～至/]\s*\d+)*(?:次|个|下|秒|分钟)?)/g,'<strong>$1</strong>');
     return `
       <div class="day-row guide-clickable ${done ? "done" : ""} ${hit ? "search-hit" : ""} ${guideActive ? "guide-active" : ""}" data-guide-open="${dayIndex}" data-guide-item="${escapeHtml(item)}" data-guide-day="${escapeHtml(d.day)}">
         <div class="day-item${chip ? ' has-progress' : ''}">${target}</div>
         ${chip}
-        <button class="btn-outline te-record-open" type="button" data-te="open-plan" data-day="${dayIndex}" data-text="${escapeHtml(item)}" data-item="${key}">记录组数</button>
-        <button class="check-btn ${done ? "done" : ""}" data-check="${key}" aria-label="完成打卡" aria-pressed="${done}">${done ? "✓" : ""}</button>
+        <button class="btn-outline te-record-open" type="button" data-te="open-plan" data-day="${dayIndex}" data-text="${escapeHtml(item)}" data-item="${key}"${index}>记录组数</button>
+        ${card?.detail || ""}
+        <button class="check-btn ${done ? "done" : ""}" data-check="${key}"${index} aria-label="${done ? '取消打卡' : '完成打卡'}" aria-pressed="${done}">${done ? "✓" : ""}</button>
       </div>
     `;
   }).join("");
@@ -488,6 +492,7 @@ function renderPlanDay(d, dayIndex, model){
       <div style="margin-top:12px">${itemsHtml}</div>
       ${d.protein?`<div class="greenbox"><b>蛋白粉安排：</b>${escapeHtml(d.protein)}</div>`:""}
       <div class="plan-actions">
+        ${sessionOnThisDay?`<div class="workout-eta" data-day-eta="${dayIndex}" hidden></div>`:""}
         ${!restOnly||sessionOnThisDay||sessionOnAnotherDay?trainingSessionButtons:""}
         ${restOnly?"":`<button class="btn-outline" data-day-complete="${dayIndex}">一键完成今天</button>`}
         ${restoreTempButton}

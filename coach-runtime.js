@@ -27,6 +27,15 @@ window.CoachRuntime = (function(E,C){
     const session=getTrainingSession();
     return {days,logs,library,today,checks:getPlanChecks(),session:isOpenTrainingSession(session)?session:null};
   }
+  function progress(s,index,date){
+    const day=s.days[index],log=s.logs[date],ui=window.TrainingEnhancements;
+    if(day&&(date===s.today||date===s.session?.date)){
+      if(ui?.dayProgress)return ui.dayProgress(day,index,log,s.checks);
+      return {total:day.items.length,pending:day.items.filter((_,k)=>!s.checks['d'+index+'_i'+k])};
+    }
+    const old=ui?.calendarProgress?.(log);
+    return old?{total:old.total,pending:old.items.filter(p=>p.status!=='completed').map(p=>p.snapshotItemText)}:null;
+  }
   function analysis(s=state()){return E.analyses(s.logs,s.library,s.today,parseTrendSleepHours);}
   function insights(){
     const r=analysis();
@@ -81,9 +90,16 @@ window.CoachRuntime = (function(E,C){
       const messages=proxy?body.payload.messages:body.messages;
       if(proxy&&!messages)body.payload.exerciseCatalog=data;
       const system=messages?.find(m=>m.role==="system");
-      const quantities="复盘时按 byExercise 逐日逐动作报告实际组数、逐组次数 setReps 或秒数 setSeconds 和已记录合计。sources 中 plan_confirmed 表示按固定计划打卡，entered 表示填写值。null 和 — 表示未记，不能按零或计划补算。leftRight 是左右明细，已计入合计。周汇总与明细不可重复相加。";
+      const quantities="复盘时按 byExercise 逐日逐动作报告实际组数、逐组次数 setReps 或秒数 setSeconds 和已记录合计。sources 中 plan_confirmed 表示按固定计划打卡，entered 表示填写值。null 和 — 表示未记，不能按零或计划补算。leftRight 是左右明细，已计入合计。setLoadsKg 是各组实际外加总重，setEquipment 的 kg 为每件重量，count 为件数，不能对总重再次乘件数。周汇总与明细不可重复相加。";
       if(system)system.content+="\n"+quantities;
       else if(proxy)body.payload.quantityGuide=quantities;
+      const W=window.TrainingWorkout;
+      const stock=W?.listStock(window.TrainingEnhancements?.personalStock?.()||{});
+      if(stock?.length){
+        const gear=stock.map(({kind,kg,count})=>({name:W.item(kind).name,kg,count}));
+        if(system)system.content+="\n我的器材（kg 为每件重量）。安排新动作仅从可用器材和规格中选择，复盘以实际记录为准。"+JSON.stringify(gear);
+        else if(proxy)body.payload.personalEquipment=gear;
+      }
       const health=await window.AppleHealth?.forCoach(task);
       if(health){
         if(system)system.content+="\n苹果健康（仅供分析，不自动写入日志或打卡，不计入正式组。缺失不代表零，与手填值有分歧时注明来源。睡眠按醒来的日期记录）"+JSON.stringify(health);
@@ -252,7 +268,7 @@ window.CoachRuntime = (function(E,C){
     }
     if(cmd.kind==="adjust"&&window.CoachPanel)return window.CoachPanel.adjust(text,s);
     if(["discussion","query","safety","adjust"].includes(cmd.kind)){
-      const result=cmd.kind==="query"?E.query(text,s,analysis(s)):null;
+      const result=cmd.kind==="query"?E.query(text,s,analysis(s),(index,date)=>progress(s,index,date)):null;
       if(result?.answer)return {reply:result.answer};
       const training=/训练|健身|锻炼|动作|肌|重量|体重|睡眠|练|组数|复盘|计划|恢复|饮食|负重|力量|减脂/.test(text)||E.identify(text,s.library).length;
       return {readOnly:true,context:training?(result?.context||insights()):null};
@@ -391,7 +407,7 @@ window.CoachRuntime = (function(E,C){
   function clearMemory(id){
     write(memoryKey(),memory().filter(x=>x.id!==id));cache.clear();
   }
-  return {catalog,stamp,writeDay,editPlan,planReceipts:()=>({pendingChoice,lastPlanEdit}),state,analysis,insights,memory,saveMemory,clearMemory,facts,request,usage,prefs,route,
+  return {catalog,stamp,writeDay,editPlan,planReceipts:()=>({pendingChoice,lastPlanEdit}),state,progress,analysis,insights,memory,saveMemory,clearMemory,facts,request,usage,prefs,route,
     setPrefs:p=>write("coach-prefs-v1",{...prefs(),...p}),reference:()=>read(refKey(),null)};
 })(window.CoachEngine,window.TrainingCore);
 

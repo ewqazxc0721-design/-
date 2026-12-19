@@ -200,7 +200,7 @@
         // A logged set keeps its original training/recovery classification after a plan swap.
         const context=!e.planItemId&&e.previousPlanItemId?{dayType:e.previousDayType}:log;
         const phase=e.planItemId||e.planText?planPhase(context,e.planText,e.phase):e.phase;
-        for(const s of activeSets(e))out.push({id:s.id,date,entryId:e.id,exerciseKey:e.exerciseKey,name:e.displayNameSnapshot||action.displayName||e.exerciseKey,phase:phase&&phase!=='work'?phase:s.phase||'work',mode:e.mode||'reps',reps:number(s.reps),seconds:number(s.durationSeconds),load:number(s.externalLoadKg),leftReps:s.leftReps,rightReps:s.rightReps,leftSeconds:s.leftSeconds,rightSeconds:s.rightSeconds,quantitySource:s.quantitySource,source:'sets',action,sessionId:e.sessionId||e.id});
+        for(const s of activeSets(e))out.push({id:s.id,date,entryId:e.id,exerciseKey:e.exerciseKey,name:e.displayNameSnapshot||action.displayName||e.exerciseKey,phase:phase&&phase!=='work'?phase:s.phase||'work',mode:e.mode||'reps',reps:number(s.reps),seconds:number(s.durationSeconds),load:number(s.externalLoadKg),leftReps:s.leftReps,rightReps:s.rightReps,leftSeconds:s.leftSeconds,rightSeconds:s.rightSeconds,quantitySource:s.quantitySource,source:'sets',action,sessionId:e.sessionId||e.id,sessionKey:s.trainingSessionId||e.sessionId,gear:s.equipmentSnapshot,planOnly:s.source==='plan_check'&&s.quantitySource!=='entered'&&!s.confirmedByUser});
       }
       // Only user-stated aggregate values, not the prescribed dose from check marks.
       for(const r of list(log.aiCaptureRecords)){
@@ -410,10 +410,22 @@
     patch.quantitySource=patch.countOnly?null:values.every(v=>number(v)===fixed)?'plan_confirmed':'entered';
     Object.assign(s,editSet(s,patch,now));
   }
+  function setEquipment(s,spec,i,now){
+    if(!spec.loads||spec.loads[i]===undefined)return;
+    const gear=spec.loads[i];
+    if(gear===null&&!s.equipmentSnapshot&&s.externalLoadKg==null&&s.loadInputKg==null)return;
+    const dual=gear?.count===2;
+    if(gear&&(!Number.isFinite(gear.kg)||gear.kg<0||gear.kg>9999||(!gear.kg&&gear.kind!=='body')||
+        ![1,2].includes(gear.count)||dual&&(gear.kind!=='dumbbell'||spec.action.laterality==='unilateral')))throw Error('请核对本组器材和重量');
+    const next={equipmentSnapshot:gear||null,loadInputMode:dual?'perDumbbell':'total',loadInputKg:gear?.kg??null,
+      externalLoadKg:gear?Math.round(gear.kg*gear.count*1000)/1000:null};
+    if(Object.keys(next).every(k=>JSON.stringify(s[k]??null)===JSON.stringify(next[k])))return;
+    Object.assign(s,editSet(s,next,now));
+  }
   function planSetTargets(specs){
     return specs.map(s=>({exerciseKey:s.action.exerciseKey,groups:s.plannedGroups,occurrence:s.occurrence||0,displayName:s.action.displayName}));
   }
-  function recordPlanGroups(input,itemId,specs,{complete=false,now=new Date().toISOString(),source='quick_groups'}={}){
+  function recordPlanGroups(input,itemId,specs,{complete=false,now=new Date().toISOString(),source='quick_groups',sessionId=''}={}){
     const log=copy(normalizePlanLog(input)),p=list(log.planProgressItems).find(p=>p.itemId===itemId);
     if(!p)throw new Error('找不到该动作的计划记录，请重新打开计划');
     if(!list(specs).length)throw new Error('该计划没有可记录的动作');
@@ -421,6 +433,8 @@
     p.simpleSetTargets=planSetTargets(specs);
     p.setRecordManaged=true;p.setRecordBaseAmount=0;p.groupRecordUpdatedAt=now;p.updatedAt=now;
     for(const spec of specs){
+      // Older plan lines can own several independent exercises. Preserve the untouched siblings.
+      if(spec.unchanged)continue;
       const a=spec.action;
       if(!a?.exerciseKey||!Number.isInteger(spec.plannedGroups)||spec.plannedGroups<1)throw new Error('计划组数无效');
       const occurrence=spec.occurrence||0;
@@ -433,7 +447,7 @@
       if(!entries.length){
         const base='plan_groups_'+log.date+'_'+encodeURIComponent(itemId)+'_'+encodeURIComponent(a.exerciseKey)+(occurrence?'_part_'+occurrence:'');
         const id=availableEntryId(base,new Set(log.exerciseEntries.map(e=>e.id)));
-        entries=[{id,occurrence,exerciseKey:a.exerciseKey,displayNameSnapshot:a.displayName,mode:a.recordingMode||'reps',laterality:a.laterality||'bilateral',planItemId:itemId,planCheckKey:p.planCheckKey,planText:p.snapshotItemText,source,sets:[],createdAt:now}];
+        entries=[{id,occurrence,exerciseKey:a.exerciseKey,displayNameSnapshot:a.displayName,mode:a.recordingMode||'reps',laterality:a.laterality||'bilateral',planItemId:itemId,planCheckKey:p.planCheckKey,planText:p.snapshotItemText,...(a.equipmentCount?{equipmentCount:a.equipmentCount}:{}),source,sets:[],createdAt:now}];
         log.exerciseEntries.push(entries[0]);
       }
       const rows=entries.flatMap(e=>list(e.sets).filter(s=>s.phase!=='warmup'));
@@ -451,12 +465,14 @@
       while(missing>0){
         let slot=1;while(target.sets.some(s=>s.id===target.id+'_group_'+slot))slot++;
         const id=target.id+'_group_'+slot;
-        target.sets.push({id,revisionId:id+'_initial',revision:1,status:'completed',phase:'work',countOnly:true,reps:null,durationSeconds:null,externalLoadKg:null,source,updatedAt:now});missing--;
+        target.sets.push({id,revisionId:id+'_initial',revision:1,status:'completed',phase:'work',countOnly:true,reps:null,durationSeconds:null,externalLoadKg:null,source,...(sessionId?{trainingSessionId:sessionId}:{}),updatedAt:now});missing--;
       }
       const saved=workSets(entries);
       saved.forEach((set,i)=>{
         // A completion fills only new sets. Existing measurements and old unknowns survive.
         if(spec.values?.[i]||(!existing.includes(set)&&set.countOnly))setQuantity(set,spec,i,now);
+        setEquipment(set,spec,i,now);
+        if(spec.verified?.[i]&&!set.confirmedByUser)Object.assign(set,editSet(set,{confirmedByUser:true},now));
       });
       // Saving one part of a compound row must not confirm another part's
       // pending dose, or replace its edit timestamp during a cloud merge.
@@ -477,6 +493,24 @@
     const entry=list(log.exerciseEntries).find(e=>e.id===p.doseRevisionSource&&e.planItemId===p.itemId);
     return entry&&(p.doseRevisionOriginalText||entry.planText)||p.snapshotItemText;
   }
+  function groupDetail(sets,action){
+    const actual=sets.length;
+    const timed=(action?.mode||action?.recordingMode)==='time';
+    const values=sets.map(s=>number(timed?s.durationSeconds:s.reps));
+    const known=values.filter(v=>v!==null);
+    const unit=timed?'秒':'次';
+    const total=known.reduce((sum,n)=>sum+n,0);
+    const paired=action?.laterality==='unilateral'&&sets.every(s=>s.countOnly||(timed?s.leftSeconds!=null&&s.rightSeconds!=null:s.leftReps!=null&&s.rightReps!=null));
+    const series=paired?sets.map((s,i)=>values[i]===null?'—':(timed?s.leftSeconds:s.leftReps)+'+'+(timed?s.rightSeconds:s.rightReps)):values;
+    const amounts=!actual?'':!known.length?'每组数量未记':
+      (paired?'左+右 ':'')+series.map(n=>n??'—').join(' / ')+unit+' · '+(known.length<actual?'已记':'共')+total+unit;
+    const loads=sets.map(s=>{
+      if(s.externalLoadKg==null)return '—';
+      if(s.equipmentSnapshot?.kind==='body')return '自重';
+      return s.loadInputMode==='perDumbbell'&&s.loadInputKg!=null?s.loadInputKg+' kg × 2':s.externalLoadKg+' kg';
+    });
+    return amounts+(sets.some(s=>s.externalLoadKg!=null)?' · '+loads.join(' / '):'');
+  }
   // Show each part of a compound row separately. Only accepted sets advance the plan.
   function planGroups(log,p){
     const entries=list(log.exerciseEntries).filter(e=>e.planItemId===p.itemId);
@@ -489,15 +523,7 @@
         if(e.reconciliationState==='accepted')accepted+=groups;
       }
       const sets=workSets(matching);
-      const timed=matching[0]?.mode==='time';
-      const values=sets.map(s=>number(timed?s.durationSeconds:s.reps));
-      const known=values.filter(v=>v!==null);
-      const unit=timed?'秒':'次';
-      const total=known.reduce((sum,n)=>sum+n,0);
-      const paired=matching[0]?.laterality==='unilateral'&&sets.every(s=>s.countOnly||(timed?s.leftSeconds!=null&&s.rightSeconds!=null:s.leftReps!=null&&s.rightReps!=null));
-      const series=paired?sets.map((s,i)=>values[i]===null?'—':(timed?s.leftSeconds:s.leftReps)+'+'+(timed?s.rightSeconds:s.rightReps)):values;
-      const detail=!actual?'':!known.length?'每组数量未记':
-        (paired?'左+右 ':'')+series.map(n=>n??'—').join(' / ')+unit+' · '+(known.length<actual?'已记':'共')+total+unit;
+      const detail=groupDetail(sets,matching[0]);
       return {detail,name:matching[0]?.displayNameSnapshot||target.displayName||p.snapshotDisplayName||target.exerciseKey,target:Number(target.groups)||1,actual,accepted};
     });
   }
@@ -601,9 +627,9 @@
   function persistBackup(storage,keys,backupKey='gain-training-v3-backup'){
     if(storage.getItem(backupKey))return false;
     const data={createdAt:new Date().toISOString(),values:{}};
-    for(const k of keys)data.values[k]=storage.getItem(k);
+    for(const k of keys)if(!k.startsWith('gain-quick-draft-v1:'))data.values[k]=storage.getItem(k);
     storage.setItem(backupKey,JSON.stringify(data));
     if(!storage.getItem(backupKey))throw new Error('备份未能保存');return true;
   }
-  return {REGIONS,list,copy,uid,number,dayKey,range,validateSet,editSet,mergeSets,mergeEntries,normalizePlanLog,alignPlanEntryIds,activeSets,migrateLogs,observations,stats,weeklyFeedbackMetrics,projection,planGroupParts,planDose,planSourceText,setPlanField,prescribedValue,workSets,setFields,planGroups,planSetTargets,recordPlanGroups,clearQuickGroups,rebuildSetProgress,isRestInstruction,syncReminderProgress,projectWeek,persistBackup};
+  return {REGIONS,list,copy,uid,number,dayKey,range,validateSet,editSet,mergeSets,mergeEntries,normalizePlanLog,alignPlanEntryIds,activeSets,migrateLogs,observations,stats,weeklyFeedbackMetrics,projection,planGroupParts,planDose,planSourceText,setPlanField,prescribedValue,workSets,setFields,planGroups,groupDetail,planSetTargets,recordPlanGroups,clearQuickGroups,rebuildSetProgress,isRestInstruction,syncReminderProgress,projectWeek,persistBackup};
 });

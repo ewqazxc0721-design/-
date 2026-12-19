@@ -15,20 +15,21 @@ window.CoachPanel=(function(R,C){
   function daySummary(){
     const s=R.state(),i=s.session?.dayIndex??getTodayPlanDayIndex(),day=s.days[i];
     if(!day)return;
-    const pending=day.items.filter((t,k)=>!s.checks[`d${i}_i${k}`]);
-    const finished=day.items.length-pending.length;
+    const {pending,total}=R.progress(s,i,s.session?.date||s.today);
+    const finished=total-pending.length;
     const elapsed=s.session?Math.max(0,Math.floor((Date.now()-Date.parse(s.session.startedAt))/60000)):0;
     const stats=s.session?R.analysis(s):null;
     const ref=R.reference();
     const entry=ref&&s.logs[ref.date]?.exerciseEntries?.find(e=>e.id===ref.id&&C.activeSets(e).length);
     const recent=entry&&Date.now()-Date.parse(ref.at)<1800000&&ref.date===(s.session?.date||s.today)?entry:null;
     const last=stats?.actions.find(a=>a.key===recent?.exerciseKey)?.history.find(p=>p.date<s.today);
-    $("coachFocus").innerHTML=`<div class="cp-row"><b>${s.session?"训练中 · "+elapsed+" 分钟":esc(day.day)+" · 今日进度"}</b><span>${finished} / ${day.items.length} 项</span></div>
-      <div class="cp-track"><i style="width:${100*finished/Math.max(1,day.items.length)}%"></i></div>
-      ${s.session?`<small>${pending.length?"下一项 · "+esc(pending[0]):"今天的计划已完成"}${last?" · 上次 "+fmt(last.reps," 次"):""}</small>`:""}`;
+    $("coachFocus").innerHTML=`<div class="cp-row"><b>${s.session?"训练中 · "+elapsed+" 分钟":esc(day.day)+" · 今日进度"}</b><span>${finished} / ${total} 项</span></div>
+      <div class="cp-track"><i style="width:${100*finished/Math.max(1,total)}%"></i></div>
+      ${s.session?`<div class="workout-eta" data-coach-eta="${i}" hidden></div><small>${pending.length?"下一项 · "+esc(pending[0]):"今天的计划已完成"}${last?" · 上次 "+fmt(last.reps," 次"):""}</small>`:""}`;
     if(!day.items.length&&day.moduleType==="rest"&&!s.session)$("coachFocus").innerHTML=`<div class="cp-row"><b>${esc(day.day)} · 休息日</b><span>今天不安排正式训练</span></div>`;
+    window.TrainingEnhancements?.refreshEstimate?.();
     const first=planner.welcoming();
-    if(first)$("coachFocus").innerHTML='<div class="cp-row"><b>第一次来？我可以为你定制一周计划</b></div><small>点下方“定制计划”，或直接告诉我你的目标和时间。</small>';
+    if(first)$("coachFocus").innerHTML='<div class="cp-row"><b>第一次来？我可以为你定制一周计划</b></div>';
     $("coachHints").innerHTML=action("remaining","还剩哪些")+(first?action("plan","定制计划"):action("review","本周复盘"))+action("short","调整计划");
   }
   function renderReceipts(){
@@ -94,7 +95,7 @@ window.CoachPanel=(function(R,C){
       ${body?`<article class="cp-box"><h3>近期身体记录</h3>${data.body.slice(0,7).map(x=>row(x.date.slice(5),fmt(x.weight," kg")+" · 睡眠 "+fmt(x.sleep," h"))).join("")}
         ${Object.entries(data.links).map(([k,x])=>row((k==="sleep"?"睡眠":"体重")+"与训练次数","r = "+x.r+" · "+x.n+" 天")).join("")}
         <small>相关系数只描述同步变化。至少 7 天成对数据才计算。</small></article>`:""}
-      <small>仅统计实际填写的数据。— 表示未记录。</small></div>`;
+</div>`;
     if($("coachExercise"))$("coachExercise").onchange=e=>$("coachDetail").innerHTML=detail(data.actions[Number(e.target.value)]);
   }
   function memories(){
@@ -113,12 +114,12 @@ window.CoachPanel=(function(R,C){
         ${row("请求 / 复用",usage.calls+" / "+usage.cacheHits)}
         ${row("输入 / 输出",usage.input+" / "+usage.output+" tokens")}
         ${row("预估费用","¥ "+usage.cost.toFixed(4))}
-        <small>按高峰单价估算，缺少用量时预留上限。最终以服务商账单为准。</small>
+        <small>费用为估算值。</small>
         <form id="coachPrefs">
           <label>本机每日预算（元）<input id="coachLimit" type="number" min="0" max="1000" step="0.01" required value="${prefs.limit}"></label>
           <label>模型调度<select id="coachAuto"><option value="auto">自动选择 Flash / Pro</option><option value="fixed">沿用 AI 设置中的模型</option></select></label>
           <label>主动提醒<select id="coachAlerts"><option value="off">关闭</option><option value="daily">每天至多一次</option><option value="weekly">每周至多一次</option></select></label>
-          <small>仅在网页打开时本地提醒，不额外调用 API。</small>
+
           <button type="submit" class="btn full">保存设置</button><div role="status" id="coachSaved"></div>
         </form>
       </article>
@@ -371,7 +372,7 @@ window.CoachPanel=(function(R,C){
     if(localStorage.getItem(key)===interval)return;
     const s=R.state(),i=getTodayPlanDayIndex(),analysis=R.analysis(s),week=analysis.current,prev=analysis.previous;
     const pb=analysis.actions.find(a=>a.best?.date===s.today&&a.history.length>1);
-    const pending=s.days[i]?.items.filter((t,k)=>!s.checks[`d${i}_i${k}`])||[];
+    const pending=R.progress(s,i,s.today)?.pending||[];
     let line=pb?`${pb.name}刷新个人最佳，单组 ${pb.best.reps} 次。`:"";
     if(!line&&now.getDay()===0&&now.getHours()>=18)line=`本周练了 ${week.days} 天，共 ${week.groups} 个正式组。打开分析查看周报。`;
     if(!line&&week.groups>1.3*prev.groups&&prev.groups>0)line="本周已比上周多练 "+(week.groups-prev.groups)+" 组，记得关注恢复。";
@@ -409,7 +410,11 @@ window.CoachPanel=(function(R,C){
       if(deleteMemo&&confirm("删除这条教练记忆？")){R.clearMemory(deleteMemo);editing="";memories();return;}
       if(coachSet){input.value="第"+coachSet+"组改成";input.focus();return;}
       switch(cp){
-        case "remaining":send("我今天还剩哪些动作没做？");break;
+        case "remaining":{
+          const s=R.state(),date=s.session?.date;
+          send(date&&date!==s.today?date+" 还剩哪些动作没做？":"我今天还剩哪些动作没做？");
+          break;
+        }
         case "short":chooseAdjustment();break;
         case "plan":show("planner");break;
         case "dismiss-picker":renderCharacterChat();break;

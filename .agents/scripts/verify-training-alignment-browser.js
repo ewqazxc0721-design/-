@@ -41,11 +41,7 @@ async function verify(browser,width){
     await check("#plan .collapsible-card-head","h2","button");
     await check(".day-panel.active .day-row",".te-record-open",".check-btn");
     await click(".day-panel.active .check-btn");
-    const aligned=await page.locator(".day-panel.active .plan-progress-chip").first().evaluate(chip=>{
-      const a=chip.getBoundingClientRect(),b=chip.closest('.day-row').querySelector('.check-btn').getBoundingClientRect();
-      return Math.abs(a.right-b.right)<0.1&&a.bottom<b.top;
-    });
-    assert.ok(aligned,"progress above checkbox");
+    assert.equal(await page.locator(".day-panel.active .day-row").first().locator(".plan-progress-chip").count(),0);
     const centers=await page.evaluate(()=>{
       const items=["不进行俯卧撑、引体向上或力竭训练","可轻松散步15-25分钟","胸、背、肩、髋轻度拉伸5-8分钟","未打卡","部分完成"];
       const progressItems=[[1,1,"项"],[25,25,"分钟"],[8,8,"分钟"],[0,3,"组"],[100,120,"分钟"]]
@@ -68,13 +64,13 @@ async function verify(browser,width){
     assert.ok(centers.length===5&&Math.max(...centers)-Math.min(...centers)<0.1,"check centers at "+width+": "+centers);
     await click(".day-panel.active .check-btn");
     await click(".day-panel.active .te-record-open");
-    await check(".te-sheet .te-head","h2",".te-close");
+    await check(".te-sheet .te-head","h2",".wo-round");
     const offsets=await page.locator("#te-overlay .step-icon").evaluateAll(icons=>icons.map(icon=>{
       const a=icon.querySelector("path").getBoundingClientRect(),b=icon.closest("button").getBoundingClientRect();
       return Math.max(Math.abs(a.x+a.width/2-b.x-b.width/2),Math.abs(a.y+a.height/2-b.y-b.height/2));
     }));
     assert.ok(offsets.length>=4&&Math.max(...offsets)<0.1,"step icon offsets "+offsets);
-    await click(".te-close");
+    await click(".wo-head [data-te=close]");
     await click("#planTemplateCollapseBtn");
     await check(".pe-scope","label","select");
     await check(".pe-row",".pe-sets span",".pe-reps span");
