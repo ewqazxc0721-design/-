@@ -374,13 +374,11 @@ If that test fails, update the feature map or add the missing regression coverag
 
 ### exercise-media-performance-review
 
-- `exercise-media.js` / `exercise-media.css`: poster-first detail media, visibility-based playback, motion/data preferences, pause and original-file fallback.
-- `训练动作库/media-manifest.json` and `gifs/optimized/`: smaller versions of existing assets with content-derived names and original files retained.
-- `sw.js`: exercise cache survives core upgrades and does not re-fetch cache hits; cache quota errors do not block downloaded media.
-- Returning to a tab resumes only intersecting media; a quota-limited upgrade retains and can read the original media cache while offline.
-- `media-review/2026-11-10/`: decisions and an immutable approval receipt distinguish approved samples from rejected/unreviewed candidates. Only approved, hash-matching samples may be associated with actions; approved alternatives are loaded one at a time.
-- `.agents/tests/exercise-media.test.js`, `.agents/scripts/verify-exercise-media.py` and browser verification; see `docs/exercise-media-review.md`.
-- The second batch of 40 AI animations has explicit user-chat approval and a receipt binding exercise/revision/GIF/WebP/poster hashes; all 110 actions now have a media association. Raw generation sheets and browser opinions stay outside the production release.
+- All 110 catalogue entries use AI animation. Two alternate views and the legacy band curl bring the delivery manifest to 113 entries. Straight bridges and bent-knee tabletop preparations share their historical exercise key.
+- Opening the library prepares the versioned metadata unless data saving is enabled. Opening a detail fetches its poster and selected animation. A two-frame decoder probe selects animated AVIF where supported. WebP, a compressed GIF and any distinct approved original provide fallback.
+- The player respects reduced motion and data saving, releases previous images on a variant switch and resumes visible, unpaused media only. The media cache survives application upgrades and tolerates quota failures.
+- The two November review receipts cover earlier AI originals. The December [release review](../media-review/2026-12-19-ai/release-review.json) records the new batch and its file hashes separately from previous user approvals.
+- See [measurement notes](exercise-media-review.md), the [browser report](ai-media-browser-report.json), the library audit and the media tests under `.agents`. Raw generation sheets and private feedback stay outside the release.
 
 ### simple-plan-set-records
 

@@ -110,7 +110,22 @@ test('shell normalization and reload retain new catalogue fields and all 110 sta
  const {api}=shell(),loaded=api.injectLibrary(library);assert.equal(loaded.length,110);
  const a=api.normalizeExerciseLibraryAction(library.find(a=>a.exerciseKey==='opengym-0025'));assert.equal(a.provenance.upstreamId,'0025');assert.equal(a.instructions.length,4);assert.equal(a.primaryMuscles[0],'chest');
  assert.equal(loaded.find(a=>a.exerciseKey==='scapular-pull').aliases.includes('沉肩悬垂'),false);
- const knee=loaded.find(a=>a.exerciseKey==='opengym-3211');assert.equal(knee.media.reviewSampleId,'ai-knee-v2');assert.equal(knee.media.variants[0].reviewSampleId,'existing-knee');
+ const knee=loaded.find(a=>a.exerciseKey==='opengym-3211');assert.equal(knee.media.reviewSampleId,'ai-knee-v2');assert.equal(knee.media.variants[0].reviewSampleId,'ai-20261219-kneeling-pushup-side');
+});
+test('old plan names select the right bridge variant and the legacy band curl without changing the catalogue',()=>{
+ const {api}=shell();api.injectLibrary(library);
+ const straight=api.openExerciseLibraryGuideModal('table-bridge').action;
+ assert.equal(straight.media.path,'gifs/ai_table_bridge_20261219.gif');
+ for(const query of ['桌桥','直桥预备','直桥预备/桌桥']){
+  const result=api.openExerciseLibraryGuideModal(query);
+  assert.equal(result.status,'opened');
+  assert.equal(result.action.exerciseKey,'table-bridge');
+  assert.equal(result.action.media.path,'gifs/ai_tabletop_bridge_20261219.gif');
+  assert.match(result.action.instructions.join(''),/屈膝/);
+ }
+ assert.equal(api.openExerciseLibraryGuideModal('直桥').action.media.path,straight.media.path);
+ assert.equal(api.readExerciseLibraryAction('弹力绳弯举').media.path,'gifs/ai_band_curl_20261219.gif');
+ assert.equal(api.getExerciseLibrary().length,110);
 });
 test('daily shell preserves entries and managed metadata instead of reviving old checks',()=>{
  const {api}=shell(),e=entry(),previous={schemaVersion:3,exerciseEntries:[e],planProgressItems:[]};const result=api.buildDailyLogShell('2026-05-11',previous);assert.equal(result.schemaVersion,3);assert.equal(result.exerciseEntries[0].id,'e1');

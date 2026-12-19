@@ -1,13 +1,37 @@
 /* Local exercise images. Only reviewed AI imagery is assigned to production actions. */
 (function(root,factory){
   const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;
-  if(root?.document){root.ExerciseMedia=api;api.mount(root);}
+  if(root?.document){root.ExerciseMedia=api;api.prepare=api.mount(root).prepare;}
 })(typeof window==='object'?window:null,function(){
   'use strict';
   const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const key=path=>String(path||'').replace(/^\.\//,'');
   function assetFor(path,manifest){return manifest?.assets?.[key(path)]||null;}
   function shouldAutoPlay({saveData=false,reducedMotion=false}={}){return !saveData&&!reducedMotion;}
+  // A two-frame AVIF probe avoids silent still images on decoders with only single-image support.
+  const probeAVIF='AAAALGZ0eXBhdmlzAAAAAGF2aWZhdmlzbXNmMWlzbzhtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAPlAAAAIAAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAAAgAAAAIAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAACxm1vb3YAAAB4bXZoZAEAAAAAAAAA50v1mAAAAADnS/WYAAAD6P//////////AAEAAAEAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAJGdHJhawAAAGh0a2hkAQAAAQAAAADnS/WYAAAAAOdL9ZgAAAABAAAAAP//////////AAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAAACAAAAAgAAAAAALGVkdHMAAAAkZWxzdAEAAAEAAAABAAAAAAAAAMgAAAAAAAAAAAABAAAAAAGqbWRpYQAAACxtZGhkAQAAAAAAAADnS/WYAAAAAOdL9ZgAAAPoAAAAAAAAAMhVxAAAAAAAIWhkbHIAAAAAAAAAAHBpY3QAAAAAAAAAAAAAAAAAAAABVW1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAARVzdGJsAAAAlXN0c2QAAAAAAAAAAQAAAIVhdjAxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAIAAgBIAAAASAAAAAAAAAABCkFPTSBDb2RpbmcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGP//AAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABBjY3N0AAAAAHwAAAAAAAAYc3R0cwAAAAAAAAABAAAAAgAAAGQAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAIAAAABAAAAHHN0c3oAAAAAAAAAAAAAAAIAAAAgAAAAGQAAABRzdGNvAAAAAAAAAAEAAAPlAAAAFHN0c3MAAAAAAAAAAQAAAAEAAABBbWRhdBIACgwAAAAABm18yAhoNCAyDhAAwAAAAoAAAACwE0vYEgAyFTADwIAAAAbAAAACgAAAgAAe/dJY+Q==';
+  async function canAnimateAVIF(win){
+    if(!win.ImageDecoder||!win.atob)return false;
+    let decoder,timer;
+    try{
+      const data=Uint8Array.from(win.atob(probeAVIF),ch=>ch.charCodeAt(0));
+      decoder=new win.ImageDecoder({type:'image/avif',data,preferAnimation:true});
+      const check=async()=>{
+        await decoder.tracks.ready;
+        const track=decoder.tracks.selectedTrack;
+        if(!track?.animated||track.frameCount<2)return false;
+        const frame=await decoder.decode({frameIndex:1});
+        frame.image.close();
+        return true;
+      };
+      return await Promise.race([check(),new Promise(resolve=>{timer=win.setTimeout(()=>resolve(false),250);})]);
+    }catch{return false;}
+    finally{if(timer!=null)win.clearTimeout(timer);decoder?.close();}
+  }
+  function sourcesFor(asset,avif,original){
+    // A previous offline installation may still have only the approved original GIF.
+    return [...new Set([avif&&asset.avif,asset.animation,asset.fallback,original].filter(Boolean))];
+  }
   function renderSingle(media,options={}){
     const path=media?.path||(media?.gif?'gifs/'+media.gif:'');if(!path)return '';
     const label=media.label||options.fallbackLabel||'动作演示';
@@ -22,20 +46,40 @@
   function mount(win){
     const doc=win.document,states=new WeakMap(),tracked=new Set();
     const selector='[data-exercise-media]';
-    let assets={},manifestLoading,ready=false;
+    let assets={},manifestLoading,avifSupport,ready=false,preloaded=false;
     const reduced=win.matchMedia?.('(prefers-reduced-motion: reduce)');
-    function pause(box){const s=states.get(box);if(!s)return;s.playing=false;s.generation++;s.animation.removeAttribute('src');s.animation.hidden=true;s.poster.hidden=false;s.button.textContent=s.still?'静态图解':'播放动图';s.button.setAttribute('aria-pressed','false');}
+    function pause(box){
+      const s=states.get(box);if(!s)return;
+      s.playing=false;s.generation++;
+      s.animation.removeAttribute('src');s.animation.hidden=true;
+      s.poster.hidden=!s.hasPoster;s.placeholder.hidden=s.hasPoster&&s.posterReady;
+      s.button.textContent=s.still?'静态图解':'播放动图';s.button.setAttribute('aria-pressed','false');
+    }
     function play(box){
-      const s=states.get(box);if(!s||s.playing||doc.hidden)return;s.playing=true;s.fallbackTried=false;const generation=++s.generation;
+      const s=states.get(box);if(!s||s.playing||s.still||doc.hidden)return;
+      s.playing=true;
+      const generation=++s.generation;
       s.button.textContent='载入动图';s.button.setAttribute('aria-pressed','true');
-      const show=()=>{if(generation!==s.generation)return;s.animation.hidden=false;s.poster.hidden=true;s.placeholder.hidden=true;s.button.textContent='暂停动图';};
-      s.animation.onload=show;
-      s.animation.onerror=()=>{
-        if(generation!==s.generation)return;
-        if(!s.fallbackTried&&s.asset.animation!==s.asset.fallback){s.fallbackTried=true;s.animation.src=s.asset.fallback;return;}
-        pause(box);s.placeholder.hidden=true;s.button.textContent='重试动图';s.poster.hidden=false;
+      const current=()=>generation===s.generation&&box.isConnected&&!doc.hidden;
+      const start=avif=>{
+        if(!current())return;
+        const sources=sourcesFor(s.asset,avif,s.path);
+        s.animation.onload=()=>{
+          if(!current())return;
+          s.animation.hidden=false;s.poster.hidden=true;s.placeholder.hidden=true;s.button.textContent='暂停动图';
+        };
+        const next=()=>{
+          if(!current())return;
+          const path=sources.shift();
+          if(path){s.animation.src=path;return;}
+          pause(box);s.button.textContent='重试动图';
+          if(!s.hasPoster)s.placeholder.textContent='动图暂不可用，请稍后重试';
+        };
+        s.animation.onerror=next;
+        next();
       };
-      s.animation.src=s.asset.animation;
+      if(s.asset.avif)(avifSupport??=canAnimateAVIF(win)).then(start);
+      else start(false);
     }
     const observer=win.IntersectionObserver?new win.IntersectionObserver(entries=>entries.forEach(entry=>{
       const s=states.get(entry.target);if(s)s.inView=entry.isIntersecting;
@@ -43,28 +87,53 @@
       else pause(entry.target);
     }),{rootMargin:'0px',threshold:.05}):null;
     function hydrate(box){
-        if(!ready||!box.isConnected||states.has(box))return;
-        const path=key(box.dataset.exerciseMedia),asset=assetFor(path,{assets})||{animation:path,poster:path,fallback:path,width:360,height:360};
+        if(!box.isConnected||states.has(box))return;
+        const path=key(box.dataset.exerciseMedia),asset=assetFor(path,{assets})||{animation:path,fallback:path,width:360,height:360};
         const poster=box.querySelector('.exercise-media-poster'),animation=box.querySelector('.exercise-media-animation'),button=box.querySelector('.exercise-media-toggle'),placeholder=box.querySelector('.exercise-media-placeholder');
-        if(!poster||!animation||!button)return;
+        if(!poster||!animation||!button||!placeholder)return;
         const still=Number(asset.frames)===1||/\.(?:png|jpe?g|svg)(?:[?#]|$)/i.test(path);
         const auto=!still&&shouldAutoPlay({saveData:!!win.navigator.connection?.saveData,reducedMotion:!!reduced?.matches});
-        const s={asset,poster,animation,button,placeholder,auto,still,inView:false,playing:false,generation:0,fallbackTried:false};states.set(box,s);
+        const s={asset,path,poster,animation,button,placeholder,auto,still,hasPoster:!!asset.poster||still,posterReady:false,inView:false,playing:false,generation:0};states.set(box,s);
         box.querySelector('.exercise-media-stage').style.aspectRatio=`${asset.width||360} / ${asset.height||360}`;
         for(const image of [poster,animation]){image.width=asset.width||360;image.height=asset.height||360;}
-        poster.onload=()=>{placeholder.hidden=true;};poster.onerror=()=>{placeholder.textContent='预览暂不可用，可点击播放动图';};
-        poster.src=asset.poster;button.disabled=still;button.textContent=still?'静态图解':'播放动图';button.onclick=event=>{event.preventDefault();event.stopPropagation();s.auto=!s.playing;s.playing?pause(box):play(box);};
+        poster.onload=()=>{s.posterReady=true;placeholder.hidden=true;};
+        poster.onerror=()=>{
+          s.hasPoster=false;poster.hidden=true;
+          placeholder.textContent=still?'图解暂不可用':'预览暂不可用，可点击播放动图';
+          placeholder.hidden=!animation.hidden&&s.playing;
+        };
+        // A missing manifest must not bypass reduced-motion or data-saving preferences.
+        if(asset.poster||still)poster.src=asset.poster||path;
+        else{poster.hidden=true;placeholder.textContent='点击播放动图';}
+        button.disabled=still;button.textContent=still?'静态图解':'播放动图';button.onclick=event=>{event.preventDefault();event.stopPropagation();s.auto=!s.playing;s.playing?pause(box):play(box);};
         if(observer)observer.observe(box);else if(auto&&inViewport(box))play(box);
+    }
+    function ensureAssets(){
+      if(ready||manifestLoading)return manifestLoading;
+      // Run the local decoder check alongside the first metadata request.
+      if(shouldAutoPlay({saveData:!!win.navigator.connection?.saveData,reducedMotion:!!reduced?.matches})){
+        avifSupport??=canAnimateAVIF(win);
+      }
+      manifestLoading=win.fetch('./训练动作库/media-manifest.json?v=20261219-ai2',{cache:'force-cache'})
+        .then(response=>response.ok?response.json():null)
+        .catch(()=>null)
+        .then(data=>{
+          // A transient metadata failure must not force all later cards onto the original GIF.
+          manifestLoading=null;ready=!!data?.assets;assets=data?.assets||{};
+          tracked.forEach(hydrate);
+        });
+      return manifestLoading;
+    }
+    function prepare(){
+      // Warm only the index when entering the library. No poster or animation requests yet.
+      if(preloaded||win.navigator.connection?.saveData)return manifestLoading;
+      preloaded=true;
+      return ensureAssets();
     }
     function track(box){
       tracked.add(box);
-      if(ready){hydrate(box);return;}
-      if(manifestLoading)return;
-      manifestLoading=win.fetch('./训练动作库/media-manifest.json',{cache:'no-cache'})
-        .then(response=>response.ok?response.json():null)
-        .then(data=>{assets=data?.assets||{};})
-        .catch(()=>{})
-        .finally(()=>{ready=true;tracked.forEach(hydrate);});
+      if(ready)hydrate(box);
+      else ensureAssets();
     }
     function untrack(box){
       if(box.isConnected)return;
@@ -97,6 +166,7 @@
     };
     function inViewport(box){const rect=box.getBoundingClientRect();return rect.width>0&&rect.height>0&&rect.bottom>0&&rect.right>0&&rect.top<win.innerHeight&&rect.left<win.innerWidth;}
     if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',start,{once:true});else start();
+    return {prepare};
   }
-  return {assetFor,shouldAutoPlay,render,mount};
+  return {assetFor,shouldAutoPlay,canAnimateAVIF,sourcesFor,render,mount};
 });

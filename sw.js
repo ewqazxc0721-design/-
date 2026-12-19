@@ -1,4 +1,4 @@
-const CACHE_NAME = "gain-tracker-pwa-v71-weekly-fill";
+const CACHE_NAME = "gain-tracker-pwa-v72-ai-motion";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CORE_ASSETS = [
   "./index.html",
@@ -12,7 +12,7 @@ const CORE_ASSETS = [
   "./index-liquid-glass-functional.html",
   "./training-controls.js?v=1",
   "./training-feature-shell.js?v=22",
-  "./training-app.js?v=36",
+  "./training-app.js?v=38",
   "./coach-engine.js?v=7",
   "./apple-health.js?v=9",
   "./coach-runtime.js?v=8",
@@ -20,8 +20,8 @@ const CORE_ASSETS = [
   "./training-core.js?v=20261219-feedback",
   "./training-records.js?v=1",
   "./training-ui.js?v=18",
-  "./exercise-media.js?v=2",
-  "./训练动作库/media-manifest.json",
+  "./exercise-media.js?v=5",
+  "./训练动作库/media-manifest.json?v=20261219-ai2",
   "./plan-editor-ui.js?v=8",
   "./训练动作库/muscle-regions.json",
   "./训练动作库/actions.json",

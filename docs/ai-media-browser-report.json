@@ -1,0 +1,226 @@
+{
+  "date": "2026-12-19",
+  "source": "Codex 内置浏览器，使用本地测试站点。模拟 390 × 844 视口。未提交训练记录。",
+  "manifestSha256": "9f769619f79bed37071df9d37f050821a77dbf56e41c0c8e79622e2c59909a40",
+  "entryPoints": {
+    "index.html": {
+      "viewport": "390×844",
+      "initialMediaRequests": 0,
+      "visibleEntries": 110,
+      "decoded": 113,
+      "posterChecks": 113,
+      "variantChecks": 2,
+      "releaseChecks": 112,
+      "noOverflow": 113,
+      "formats": {
+        "avif": 113
+      },
+      "playbackIndexReadyBeforeDetail": true,
+      "pauseAndPlay": true,
+      "tableBridgeAlias": true,
+      "imageRequests": 227,
+      "preferredAnimationBytes": 3040759,
+      "failed": 0
+    },
+    "index-liquid-glass-functional.html": {
+      "viewport": "390×844",
+      "initialMediaRequests": 0,
+      "visibleEntries": 110,
+      "decoded": 113,
+      "posterChecks": 113,
+      "variantChecks": 2,
+      "releaseChecks": 112,
+      "noOverflow": 113,
+      "formats": {
+        "avif": 113
+      },
+      "playbackIndexReadyBeforeDetail": true,
+      "pauseAndPlay": true,
+      "tableBridgeAlias": true,
+      "imageRequests": 227,
+      "preferredAnimationBytes": 3040759,
+      "failed": 0
+    }
+  },
+  "browserImageDecoder": {
+    "avif": {
+      "decoded": 113,
+      "frames": 1427,
+      "loops": 113,
+      "timing": 113,
+      "repetitions": {
+        "Infinity": 113
+      }
+    },
+    "webp": {
+      "decoded": 113,
+      "frames": 1427,
+      "loops": 113,
+      "timing": 113,
+      "repetitions": {
+        "Infinity": 113
+      }
+    },
+    "gif": {
+      "decoded": 113,
+      "frames": 1427,
+      "loops": 113,
+      "timing": 113,
+      "repetitions": {
+        "Infinity": 113
+      }
+    }
+  },
+  "fallbackFixture": {
+    "avifFailure": "webp",
+    "avifAndWebpFailure": "gif",
+    "pauseAndReplay": true
+  },
+  "componentTiming": {
+    "method": "本地同一浏览器内轮换三种配置。使用上一版本和当前版本的动作组件。清单使用 gzip，图片按原文件传输。每次在列表停留 350 毫秒，依次查看分腿蹲、死虫和哑铃平板卧推。每个动作自卡片插入起计时，在图片加载事件后的首个绘制回调读数。",
+    "baselineCommit": "16bba4308b69553eed2dfbe266f785b47d03b89e",
+    "cache": false,
+    "serviceWorker": false,
+    "listBeforeFirstClickMs": 350,
+    "latencyMs": 80,
+    "sharedBytesPerSecond": 200000,
+    "roundsPerConfiguration": 5,
+    "results": [
+      {
+        "key": "bulgarian-split-squat",
+        "action": "保加利亚分腿蹲",
+        "configuration": "previous-webp",
+        "animationBytes": 109606,
+        "medianCoverMs": 303,
+        "medianAnimationMs": 830,
+        "observationsMs": [
+          835,
+          829,
+          831,
+          830,
+          829
+        ]
+      },
+      {
+        "key": "bulgarian-split-squat",
+        "action": "保加利亚分腿蹲",
+        "configuration": "current-avif",
+        "animationBytes": 25677,
+        "medianCoverMs": 143,
+        "medianAnimationMs": 245,
+        "observationsMs": [
+          245,
+          244,
+          245,
+          244,
+          245
+        ]
+      },
+      {
+        "key": "bulgarian-split-squat",
+        "action": "保加利亚分腿蹲",
+        "configuration": "current-webp",
+        "animationBytes": 71556,
+        "medianCoverMs": 143,
+        "medianAnimationMs": 483,
+        "observationsMs": [
+          483,
+          483,
+          487,
+          482,
+          481
+        ]
+      },
+      {
+        "key": "dead-bug",
+        "action": "死虫",
+        "configuration": "previous-webp",
+        "animationBytes": 86394,
+        "medianCoverMs": 152,
+        "medianAnimationMs": 568,
+        "observationsMs": [
+          569,
+          569,
+          567,
+          568,
+          568
+        ]
+      },
+      {
+        "key": "dead-bug",
+        "action": "死虫",
+        "configuration": "current-avif",
+        "animationBytes": 18955,
+        "medianCoverMs": 125,
+        "medianAnimationMs": 202,
+        "observationsMs": [
+          204,
+          203,
+          202,
+          202,
+          202
+        ]
+      },
+      {
+        "key": "dead-bug",
+        "action": "死虫",
+        "configuration": "current-webp",
+        "animationBytes": 53576,
+        "medianCoverMs": 116,
+        "medianAnimationMs": 382,
+        "observationsMs": [
+          384,
+          383,
+          381,
+          381,
+          382
+        ]
+      },
+      {
+        "key": "opengym-0289",
+        "action": "哑铃平板卧推",
+        "configuration": "previous-webp",
+        "animationBytes": 123906,
+        "medianCoverMs": 203,
+        "medianAnimationMs": 781,
+        "observationsMs": [
+          780,
+          783,
+          781,
+          785,
+          781
+        ]
+      },
+      {
+        "key": "opengym-0289",
+        "action": "哑铃平板卧推",
+        "configuration": "current-avif",
+        "animationBytes": 23526,
+        "medianCoverMs": 160,
+        "medianAnimationMs": 240,
+        "observationsMs": [
+          240,
+          240,
+          240,
+          240,
+          240
+        ]
+      },
+      {
+        "key": "opengym-0289",
+        "action": "哑铃平板卧推",
+        "configuration": "current-webp",
+        "animationBytes": 94948,
+        "medianCoverMs": 150,
+        "medianAnimationMs": 610,
+        "observationsMs": [
+          609,
+          612,
+          611,
+          610,
+          610
+        ]
+      }
+    ]
+  }
+}

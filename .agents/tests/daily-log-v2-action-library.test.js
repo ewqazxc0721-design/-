@@ -239,7 +239,7 @@ test("exercise library actions open the shared guide modal card instead of rende
   assert.match(state.html, /训练动作库/);
   assert.match(state.html, /哑铃提踵/);
   assert.match(state.html, /class="guide-result"/);
-  assert.match(state.html, /custom_dumbbell_calf_raise\.gif/);
+  assert.match(state.html, /ai_db_calf_raise_20261219\.gif/);
 });
 
 test("training capture updates plan progress first and writes extra events only after target is met", () => {

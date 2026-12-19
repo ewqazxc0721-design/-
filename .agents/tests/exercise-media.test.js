@@ -10,29 +10,101 @@ test('media rendering stages the poster without eagerly fetching animations',()=
 test('reduced motion and data saving require deliberate animation playback',()=>{
  assert.equal(M.shouldAutoPlay({saveData:true}),false);assert.equal(M.shouldAutoPlay({reducedMotion:true}),false);assert.equal(M.shouldAutoPlay({}),true);
 });
-test('optimized manifest preserves originals and only selects smaller animated files',()=>{
- assert.ok([0,40].includes(batchApproved.length));assert.equal(Object.keys(manifest.assets).length,57+batchApproved.length);let before=0,after=0;
+const catalogue=JSON.parse(fs.readFileSync(path.join(root,'训练动作库/actions.json'),'utf8')).actions;
+const rollout=JSON.parse(fs.readFileSync(path.join(root,'media-review/2026-12-19-ai/release-review.json'),'utf8'));
+test('the entire library uses individually identified AI animations with smaller delivery formats',()=>{
+ assert.equal(catalogue.length,110);assert.equal(batchApproved.length,40);
+ assert.equal(rollout.samples.length,72);assert.equal(rollout.userIndividuallyReviewed,false);
+ assert.equal(rollout.samples.filter(s=>s.role==='primary').length,69);
+ assert.equal(rollout.samples.filter(s=>s.role==='variant').length,2);
+ const active=catalogue.flatMap(a=>[a.media,...(a.media.variants||[])]).map(m=>m.path);
+ assert.equal(active.length,112);
+ const legacy=rollout.samples.filter(s=>s.role==='legacy-alias');
+ assert.deepEqual(legacy.map(s=>s.exerciseKey),['band-curl']);
+ assert.deepEqual([...active,...legacy.map(s=>s.path)].sort(),Object.keys(manifest.assets).sort());
+ let gif=0,webp=0,avif=0;
  for(const [key,a] of Object.entries(manifest.assets)){
-  assert.equal(a.fallback,key);assert.ok(fs.existsSync(path.join(root,a.poster)));assert.equal(fs.statSync(path.join(root,a.animation)).size,a.animationBytes);assert.ok(a.animationBytes<=a.sourceBytes);assert.ok(a.frames>=1&&a.durationMs>=0);assert.ok(a.sourceSha256.length===64);before+=a.sourceBytes;after+=a.animationBytes;
+  assert.match(key,/^gifs\/ai_.*\.gif$/);
+  assert.deepEqual([a.width,a.height,a.loop],[360,360,0]);
+  assert.ok(a.frames>1&&a.durationMs>0);
+  for(const [file,bytes] of [[key,a.sourceBytes],[a.fallback,a.fallbackBytes||a.sourceBytes],[a.avif,a.avifBytes],[a.animation,a.animationBytes],[a.poster,a.posterBytes]]){
+   assert.equal(fs.statSync(path.join(root,file)).size,bytes);
+  }
+  assert.equal(M.assetFor('./'+key,manifest),a);
+  assert.ok(a.avifBytes<a.animationBytes,key);
+  assert.ok(a.animationBytes<=(a.fallbackBytes||a.sourceBytes),key);assert.ok(a.sourceSha256.length===64);
+  gif+=a.fallbackBytes||a.sourceBytes;webp+=a.animationBytes;avif+=a.avifBytes;
  }
- assert.ok(after<before*.6,'media payload decreases materially');assert.equal(M.assetFor('./gifs/0662.gif',manifest),manifest.assets['gifs/0662.gif']);
+ assert.ok(webp<gif*.6);assert.ok(avif<webp*.5);
 });
-test('unapproved candidates remain separate from production exercise associations',()=>{
- const catalogue=JSON.parse(fs.readFileSync(path.join(root,'训练动作库/actions.json'),'utf8')).actions;
- assert.equal(catalogue.filter(a=>!a.media?.path).length,40-batchApproved.length);
- assert.ok(catalogue.every(a=>!String(a.media?.path||'').includes('media-review')));
- const review=JSON.parse(fs.readFileSync(path.join(root,'media-review/2026-11-10/review.json'),'utf8'));assert.equal(review.approved,true);assert.equal(review.samples.find(s=>s.id==='ai-knee').status,'rejected');
+test('each generated sequence maps to the recorded keyframes, playback durations and source files',()=>{
+ const generation=JSON.parse(fs.readFileSync(path.join(root,'media-review/2026-12-19-ai/generation.json'),'utf8'));
+ const sequences=new Map(generation.sequences.map(item=>[item.sampleId,item]));
+ assert.equal(sequences.size,rollout.samples.length);
+ for(const sample of rollout.samples){
+  const sequence=sequences.get(sample.sampleId),asset=manifest.assets[sample.path];
+  assert.equal(sequence.frames,asset.frames);
+  assert.equal(sequence.durationMs.length,asset.frames);
+  assert.equal(sequence.durationMs.reduce((x,y)=>x+y,0),asset.durationMs);
+  assert.ok(sequence.durationMs.every(t=>t>0&&t%10===0));
+  assert.equal(sequence.keyframes.length,sequence.sheets.length);
+  assert.equal(sequence.keyframes.flatMap(k=>k.order).length,asset.frames);
+  sequence.keyframes.forEach((k,i)=>{
+   const sheet=generation.sheets[sequence.sheets[i]];
+   assert.match(sheet.sheetSha256,/^[a-f0-9]{64}$/);
+   assert.ok(sheet.prompt.length>0&&k.order.every(n=>n>=0&&n<k.cells.length+k.mirroredCells.length));
+  });
+ }
+ const expected=new Set(Object.entries(manifest.assets).flatMap(([name,a])=>[name,a.avif,a.animation,a.poster,a.fallback]));
+ const actual=['gifs','gifs/optimized'].flatMap(folder=>fs.readdirSync(path.join(root,folder))
+  .filter(f=>/\.(?:gif|avif|webp)$/i.test(f)).map(f=>folder+'/'+f));
+ assert.deepEqual(new Set(actual),expected);
+});
+test('every production path and derivative matches a signed-off sample or the explicit batch release review',()=>{
+ require('../scripts/audit-exercise-library.js').audit();
+ const first=JSON.parse(fs.readFileSync(path.join(root,'media-review/2026-11-10/review.json'),'utf8'));
+ assert.equal(first.approved,true);assert.equal(first.samples.find(s=>s.id==='ai-knee').status,'rejected');
  const receipt=JSON.parse(fs.readFileSync(path.join(root,'media-review/2026-11-10/approval-receipt.json'),'utf8'));
  assert.deepEqual(receipt.samples.map(s=>s.sampleId).sort(),['ai-knee-v2','existing-bench','existing-knee']);
- for(const a of catalogue.filter(a=>a.media?.reviewSampleId))for(const media of [a.media,...(a.media.variants||[])]){
-  const approval=[...receipt.samples,...batchApproved].find(s=>s.sampleId===media.reviewSampleId&&s.exerciseKey===a.exerciseKey&&s.path===media.path);assert.ok(approval);assert.equal(approval.decision,'approve');assert.equal(media.approvalStatus,'approved');
+ for(const a of catalogue)for(const media of [a.media,...(a.media.variants||[])]){
+  assert.equal(media.approvalStatus,'approved');assert.ok(!media.sourceUrl);
+  assert.doesNotMatch(media.path,/media-review|ai-draft/);assert.match(media.path,/^gifs\/ai_/);
+  assert.ok(!['existing-knee','existing-bench','ai-knee'].includes(media.reviewSampleId));
  }
- assert.ok(catalogue.every(a=>!JSON.stringify(a.media||{}).includes('ai-draft')));
 });
-test('approved alternative images are selected without eagerly loading both animations',()=>{
- const catalogue=JSON.parse(fs.readFileSync(path.join(root,'训练动作库/actions.json'),'utf8')).actions,knee=catalogue.find(a=>a.exerciseKey==='opengym-3211');
- const html=M.render(knee.media);assert.match(html,/AI 肌群高亮/);assert.match(html,/原素材/);assert.equal((html.match(/data-exercise-media="/g)||[]).length,1);assert.equal((html.match(/data-exercise-media-choice=/g)||[]).length,2);assert.doesNotMatch(html,/src="gifs\//);
+test('alternate views load one selected image and exclude pending candidates',()=>{
+ const knee=catalogue.find(a=>a.exerciseKey==='opengym-3211');
+ const html=M.render(knee.media);assert.match(html,/AI 肌群高亮/);assert.match(html,/AI 侧面/);
+ assert.equal((html.match(/data-exercise-media="/g)||[]).length,1);assert.equal((html.match(/data-exercise-media-choice=/g)||[]).length,2);assert.doesNotMatch(html,/src="gifs\//);
  const blocked=M.render({...knee.media,variants:[{path:'gifs/unreviewed.gif',approvalStatus:'pending'}]});assert.doesNotMatch(blocked,/unreviewed/);
+ const bridge=catalogue.find(a=>a.exerciseKey==='table-bridge');
+ assert.match(M.render(bridge.media),/桌桥预备/);assert.notEqual(bridge.media.path,bridge.media.variants[0].path);
+});
+test('AVIF playback requires an actual second frame and releases the decoder',async()=>{
+ let decoded=[],closed=0,framesClosed=0;
+ const win={atob,setTimeout,clearTimeout,ImageDecoder:class{
+  constructor({type,data,preferAnimation}){
+   assert.equal(type,'image/avif');assert.ok(data.length>500&&preferAnimation);
+   this.tracks={ready:Promise.resolve(),selectedTrack:{animated:true,frameCount:2}};
+  }
+  async decode({frameIndex}){decoded.push(frameIndex);return {image:{close(){framesClosed++;}}};}
+  close(){closed++;}
+ }};
+ assert.equal(await M.canAnimateAVIF(win),true);assert.deepEqual(decoded,[1]);assert.deepEqual([closed,framesClosed],[1,1]);
+ const Decoder=win.ImageDecoder;
+ win.ImageDecoder=class extends Decoder{constructor(args){super(args);this.tracks.selectedTrack.frameCount=1;}};
+ assert.equal(await M.canAnimateAVIF(win),false);assert.deepEqual(decoded,[1]);
+ win.ImageDecoder=class extends Decoder{async decode(){throw Error('unsupported');}};
+ assert.equal(await M.canAnimateAVIF(win),false);
+ win.ImageDecoder=class extends Decoder{async decode(){return new Promise(()=>{});}};
+ assert.equal(await M.canAnimateAVIF(win),false);assert.equal(closed,4);
+ assert.equal(await M.canAnimateAVIF({}),false);
+});
+test('delivery sources prefer AVIF when available, then WebP, then the compressed GIF',()=>{
+ const asset={avif:'a.avif',animation:'a.webp',fallback:'a.gif'};
+ assert.deepEqual(M.sourcesFor(asset,true,'a.gif'),['a.avif','a.webp','a.gif']);
+ assert.deepEqual(M.sourcesFor(asset,false,'old.gif'),['a.webp','a.gif','old.gif']);
+ assert.deepEqual(M.sourcesFor({animation:'a.gif',fallback:'a.gif'},false),['a.gif']);
 });
 function worker(initial={},failWrites=false,{offline=false}={}){
  const stores=new Map(Object.entries(initial).map(([name,map])=>[name,new Map(Object.entries(map))])),handlers={},counts={network:0,claimed:0};
@@ -85,4 +157,87 @@ test('tab resume only restarts visible animations and hidden observer events can
  doc.hidden=true;listeners.visibilitychange();assert.equal(boxes[0].querySelector('.exercise-media-animation').src,undefined);
  intersect([{target:boxes[0],isIntersecting:true}]);assert.equal(boxes[0].querySelector('.exercise-media-animation').src,undefined);
  doc.hidden=false;listeners.visibilitychange();assert.equal(boxes[0].querySelector('.exercise-media-animation').src,'gifs/0.gif');assert.equal(boxes[1].querySelector('.exercise-media-animation').src,undefined);
+});
+
+function mediaFixture({reduced=false,saveData=false,unavailable=false,decoder}={}){
+ let intersect,removed;
+ const image=()=>({style:{},hidden:false,attrs:{},setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this[k];}});
+ const poster=image(),animation=image(),button=image(),stage=image(),placeholder=image();
+ const children={'.exercise-media-poster':poster,'.exercise-media-animation':animation,'.exercise-media-toggle':button,'.exercise-media-placeholder':placeholder,'.exercise-media-stage':stage};
+ const path='gifs/source.gif';
+ const box={nodeType:1,matches:()=>true,querySelectorAll:()=>[],dataset:{exerciseMedia:path},isConnected:true,querySelector:q=>children[q]};
+ const doc={readyState:'complete',hidden:false,body:{},querySelectorAll:()=>[box],addEventListener(){}};
+ const sources={avif:'light.avif',animation:'light.webp',fallback:'fallback.gif',poster:'poster.webp',frames:14};
+ const win={document:doc,atob,setTimeout,clearTimeout,ImageDecoder:decoder,navigator:{connection:{saveData}},matchMedia:()=>({matches:reduced}),
+  fetch:async()=>({ok:!unavailable,json:async()=>({assets:{[path]:sources}})}),
+  MutationObserver:class{constructor(cb){removed=cb;}observe(){}},
+  IntersectionObserver:class{constructor(cb){intersect=cb;}observe(){}unobserve(){}}};
+ M.mount(win);
+ return {animation,poster,button,placeholder,show:()=>intersect([{target:box,isIntersecting:true}]),click:()=>button.onclick({preventDefault(){},stopPropagation(){}}),
+  remove:()=>{box.isConnected=false;removed([{removedNodes:[box],addedNodes:[]}]);}};
+}
+const settled=()=>new Promise(resolve=>setImmediate(resolve));
+test('entering the library warms only the manifest once and data saver skips prefetch',async()=>{
+ for(const saveData of [false,true]){
+  const requests=[];
+  const doc={readyState:'complete',body:{},querySelectorAll:()=>[],addEventListener(){}};
+  const win={document:doc,navigator:{connection:{saveData}},MutationObserver:class{observe(){}},
+   fetch:async(path,options)=>{requests.push({path,options});return {ok:true,json:async()=>({assets:{}})};}};
+  const controller=M.mount(win);assert.equal(requests.length,0);
+  await Promise.all([controller.prepare(),controller.prepare()]);await controller.prepare();
+  assert.equal(requests.length,saveData?0:1);
+  if(!saveData){
+   const {path,options}=requests[0];assert.match(path,/media-manifest\.json\?v=/);assert.equal(options.cache,'force-cache');
+   assert.ok(fs.readFileSync(require('node:path').join(root,'sw.js'),'utf8').includes(path));
+  }
+ }
+});
+test('an unavailable preload retries the manifest on the first real card',async()=>{
+ let calls=0,onChanges;
+ const doc={readyState:'complete',body:{},querySelectorAll:()=>[],addEventListener(){}};
+ const win={document:doc,navigator:{connection:{saveData:false}},MutationObserver:class{constructor(cb){onChanges=cb;}observe(){}},
+  fetch:async()=>{calls++;if(calls===1)throw Error('offline');return {ok:true,json:async()=>({assets:{'a.gif':{poster:'cover.webp',animation:'light.webp',frames:3}}})};}};
+ const controller=M.mount(win);await controller.prepare();assert.equal(calls,1);
+ const poster={},box={nodeType:1,matches:()=>true,querySelectorAll:()=>[],isConnected:true,dataset:{exerciseMedia:'a.gif'},
+  querySelector:selector=>selector==='.exercise-media-poster'?poster:{style:{}},
+  getBoundingClientRect:()=>({width:0,height:0})};
+ onChanges([{removedNodes:[],addedNodes:[box]}]);await settled();
+ assert.equal(calls,2);assert.equal(poster.src,'cover.webp');
+});
+test('a missing manifest cannot make an animated GIF play as a reduced-motion poster',async()=>{
+ for(const config of [{saveData:true},{reduced:true}]){
+  const f=mediaFixture({...config,unavailable:true});await settled();f.show();await settled();
+  assert.ok(!f.poster.src&&!f.animation.src);f.click();assert.equal(f.animation.src,'gifs/source.gif');
+  f.animation.onload();f.click();assert.ok(!f.animation.src);
+  assert.ok(f.poster.hidden&&!f.placeholder.hidden);
+ }
+});
+test('a missing poster never leaves a broken image after pausing or retrying',async()=>{
+ const f=mediaFixture({reduced:true});await settled();f.show();
+ f.poster.onerror();assert.ok(f.poster.hidden&&!f.placeholder.hidden);
+ f.click();await settled();f.animation.onload();assert.ok(f.placeholder.hidden);
+ f.click();assert.ok(f.poster.hidden&&!f.placeholder.hidden);
+ f.click();await settled();for(let n=0;n<3;n++)f.animation.onerror();
+ assert.ok(f.poster.hidden&&!f.placeholder.hidden);assert.equal(f.button.textContent,'重试动图');
+});
+test('animation failures try each available format once, then allow manual retry',async()=>{
+ let probeCount=0;
+ class Animated{
+  constructor(){probeCount++;this.tracks={ready:Promise.resolve(),selectedTrack:{animated:true,frameCount:2}};}
+  async decode(){return {image:{close(){}}};}close(){}
+ }
+ const f=mediaFixture({decoder:Animated});await settled();f.show();await settled();
+ assert.equal(f.poster.src,'poster.webp');assert.equal(f.animation.src,'light.avif');
+ for(const src of ['light.webp','fallback.gif','gifs/source.gif']){f.animation.onerror();assert.equal(f.animation.src,src);}
+ f.animation.onerror();assert.ok(!f.animation.src);assert.equal(f.button.textContent,'重试动图');
+ f.click();await settled();assert.equal(f.animation.src,'light.avif');assert.equal(probeCount,1);
+ f.animation.onload();assert.equal(f.poster.hidden,true);f.remove();assert.ok(!f.animation.src);
+});
+test('a stale asynchronous codec check cannot restart a removed exercise',async()=>{
+ let ready;const deferred=new Promise(resolve=>{ready=resolve;});
+ const f=mediaFixture({decoder:class{
+  constructor(){this.tracks={ready:deferred,selectedTrack:{animated:false,frameCount:1}};}
+  close(){}
+ }});
+ await settled();f.show();f.remove();ready();await settled();assert.ok(!f.animation.src);
 });

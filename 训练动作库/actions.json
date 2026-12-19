@@ -19,8 +19,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/0279.gif",
-        "label": "下斜俯卧撑"
+        "path": "gifs/ai_decline_pushup_20261219.gif",
+        "label": "下斜俯卧撑",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-decline-pushup",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "guide": {
         "diagram": "起始：双脚抬高，双手约肩宽支撑，身体保持一条线\n下放：肘部稳定打开，胸部朝地面方向下降\n底部：保持肩胛稳定，不塌腰\n推起：受控推回顶端",
@@ -84,9 +89,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/1311.gif",
+        "path": "gifs/ai_wide_pushup_20261219.gif",
         "label": "宽距俯卧撑",
-        "note": "沿用宽距俯卧撑 GIF；本周文字说明限定为肩宽1.3-1.5倍的宽距标准俯卧撑。"
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-wide-pushup",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "guide": {
         "diagram": "双手比肩稍宽支地，身体保持整体稳定。\n屈肘受控下放，手距和肘角以肩部能控制为准。\n在不塌腰、不过度耸肩的前提下推回。\n避免极宽手距和突然下坠。",
@@ -162,9 +171,13 @@
         ]
       },
       "media": {
-        "path": "gifs/0662.gif",
-        "label": "标准俯卧撑轨迹参考",
-        "note": "深幅版本无独立配图；沿用标准俯卧撑轨迹，差异靠文字说明体现双手垫高和更深下放。"
+        "path": "gifs/ai_deep_pushup_20261219.gif",
+        "label": "标准深幅俯卧撑",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-deep-pushup",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "标准深幅俯卧撑，主要涉及胸大肌。双手垫高，让胸部能比普通地面俯卧撑下降更深。具体用量按当天计划记录。",
       "instructions": [
@@ -194,7 +207,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -234,10 +247,13 @@
         ]
       },
       "media": {
-        "path": "2026.6.15-2026.6.21_六艺动作图解_assets/image00548.jpeg",
-        "label": "俯卧撑动作幅度控制参考",
-        "note": "原图解没有专属下斜深幅配图；复用动作幅度控制图，文字说明区分脚抬高和深幅执行。",
-        "sourceLabel": "本地图解：2026.6.15-2026.6.21 六艺动作图解"
+        "path": "gifs/ai_decline_deep_pushup_20261219.gif",
+        "label": "下斜深幅俯卧撑",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-decline-deep-pushup",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "下斜深幅俯卧撑，主要涉及胸大肌。双脚抬高20-40cm，双手放在俯卧撑架、稳定书本或其他稳固支撑上。具体用量按当天计划记录。",
       "instructions": [
@@ -267,7 +283,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -298,8 +314,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/0662.gif",
-        "label": "标准俯卧撑"
+        "path": "gifs/ai_standard_pushup_20261219.gif",
+        "label": "标准俯卧撑",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-standard-pushup",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "guide": {
         "diagram": "起始：双手约肩宽，位置在上胸部下方\n支撑：身体从头、躯干、髋到腿保持一条线\n下放：胸部接近地面或轻触控制物，再停顿\n推起：平稳推回，不用弹震和塌腰",
@@ -364,8 +385,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/0259.gif",
-        "label": "窄距俯卧撑"
+        "path": "gifs/ai_close_grip_pushup_20261219.gif",
+        "label": "窄距俯卧撑",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-close-grip-pushup",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "guide": {
         "diagram": "起始：姿势接近标准俯卧撑，双手向身体中线靠近\n手位：不必强行钻石手型，两个食指指尖接近或相触即可\n下放：胸部朝手背方向靠近，底部停顿\n推起：保持身体一条线，稳定推回",
@@ -429,8 +455,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/3211.gif",
-        "label": "机械递减参考：跪姿俯卧撑"
+        "path": "gifs/ai_mechanical_drop_pushup_20261219.gif",
+        "label": "机械递减俯卧撑",
+        "note": "AI 生成示意。依次示范标准俯卧撑和跪姿俯卧撑，展示如何切换到较轻松的版本。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-mechanical-drop-pushup",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "机械递减俯卧撑，主要涉及胸大肌。先做较难版本到接近力竭，再切到更容易的俯卧撑版本继续完成训练量。具体用量按当天计划记录。",
       "instructions": [
@@ -465,7 +496,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -495,10 +526,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/pike_push_up.webp",
-        "label": "下犬式俯卧撑 / Pike Push-up",
-        "sourceUrl": "https://loadmuscle.com/exercises/pike-push-up",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "path": "gifs/ai_pike_pushup_20261219.gif",
+        "label": "下犬式俯卧撑",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-pike-pushup",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "屈髋呈倒V形的俯卧撑，偏重肩部和肱三头肌；基础版本不要求双脚抬高。",
       "instructions": [
@@ -534,7 +568,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -574,10 +608,13 @@
         ]
       },
       "media": {
-        "path": "2026.6.15-2026.6.21_六艺动作图解_assets/image00693.jpeg",
-        "label": "乌鸦式准备",
-        "note": "平衡图见动作图解 md 中 image00694.jpeg。",
-        "sourceLabel": "本地图解：2026.6.15-2026.6.21 六艺动作图解"
+        "path": "gifs/ai_crow_stand_20261219.gif",
+        "label": "乌鸦式",
+        "note": "AI 生成示意。从双脚支撑逐步过渡到手掌支撑。停留时间按当天计划执行。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-crow-stand",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "乌鸦式，主要涉及三角肌。蹲姿，双手撑在身体前方，约肩宽。具体用量按当天计划记录。",
       "instructions": [
@@ -606,7 +643,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -634,10 +671,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/custom_dumbbell_floor_press.webp",
+        "path": "gifs/ai_db_floor_press_20261219.gif",
         "label": "哑铃地板卧推",
-        "sourceUrl": "https://loadmuscle.com/exercises/dumbbell-alternating-floor-press",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-db-floor-press",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "哑铃地板卧推，主要涉及胸大肌。仰卧屈膝，哑铃在胸两侧。具体用量按当天计划记录。",
       "instructions": [
@@ -673,7 +713,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -700,8 +740,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/0308.gif",
-        "label": "哑铃飞鸟"
+        "path": "gifs/ai_db_fly_20261219.gif",
+        "label": "哑铃飞鸟",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-db-fly",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "哑铃飞鸟，主要涉及胸大肌。双手在胸上方，肘微屈。具体用量按当天计划记录。",
       "instructions": [
@@ -765,8 +810,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/0405.gif",
-        "label": "哑铃肩推"
+        "path": "gifs/ai_db_shoulder_press_20261219.gif",
+        "label": "坐姿哑铃肩推",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-db-shoulder-press",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "本条按坐姿哑铃肩推描述，旧名称“哑铃肩推”保留为别名；站姿版本使用独立条目。",
       "instructions": [
@@ -832,8 +882,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/0334.gif",
-        "label": "侧平举"
+        "path": "gifs/ai_lateral_raise_20261219.gif",
+        "label": "侧平举",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-lateral-raise",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "侧平举，主要涉及三角肌。双手在身体两侧，肘微屈。具体用量按当天计划记录。",
       "instructions": [
@@ -895,10 +950,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/custom_single_arm_lateral_raise.webp",
+        "path": "gifs/ai_single_arm_lateral_raise_20261219.gif",
         "label": "单臂侧平举",
-        "sourceUrl": "https://loadmuscle.com/exercises/cable-single-arm-lateral-raise",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。图中示范一侧，按计划换边。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-single-arm-lateral-raise",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "单臂侧平举，主要涉及三角肌。单手持铃或拉力器手柄，身体保持稳定。具体用量按当天计划记录。",
       "instructions": [
@@ -932,7 +990,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -962,10 +1020,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/custom_band_lateral_raise.webp",
+        "path": "gifs/ai_band_lateral_raise_20261219.gif",
         "label": "弹力绳侧平举",
-        "sourceUrl": "https://loadmuscle.com/exercises/band-lateral-raise",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-band-lateral-raise",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "弹力绳侧平举，主要涉及三角肌。踩住弹力绳，手握绳端在身体侧方。具体用量按当天计划记录。",
       "instructions": [
@@ -998,7 +1059,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -1025,8 +1086,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/0310.gif",
-        "label": "前平举"
+        "path": "gifs/ai_front_raise_20261219.gif",
+        "label": "前平举",
+        "note": "AI 生成示意。红色标示目标肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-front-raise",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "前平举，主要涉及三角肌。哑铃在大腿前。具体用量按当天计划记录。",
       "instructions": [
@@ -1089,8 +1155,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/0652.gif",
-        "label": "引体向上"
+        "path": "gifs/ai_pullup_20261219.gif",
+        "label": "引体向上",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-pullup",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "guide": {
         "diagram": "起始：正握横杆，手距约肩宽或略宽，双脚离地\n准备：身体绷紧，肩部收紧，从几乎伸直但不完全放松的手臂开始\n拉起：拉到下巴过杆，顶部短暂停顿\n下放：平稳下降，不摆动，不用惯性",
@@ -1166,10 +1237,13 @@
         ]
       },
       "media": {
-        "path": "2026.6.15-2026.6.21_六艺动作图解_assets/image00608.jpeg",
-        "label": "水平引体向上起始",
-        "note": "顶部图见动作图解 md 中 image00609.jpeg。",
-        "sourceLabel": "本地图解：2026.6.15-2026.6.21 六艺动作图解"
+        "path": "gifs/ai_horizontal_pullup_20261219.gif",
+        "label": "水平引体向上",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-horizontal-pullup",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "水平引体向上，主要涉及背阔与上背肌群。找到稳固桌沿、低杠或类似可抓握物，身体在下方绷紧，脚跟触地。具体用量按当天计划记录。",
       "instructions": [
@@ -1199,7 +1273,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -1227,9 +1301,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/0652.gif",
-        "label": "离心引体向上说明",
-        "note": "复用标准引体向上轨迹，重点看顶部起点和受控下降。"
+        "path": "gifs/ai_eccentric_pullup_20261219.gif",
+        "label": "离心引体向上",
+        "note": "AI 生成示意。只演示从杠上缓慢下放的阶段。每轮结束后从顶端重新开始。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-eccentric-pullup",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "guide": {
         "diagram": "起始：借助跳起或垫脚到达顶部，让下巴过杆\n下降：从顶部开始，肩背保持收紧\n节奏：用4-5秒缓慢下降到接近起始位\n结束：每次都保持控制，不要突然掉下",
@@ -1265,7 +1343,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -1294,10 +1372,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/custom_pull_up_hold.webp",
+        "path": "gifs/ai_pull_up_hold_20261219.gif",
         "label": "引体向上顶峰停留",
-        "sourceUrl": "https://loadmuscle.com/exercises/top-pull-up-hold",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "note": "AI 生成示意。演示顶峰停留的姿势。保持时间以计划为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-pull-up-hold",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "引体向上顶峰停留，主要涉及背阔与上背肌群。拉到引体向上顶端或借助踏台到顶端。具体用量按当天计划记录。",
       "instructions": [
@@ -1333,7 +1414,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -1361,10 +1442,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/custom_scapular_pull.gif",
-        "label": "肩胛引体 / 沉肩悬垂",
-        "sourceUrl": "https://loadmuscle.com/exercises/scapular-pull-up",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "path": "gifs/ai_scapular_pull_20261219.gif",
+        "label": "肩胛引体",
+        "note": "AI 生成示意。保持手臂接近伸直，观察肩胛带动身体的小幅升降。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-scapular-pull",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "肘部保持接近伸直，通过肩胛带小幅运动抬升、下放躯干；与静态主动悬垂不同。",
       "instructions": [
@@ -1400,7 +1484,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -1430,9 +1514,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/0652.gif",
-        "label": "组合项：引体向上或弹力绳高位下拉",
-        "note": "组合项按当天能力在引体向上和弹力绳高位下拉之间选择；弹力绳版本请打开“弹力绳高位下拉”动作卡。"
+        "path": "gifs/ai_pullup_or_band_pulldown_20261219.gif",
+        "label": "引体向上或弹力绳高位下拉",
+        "note": "AI 生成示意。依次演示引体向上和弹力绳高位下拉。按计划选择其中一项。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-pullup-or-band-pulldown",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "引体向上或弹力绳高位下拉，主要涉及背阔与上背肌群。组合项：能做引体时优先做引体向上；需要降阶时改做弹力绳高位下拉。具体用量按当天计划记录。",
       "instructions": [
@@ -1466,7 +1554,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -1495,8 +1583,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/1330.gif",
-        "label": "近似替代图示：单臂哑铃划船"
+        "path": "gifs/ai_single_arm_db_row_20261219.gif",
+        "label": "单臂哑铃划船",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。图中示范一侧，按计划换边。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-single-arm-db-row",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "单臂哑铃划船，主要涉及背阔与上背肌群。一侧手膝或手扶稳定支撑，另一手持哑铃。具体用量按当天计划记录。",
       "instructions": [
@@ -1532,7 +1625,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -1561,8 +1654,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/0293.gif",
-        "label": "俯身双哑铃划船"
+        "path": "gifs/ai_bent_over_db_row_20261219.gif",
+        "label": "俯身双哑铃划船",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-bent-over-db-row",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "俯身双哑铃划船，主要涉及背阔与上背肌群。髋折叠俯身，双手持哑铃，脊柱中立。具体用量按当天计划记录。",
       "instructions": [
@@ -1627,8 +1725,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/0988.gif",
-        "label": "弹力绳划船"
+        "path": "gifs/ai_band_row_20261219.gif",
+        "label": "弹力绳划船",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-band-row",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "弹力绳划船，主要涉及背阔与上背肌群。弹力绳固定在身前，双手握住绳端。具体用量按当天计划记录。",
       "instructions": [
@@ -1694,8 +1797,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/0983.gif",
-        "label": "弹力绳高位下拉"
+        "path": "gifs/ai_lat_pulldown_band_20261219.gif",
+        "label": "弹力绳高位下拉",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-lat-pulldown-band",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "弹力绳高位下拉，主要涉及背阔与上背肌群。绳固定高处，双手抓绳。具体用量按当天计划记录。",
       "instructions": [
@@ -1759,10 +1867,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/custom_band_straight_arm_pulldown.gif",
+        "path": "gifs/ai_band_straight_arm_pulldown_20261219.gif",
         "label": "弹力绳直臂下拉",
-        "sourceUrl": "https://loadmuscle.com/exercises/band-straight-arm-pulldown",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-band-straight-arm-pulldown",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "弹力绳直臂下拉，主要涉及背阔与上背肌群。弹力绳固定高处，双臂伸直或微屈。具体用量按当天计划记录。",
       "instructions": [
@@ -1799,7 +1910,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -1829,8 +1940,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/1022.gif",
-        "label": "近似替代图示：弹力绳面拉"
+        "path": "gifs/ai_band_face_pull_20261219.gif",
+        "label": "弹力绳面拉",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-band-face-pull",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "弹力绳面拉，主要涉及三角肌、背阔与上背肌群。弹力绳固定在脸部高度附近，双手握绳。具体用量按当天计划记录。",
       "instructions": [
@@ -1896,8 +2012,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/0383.gif",
-        "label": "俯身反向飞鸟"
+        "path": "gifs/ai_reverse_fly_20261219.gif",
+        "label": "俯身反向飞鸟",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-reverse-fly",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "俯身反向飞鸟，主要涉及三角肌、背阔与上背肌群。髋折叠俯身，双臂自然下垂，肘微屈。具体用量按当天计划记录。",
       "instructions": [
@@ -1960,8 +2081,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/1677.gif",
-        "label": "近似替代图示：哑铃弯举"
+        "path": "gifs/ai_db_curl_20261219.gif",
+        "label": "哑铃弯举",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-db-curl",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "哑铃弯举，主要涉及肱二头肌。双手持哑铃，掌心向前或自然旋转。具体用量按当天计划记录。",
       "instructions": [
@@ -2022,8 +2148,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/0313.gif",
-        "label": "锤式弯举"
+        "path": "gifs/ai_hammer_curl_20261219.gif",
+        "label": "锤式弯举",
+        "note": "AI 生成示意。红色标示目标肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-hammer-curl",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "锤式弯举，主要涉及肱二头肌、前臂肌群。双手持哑铃，掌心相对。具体用量按当天计划记录。",
       "instructions": [
@@ -2085,8 +2216,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/0430.gif",
-        "label": "过顶哑铃臂屈伸"
+        "path": "gifs/ai_triceps_overhead_20261219.gif",
+        "label": "过顶哑铃臂屈伸",
+        "note": "AI 生成示意。红色标示目标肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-triceps-overhead",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "过顶哑铃臂屈伸，主要涉及肱三头肌。哑铃举过头顶，肘朝前。具体用量按当天计划记录。",
       "instructions": [
@@ -2146,8 +2282,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/1760.gif",
-        "label": "哑铃杯式深蹲"
+        "path": "gifs/ai_goblet_squat_20261219.gif",
+        "label": "哑铃杯式深蹲",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-goblet-squat",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "哑铃杯式深蹲，主要涉及股四头肌、臀肌群。哑铃抱胸前，脚略宽于肩。具体用量按当天计划记录。",
       "instructions": [
@@ -2212,8 +2353,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/1459.gif",
-        "label": "哑铃罗马尼亚硬拉"
+        "path": "gifs/ai_rdl_20261219.gif",
+        "label": "哑铃罗马尼亚硬拉",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-rdl",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "哑铃罗马尼亚硬拉，主要涉及腘绳肌、臀肌群。双手持铃站立。具体用量按当天计划记录。",
       "instructions": [
@@ -2279,10 +2425,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/custom_bulgarian_split_squat.gif",
+        "path": "gifs/ai_bulgarian_split_squat_20261219.gif",
         "label": "保加利亚分腿蹲",
-        "sourceUrl": "https://loadmuscle.com/exercises/bulgarian-split-squat",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。图中示范一侧，按计划换边。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-bulgarian-split-squat",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "保加利亚分腿蹲，主要涉及股四头肌、臀肌群。后脚搭在凳子或固定支撑上，前脚站稳。具体用量按当天计划记录。",
       "instructions": [
@@ -2319,7 +2468,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -2348,10 +2497,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/custom_dumbbell_calf_raise.gif",
+        "path": "gifs/ai_db_calf_raise_20261219.gif",
         "label": "哑铃提踵",
-        "sourceUrl": "https://loadmuscle.com/exercises/dumbbell-standing-calf-raise",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "note": "AI 生成示意。红色标示目标肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-db-calf-raise",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "guide": {
         "diagram": "起始：站稳，脚掌踩实，必要时扶墙保持平衡\n上抬：脚跟向上抬到最高点\n顶端：小腿收紧，停1秒\n下放：控制脚跟回落，不要快速弹跳",
@@ -2385,7 +2537,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -2412,8 +2564,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/0620.gif",
-        "label": "仰卧举腿"
+        "path": "gifs/ai_leg_raise_20261219.gif",
+        "label": "仰卧举腿",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-leg-raise",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "仰卧屈髋抬腿，髋屈肌负责抬腿，腹部帮助控制骨盆和腰椎位置。",
       "instructions": [
@@ -2448,7 +2605,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -2475,8 +2632,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/0872.gif",
-        "label": "反向卷腹"
+        "path": "gifs/ai_reverse_crunch_20261219.gif",
+        "label": "反向卷腹",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-reverse-crunch",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "反向卷腹，主要涉及腹直肌。仰卧屈膝，骨盆保持可控。具体用量按当天计划记录。",
       "instructions": [
@@ -2538,8 +2700,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/2135.gif",
-        "label": "近似替代图示：短平板支撑"
+        "path": "gifs/ai_short_plank_20261219.gif",
+        "label": "短平板支撑",
+        "note": "AI 生成示意。演示短时间的前臂支撑。保持时间以计划为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-short-plank",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "短平板支撑，主要涉及腹直肌。前臂撑地，身体成一条线。具体用量按当天计划记录。",
       "instructions": [
@@ -2573,7 +2740,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -2600,8 +2767,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/2135.gif",
-        "label": "近似替代图示：平板支撑"
+        "path": "gifs/ai_plank_20261219.gif",
+        "label": "平板支撑",
+        "note": "AI 生成示意。保持支撑，身体稳定。保持时间以计划为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-plank",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "平板支撑，主要涉及腹直肌。前臂撑地，肩在肘上方，身体从头到脚一线。具体用量按当天计划记录。",
       "instructions": [
@@ -2635,7 +2807,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -2664,8 +2836,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/0705.gif",
-        "label": "侧桥"
+        "path": "gifs/ai_side_plank_20261219.gif",
+        "label": "侧桥",
+        "note": "AI 生成示意。图中示范一侧支撑。按计划换边，保持时间以计划为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-side-plank",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "侧桥，主要涉及腹斜肌。侧身前臂撑地，双脚叠放或前后错开。具体用量按当天计划记录。",
       "instructions": [
@@ -2729,8 +2906,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/0276.gif",
-        "label": "死虫"
+        "path": "gifs/ai_dead_bug_20261219.gif",
+        "label": "死虫",
+        "note": "AI 生成示意。示范一侧手臂和对侧腿的伸展。回到起始位后换边。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-dead-bug",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "死虫，主要涉及腹直肌。仰卧，手臂朝上，髋膝约 90 度。具体用量按当天计划记录。",
       "instructions": [
@@ -2792,8 +2974,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/0274.gif",
-        "label": "卷腹"
+        "path": "gifs/ai_crunch_20261219.gif",
+        "label": "卷腹",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-crunch",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "卷腹，主要涉及腹直肌。仰卧屈膝，手轻放头侧或胸前。具体用量按当天计划记录。",
       "instructions": [
@@ -2854,8 +3041,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/0687.gif",
-        "label": "俄罗斯转体"
+        "path": "gifs/ai_russian_twist_20261219.gif",
+        "label": "俄罗斯转体",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-russian-twist",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "坐姿进行受控躯干旋转的核心动作，区别于帕洛夫推举等抗旋转保持动作。",
       "instructions": [
@@ -2918,10 +3110,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/bird_dog.gif",
+        "path": "gifs/ai_bird_dog_20261219.gif",
         "label": "鸟狗",
-        "sourceUrl": "https://tenor.com/view/bird-dog-gif-27559649",
-        "sourceLabel": "素材来源：Tenor"
+        "note": "AI 生成示意。示范一组对侧手脚的伸展。回到四点跪姿后换边。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-bird-dog",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "鸟狗，主要涉及腹直肌。四点跪姿，双手在肩下，双膝在髋下。具体用量按当天计划记录。",
       "instructions": [
@@ -2958,7 +3153,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -2983,10 +3178,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/marching_on_spot.webp",
-        "label": "快走 / 原地踏步参考",
-        "sourceUrl": "https://loadmuscle.com/exercises/marching-on-spot",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "path": "gifs/ai_brisk_walk_20261219.gif",
+        "label": "快走",
+        "note": "AI 生成示意。示范快走时的步态和摆臂。速度和时长按计划调整。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-brisk-walk",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "快走，主要涉及低强度活动与恢复。保持轻微气喘但能说话的节奏，步幅自然，手臂轻微摆动。具体用量按当天计划记录。",
       "instructions": [
@@ -3016,7 +3214,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -3041,10 +3239,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/marching_on_spot.webp",
-        "label": "散步 / 原地踏步参考",
-        "sourceUrl": "https://loadmuscle.com/exercises/marching-on-spot",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "path": "gifs/ai_walk_20261219.gif",
+        "label": "散步",
+        "note": "AI 生成示意。示范自然步行和放松摆臂。步幅和时长按计划调整。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-walk",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "散步，主要涉及低强度活动与恢复。保持轻松步速，呼吸自然，身体放松。具体用量按当天计划记录。",
       "instructions": [
@@ -3074,7 +3275,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -3108,10 +3309,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/standing_back_rotation_stretch.webp",
-        "label": "胸背肩拉伸参考",
-        "sourceUrl": "https://loadmuscle.com/exercises/standing-reach-up-back-rotation-stretch",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "path": "gifs/ai_upper_body_stretch_20261219.gif",
+        "label": "开臂与环抱",
+        "note": "AI 生成示意。以开臂和环抱示范上身伸展。其他部位按当天计划执行。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-upper-body-stretch",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "胸、背、肩拉伸，主要涉及胸大肌、背阔与上背肌群、三角肌。围绕胸、背、肩做轻柔拉伸，每个方向保持稳定呼吸。具体用量按当天计划记录。",
       "instructions": [
@@ -3170,10 +3374,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/standing_back_rotation_stretch.webp",
-        "label": "全身拉伸参考",
-        "sourceUrl": "https://loadmuscle.com/exercises/standing-reach-up-back-rotation-stretch",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "path": "gifs/ai_full_body_stretch_20261219.gif",
+        "label": "全身拉伸 · 四个部位",
+        "note": "AI 生成示意。依次演示肩背、髋部、大腿后侧和内侧的拉伸。换边和停留时间以计划为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-full-body-stretch",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "全身拉伸，主要涉及低强度活动与恢复。按肩背、髋、腿后侧、内侧等部位依次轻柔拉伸。具体用量按当天计划记录。",
       "instructions": [
@@ -3202,7 +3409,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -3229,10 +3436,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/standing_back_rotation_stretch.webp",
-        "label": "通用拉伸参考",
-        "sourceUrl": "https://loadmuscle.com/exercises/standing-reach-up-back-rotation-stretch",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "path": "gifs/ai_general_stretch_20261219.gif",
+        "label": "肩部横向拉伸",
+        "note": "AI 生成示意。以肩部横向拉伸为例。具体部位与保持时间以计划为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-general-stretch",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "拉伸，主要涉及低强度活动与恢复。缓慢进入拉伸位，保持稳定呼吸，再缓慢退出。具体用量按当天计划记录。",
       "instructions": [
@@ -3290,10 +3500,13 @@
       ],
       "status": "confirmed",
       "media": {
-        "path": "gifs/adductor_stretch.webp",
+        "path": "gifs/ai_adductor_stretch_20261219.gif",
         "label": "大腿内侧拉伸",
-        "sourceUrl": "https://loadmuscle.com/exercises/standing-wide-knees-adductor-stretch",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "note": "AI 生成示意。示范一侧大腿内侧拉伸。保持时间和换边按计划执行。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-adductor-stretch",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "大腿内侧拉伸，主要涉及内收肌群。进入侧向或侧卧大腿内侧拉伸位。具体用量按当天计划记录。",
       "instructions": [
@@ -3327,7 +3540,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -3365,10 +3578,13 @@
         ]
       },
       "media": {
-        "path": "gifs/custom_scapular_pushup.gif",
+        "path": "gifs/ai_scapular_pushup_20261219.gif",
         "label": "肩胛俯卧撑",
-        "sourceUrl": "https://loadmuscle.com/exercises/scapula-push-up",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "note": "AI 生成示意。手臂保持伸直，观察肩胛附近的小幅度变化。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-scapular-pushup",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "肩胛俯卧撑，主要涉及前锯肌。直臂俯卧撑支撑，身体保持一条线。具体用量按当天计划记录。",
       "instructions": [
@@ -3396,7 +3612,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -3432,10 +3648,13 @@
         ]
       },
       "media": {
-        "path": "gifs/custom_shoulder_circles.gif",
+        "path": "gifs/ai_shoulder_circles_20261219.gif",
         "label": "肩绕环",
-        "sourceUrl": "https://loadmuscle.com/exercises/shoulder-circle",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "note": "AI 生成示意。示范一圈肩部绕环。方向和圈数按计划调整。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-shoulder-circles",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "肩绕环，主要涉及低强度活动与恢复。站姿或跪姿保持躯干稳定。具体用量按当天计划记录。",
       "instructions": [
@@ -3457,7 +3676,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -3497,10 +3716,13 @@
         ]
       },
       "media": {
-        "path": "gifs/custom_bodyweight_squat.gif",
-        "label": "标准深蹲 / 徒手深蹲",
-        "sourceUrl": "https://loadmuscle.com/exercises/air-squat",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "path": "gifs/ai_bodyweight_squat_20261219.gif",
+        "label": "标准深蹲",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-bodyweight-squat",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "标准深蹲，主要涉及股四头肌、臀肌群。双脚约肩宽或略宽，脚尖略微外转。具体用量按当天计划记录。",
       "instructions": [
@@ -3529,7 +3751,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -3568,11 +3790,13 @@
         ]
       },
       "media": {
-        "path": "gifs/custom_close_squat.gif",
+        "path": "gifs/ai_close_squat_20261219.gif",
         "label": "窄距深蹲",
-        "note": "真实动作 GIF，演示窄站距深蹲轨迹；计划中按徒手版本执行。",
-        "sourceUrl": "https://oss.exercisedb.dev/api/v1/exercises/search?search=narrow%20squat",
-        "sourceLabel": "素材来源：ExerciseDB"
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-close-squat",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "窄距深蹲，主要涉及股四头肌、臀肌群。双脚脚跟相碰或非常接近，脚尖微微外转，双臂前伸帮助平衡。具体用量按当天计划记录。",
       "instructions": [
@@ -3601,7 +3825,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -3640,10 +3864,13 @@
         ]
       },
       "media": {
-        "path": "2026.6.15-2026.6.21_六艺动作图解_assets/image00589.jpeg",
-        "label": "偏重深蹲起始",
-        "note": "底部图见动作图解 md 中 image00590.jpeg。",
-        "sourceLabel": "本地图解：2026.6.15-2026.6.21 六艺动作图解"
+        "path": "gifs/ai_offset_squat_20261219.gif",
+        "label": "偏重深蹲",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。图中示范一侧，按计划换边。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-offset-squat",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "偏重深蹲，主要涉及股四头肌、臀肌群。一只脚踩地，另一只脚的脚跟放在前方支撑物上。具体用量按当天计划记录。",
       "instructions": [
@@ -3673,7 +3900,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -3713,10 +3940,13 @@
         ]
       },
       "media": {
-        "path": "gifs/custom_assisted_single_leg_squat.gif",
+        "path": "gifs/ai_assisted_single_leg_half_squat_20261219.gif",
         "label": "辅助单腿半深蹲",
-        "sourceUrl": "https://loadmuscle.com/exercises/suspender-single-leg-squat",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。图中示范一侧，按计划换边。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-assisted-single-leg-half-squat",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "辅助单腿半深蹲，主要涉及股四头肌、臀肌群。单脚站稳，手扶墙或门框保持平衡。具体用量按当天计划记录。",
       "instructions": [
@@ -3745,7 +3975,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -3788,11 +4018,13 @@
         ]
       },
       "media": {
-        "path": "gifs/custom_assisted_single_leg_squat.gif",
+        "path": "gifs/ai_assisted_single_leg_squat_box_20261219.gif",
         "label": "辅助单腿深蹲到箱/椅",
-        "note": "真实动作 GIF，用于参考辅助单腿下蹲轨迹；箱/椅高度按计划文字控制。",
-        "sourceUrl": "https://loadmuscle.com/exercises/suspender-single-leg-squat",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。图中示范一侧，按计划换边。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-assisted-single-leg-squat-box",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "辅助单腿深蹲到箱/椅，主要涉及股四头肌、臀肌群。站在箱或椅前，单脚站稳，另一腿向前轻伸。具体用量按当天计划记录。",
       "instructions": [
@@ -3821,7 +4053,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -3860,10 +4092,13 @@
         ]
       },
       "media": {
-        "path": "gifs/custom_glute_bridge.gif",
+        "path": "gifs/ai_short_bridge_20261219.gif",
         "label": "臀桥 / 短桥",
-        "sourceUrl": "https://loadmuscle.com/exercises/glute-bridge-two-legs-on-floor",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-short-bridge",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "臀桥 / 短桥，主要涉及臀肌群。仰卧屈膝，脚掌踩地，双脚约肩宽或略窄。具体用量按当天计划记录。",
       "instructions": [
@@ -3891,7 +4126,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -3931,11 +4166,26 @@
         ]
       },
       "media": {
-        "path": "2026.6.15-2026.6.21_六艺动作图解_assets/image00661.jpeg",
-        "label": "直桥起始",
-        "sourceUrl": "",
-        "sourceLabel": "本地图解：2026.6.15-2026.6.21 六艺动作图解",
-        "note": "顶部图见动作图解 md 中 image00662.jpeg。"
+        "path": "gifs/ai_table_bridge_20261219.gif",
+        "label": "直桥",
+        "note": "AI 生成示意。直桥用双手和脚跟支撑。可切换查看屈膝的桌桥预备动作。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-table-bridge",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json",
+        "variantLabel": "直桥",
+        "variants": [
+          {
+            "path": "gifs/ai_tabletop_bridge_20261219.gif",
+            "label": "桌桥（屈膝）",
+            "note": "AI 生成示意。桌桥是屈膝预备动作。双脚踩地，抬髋至躯干和大腿接近一线。",
+            "sourceLabel": "AI 生成动作示意",
+            "reviewSampleId": "ai-20261219-tabletop-bridge",
+            "approvalStatus": "approved",
+            "approvalReceipt": "media-review/2026-12-19-ai/release-review.json",
+            "variantLabel": "桌桥预备"
+          }
+        ]
       },
       "description": "直桥，主要涉及臀肌群。坐姿，双腿伸直，双手撑在髋部两侧。具体用量按当天计划记录。",
       "instructions": [
@@ -3965,7 +4215,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -4003,10 +4253,13 @@
         ]
       },
       "media": {
-        "path": "2026.6.15-2026.6.21_六艺动作图解_assets/image00663.jpeg",
-        "label": "高低桥起始",
-        "note": "顶部图见动作图解 md 中 image00664.jpeg。",
-        "sourceLabel": "本地图解：2026.6.15-2026.6.21 六艺动作图解"
+        "path": "gifs/ai_high_low_bridge_20261219.gif",
+        "label": "高低桥",
+        "note": "AI 生成示意。双手撑在约膝高的平台上，双脚踩地。图中演示屈肘推起和回落。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-high-low-bridge",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "高低桥，主要涉及臀肌群、下背肌群。找一个约膝盖高度或略高的稳固支撑物，身体向后躺在支撑物上，双脚踩地。具体用量按当天计划记录。",
       "instructions": [
@@ -4036,7 +4289,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -4076,10 +4329,13 @@
         ]
       },
       "media": {
-        "path": "gifs/custom_hanging_knee_raise.gif",
+        "path": "gifs/ai_hanging_knee_raise_20261219.gif",
         "label": "悬垂屈膝举腿",
-        "sourceUrl": "https://loadmuscle.com/exercises/assisted-hanging-knee-raise",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-hanging-knee-raise",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "悬垂屈膝举腿，主要涉及髋屈肌群。双手抓住高过头顶的横杆，身体自然悬垂，肩部保持收紧。具体用量按当天计划记录。",
       "instructions": [
@@ -4108,7 +4364,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -4147,10 +4403,13 @@
         ]
       },
       "media": {
-        "path": "gifs/custom_dead_hang_grip.gif",
+        "path": "gifs/ai_dead_hang_grip_20261219.gif",
         "label": "悬垂抓握",
-        "sourceUrl": "https://loadmuscle.com/exercises/dead-hang-stretch",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "note": "AI 生成示意。演示悬垂抓握的保持姿势。保持时间以计划为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-dead-hang-grip",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "悬垂抓握，主要涉及前臂肌群。双手握杠，脚离地或轻触地面减重。具体用量按当天计划记录。",
       "instructions": [
@@ -4177,7 +4436,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -4213,10 +4472,13 @@
         ]
       },
       "media": {
-        "path": "gifs/custom_hip_circles.gif",
+        "path": "gifs/ai_hip_circles_20261219.gif",
         "label": "髋部环绕",
-        "sourceUrl": "https://loadmuscle.com/exercises/standing-hip-circle",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "note": "AI 生成示意。示范一圈小幅髋部环绕。方向和圈数按计划调整。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-hip-circles",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "髋部环绕，主要涉及低强度活动与恢复。站姿双脚踩稳，双手可扶髋。具体用量按当天计划记录。",
       "instructions": [
@@ -4238,7 +4500,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -4274,10 +4536,13 @@
         ]
       },
       "media": {
-        "path": "gifs/custom_ankle_mobility.gif",
+        "path": "gifs/ai_ankle_mobility_20261219.gif",
         "label": "踝关节活动",
-        "sourceUrl": "https://loadmuscle.com/exercises/ankle-dorsal-flexion",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "note": "AI 生成示意。图中示范一侧的踝关节活动。按计划换边。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-ankle-mobility",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "踝关节活动，主要涉及低强度活动与恢复。进入半跪或弓步位，前脚全脚掌踩稳。具体用量按当天计划记录。",
       "instructions": [
@@ -4300,7 +4565,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -4338,10 +4603,13 @@
         ]
       },
       "media": {
-        "path": "gifs/custom_chest_stretch.gif",
-        "label": "胸小肌 / 胸大肌拉伸",
-        "sourceUrl": "https://loadmuscle.com/exercises/doorway-chest-stretch",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "path": "gifs/ai_chest_stretch_20261219.gif",
+        "label": "胸小肌/胸大肌拉伸",
+        "note": "AI 生成示意。红色标示目标肌群。图中示范一侧，按计划换边。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-chest-stretch",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "胸小肌/胸大肌拉伸，主要涉及胸大肌。前臂或手掌扶在墙边，肩膀放松。具体用量按当天计划记录。",
       "instructions": [
@@ -4366,7 +4634,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -4402,10 +4670,13 @@
         ]
       },
       "media": {
-        "path": "gifs/custom_lat_stretch.gif",
+        "path": "gifs/ai_lat_stretch_20261219.gif",
         "label": "背阔肌拉伸",
-        "sourceUrl": "https://loadmuscle.com/exercises/kneeling-lat-stretch",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "note": "AI 生成示意。红色标示目标肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-lat-stretch",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "背阔肌拉伸，主要涉及背阔与上背肌群。双手扶墙、桌沿或固定支撑。具体用量按当天计划记录。",
       "instructions": [
@@ -4429,7 +4700,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -4466,10 +4737,13 @@
         ]
       },
       "media": {
-        "path": "gifs/custom_hip_flexor_stretch.gif",
+        "path": "gifs/ai_hip_flexor_stretch_20261219.gif",
         "label": "髋屈肌拉伸",
-        "sourceUrl": "https://loadmuscle.com/exercises/intermediate-hip-flexor-and-quad-stretch",
-        "sourceLabel": "素材来源：LoadMuscle"
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。图中示范一侧，按计划换边。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-hip-flexor-stretch",
+        "approvalStatus": "approved",
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "description": "髋屈肌拉伸，主要涉及髋屈肌群。半跪姿，前脚踩稳，后膝垫软物。具体用量按当天计划记录。",
       "instructions": [
@@ -4496,7 +4770,7 @@
       ],
       "englishName": "",
       "replaceAliases": true,
-      "mediaMatch": "reference",
+      "mediaMatch": "exact",
       "provenance": {
         "project": "openGym + 本地原有指南",
         "commit": "8fb98b16861a2728652302a7e6e30c50548493a0",
@@ -4622,13 +4896,13 @@
         ]
       },
       "media": {
-        "path": "gifs/0289.gif",
+        "path": "gifs/ai_opengym_0289_20261219.gif",
         "label": "哑铃平板卧推",
-        "note": "项目已有哑铃平板卧推动作图解，已由用户审核通过。",
-        "sourceLabel": "用户审核通过的项目已有素材",
-        "reviewSampleId": "existing-bench",
+        "note": "AI 生成示意。深红标示主要肌群，浅红标示辅助肌群。动作要点和节奏以文字说明为准。",
+        "sourceLabel": "AI 生成动作示意",
+        "reviewSampleId": "ai-20261219-opengym-0289",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-11-10/approval-receipt.json"
+        "approvalReceipt": "media-review/2026-12-19-ai/release-review.json"
       },
       "mediaMatch": "exact",
       "status": "confirmed",
@@ -4903,14 +5177,14 @@
         "variantLabel": "AI 肌群高亮",
         "variants": [
           {
-            "path": "gifs/3211.gif",
-            "label": "跪姿俯卧撑 · 原素材",
-            "note": "项目已有跪姿俯卧撑动作图解，已由用户审核通过。",
-            "sourceLabel": "用户审核通过的项目已有素材",
-            "reviewSampleId": "existing-knee",
+            "path": "gifs/ai_kneeling_pushup_side_20261219.gif",
+            "label": "跪姿俯卧撑 · 侧面",
+            "note": "AI 生成示意。侧面观察手掌和膝盖的支撑位置。",
+            "sourceLabel": "AI 生成动作示意",
+            "reviewSampleId": "ai-20261219-kneeling-pushup-side",
             "approvalStatus": "approved",
-            "approvalReceipt": "media-review/2026-11-10/approval-receipt.json",
-            "variantLabel": "原素材"
+            "approvalReceipt": "media-review/2026-12-19-ai/release-review.json",
+            "variantLabel": "AI 侧面"
           }
         ]
       },
@@ -7343,5 +7617,5 @@
   ],
   "revision": "2026-11-07",
   "upstreamCommit": "8fb98b16861a2728652302a7e6e30c50548493a0",
-  "mediaRevision": "2026-11-10-approved-batch-2"
+  "mediaRevision": "2026-12-19-ai"
 }

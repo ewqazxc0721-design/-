@@ -1,13 +1,27 @@
 {
-  "date": "2026-11-10",
-  "files": 97,
-  "animatedFiles": 95,
-  "stillImages": 2,
-  "originalBytes": 55014149,
-  "optimizedBytes": 12448664,
-  "posterBytes": 1012162,
-  "reductionPercent": 77.4,
-  "dimensionsTimingAndLoopErrors": [],
-  "newExerciseAssociationsChanged": true,
-  "aiCandidatesApproved": true
+  "date": "2026-12-19",
+  "files": 113,
+  "animatedFiles": 113,
+  "stillImages": 0,
+  "framesPerFormat": 1427,
+  "originalBytes": 49108382,
+  "fallbackGifBytes": 22286567,
+  "webpBytes": 9120946,
+  "optimizedBytes": 3040759,
+  "posterBytes": 750164,
+  "medianAvifBytes": 23624,
+  "maxAvifBytes": 78651,
+  "previousRelease": {
+    "commit": "16bba4308b69553eed2dfbe266f785b47d03b89e",
+    "manifestEntries": 97,
+    "gifFiles": 89,
+    "gifBytes": 51145151,
+    "preferredBytes": 12448664,
+    "posterBytes": 1012162
+  },
+  "preferredReductionPercent": 75.6,
+  "webpReductionPercent": 26.7,
+  "gifReductionPercent": 56.4,
+  "preferredWithPostersReductionPercent": 71.8,
+  "dimensionsTimingAndLoopErrors": []
 }

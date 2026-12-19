@@ -2,9 +2,24 @@
 """Create lighter animations without changing or assigning exercise imagery."""
 from pathlib import Path
 from PIL import Image, ImageSequence
-import hashlib,json
+import hashlib,json,subprocess
 
 root=Path(__file__).resolve().parents[2]
+manifest_path=root/'训练动作库/media-manifest.json'
+current=json.loads(manifest_path.read_text(encoding='utf-8')) if manifest_path.exists() else {}
+if current.get('schemaVersion',1)>=2:
+    # These renditions were encoded directly from the reviewed frames. Re-encoding
+    # the reduced-palette GIF would discard detail and invalidate the release hashes.
+    assets=current['assets']
+    sources={p.relative_to(root).as_posix() for p in (root/'gifs').iterdir()
+             if p.is_file() and p.suffix.lower() in ('.gif','.webp')}
+    if sources!=set(assets):
+        raise SystemExit('The reviewed input list changed. Update the release review and derivatives before publishing.')
+    subprocess.run(['node',str(root/'.agents/scripts/audit-exercise-library.js')],cwd=root,check=True)
+    print(json.dumps({'status':'verified','files':len(assets),
+                      'preferredBytes':sum(item['avifBytes'] for item in assets.values()),
+                      'gifBytes':sum(item.get('fallbackBytes',item['sourceBytes']) for item in assets.values())}))
+    raise SystemExit(0)
 out=root/'gifs/optimized';out.mkdir(exist_ok=True)
 assets={}
 for source in sorted((root/'gifs').iterdir()):
