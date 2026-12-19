@@ -1452,8 +1452,7 @@
       if(!action) return { status:"not_found" };
       activeExerciseLibraryKey = action.exerciseKey;
       renderExerciseLibraryGuideModal(action);
-      const modal = $("planGuideModal");
-      if(modal) modal.style.display = "flex";
+      showPlanGuideFromTop();
       return { status:"opened", action };
     }
 
@@ -11801,6 +11800,15 @@
       `;
     }
 
+    function showPlanGuideFromTop(){
+      const modal = $("planGuideModal");
+      if(!modal) return;
+      modal.style.display = "flex";
+      // The same scroll container is reused for every library and plan detail.
+      const panel = $("planGuideModalContent")?.parentElement;
+      if(panel) panel.scrollTop = 0;
+    }
+
     function closePlanGuideModal(){
       const modal = $("planGuideModal");
       if(modal) modal.style.display = "none";
@@ -11894,8 +11902,7 @@
       activeGuideDayName = String(dayName || "");
       activeGuideItemText = String(itemText || "");
       renderPlanGuideModal();
-      const modal = $("planGuideModal");
-      if(modal) modal.style.display = "flex";
+      showPlanGuideFromTop();
       renderPlan();
     }
 

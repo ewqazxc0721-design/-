@@ -222,5 +222,32 @@
         ]
       }
     ]
+  },
+  "centering": {
+    "source": "Codex 内置浏览器，在本地用两种页面分别模拟下列尺寸。每组检查动图、暂停封面和恢复播放，并在关闭前滚到底部。",
+    "all113Viewports": [
+      "1103×965",
+      "390×844"
+    ],
+    "sample10Viewports": [
+      "1103×965",
+      "1440×900",
+      "768×1024",
+      "600×700",
+      "430×932",
+      "390×844",
+      "375×667",
+      "320×568",
+      "844×390",
+      "740×360"
+    ],
+    "pageCount": 2,
+    "checked": 652,
+    "tolerancePx": 0.5,
+    "maxCardCenterOffsetPx": 3.0517578125e-05,
+    "maxDialogCenterOffsetPx": 4.57763671875e-05,
+    "maxHorizontalOverflowPx": 0,
+    "maxInitialScrollTopPx": 0,
+    "failed": 0
   }
 }

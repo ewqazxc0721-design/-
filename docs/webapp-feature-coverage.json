@@ -522,9 +522,17 @@
             "core cache upgrades migrate and retain previously downloaded exercise media",
             "cache quota failure still displays the successfully downloaded animation"
           ]
+        },
+        {
+          "testFile": ".agents/tests/daily-log-v2-action-library.test.js",
+          "tests": [
+            "exercise library actions open the shared guide modal card instead of rendering inline media",
+            "opening another exercise starts at the top of the shared guide"
+          ]
         }
       ],
       "manualChecks": [
+        "在桌面、手机竖屏和横屏下检查动图与暂停封面是否居中。滚到底部，关闭后打开另一动作，确认从顶部展示。",
         "核对新样片姿势与循环，确认前不建立关联；首帧、暂停、减少动态效果、原图回退和缓存升级。"
       ]
     },

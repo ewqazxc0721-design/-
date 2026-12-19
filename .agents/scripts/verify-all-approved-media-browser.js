@@ -23,6 +23,31 @@ const base=process.argv[2]||'http://127.0.0.1:8765/';
  await page.waitForFunction(path=>{const box=document.querySelector('[data-exercise-media]'),img=box?.querySelector('.exercise-media-animation');return box?.dataset.exerciseMedia===path&&img?.naturalWidth===360&&!img.hidden;},legacy.path);
  checks.push({exerciseKey:legacy.exerciseKey,media:legacy.path,decoded:true});
  assert.equal(new Set(checks.map(c=>c.media)).size,113);
+ for(const [width,height] of [[1103,965],[390,844],[844,390]]){
+  await page.setViewportSize({width,height});
+  await page.evaluate(()=>{
+   const panel=document.getElementById('planGuideModalContent').parentElement;
+   panel.scrollTop=panel.scrollHeight;
+   document.getElementById('closePlanGuideModalBtn').click();
+   openExerciseLibraryGuideModal('opengym-1246');
+  });
+  const scope='#planGuideModalContent [data-exercise-media]';
+  for(const state of ['animation','poster']){
+   if(state==='poster')await page.locator(scope+' .exercise-media-toggle').evaluate(btn=>btn.click());
+   const selector=scope+' .exercise-media-'+state;
+   await page.waitForFunction(s=>{
+    const img=document.querySelector(s);
+    return img?.naturalWidth>0&&!img.hidden&&img.getBoundingClientRect().width>0;
+   },selector);
+   const placement=await page.locator(selector).evaluate(img=>{
+    const card=img.closest('[data-exercise-media]'),panel=document.getElementById('planGuideModalContent').parentElement;
+    const center=node=>{const r=node.getBoundingClientRect();return r.left+r.width/2;};
+    return {card:Math.abs(center(img)-center(card)),dialog:Math.abs(center(img)-center(panel)),scrollTop:panel.scrollTop};
+   });
+   assert.ok(placement.card<=0.5&&placement.dialog<=0.5&&placement.scrollTop===0,
+    JSON.stringify({width,height,state,placement}));
+  }
+ }
  assert.ok(requests.every(u=>!u.includes('media-review/')&&!u.includes('ai-draft')));
  const out={base,actions:110,missing:0,catalogueAnimations:checks.length,checks,initialAnimationRequests:0,requests:requests.length,mutatedUserData:false};
  fs.writeFileSync(base.startsWith('http://127.0.0.1')?'docs/all-approved-media-browser-report.json':'docs/production-media-browser-report.json',JSON.stringify(out,null,2)+'\n');console.log(JSON.stringify({base,actions:110,missing:0,catalogueAnimations:checks.length,decoded:checks.length,mutatedUserData:false}));await context.close();

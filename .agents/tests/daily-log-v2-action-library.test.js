@@ -150,7 +150,7 @@ function loadApp({ localStorageValues = {}, now = new Date(2026, 4, 11, 12, 0, 0
     };
   `, context);
   vm.runInContext(`Date.now = () => ${now.getTime()};`, context);
-  return { api: context.__testApi, localStorage };
+  return { api: context.__testApi, localStorage, document };
 }
 
 test("DailyLog v2 snapshots separate training days from note-only recovery days", () => {
@@ -223,6 +223,16 @@ test("exercise library can read every mapped media action through a stable exerc
   assert.notEqual(api.readExerciseLibraryAction("单臂哑铃划船").exerciseKey, api.readExerciseLibraryAction("俯身双哑铃划船").exerciseKey);
   assert.notEqual(api.readExerciseLibraryAction("单臂哑铃划船").exerciseKey, api.readExerciseLibraryAction("弹力绳划船").exerciseKey);
   assert.equal(api.readExerciseLibraryAction("坐姿拉背"), null);
+});
+
+test("opening another exercise starts at the top of the shared guide", () => {
+  const { api, document } = loadApp();
+  const panel = { scrollTop: 0 };
+  document.getElementById("planGuideModalContent").parentElement = panel;
+  assert.equal(api.openExerciseLibraryGuideModal("db-calf-raise").status, "opened");
+  panel.scrollTop = 325;
+  assert.equal(api.openExerciseLibraryGuideModal("俯卧撑").status, "opened");
+  assert.equal(panel.scrollTop, 0);
 });
 
 test("exercise library actions open the shared guide modal card instead of rendering inline media", () => {
