@@ -67,7 +67,9 @@ async function run(browser){
   const checks = await page.evaluate(() => TrainingTrackerTestEntry.runLiquidDockModuleChecks());
   assert.ok(Object.values(checks).every(Boolean), JSON.stringify(checks));
   await shot("plan");
-  for(const name of ["record", "history", "tools", "plan"]){
+  assert.deepEqual(await page.locator(".tabs .tab-label").allTextContents(),["计划","动作库","记录","工具"]);
+  assert.equal(await page.locator("#record, #te-session-card, #te-saved-entries, #plan #exerciseLibraryBody").count(),0);
+  for(const name of ["library", "history", "tools", "plan"]){
     await tab(name).tap();
     assert.equal(await page.locator(".section.active").getAttribute("id"), name);
     await layout();
@@ -147,12 +149,18 @@ async function run(browser){
   const historyView = mode => page.locator('[data-te="history-mode"][data-value="'+mode+'"]');
   const logs=historyView("logs"), statistics=historyView("stats");
   const calendar=page.locator("#calendarGrid");
+  const closeDay=async()=>{
+    await page.waitForSelector("#calendarDayModal[open]");
+    await page.locator("#closeCalendarDayBtn").click();
+    await page.waitForSelector("#calendarDayModal",{state:"hidden"});
+  };
   await page.locator("[data-calendar-date]").first().tap();
+  await closeDay();
   const picked=await calendar.locator(".selected").getAttribute("data-calendar-date");
   await dragOutside("#history nav",logs,statistics,statistics,106);
   assert.ok(await page.locator("#te-statistics").isVisible());
   assert.ok(await calendar.isHidden());
-  assert.ok(await page.locator("#te-saved-entries").isVisible());
+  assert.equal(await page.locator("#te-saved-entries").count(),0);
   await page.locator("#te-range").selectOption("month");
   await shot("statistics");
   await dragOutside("#history nav",statistics,logs,logs,-90,{cancel:true});
@@ -179,8 +187,8 @@ async function run(browser){
   await layout();
   assert.ok(await calendar.isVisible());
   await dragOutside(".tabs",tab("history"),tab("plan"),tab("plan"),39);
-  await dragOutside(".tabs",tab("plan"),tab("tools"),tab("tools"),-135,{reenter:tab("record")});
-  assert.equal(await page.locator(".section.active").getAttribute("id"),"record");
+  await dragOutside(".tabs",tab("plan"),tab("tools"),tab("tools"),-135,{reenter:tab("library")});
+  assert.equal(await page.locator(".section.active").getAttribute("id"),"library");
   await tab("plan").tap();
   await layout();
   await page.evaluate(()=>window.scrollTo(0,0));
@@ -389,8 +397,12 @@ async function run(browser){
 
 
   // The list must fit whole rows, including their outline and focus ring.
-  await page.locator("#exerciseLibraryCollapseBtn").evaluate(b=>b.click());
-  const library=page.locator("#exerciseLibraryList");
+  const planState=()=>page.evaluate(()=>({activePlanDay,checks:getPlanChecks(),items:getPlanDays()[activePlanDay].items}));
+  const beforeLibrary=await planState();
+  await tab("library").tap();
+  const library=page.locator("#library.active #exerciseLibraryList");
+  const count=await page.evaluate(()=>getExerciseLibrary().length);
+  assert.ok(count>=100);
   const checkRows=async expected=>{
     const result=await library.evaluate(list=>{
       const bounds=list.getBoundingClientRect();
@@ -403,14 +415,22 @@ async function run(browser){
         text:items.every(b=>b.scrollWidth<=b.clientWidth+1 && b.scrollHeight<=b.clientHeight+1)
       };
     });
-    assert.deepEqual(result,{count:110,visible:expected,edges:true,text:true});
+    assert.deepEqual(result,{count,visible:expected,edges:true,text:true});
   };
   for(const width of [320,390,430,600,1100]){
     await page.setViewportSize({width,height:844});
+    assert.ok(await page.evaluate(()=>{
+      const centered=(button,selector)=>{
+        const a=button.getBoundingClientRect(),b=button.querySelector(selector).getBoundingClientRect();
+        return Math.abs(a.x+a.width/2-b.x-b.width/2)<.6 && Math.abs(a.y+a.height/2-b.y-b.height/2)<.6;
+      };
+      return centered(document.querySelector("#reloadExerciseLibraryBtn"),"svg") &&
+        [...document.querySelectorAll(".tabs .tab")].every(t=>centered(t,".tab-content")&&t.scrollWidth<=t.clientWidth+1);
+    }),"centered library controls at "+width);
     await library.evaluate(list=>list.scrollTop=0);
-    await checkRows(width<600?4:5);
+    await checkRows(width<600?6:7);
     await library.evaluate(list=>list.scrollTop=list.scrollHeight);
-    await checkRows(width<600?4:5);
+    await checkRows(width<600?6:7);
   }
   await page.setViewportSize({width:390,height:844});
   await library.evaluate(list=>{list.closest(".card").scrollIntoView({block:"start",behavior:"instant"});list.scrollTop=0;});
@@ -427,13 +447,14 @@ async function run(browser){
   assert.equal(await library.evaluate(list=>list.scrollTop),savedTop);
   await page.locator("#exerciseLibrarySearch").fill("俯卧撑");
   const matches=await library.locator("button").count();
-  assert.ok(matches>0 && matches<110);
+  assert.ok(matches>0 && matches<count);
   await page.locator("#exerciseLibrarySearch").fill("");
   await page.locator("#te-library-muscle").selectOption("chest");
-  assert.ok(await library.locator("button").count()<110);
+  assert.ok(await library.locator("button").count()<count);
   await page.locator("#te-library-muscle").selectOption("");
-  assert.equal(await library.locator("button").count(),110);
-  await page.locator("#exerciseLibraryCollapseBtn").evaluate(b=>b.click());
+  assert.equal(await library.locator("button").count(),count);
+  await tab("plan").tap();
+  assert.deepEqual(await planState(),beforeLibrary);
   await page.evaluate(()=>window.scrollTo(0,0));
 
   for(const width of [320,360,390,430,599,600,768,1100]){
@@ -469,6 +490,7 @@ async function run(browser){
   await layout();
   assert.equal(await page.locator(".tab-indicator").evaluate(el=>getComputedStyle(el).transitionDuration),"0s");
   await page.locator("[data-calendar-date]").first().click();
+  await closeDay();
   assert.equal(await page.locator(".calendar-cell.selected").getAttribute("aria-pressed"),"true");
   await page.locator('[data-te="history-mode"][data-value="stats"]').click();
   assert.ok(await page.locator("#te-statistics").isVisible());
@@ -487,7 +509,7 @@ async function run(browser){
   assert.equal(await stats.locator("[data-muscle],.te-trace b").count(),0);
   await page.locator("#te-range").selectOption("week");
   assert.equal(await statsButtons.count(),statsKeys.length);
-  for(const name of ["plan","record","history","tools"]){
+  for(const name of ["plan","library","history","tools"]){
     await tab(name).click();
     const missed = await page.evaluate(() => Array.from(document.querySelectorAll("button:not(.tab,.day-tab)"))
       .filter(b => b.getClientRects().length && (parseFloat(getComputedStyle(b).borderRadius)<8 ||

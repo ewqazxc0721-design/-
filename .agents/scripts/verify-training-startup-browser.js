@@ -42,7 +42,7 @@ async function verifyLayout(browser){
       console.log({width,drift,shift});
       assert.ok(drift<=1 && shift<0.01, JSON.stringify({width,before,after,shift}));
       if(width===390){
-        for(const tab of ["record","history","tools","plan"]){
+        for(const tab of ["library","history","tools","plan"]){
           await page.locator('[data-tab="'+tab+'"]').tap();
           for(const y of [0,6,46,0]){
             await page.evaluate(y=>window.scrollTo(0,y),y);
@@ -50,8 +50,9 @@ async function verifyLayout(browser){
               const panel=document.querySelector(".section.active");
               const first=[...panel.children].find(el=>el.offsetHeight);
               const edge=getComputedStyle(document.querySelector(".wrap"),"::after");
-              return panel.id===tab && scrollY===y &&
-                Math.abs(first.getBoundingClientRect().top-(24-y))<0.5 &&
+              const target=Math.min(y,Math.max(0,document.documentElement.scrollHeight-innerHeight));
+              return panel.id===tab && Math.abs(scrollY-target)<1 &&
+                Math.abs(first.getBoundingClientRect().top-(24-scrollY))<0.5 &&
                 edge.content==="none" && edge.backdropFilter==="none" &&
                 getComputedStyle(first).backdropFilter==="none";
             },{tab,y},{timeout:3000});
@@ -114,8 +115,10 @@ async function verifyPreview(browser){
       return getDailyLogs()[date].exerciseEntries.flatMap(entry => TrainingCore.activeSets(entry)).length;
     }), 2);
     assert.ok(!paths.some(path => path.includes("media-manifest.json") || path.includes("/gifs/")));
-    await page.locator("#exerciseLibraryCollapseBtn").click();
-    assert.match(await page.locator("#exerciseLibraryStatus").textContent(), /已加载 110 个动作/);
+    await page.locator('[data-tab="library"]').click();
+    const count=await page.evaluate(()=>getExerciseLibrary().length);
+    assert.ok(count>=100);
+    assert.equal(await page.locator("#library.active .exercise-library-entry").count(),count);
     await page.locator('[data-exercise-key="opengym-3211"]').click();
     await page.waitForFunction(() => document.querySelector(".exercise-media-animation")?.naturalWidth > 0);
     assert.equal(paths.filter(path => path.includes("media-manifest.json")).length, 1);
@@ -163,8 +166,12 @@ async function verifyOffline(browser){
     for(const entry of ["","index.html","index-liquid-glass-functional.html"]){
       await page.goto(base + entry);
       await page.waitForSelector("body:not([data-training-starting])");
-      assert.equal(await page.evaluate(() => getExerciseLibrary().length), 110);
+      const count=await page.evaluate(() => getExerciseLibrary().length);
+      assert.ok(count>=100);
       assert.ok(await page.locator(".day-panel.active .day-row").count());
+      await page.locator('[data-tab="library"]').click();
+      assert.equal(await page.locator("#library.active .exercise-library-entry").count(),count);
+      assert.equal(await page.locator('#plan #exerciseLibraryBody').count(),0);
       await page.locator('[data-tab="tools"]').click();
       assert.ok(await page.locator("#tools.active").isVisible());
       await page.locator('[data-tab="plan"]').click();

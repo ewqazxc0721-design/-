@@ -17,10 +17,13 @@ return await (async()=>{
    switchTab('history',false);click('#historyNav [data-value="logs"]');
    calendarCursor=parseDateKey(date);renderCalendar();click('[data-calendar-date="'+date+'"]');
    check('daily log groups '+n,document.querySelector('#calendarDetail .mini-grid').textContent.includes('正式组：'+n+'组')&&document.querySelector('.calendar-progress-list').textContent.includes('实际 '+n+'组'));
+   check('day dialog is open',document.getElementById('calendarDayModal').open);
+   click('#closeCalendarDayBtn');
    click('#historyNav [data-value="stats"]');
    check('history statistics and muscles '+n,Number(document.querySelectorAll('#te-statistics .te-metric strong')[1].textContent)===n&&chest('#te-statistics')===expected);
-   check('no deleted entries in the list '+n,document.querySelectorAll('#te-saved-entries [data-te="edit-entry"]').length===(n?1:0));
+   check('old set cards removed',!document.querySelector('#te-saved-entries,#te-session-card'));
    click('[data-te="day"][data-date="'+date+'"]');
+   check('no deleted entries in day details '+n,document.querySelectorAll('.te-sheet-body [data-te="edit-entry"]').length===(n?1:0));
    check('date details '+n,n?document.querySelector('.te-sheet-body .te-record-row b')?.textContent.replace(/\s/g,'')==='12次':!document.querySelector('.te-sheet-body [data-te="edit-entry"],.te-record-row'));
    click('#te-overlay [data-te="close"]');switchTab('plan',false);
  };
@@ -57,7 +60,7 @@ return await (async()=>{
  click('[data-te="save-quick-groups"]');check('saving unchanged counts is idempotent',stats().groups===11);
  const logs=getDailyLogs();check('all quick records use the selected plan calendar date',Object.keys(logs).every(d=>d===date));
  check('no shared header or manual calendar button',!document.querySelector('.hero,[data-record-daily-log]'));
- check('plan card order',Array.from(document.querySelectorAll('#plan > .card'),c=>c.querySelector('h2').textContent).join('|')==='训练计划|肌肉分布|本周训练顺序|训练计划管理|训练动作库|本周打卡管理');
+ check('plan card order',Array.from(document.querySelectorAll('#plan > .card'),c=>c.querySelector('h2').textContent).join('|')==='训练计划|肌肉分布|本周训练顺序|训练计划管理|本周打卡管理');
  const other=recordWeekDates()[1];setActivePlanDay(1);
  click('[data-item="d1_i0"]');document.querySelector('[data-quick-count]').value='1';click('[data-te="save-quick-groups"]');
  const partial=getDailyLogs()[other];

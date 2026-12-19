@@ -11,9 +11,9 @@
   const notify=message=>{if($('te-status'))$('te-status').textContent=message;else alert(message);};
   function backup(){C.persistBackup(localStorage,Object.keys(localStorage));}
   function download(name,data){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-  function refresh(){renderPlanMap();renderStats();renderSessionCard();renderSavedEntries();}
+  function refresh(){renderPlanMap();renderStats();}
   let historyDock,planMapDock;
-  function refreshHistory(){historyDock?.sync();renderStats();renderSavedEntries();}
+  function refreshHistory(){historyDock?.sync();renderStats();}
   function selectViewTab(button,dock){
     for(const tab of button.closest('.view-switch').querySelectorAll('.view-tab')){
       const active=tab===button;
@@ -191,7 +191,7 @@
     range.closest('.te-period').classList.toggle('custom',range.value==='custom');
     const period=C.range(range.value,new Date(),$('te-from').value,$('te-to').value);
     const data=C.stats(getDailyLogs(),lib(),period);
-    $('te-stat-results').innerHTML=`${period.from&&period.to&&period.from>period.to?'<div class="te-warning">起始日期不能晚于截止日期。</div>':''}<div class="te-note">${esc(period.from||'请选择起始日期')} — ${esc(period.to||'请选择截止日期')}</div><div class="te-metrics">${[[data.trainingDays,'力量训练天'],[data.groups,'正式组'],[data.reps,'实际总次数'],[data.seconds,'计时动作秒数']].map(([n,t])=>`<div class="te-metric"><strong>${n}</strong><span>${t}</span></div>`).join('')}</div><div class="te-note">逐组明细 ${data.detail} 条 · 旧记录 ${data.legacy} 条 · 恢复活动 ${data.recoveryDays} 天。勾选完成会按固定数量打卡。区间目标需填实际值，历史缺失值不会自动补记。${data.unknown?` ${data.unknown} 条记录待分类。`:''}</div>${data.conflicts?`<div class="te-warning">有 ${data.conflicts} 组存在同步冲突，已暂时排除统计。请在下方已保存记录中选择保留的版本。</div>`:''}<h3 style="margin-top:22px">训练日历</h3>${calendarHTML(data,period)}<div class="te-note">绿色：力量训练；蓝色边框：恢复活动；灰色：无记录。</div><h3 style="margin-top:24px">肌肉分布</h3>${mapHTML(root,data)}<h3 style="margin-top:24px">动作进步</h3>${trendHTML(data)}<div class="te-note">仅统计已保存记录。</div>${localStorage.getItem('gain-training-v3-backup')?'<button class="btn-outline full" style="margin-top:12px" data-te="export-before">导出首次升级前备份</button>':''}`;
+    $('te-stat-results').innerHTML=`${period.from&&period.to&&period.from>period.to?'<div class="te-warning">起始日期不能晚于截止日期。</div>':''}<div class="te-note">${esc(period.from||'请选择起始日期')} — ${esc(period.to||'请选择截止日期')}</div><div class="te-metrics">${[[data.trainingDays,'力量训练天'],[data.groups,'正式组'],[data.reps,'实际总次数'],[data.seconds,'计时动作秒数']].map(([n,t])=>`<div class="te-metric"><strong>${n}</strong><span>${t}</span></div>`).join('')}</div><div class="te-note">逐组明细 ${data.detail} 条 · 旧记录 ${data.legacy} 条 · 恢复活动 ${data.recoveryDays} 天。勾选完成会按固定数量打卡。区间目标需填实际值，历史缺失值不会自动补记。${data.unknown?` ${data.unknown} 条记录待分类。`:''}</div>${data.conflicts?`<div class="te-warning">有 ${data.conflicts} 组存在同步冲突，已暂时排除统计。请点开对应日期，在动作编辑中选择保留的版本。</div>`:''}<h3 style="margin-top:22px">训练日历</h3>${calendarHTML(data,period)}<div class="te-note">绿色：力量训练；蓝色边框：恢复活动；灰色：无记录。</div><h3 style="margin-top:24px">肌肉分布</h3>${mapHTML(root,data)}<h3 style="margin-top:24px">动作进步</h3>${trendHTML(data)}<div class="te-note">仅统计已保存记录。</div>${localStorage.getItem('gain-training-v3-backup')?'<button class="btn-outline full" style="margin-top:12px" data-te="export-before">导出首次升级前备份</button>':''}`;
   }
   function calendarHTML(data,period){
     if(!period.from||!period.to||period.from>period.to)return '<div class="te-empty">请选择有效日期范围。</div>';
@@ -522,23 +522,9 @@
   function showPending(entries,date){
     openSheet('<h2>训练已保存，计划待核对</h2>',`<p class="te-note">实际组数和次数已进入训练统计。以下动作与当天计划剂量不同；周计划模板不会自动变化。</p>${entries.map(e=>`<div class="te-warning"><b>${esc(e.displayNameSnapshot)}</b><p>保留实际记录，计划暂不增加完成量。也可以明确确认：以这些实际组的剂量修订当天计划。</p><button class="btn-outline" data-te="accept-dose" data-id="${e.id}" data-date="${date}">按本次实际修订当天计划剂量</button></div>`).join('')}<div id="te-status" class="te-status" role="status"></div>`,`<button class="btn" data-te="close">保留实际记录，暂不修订计划</button>`);
   }
-  function renderSessionCard(){
-    const root=$('te-session-card');if(!root)return;const s=getTrainingSession();
-    root.innerHTML=`<div class="te-head"><h2>${s?'继续本次训练':'逐组记录'}</h2><button class="btn-outline" data-te="add-exercise">添加动作</button></div>${s?`<p class="te-note">${esc(s.date||'')} · ${esc(s.dayName||'训练')} · 会话草稿</p><div class="te-session-items">${C.list(s.setEntries).map(e=>`<button class="btn-outline" data-te="draft-entry" data-id="${e.id}">${esc(e.displayNameSnapshot)} · ${C.projection(e).groups}组</button>`).join('')}</div><div class="te-toolbar"><button class="btn" data-te="finish">结束并保存</button><button class="btn-outline" data-te="discard">放弃会话草稿</button><button class="btn-outline" data-te="export-data">导出备份</button></div>`:''}`;
-  }
   // Tombstones must remain in storage for sync. Only show actionable rows in history.
   function visibleEntries(log){
     return C.list(log?.exerciseEntries).filter(e=>C.list(e.sets).some(s=>!s.deletedAt||s.conflictVersions));
-  }
-  function renderSavedEntries(){
-    const root=$('te-saved-entries');if(!root)return;
-    const logs=getDailyLogs(),dates=Object.keys(logs).sort().reverse();
-    const html=dates.map(date=>{
-      const entries=visibleEntries(logs[date]);if(!entries.length)return '';
-      const buttons=entries.map(e=>`<button class="btn-outline" data-te="edit-entry" data-date="${date}" data-id="${esc(e.id)}">${esc(e.displayNameSnapshot)} · ${C.projection(e).groups}正式组${e.reconciliationState==='needs_confirmation'?' · 计划待核对':''}${e.sets.some(s=>s.conflictVersions)?' · 同步冲突':''}</button>`).join('');
-      return `<details><summary>${date} · ${entries.length}个动作</summary>${buttons}</details>`;
-    }).join('');
-    root.innerHTML='<h2>已保存的逐组记录</h2>'+(html||'<div class="te-note">暂无逐组记录。</div>');
   }
   function showDay(date){
     const log=getDailyLogs()[date],data=C.stats({[date]:log||{}},lib(),{from:date,to:date});
@@ -556,8 +542,11 @@
       }
     }
     const detail=rows.map(r=>`<div class="te-record-row"><span>${esc(r.label)}</span><b>${esc(r.value||r.groups+'组')}</b></div>`).join('');
-    const edit=visibleEntries(log).map(e=>`<button class="btn-outline full" data-te="edit-entry" data-date="${date}" data-id="${esc(e.id)}">编辑 ${esc(e.displayNameSnapshot)}</button>`).join('');
-    openSheet(`<h2>${date} 训练记录</h2>`,(detail||'<div class="te-empty">当天没有已保存训练记录。</div>')+edit,`<button class="btn-outline" data-te="close">关闭</button><button class="btn" data-te="day-add" data-date="${date}">补记动作</button>`);
+    const session=getTrainingSession();
+    const drafts=session?.date===date?C.list(session.setEntries):[];
+    const resume=drafts.length?`<h3>未保存的训练</h3>${drafts.map(e=>`<button type="button" class="btn-outline full" data-te="draft-entry" data-id="${esc(e.id)}">继续 ${esc(e.displayNameSnapshot)}</button>`).join('')}<button class="btn-outline full" data-te="discard">放弃本次草稿</button>`:'';
+    const edit=visibleEntries(log).map(e=>`<button class="btn-outline full" data-te="edit-entry" data-date="${date}" data-id="${esc(e.id)}">编辑 ${esc(e.displayNameSnapshot)}${e.sets.some(s=>s.conflictVersions)?' · 同步冲突':e.reconciliationState==='needs_confirmation'?' · 计划待核对':''}</button>`).join('');
+    openSheet(`<h2>${date} 训练记录</h2>`,(detail||'<div class="te-empty">当天没有已保存训练记录。</div>')+edit+resume,`<button class="btn-outline" data-te="close">关闭</button><button class="btn" data-te="day-add" data-date="${date}">补记动作</button>`);
   }
   function openSheet(head,body,foot){
     const overlay=$('te-overlay');if(!overlay)return;
@@ -590,19 +579,18 @@
     if(!entries.length)return null;
     const totals=entries.reduce((x,e)=>{const p=C.projection(e);x.groups+=p.groups;x.reps+=p.reps;return x;},{groups:0,reps:0});
     const v=intent.currentValue||{},same=(v.sets&&Number(v.sets)===totals.groups)||(!v.sets&&v.reps&&Number(v.reps)===totals.reps)||(!v.sets&&!v.reps&&intent.completedExplicit);
-    const prompt=`${date} 的${a.displayName}已有 ${totals.groups} 组。这是在补充已有记录，还是另外新做的训练？修改旧组请打开“历史 → 已保存的逐组记录”；新增训练请明确说“额外”并给出数量。`;
+    const prompt=`${date} 的${a.displayName}已有 ${totals.groups} 组。这是在补充已有记录，还是另外新做的训练？修改旧组请打开“记录 → 训练统计 → 对应日期”；新增训练请明确说“额外”并给出数量。`;
     pushTrainingCaptureCard({kind:'warn',title:'已有逐组记录，未重复累计',message:prompt,canUndo:false,canModify:false});
     return {status:same?'duplicate':'pending_confirmation',reason:'existing_set_details',prompt,entryIds:entries.map(e=>e.id)};
   }
   function mount(){
     const plan=$('planContainer')?.closest('.card');if(!plan)return;
     planMapDock=createLiquidDock($('planMapNav'),'.view-tab',selectPlanMapView,{allowVerticalScroll:true});
-    const record=document.createElement('div');record.id='te-session-card';record.className='card te';$('record').prepend(record);
     historyDock=createLiquidDock($('historyNav'),'.view-tab',selectHistoryView,{allowVerticalScroll:true});
     const toolbar=document.createElement('div');toolbar.className='te te-toolbar';toolbar.innerHTML=`<label>肌群 <select id="te-library-muscle"><option value="">全部</option>${Object.entries(C.REGIONS).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></label><label>器材 <select id="te-library-equipment"><option value="">全部</option>${Object.entries(equipmentNames).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></label><label>类型 <select id="te-library-type"><option value="">全部</option><option value="reps">次数</option><option value="time">计时</option><option value="recovery">恢复活动</option></select></label>`;$('exerciseLibrarySearch').parentElement.after(toolbar);
     const overlay=document.createElement('div');overlay.id='te-overlay';overlay.className='te te-overlay';overlay.hidden=true;overlay.innerHTML='<div class="te-sheet" role="dialog" aria-modal="true" aria-label="训练记录"><div class="te-sheet-head"></div><div class="te-sheet-body"></div><div class="te-sheet-foot"></div></div>';document.body.append(overlay);
   }
-  window.TrainingEnhancements={finishWithSets,checkBatch,refresh,refreshPlan:renderPlanMap,refreshHistory,refreshSession:renderSessionCard,filterLibrary,showGuide,guardIntent,openEditor,openPlan,openDetailedPlan,togglePlanCheck:toggleQuickPlanCheck,completeDay:completeQuickDay};
+  window.TrainingEnhancements={finishWithSets,checkBatch,refresh,refreshPlan:renderPlanMap,refreshHistory,filterLibrary,showGuide,guardIntent,openEditor,openPlan,openDetailedPlan,togglePlanCheck:toggleQuickPlanCheck,completeDay:completeQuickDay};
   document.addEventListener('input',event=>{
     try{if(event.target.matches('#te-overlay [data-field]'))updateRow(event.target);if(event.target.id==='te-picker-search')$('te-picker-action').innerHTML=pickerOptions(event.target.value);}catch(e){notify('草稿保存失败：'+e.message);}
   });
@@ -637,7 +625,6 @@
         const plan=editor?.plan,action=plan?.actions.find(a=>a.exerciseKey===b.dataset.key);
         if(action){storeEditorDraft();openBoundPlanAction(action,plan);}
       }
-      if(cmd==='add-exercise')openPicker(getTrainingSession()?.date||C.dayKey(new Date()));
       if(cmd==='day-add')openPicker(b.dataset.date);
       if(cmd==='picker-add'){
         const date=$('te-picker-date').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw new Error('请选择有效日期');

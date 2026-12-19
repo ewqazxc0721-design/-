@@ -5,7 +5,7 @@
 <meta name="referrer" content="no-referrer">
 <title>苹果健康同步指南 · 训练记录</title>
 <link rel="stylesheet" href="./training-plan.css?v=3">
-<link rel="stylesheet" href="./training-app.css?v=14">
+<link rel="stylesheet" href="./training-app.css?v=15">
 <style>
 .guide-copy{font-size:14px;line-height:1.6;overflow-wrap:anywhere}
 .guide-copy ol{padding-left:21px;margin-bottom:0}
@@ -41,8 +41,8 @@
 <li>打开刚下载的 .shortcut 文件。点「设置快捷指令」，粘贴 64 位上传令牌，再添加。若系统跳过提问，编辑第一项「文本」，把内容全部替换为令牌。</li>
 <li>升级时请先复制旧指令第一项的内容，再导入新版并选择替换。若保留了两份，记得将自动化改为运行新版。</li>
 <li>解锁后手动运行一次。按需允许读取各项健康数据、访问快捷指令文件夹以及连接 <code>bzzbdchqrvwdaenydoqm.supabase.co</code>。确认请求来自这条指令后，如有「始终允许」选项，可选择它来避免重复询问。令牌只用于上传。</li>
-<li>在训练网站「工具 → 苹果健康」点「刷新数据」，到「历史 → 训练日志」点今天，核对红点、步数和睡眠。首次运行不会自动补录以前的训练。</li>
-<li>允许快捷指令读取「体重」。新版读取近 30 天最近一次称重，按称重日期存入「历史」。在「记录」页可查看最近体重和日期。苹果健康没有标明是否空腹，因此此处不计入手填的空腹体重均值。</li>
+<li>在训练网站「工具 → 苹果健康」点「刷新数据」，到「记录 → 训练日志」点今天，核对红点、步数和睡眠。首次运行不会自动补录以前的训练。</li>
+<li>允许快捷指令读取「体重」。新版读取近 30 天最近一次称重，按称重日期显示在训练日历中。在「记录 → 本周反馈填写 → 填写」中可查看最近体重和日期。苹果健康没有标明是否空腹，因此此处不计入手填的空腹体重均值。</li>
 </ol>
 </article>
 <article class="card guide-copy">
@@ -82,7 +82,7 @@
 <li>添加「URL」，从网站复制 URL 粘贴。添加「获取 URL 内容」，展开选项，将方法改为 <code>POST</code>。</li>
 <li>在「头部」或「标头」里加两项，名称分别是 <code>apikey</code> 和 <code>x-health-token</code>，值分别粘贴网站上对应按钮复制的内容。无需填写 Authorization。</li>
 <li>请求体选 <b>JSON</b>，添加「数字」字段，键名为 <code>steps</code>。点值的位置，选择第 3 步的「总和」变量。只发数字，不带“步”或千位逗号。</li>
-<li>最后添加「快速查看」查看请求结果。解锁手机后运行一次，允许读取所选健康数据并允许连接项目域名。看到 <code>"ok":true</code> 后去网站「工具 → 苹果健康 → 刷新数据」，再看「历史 → 训练日志」对应日期。成功后移除所有「快速查看」，避免自动化等待操作。</li>
+<li>最后添加「快速查看」查看请求结果。解锁手机后运行一次，允许读取所选健康数据并允许连接项目域名。看到 <code>"ok":true</code> 后去网站「工具 → 苹果健康 → 刷新数据」，再看「记录 → 训练日志」对应日期。成功后移除所有「快速查看」，避免自动化等待操作。</li>
 </ol>
 </div>
 </article>
@@ -127,11 +127,11 @@
 </article>
 <article class="card" id="privacy">
 <div class="collapsible-card-head">
-  <h2>历史、AI 教练和隐私</h2>
+  <h2>训练记录、AI 教练和隐私</h2>
   <button type="button" class="btn-outline collapsible-toggle-btn" id="privacyBtn" aria-expanded="false" aria-controls="privacyBody">展开</button>
 </div>
 <div class="collapsible-card-body guide-copy collapsed" id="privacyBody">
-<p>历史日历的红点表示当天有健康数据。即使没有训练日志也能查看。健康数据独立保存，不自动完成计划，不覆盖手填值。训练备份和删除训练日志均不影响这些数据。</p>
+<p>训练日历的红点表示当天有健康数据。即使没有训练日志也能查看。健康数据独立保存，不自动完成计划，不覆盖手填值。训练备份和删除训练日志均不影响这些数据。</p>
 <p>要让教练分析，请在「工具 → 苹果健康」启用 AI 授权，再问“结合我最近一周的睡眠和训练，今天的计划怎么调整？”授权只对本机当前账号生效。已有聊天内容可能随上下文继续发送。</p>
 <p>撤销令牌会停止该令牌上传。重新生成后，请把新配置粘贴到快捷指令第一项「文本」。令牌仅在生成后临时可复制，保存后请点「已保存，隐藏令牌」。</p>
 </div>

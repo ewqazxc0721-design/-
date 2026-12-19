@@ -310,13 +310,14 @@ test("AI settings have one capture switch and keep record diagnostics under adva
   assert.match(html, /recordProtocolDebugPanel[\s\S]*rawModelOutput/);
 });
 
-test("weekly record page exposes the AI weekly summary draft and refresh control", () => {
+test("one record tab opens feedback, day and saved week dialogs without retired cards", () => {
   const html = readPageWithAssets();
-
-  assert.match(html, /id="aiWeeklySummaryDraftCard"/);
-  assert.match(html, /id="aiWeeklySummaryDraftContent"/);
-  assert.match(html, /id="refreshAiWeeklyDraftBtn"/);
-  assert.match(html, /基于训练日历/);
+  assert.deepEqual(Array.from(html.matchAll(/class="tab(?: active)?" data-tab="([^"]+)"/g),m=>m[1]),["plan","library","history","tools"]);
+  assert.doesNotMatch(html,/id="(?:record|aiWeeklySummaryDraftCard|aiWeeklySummaryDraftContent|refreshAiWeeklyDraftBtn|aiNaturalLogInput|aiParseLogBtn|te-session-card|te-saved-entries)"/);
+  assert.match(html,/id="calendarGrid"[\s\S]*id="openWeeklyFeedbackBtn"[\s\S]*id="weeklyHistoryCollapseBtn"[\s\S]*id="weeklyHistoryBody"/);
+  for(const id of ["weeklyFeedbackModal","calendarDayModal","historyRecordModal"]){
+    assert.ok(html.includes('<dialog id="'+id+'" class="record-dialog"'));
+  }
 });
 
 test("offline page fallback never supplies HTML for Apple Health downloads", async () => {

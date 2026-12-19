@@ -341,19 +341,19 @@
       "id": "weekly-record-history-and-summary",
       "name": "Weekly record history and AI weekly summary",
       "status": "covered",
-      "changeRisk": "Weekly saves should preserve derived summaries and exported daily facts.",
+      "changeRisk": "Weekly saves retain form values and plan snapshots. Coach data remains available outside the feedback form.",
       "coverage": [
         {
           "testFile": ".agents/tests/training-capture.test.js",
           "tests": [
-            "saving the weekly record carries the AI weekly summary draft into history",
+            "saving a weekly record keeps its plan snapshot without adding the retired draft",
             "daily and weekly summaries are derived from daily facts and exported with the app snapshot"
           ]
         },
         {
           "testFile": ".agents/tests/ui-regression.test.js",
           "tests": [
-            "weekly record page exposes the AI weekly summary draft and refresh control"
+            "one record tab opens feedback, day and saved week dialogs without retired cards"
           ]
         }
       ]

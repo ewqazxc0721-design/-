@@ -196,7 +196,7 @@
   el("healthApi").onclick=()=>copyText(SUPABASE_PUBLISHABLE_KEY);
   el("healthToken").onclick=()=>{if(token)copyText(token,"上传令牌已复制，请仅粘贴到快捷指令的 x-health-token 请求头。")};
   el("healthHide").onclick=()=>{token="";status(!!owner)};
-  const watch=()=>document.visibilityState==="visible"&&(el("history").classList.contains("active")||el("record").classList.contains("active")||
+  const watch=()=>document.visibilityState==="visible"&&(el("history").classList.contains("active")||
     (el("tools").classList.contains("active")&&!el("healthBody").classList.contains("collapsed")));
   document.addEventListener("visibilitychange",()=>{if(watch())refresh(true)});
   window.addEventListener("pagehide",()=>{token="";status(!!owner)});

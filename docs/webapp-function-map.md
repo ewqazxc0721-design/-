@@ -227,7 +227,7 @@ Weekly forms, history export, and AI weekly summaries are persisted and derived 
 
 Regression risks:
 
-- Weekly summary draft is lost when saving history.
+- The feedback form, day log or saved week details become inaccessible from the record tab.
 - Daily and weekly summaries read legacy-only facts.
 - Form backup/persistence changes corrupt history.
 

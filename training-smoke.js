@@ -10,7 +10,7 @@
         const planSection = $("plan");
         const historySection = $("history");
         const toolsSection = $("tools");
-        const recordSection = $("record");
+        const librarySection = $("library");
 
         return {
           activeTab: activeTab ? activeTab.dataset.tab || "" : "",
@@ -21,9 +21,9 @@
               dayTabCount: document.querySelectorAll("#dayTabs .day-tab").length,
               planTextLength: $("planContainer") ? $("planContainer").textContent.trim().length : 0
             },
-            record: {
-              active: !!(recordSection && recordSection.classList.contains("active")),
-              hasSummaryPreview: !!$("summaryPreview")
+            library: {
+              active: !!(librarySection && librarySection.classList.contains("active")),
+              hasLibrary: !!$("exerciseLibraryList")
             },
             history: {
               active: !!(historySection && historySection.classList.contains("active")),

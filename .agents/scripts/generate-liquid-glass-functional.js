@@ -31,7 +31,7 @@ const LIQUID_GLASS_FUNCTIONAL_PATCH = `  <style id="liquidGlassFunctionalUiPatch
       grid-template-columns:minmax(0,1fr);
       gap:14px;
     }
-    html[data-liquid-glass-functional-ui] #record.section.active{
+    html[data-liquid-glass-functional-ui] #library.section.active{
       display:grid;
       grid-template-columns:1fr;
       gap:14px;

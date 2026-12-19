@@ -54,7 +54,7 @@ test("liquid glass functional UI copy preserves the production feature surface",
   assert.doesNotMatch(liquid, /\.tabs\s*\{[\s\S]*?position:fixed !important/);
   assert.doesNotMatch(liquid, /\.tab\s*\{[\s\S]*?min-height:48px !important/);
   assert.match(liquid, /#plan\.section\.active[\s\S]*grid-template-columns/);
-  assert.match(liquid, /#record\.section\.active\s*\{[\s\S]*grid-template-columns:1fr/);
-  assert.doesNotMatch(liquid, /#record\.section\.active > \.card:first-child\s*\{[\s\S]*display:grid/);
+  assert.match(liquid, /#library\.section\.active\s*\{[\s\S]*grid-template-columns:1fr/);
+  assert.doesNotMatch(liquid, /#library\.section\.active > \.card:first-child\s*\{[\s\S]*display:grid/);
   assert.match(liquid, /#tools\.section\.active\s*\{[\s\S]*grid-template-columns:1fr/);
 });

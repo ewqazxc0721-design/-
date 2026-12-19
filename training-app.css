@@ -139,6 +139,21 @@ button:where(:not(.tab,.day-tab,.view-tab)),a:where(.btn,.btn-outline){outline:1
       align-items:center;
       margin-top:12px;
     }
+#exerciseLibrarySearch{
+      min-width:0;
+      height:44px;
+      border-radius:22px;
+      padding:0 16px;
+      font-family:inherit;
+    }
+#exerciseLibrarySearch:focus-visible{outline:2px solid #1678de;outline-offset:1px;}
+#reloadExerciseLibraryBtn{
+      display:grid;
+      place-items:center;
+      width:44px;
+      height:44px;
+      padding:0;
+    }
 #exerciseLibraryBody .te-toolbar{
       display:grid;
       grid-template-columns:repeat(3,minmax(0,1fr));
@@ -147,6 +162,7 @@ button:where(:not(.tab,.day-tab,.view-tab)),a:where(.btn,.btn-outline){outline:1
     }
 #exerciseLibraryBody .te-toolbar label{
       display:grid;
+      grid-template-columns:minmax(0,1fr);
       gap:5px;
       font-size:13px;
     }
@@ -178,6 +194,15 @@ button:where(:not(.tab,.day-tab,.view-tab)),a:where(.btn,.btn-outline){outline:1
     }
 @media (min-width:600px){
 .exercise-library-list{--row-size:62px;--row-count:5;}
+}
+@media (min-height:760px){
+.exercise-library-list{--row-count:5;}
+}
+@media (min-height:830px){
+.exercise-library-list{--row-count:6;}
+}
+@media (min-height:830px) and (min-width:600px){
+.exercise-library-list{--row-count:7;}
 }
 @media (max-height:649px){
 .exercise-library-list{--row-count:3;}
@@ -1236,7 +1261,6 @@ select{
       background-clip:padding-box;
     }
 #aiCoachPanelModal > .ai-coach-panel-card,
-    #historyRecordModal > div,
     #planGuideModal > div,
     #timerDoneModal > div{
       border-radius:var(--lg-modal-radius) !important;
@@ -1246,8 +1270,7 @@ select{
 #aiCoachPanelModal > .ai-coach-panel-card{
       overflow:hidden !important;
     }
-#historyRecordModal > div,
-    #planGuideModal > div{
+#planGuideModal > div{
       overflow:auto;
       -webkit-overflow-scrolling:touch;
     }
@@ -1295,8 +1318,7 @@ select{
     }
 @media (max-width:480px){
 #aiCoachPanelModal > .ai-coach-panel-card,
-      #historyRecordModal > div,
-      #planGuideModal > div,
+        #planGuideModal > div,
       #timerDoneModal > div{
         border-radius:var(--lg-modal-mobile-radius) !important;
         padding:var(--lg-modal-mobile-padding) !important;
@@ -1514,7 +1536,8 @@ input,
       }
 }
 #aiCoachPanelModal{padding:clamp(8px,3vw,20px)!important;overscroll-behavior:contain}
-#aiCoachPanelModal .ai-coach-panel-card{
+#aiCoachPanelModal .ai-coach-panel-card,
+.record-dialog{
   --muted:#5e697e;--night:#263244;--pale:#edf1f5;
   flex-direction:column;isolation:isolate;color:#172137;gap:12px;
   height:min(780px,88dvh);max-height:calc(100dvh - 28px)!important;
@@ -1529,7 +1552,8 @@ input,
 .cp-head b{font-size:20px;letter-spacing:-.4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cp-head span,.cp-row span,.cp-box small,.cp-stack>small,#coachFocus small,.cp-empty{font-size:12px;color:var(--muted);line-height:1.6}
 .cp-head span{flex:none}
-#aiCoachPanelModal #closeAiCoachPanelBtn{margin:0!important;width:38px!important;height:38px;min-height:38px;display:grid;place-items:center;padding:0;background:#eef1f5;color:var(--night);flex:none}
+#aiCoachPanelModal #closeAiCoachPanelBtn,
+.record-dialog [data-record-close]{margin:0!important;width:38px!important;height:38px;min-height:38px;display:grid;place-items:center;padding:0;background:#eef1f5;color:var(--night);flex:none}
 #coachFocus{padding:0 5px;min-width:0}
 #coachFocus small{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;margin-top:7px}
 .cp-track{display:flex;background:#dfe5ec;overflow:hidden;height:5px;border-radius:10px;margin-top:7px}
@@ -1598,3 +1622,57 @@ input,
 }
 #aiCoachPanelModal #characterChatInput{overflow-y:auto!important;max-height:96px!important}
 
+
+/* Record dialogs use the coach header and glass surface with a single scroll area. */
+html:has(.record-dialog[open]),body:has(.record-dialog[open]){overflow:hidden;overscroll-behavior:none}
+.record-dialog{
+  width:min(520px,calc(100% - 24px));max-width:none;height:auto;
+  max-height:min(780px,calc(100vh - 32px))!important;
+  max-height:min(780px,calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 32px))!important;
+  overflow:hidden;margin:auto;border-radius:var(--lg-modal-radius,28px);
+  box-shadow:0 20px 50px #0f172a33;
+  backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);
+}
+.record-dialog[open]{display:flex;background:rgba(248,249,252,.99)!important}
+.record-dialog .cp-head:focus{outline:none}
+#calendarDetail .mini-grid .mini:last-child{grid-column:1/-1;background:none;padding:0 2px;box-shadow:none;border:0}
+#calendarDetail .help,#historyRecordModalContent .help{padding-left:0}
+#aiTrendBtn{font-size:14px;padding-inline:12px}
+#te-logs .calendar-cell{text-align:center;align-items:center;justify-content:center}
+#te-logs .calendar-day-tag{align-self:center}
+@media(max-width:480px){
+  #te-logs .calendar-cell{min-height:44px;padding:5px 2px;gap:2px}
+  #te-logs .calendar-grid{margin-top:4px}
+  #te-logs .calendar-toolbar{margin-top:8px}
+  #te-logs .calendar-toolbar :is(button,.badge){min-height:44px}
+  #te-logs .calendar-day-tag{padding-inline:2px}
+}
+.record-dialog::backdrop{background:rgba(15,23,42,.45)}
+.record-dialog [hidden]{display:none!important}
+.record-dialog [data-record-close] svg,#reloadExerciseLibraryBtn svg{display:block;pointer-events:none}
+.record-scroll{overflow:auto;min-height:0;min-width:0;padding:1px 3px 8px;overscroll-behavior:contain;scroll-padding:12px;scrollbar-width:thin;overflow-wrap:anywhere}
+.record-scroll>.label:first-child,.record-scroll>:first-child,.record-scroll h3{margin-top:0}
+.record-dialog .record-actions{margin:0;flex:none}
+.record-dialog :is(input,textarea){font-family:inherit;min-width:0}
+.record-dialog .grid7{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.record-dialog .grid7 input{text-align:center;padding-inline:3px;font-variant-numeric:tabular-nums}
+.record-dialog .grid2{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.record-dialog .grid2 input{padding-inline:10px}
+.record-dialog :is(.btns,.calendar-detail-actions){grid-template-columns:repeat(2,minmax(0,1fr))}
+.record-dialog .calendar-detail-actions button:has(+[hidden]){grid-column:1/-1}
+.record-dialog :is(.btn,.btn-outline,.btn-danger,.mini-btn),.record-shortcut button,.calendar-toolbar button{
+  display:flex;align-items:center;justify-content:center;text-align:center;min-width:0;padding-inline:10px;line-height:1.35
+}
+.record-shortcut .collapsible-card-head{gap:8px}
+.record-shortcut .collapsible-card-head h2{font-size:19px;line-height:1.35}
+.record-shortcut .collapsible-card-head button{min-width:66px;flex:none;padding:10px 15px}
+.record-shortcut #historyList{margin-top:12px;overflow-wrap:anywhere}
+.record-shortcut .history-top>div:first-child{min-width:0}
+.record-shortcut .history-top .badge{flex:none}
+.record-dialog .mini b{display:block;font-size:15px;font-weight:650;color:var(--text);margin-top:4px}
+.record-dialog .record-text{line-height:1.65;white-space:pre-wrap;color:var(--night)}
+.record-dialog .calendar-progress-badge{white-space:normal;min-width:0;overflow-wrap:anywhere}
+.record-dialog :is(input,textarea):focus-visible{outline:2px solid #1678de;outline-offset:0}
+@media(max-width:380px){
+  .record-dialog .record-actions button,.record-dialog .calendar-detail-actions button{font-size:14px;padding-inline:6px}
+}

@@ -27,7 +27,7 @@ async function run(){
   }
   try{
     await page.goto(base,{waitUntil:"domcontentloaded",timeout:50000});await ready();
-    await page.locator('.tabs [data-tab="record"]').tap();
+    await page.locator('.tabs [data-tab="history"]').tap();
     await page.locator('.tabs [data-tab="plan"]').tap();
     await open();
     const a=await center("chat"),z=await center("memory"),mid=await center("analytics");

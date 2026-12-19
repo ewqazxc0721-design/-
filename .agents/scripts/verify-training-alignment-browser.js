@@ -93,8 +93,13 @@ async function verify(browser,width){
     await click("#aiAutoTrainingCaptureBtn");
     assert.equal(await page.evaluate(()=>getAiSettings().autoTrainingCapture),false);
     await click("#aiSettingsCollapseBtn");
-    await openTab("record");
-    await click('[data-te="add-exercise"]');
+    const openDate=async()=>{
+      await openTab("history");
+      await click('#historyNav [data-value="stats"]');
+      await click('[data-te="day"][data-date="2026-12-14"]');
+    };
+    await openDate();
+    await click('[data-te="day-add"]');
     await page.locator("#te-picker-action").selectOption("pullup");
     await click('[data-te="picker-add"]');
     assert.equal(await page.locator(".te-block-actions").count(),0);
@@ -106,9 +111,8 @@ async function verify(browser,width){
     await page.waitForSelector("#te-overlay",{state:"hidden"});
     await inspectReps(7);
     await page.reload({waitUntil:"domcontentloaded"});await ready();
-    await openTab("history");
-    await click("#te-saved-entries details summary");
-    await click('#te-saved-entries [data-te="edit-entry"]');
+    await openDate();
+    await click('#te-overlay [data-te="edit-entry"]');
     await check(".te-set-head","strong","div");
     await enterReps(6);
     await click('[data-te="save-edit"]');

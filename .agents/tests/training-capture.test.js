@@ -639,7 +639,7 @@ test("active training session records extra completed work instead of only check
   assert.equal(log.aiCaptureRecords[0].currentValue.sets, 1);
 });
 
-test("saving the weekly record carries the AI weekly summary draft into history", () => {
+test("saving a weekly record keeps its plan snapshot without adding the retired draft", () => {
   const { api } = loadApp({ now: new Date(2026, 4, 12, 12, 0, 0) });
   api.startTrainingSession(3);
   api.handleCharacterTrainingCapture("我做完了4组侧平举，每组15次", {
@@ -649,8 +649,9 @@ test("saving the weekly record carries the AI weekly summary draft into history"
   api.saveWeek();
 
   const entry = api.getHistory()[0];
-  assert.match(entry.aiWeeklySummaryDraft.text, /侧平举/);
-  assert.match(api.entryToSummaryText(entry), /AI 周总结草稿/);
+  assert.ok(entry.planSummary);
+  assert.equal(entry.aiWeeklySummaryDraft,undefined);
+  assert.doesNotMatch(api.entryToSummaryText({...entry,aiWeeklySummaryDraft:{text:"legacy draft"}}), /AI 周总结草稿|legacy draft/);
 });
 
 test("high-risk persistence setters write once per domain and hydrate cleanly after reload", () => {

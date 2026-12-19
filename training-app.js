@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.19-cloud-sync";
+    const APP_VERSION = "v2026.12.19-records";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -1395,7 +1395,7 @@
 
     function formatExerciseLibraryMeta(action){
       return [
-        action.category || "",
+        ({push:"推",pull:"拉",shoulder:"肩部",arms:"手臂",legs:"下肢",core:"核心",recovery:"恢复"})[action.category] || action.category || "",
         (action.muscleGroups || []).slice(0, 4).join(" / "),
         action.media?.path ? "有图解" : ""
       ].filter(Boolean).join(" · ");
@@ -1454,7 +1454,7 @@
     }
 
     function renderExerciseLibrary(){
-      if($("exerciseLibraryBody")?.classList.contains("collapsed")) return;
+      if(!$("library")?.classList.contains("active")) return;
       const list = $("exerciseLibraryList");
       const status = $("exerciseLibraryStatus");
       if(!list) return;
@@ -3579,7 +3579,7 @@
           completedCount: completedCount ?? "",
           totalPlanItems: totalPlanItems ?? "",
           planSummary: String(entry.planSummary || "").slice(0, 900),
-          aiWeeklySummary: String(entry.aiWeeklySummaryDraft?.text || entry.aiWeeklySummary?.text || entry.aiWeeklySummary || "").slice(0, 500)
+          aiWeeklySummary: String(entry.aiWeeklySummary?.text || entry.aiWeeklySummary || "").slice(0, 500)
         };
       });
 
@@ -3883,7 +3883,6 @@
         status: entry.status || "",
         notes: characterCardText(entry.notes || "", 260),
         planSummary: characterCardText(entry.planSummary || "", 900),
-        aiWeeklySummaryDraft: characterCardText(entry.aiWeeklySummaryDraft?.text || entry.aiWeeklySummaryDraft?.suggestedText || "", 700),
         aiCoachMessage: characterCardText(entry.aiWeeklyFeedback?.coach_message || entry.aiWeeklyFeedback?.summary || "", 400)
       }));
     }
@@ -5047,7 +5046,6 @@
         trainingRecords.after("entries",()=>{
           appState.load();
           renderHistory();renderPlan();updateSummary();renderTrainingCaptureCards();
-          window.TrainingEnhancements?.refreshSession();
         });
         queueAutoSync("训练记录更新");
       });
@@ -5690,7 +5688,7 @@
       const autoRecordCount = facts.reduce((sum, fact) => sum + fact.records.length, 0);
       if(!facts.length){
         return {
-          text:"AI 周总结草稿：本周还没有训练日历事实。完成训练、保存当天日志或让 AI 捕捉部分/额外训练后，这里会自动更新。",
+          text:"本周暂无训练记录。",
           dayCount:0,
           completedItemCount:0,
           autoRecordCount:0
@@ -5702,7 +5700,7 @@
         autoRecordCount ? `自动捕捉 ${autoRecordCount} 条` : ""
       ].filter(Boolean).join("，");
       return {
-        text:`AI 周总结草稿：${stats}。${facts.map((fact) => `${fact.date} ${fact.text}`).join("；")}。`,
+        text:`${stats}。${facts.map((fact) => `${fact.date} ${fact.text}`).join("；")}。`,
         dayCount,
         completedItemCount,
         autoRecordCount
@@ -5747,7 +5745,6 @@
       if(trainingRecords.busy)return trainingRecords.after("week:"+dateKey,()=>refreshAiWeeklySummaryDraftForDate(dateKey));
       const date = parseDateKey(dateKey);
       const summary = generateAiWeeklySummaryDraft(date || new Date());
-      renderAiWeeklySummaryDraftCard(date || new Date());
       return summary;
     }
 
@@ -7808,7 +7805,6 @@
       trainingRecords.after("session",()=>{
         appState.load();
         renderTrainingCaptureCards();
-        window.TrainingEnhancements?.refreshSession();
       });
       return session;
     }
@@ -9061,7 +9057,7 @@
     }
 
     function bindDefaultCollapsedCards(){
-      bindDefaultCollapsedCard("exerciseLibraryCollapseBtn", "exerciseLibraryBody", renderExerciseLibrary);
+      bindDefaultCollapsedCard("weeklyHistoryCollapseBtn", "weeklyHistoryBody");
       bindDefaultCollapsedCard("planTemplateCollapseBtn", "planTemplateBody", () => window.PlanEditor?.refresh());
       bindDefaultCollapsedCard("cloudSyncCollapseBtn", "cloudSyncBody");
       bindDefaultCollapsedCard("healthCollapseBtn", "healthBody", () => window.AppleHealth?.refresh(true));
@@ -9827,7 +9823,6 @@
         },
         planCheckSummary:getPlanCheckSummaryJson(checks, days),
         dailyLogs:Object.values(getDailyLogs()).sort((a,b) => String(a.date || "").localeCompare(String(b.date || ""))),
-        aiWeeklySummaryDraft: sourceEntry?.aiWeeklySummaryDraft || getCurrentAiWeeklySummaryDraft(),
         aiWeeklySummaries:getAiWeeklySummaries(),
         generatedAt:new Date().toISOString()
       };
@@ -11106,7 +11101,6 @@
         const state = cloudSync.restoreSnapshot(incoming,{source:"云端同步",reason});
         if(action!=="upload" || !sameCloudValue(checkpointContent(state),checkpointContent(current))){
           applyAppStateToUi(state,{reason:"云端同步",stopTimers:false});
-          window.TrainingEnhancements?.refreshSession();
         }
         localStorage.setItem(CLOUD_MARKER_KEY,JSON.stringify({
           owner:uid,version,slot,dirty:changed ? currentMarker.dirty || crypto.randomUUID() : ""
@@ -12399,7 +12393,6 @@
         const payload = {
           current: buildCoachJsonPayload(),
           calendarDailyLogs: Object.values(getDailyLogs()).sort((a, b) => String(a.date || "").localeCompare(String(b.date || ""))),
-          aiWeeklySummaryDraft: generateAiWeeklySummaryDraft(),
           recentHistory: getHistory().slice(0, 3),
           planTemplate: getPlanTemplate(),
           planCheckSummary: getPlanCheckSummaryJson()
@@ -12490,28 +12483,6 @@
       setForm(data);
       queueAutoSync("AI 解析训练记录");
       return conflicts.length;
-    }
-
-    async function parseNaturalLogWithAi(){
-      const text = $("aiNaturalLogInput")?.value || "";
-      const status = $("aiNaturalLogStatus");
-      if(!text.trim()){
-        if(status) status.textContent = "请先输入本周记录内容。";
-        return;
-      }
-      if(status) status.textContent = "AI 正在解析...";
-      const res = await callAiCoach("natural_language_log", { text, existingForm:getForm() }, { timeoutMs:22000, force:true });
-      const data = res.data || parseNaturalLogFallback(text);
-      data.formPatch = normalizeNaturalLanguageLogPatch(data.formPatch || {}, text, { aiSucceeded:res.ok });
-      applyFormPatchWithoutOverwriting(data.formPatch || {});
-      if(status) status.textContent = data.message || "已填入能识别的信息；总量和最高一组已自动校验。";
-      appendAiCoachOutputToCharacterChat({
-        ...data,
-        type:"natural_language_log",
-        title:data.title || "自然记录解析",
-        message:data.message || "已帮你填入能识别的信息。"
-      }, { source:"natural_language_log" });
-      showCoachBubble(data.message || "已帮你填入能识别的信息。", "normal", 3500);
     }
 
     function clearPlanChecksForDay(dayIndex){
@@ -12954,60 +12925,7 @@
       $("autoAvg").textContent = avg || "未填写";
       $("summaryPreview").textContent = buildCurrentSummary();
       appState.patch({ form:data }, { reason:"表单内容更新" });
-      renderAiWeeklySummaryDraftCard();
     }
-
-    function getCurrentAiWeeklySummaryDraft(date = new Date(), options = {}){
-      const range = getCurrentWeekRange(date);
-      const summaries = getAiWeeklySummaries();
-      if(!options.force && summaries[range.start]) return summaries[range.start];
-      return generateAiWeeklySummaryDraft(date);
-    }
-
-    function getStoredAiWeeklySummaryDraft(date = new Date()){
-      const range = getCurrentWeekRange(date);
-      return getAiWeeklySummaries()[range.start] || null;
-    }
-
-    function getAiWeeklySummaryDraftDisplayText(summary){
-      if(!summary) return "还没有生成草稿。";
-      return summary.suggestedText || summary.text || "还没有生成草稿。";
-    }
-
-    function renderAiWeeklySummaryDraftCard(date = new Date()){
-      const content = $("aiWeeklySummaryDraftContent");
-      const meta = $("aiWeeklySummaryDraftMeta");
-      if(!content && !meta) return null;
-      const range = getCurrentWeekRange(date);
-      const summary = getStoredAiWeeklySummaryDraft(date);
-      const text = getAiWeeklySummaryDraftDisplayText(summary);
-      if(content) content.textContent = text;
-      if(meta){
-        const dayCount = Number(summary?.factDayCount || 0);
-        const completed = Number(summary?.completedItemCount || 0);
-        const captured = Number(summary?.autoRecordCount || 0);
-        const pieces = [`范围：${summary?.weekStart || range.start} 至 ${summary?.weekEnd || range.end}`];
-        if(dayCount) pieces.push(`${dayCount} 天事实`);
-        if(completed) pieces.push(`${completed} 项计划完成`);
-        if(captured) pieces.push(`${captured} 条 AI 捕捉`);
-        if(summary?.stale && summary?.suggestedText) pieces.push("已保留你的手动版本，当前显示最新建议");
-        if(!summary) pieces.push("完成训练或点击刷新后生成");
-        meta.textContent = pieces.filter(Boolean).join(" · ");
-      }
-      return summary;
-    }
-
-    function refreshCurrentAiWeeklySummaryDraft(){
-      const summary = generateAiWeeklySummaryDraft(new Date());
-      renderAiWeeklySummaryDraftCard(new Date());
-      return summary;
-    }
-
-    function copyCurrentAiWeeklySummaryDraft(){
-      const summary = renderAiWeeklySummaryDraftCard();
-      return copyText(getAiWeeklySummaryDraftDisplayText(summary), "已复制 AI 周总结草稿");
-    }
-
 
     function parseDateKey(key){
       const parts = String(key || "").split("-").map((x) => parseInt(x, 10));
@@ -13937,7 +13855,7 @@
         const label = log ? getDayTypeLabel(log.focus || log.planDay || "") : "";
         const completedText = log ? `${log.completedCount || 0}/${log.totalItems || 0}` : "";
         cells.push(`
-          <button type="button" aria-pressed="${key === selectedCalendarDate}" aria-label="${key}" class="calendar-cell ${log ? "has-log" : ""} ${key === selectedCalendarDate ? "selected" : ""} ${key === todayKey ? "today" : ""}" data-calendar-date="${key}">
+          <button type="button" aria-pressed="${key === selectedCalendarDate}" aria-label="${key}" aria-haspopup="dialog" aria-controls="calendarDayModal" class="calendar-cell ${log ? "has-log" : ""} ${key === selectedCalendarDate ? "selected" : ""} ${key === todayKey ? "today" : ""}" data-calendar-date="${key}">
             <div class="calendar-day-num">${day}</div>
             ${label ? `<div class="calendar-day-tag">${escapeHtml(label)}</div>` : ``}
             ${completedText ? `<div class="calendar-day-sub">完成 ${escapeHtml(completedText)}</div>` : ``}
@@ -13951,6 +13869,7 @@
           selectedCalendarDate = cell.getAttribute("data-calendar-date");
           renderCalendar();
           renderCalendarDetail();
+          openRecordDialog("calendarDayModal");
         };
       });
     }
@@ -14008,7 +13927,7 @@
         const completed = Math.min(Math.max(0, Number(item.completedAmount || 0)), target || Number(item.completedAmount || 0));
         const remaining = Math.max(0, target - completed);
         const isCompleted = target > 0 && completed >= target;
-        const plannedText = [item.plannedRepsText, item.plannedDurationText].filter(Boolean).join(" · ");
+        const plannedText = item.snapshotItemText || [item.plannedRepsText, item.plannedDurationText].filter(Boolean).join(" · ");
         const parts=window.TrainingCore?.planGroups?.(log,item)||[];
         const badges=parts.map(({name,actual,target,accepted,detail})=>{
           const status=actual!==accepted?"计划待核对":actual>target?`超出 ${actual-target}组`:actual<target?`未完成 ${target-actual}组`:"已完成";
@@ -14020,7 +13939,7 @@
         return `
           <li class="calendar-progress-item ${isCompleted ? "completed" : ""}">
             <div class="calendar-progress-name">${escapeHtml(item.snapshotDisplayName || item.snapshotItemText || "训练动作")}</div>
-            <div class="calendar-progress-meta">${escapeHtml(item.snapshotItemText || "")}${plannedText ? ` · ${escapeHtml(plannedText)}` : ""}</div>
+            <div class="calendar-progress-meta">${escapeHtml(plannedText)}</div>
             ${badges||`<div class="calendar-progress-badges">
               <span class="calendar-progress-badge ${isCompleted ? "done" : ""}">已完成 ${escapeHtml(`${formatCalendarProgressAmount(completed, "")}/${formatCalendarProgressAmount(target, unit)}`)}</span>
               <span class="calendar-progress-badge ${remaining ? "todo" : "done"}">未完成 ${escapeHtml(formatCalendarProgressAmount(remaining, unit))}</span>
@@ -14035,12 +13954,15 @@
       const box = $("calendarDetail");
       if(!box) return;
       const logs = getDailyLogs();
-      const log = logs[selectedCalendarDate];
+      const saved = logs[selectedCalendarDate];
+      if($("calendarDayModal")?.open && box.dataset?.editing===selectedCalendarDate)return;
+      // Empty days in this week can preview the plan without creating a log.
+      const log = saved || (recordWeekDates().includes(selectedCalendarDate) ? buildDailyLogShell(selectedCalendarDate) : null);
       window.AppleHealth?.showDay(selectedCalendarDate);
+      if($("calendarDayTitle")) $("calendarDayTitle").textContent=selectedCalendarDate+" · "+(log?.planDay || "训练日志");
 
       if(!log){
         box.innerHTML = `
-          <div style="font-weight:800;font-size:18px;">${escapeHtml(selectedCalendarDate)}</div>
           <div class="help" style="margin-top:8px;">当天暂无训练日志。</div>
         `;
         return;
@@ -14074,13 +13996,12 @@
         ? generateAiDailySummaryForLog(log) : log.aiDailySummary || generateAiDailySummaryForLog(log);
 
       box.innerHTML = `
-        <div style="font-weight:800;font-size:18px;">${escapeHtml(selectedCalendarDate)} · ${escapeHtml(log.planDay || "")}</div>
         <div class="help" style="margin-top:6px;">训练重点：${escapeHtml(log.focus || "-")}</div>
         ${log.isTemporaryPlan ? `<div class="softbox" style="margin-top:10px;">这一天记录的是单日调整计划。${escapeHtml(log.aiAdjustMessage || "")}</div>` : ""}
         <div class="mini-grid" style="margin-top:12px;">
           <div class="mini">完成项：${escapeHtml(String(log.completedCount??progressSummary.completedItems))}/${escapeHtml(String(log.totalItems||progressSummary.totalItems))}</div>
           <div class="mini">${actual?`正式组：${actual.groups}组`:`完成量：${escapeHtml(progressSummary.amountText || "-")}`}</div>
-          <div class="mini">云端：${escapeHtml(getDailyLogCloudStatus(log))}</div>
+          <div class="mini">${saved?"云端："+escapeHtml(getDailyLogCloudStatus(log)):"尚未记录"}</div>
         </div>
 
         <div class="label">当天计划进度</div>
@@ -14111,14 +14032,14 @@
 
         <div class="calendar-detail-actions">
           <button class="btn" id="saveCalendarDetailBtn">保存当天日志</button>
-          <button class="btn-danger" id="deleteCalendarDetailBtn">删除当天日志</button>
+          <button class="btn-danger" id="deleteCalendarDetailBtn" ${saved?"":"hidden"}>删除当天日志</button>
         </div>
       `;
 
       $("saveCalendarDetailBtn").onclick = () => {
         const nextLogs = getDailyLogs();
-        const current = nextLogs[selectedCalendarDate];
-        if(!current) return;
+        const current = nextLogs[selectedCalendarDate] || (!saved && recordWeekDates().includes(selectedCalendarDate) ? buildDailyLogShell(selectedCalendarDate) : null);
+        if(!current){alert("当天记录已变化，请重新打开日志核对。");return;}
         current.weight = $("calendarWeightInput").value.trim();
         current.sleep = $("calendarSleepInput").value.trim();
         current.bodyState={...current.bodyState,weight:current.weight,sleep:current.sleep};
@@ -14131,12 +14052,16 @@
           setDailyLogs(nextLogs);
           refreshAiWeeklySummaryDraftForDate(selectedCalendarDate);
         });
+        if(box.dataset)delete box.dataset.editing;
+        $("calendarDayModal")?.close?.();
       };
 
       $("deleteCalendarDetailBtn").onclick = () => {
         const ok = confirm("确定删除这一天的训练日志吗？");
         if(!ok) return;
         removeDailyRecord(selectedCalendarDate);
+        if(box.dataset)delete box.dataset.editing;
+        $("calendarDayModal")?.close?.();
       };
     }
 
@@ -14250,27 +14175,8 @@
         tempDailyPlanOverridesSnapshot: getTempDailyPlanOverrides()
       };
 
-      trainingRecords.run(()=>{
-        entry.aiWeeklySummaryDraft=generateAiWeeklySummaryDraft();
-        setHistory([entry,...list]);
-      });
-      $("summaryPreview").textContent = [
-        `每周反馈：${entry.weekLabel || "未填写周次"}`,
-        `7天空腹体重：${weights.map((v) => v || "-").join(" / ")}`,
-        `周平均体重：${avgWeight || "-"} kg`,
-        `平均睡眠：${entry.avgSleep || "-"}`,
-        `最晚入睡时间：${entry.latestSleep || "-"}`,
-        `本周训练完成：${entry.trainingDays || "-"} 天`,
-        `俯卧撑最高一组：${entry.pushupBest || "-"}`,
-        `引体向上最高一组：${entry.pullupBest || "-"}`,
-        `本周引体总量：${entry.pullupTotal || "-"}`,
-        `饮食情况：${entry.diet || "-"}`,
-        `本周状态：${entry.status || "-"}`,
-        `备注：${entry.notes || "-"}`,
-        `AI 周总结草稿：${entry.aiWeeklySummaryDraft?.text || "-"}`,
-        "",
-        entry.planSummary
-      ].join("\n");
+      trainingRecords.run(()=>setHistory([entry,...list]));
+      $("summaryPreview").textContent = entryToSummaryText(entry);
       alert("已保存本周记录，并附带训练打卡摘要");
       if(getAiSettings().enabled && getAiSettings().autoWeeklyAnalysis){
         generateAiWeeklyAnalysis().catch((err) => console.error("AI 周反馈失败", err));
@@ -14339,34 +14245,46 @@
         `饮食情况：${entry.diet || "-"}`,
         `本周状态：${entry.status || "-"}`,
         `备注：${entry.notes || "-"}`,
-        `AI 周总结草稿：${entry.aiWeeklySummaryDraft?.text || "-"}`,
         "",
         entry.planSummary || "本周计划打卡：暂无打卡记录"
       ].join("\n");
     }
 
+    function openRecordDialog(id){
+      const dialog=$(id);
+      if(!dialog || dialog.open)return;
+      dialog.showModal();
+      dialog.querySelector(".record-scroll").scrollTop=0;
+      if(id==="weeklyFeedbackModal")window.AppleHealth?.refresh();
+    }
+
     function openHistoryRecordModal(entry){
       if(!entry) return;
       activeHistoryRecordId = entry.id;
-      const modal = $("historyRecordModal");
-      const content = $("historyRecordModalContent");
-      if(content){
-        content.innerHTML = `
-          <div style="font-size:22px;font-weight:800;margin-bottom:10px;">${escapeHtml(entry.weekLabel || "未命名周次")}</div>
-          <div class="help">保存于 ${escapeHtml(entry.createdAt || "")}</div>
-          <div class="softbox"><pre>${escapeHtml(entryToSummaryText(entry))}</pre></div>
-        `;
-      }
-      if(modal) modal.style.display = "flex";
+      const weights=Array.from({length:7},(_,i)=>entry["weight"+(i+1)]||"—");
+      const metrics=[
+        ["平均体重",entry.avgWeight?entry.avgWeight+" kg":"—"],
+        ["平均睡眠",entry.avgSleep],["最晚入睡",entry.latestSleep],
+        ["训练天数",entry.trainingDays?entry.trainingDays+" 天":"—"],
+        ["俯卧撑最高一组",entry.pushupBest],["引体最高一组",entry.pullupBest],
+        ["本周引体总量",entry.pullupTotal],["打卡完成率",entry.completionPercent]
+      ];
+      const notes=[["7 天空腹体重（kg）",weights.join(" / ")],["饮食情况",entry.diet],
+        ["本周状态",entry.status],["备注",entry.notes],["计划打卡",entry.planSummary||"暂无打卡记录"]];
+      $("historyRecordModalContent").innerHTML=`
+        <h3>${escapeHtml(entry.weekLabel || "未命名周次")}</h3>
+        <div class="help">保存于 ${escapeHtml(entry.createdAt || "")}</div>
+        <div class="mini-grid">${metrics.map(([k,v])=>`<div class="mini">${k}<b>${escapeHtml(String(v||"—"))}</b></div>`).join("")}</div>
+        ${notes.map(([k,v])=>`<div class="label">${k}</div><div class="record-text">${escapeHtml(String(v||"—"))}</div>`).join("")}`;
+      openRecordDialog("historyRecordModal");
     }
 
     function closeHistoryRecordModal(){
-      const modal = $("historyRecordModal");
-      if(modal) modal.style.display = "none";
+      $("historyRecordModal")?.close();
     }
 
     function getActiveHistoryEntry(){
-      return getHistory().find((x) => Number(x.id) === Number(activeHistoryRecordId));
+      return getHistory().find((x) => String(x.id) === String(activeHistoryRecordId));
     }
 
     function loadHistoryEntryToCurrentForm(){
@@ -14389,8 +14307,7 @@
       renderPlan();
       updateSummary();
       closeHistoryRecordModal();
-      switchTab("record");
-      window.scrollTo({ top:0, behavior:"smooth" });
+      openRecordDialog("weeklyFeedbackModal");
     }
 
     function deleteActiveHistoryEntry(){
@@ -14442,8 +14359,8 @@
             <div class="mini">完成率：${escapeHtml(completionPercent)}</div>
           </div>
           <div class="btns">
-            <button class="btn-outline" data-load="${entry.id}">查看详情</button>
-            <button class="btn-danger" data-del="${entry.id}">删除</button>
+            <button class="btn-outline" aria-haspopup="dialog" aria-controls="historyRecordModal" data-load="${escapeHtml(String(entry.id))}">查看详情</button>
+            <button class="btn-danger" data-del="${escapeHtml(String(entry.id))}">删除</button>
           </div>
         `;
         box.appendChild(div);
@@ -14451,16 +14368,14 @@
 
       box.querySelectorAll("[data-load]").forEach((btn) => {
         btn.onclick = () => {
-          const id = Number(btn.getAttribute("data-load"));
-          const entry = list.find((x) => x.id === id);
+          const entry = list.find(x=>String(x.id)===btn.dataset.load);
           openHistoryRecordModal(entry);
         };
       });
 
       box.querySelectorAll("[data-del]").forEach((btn) => {
         btn.onclick = () => {
-          const id = Number(btn.getAttribute("data-del"));
-          removeWeeklyRecord(id);
+          if(confirm("确定删除这条周记录吗？"))removeWeeklyRecord(btn.dataset.del);
         };
       });
     }
@@ -14534,8 +14449,8 @@
         panel.classList.toggle("active", panel === section);
       });
       if(name === "history") renderHistory();
-      if(name === "history" || name === "tools" || name === "record") window.AppleHealth?.refresh();
-      if(name === "record") window.TrainingEnhancements?.refreshSession();
+      if(name === "history" || name === "tools") window.AppleHealth?.refresh();
+      if(name === "library") renderExerciseLibrary();
       if(name === "plan") dayDock?.sync();
       mainDock?.sync({ animate });
     }
@@ -15407,11 +15322,6 @@
     function bindAiFeatureButtons(){
       if($("aiWeeklyBtn")) $("aiWeeklyBtn").onclick = () => generateAiWeeklyAnalysis({ force:true }).catch((err) => alert("AI 反馈生成失败：" + (err.message || "未知错误")));
       if($("aiNextPlanBtn")) $("aiNextPlanBtn").onclick = () => generateAiNextWeekPlan().catch((err) => alert("AI 计划生成失败：" + (err.message || "未知错误")));
-      if($("refreshAiWeeklyDraftBtn")) $("refreshAiWeeklyDraftBtn").onclick = () => {
-        refreshCurrentAiWeeklySummaryDraft();
-        alert("AI 周总结草稿已刷新");
-      };
-      if($("copyAiWeeklyDraftBtn")) $("copyAiWeeklyDraftBtn").onclick = copyCurrentAiWeeklySummaryDraft;
       if($("regenerateAiPlanBtn")) $("regenerateAiPlanBtn").onclick = () => generateAiNextWeekPlan();
       if($("adoptAiPlanBtn")) $("adoptAiPlanBtn").onclick = adoptAiPlan;
       if($("copyAiPlanBtn")) $("copyAiPlanBtn").onclick = () => copyText(JSON.stringify(latestAiPlanResult || {}, null, 2), "已复制 AI 计划");
@@ -15429,7 +15339,6 @@
           alert("请先保存本周记录，再保存 AI 反馈");
         }
       };
-      if($("aiParseLogBtn")) $("aiParseLogBtn").onclick = () => parseNaturalLogWithAi().catch((err) => alert("AI 解析失败：" + (err.message || "未知错误")));
       if($("autoSleepCsvImportBtn")) $("autoSleepCsvImportBtn").onclick = () => $("autoSleepCsvFile")?.click();
       if($("autoSleepCsvFile")) $("autoSleepCsvFile").onchange = (event) => {
         const file = event.target.files && event.target.files[0];
@@ -15441,15 +15350,31 @@
     }
 
     function bindHistoryModalControls(){
-      if($("closeHistoryRecordModalBtn")) $("closeHistoryRecordModalBtn").onclick = closeHistoryRecordModal;
+      $("openWeeklyFeedbackBtn").onclick=()=>openRecordDialog("weeklyFeedbackModal");
+      const detail=$("calendarDetail");
+      detail.addEventListener("input",()=>{detail.dataset.editing=selectedCalendarDate;});
+      document.querySelectorAll("dialog.record-dialog").forEach(dialog=>{
+        const canClose=()=>dialog.id!=="calendarDayModal" || !detail.dataset.editing || confirm("当天日志还有未保存的修改，确定放弃吗？");
+        dialog.addEventListener("cancel",e=>{if(!canClose())e.preventDefault();});
+        dialog.querySelector("[data-record-close]").onclick=()=>{if(canClose())dialog.close();};
+        dialog.addEventListener("click",event=>{
+          if(event.target!==dialog)return;
+          const r=dialog.getBoundingClientRect();
+          if((event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)&&canClose())dialog.close();
+        });
+        dialog.addEventListener("close",()=>{
+          if(dialog.id==="calendarDayModal"){
+            delete detail.dataset.editing;
+            $("calendarGrid").querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+          }
+        });
+      });
       if($("copyHistoryJsonBtn")) $("copyHistoryJsonBtn").onclick = () => {
         const entry = getActiveHistoryEntry();
         if(entry) copyText(JSON.stringify(buildCoachJsonPayload(entry), null, 2), "已复制历史记录 JSON");
       };
       if($("loadHistoryToFormBtn")) $("loadHistoryToFormBtn").onclick = loadHistoryEntryToCurrentForm;
       if($("deleteHistoryFromModalBtn")) $("deleteHistoryFromModalBtn").onclick = deleteActiveHistoryEntry;
-      const modal = $("historyRecordModal");
-      if(modal) modal.onclick = (e) => { if(e.target === modal) closeHistoryRecordModal(); };
     }
 
     // Bind app controls after the feature shell is present.
@@ -15460,7 +15385,10 @@
       });
     });
 
-    $("saveBtn").onclick = saveWeek;
+    $("saveBtn").onclick = () => {
+      saveWeek();
+      $("weeklyFeedbackModal").close();
+    };
     $("copyBtn").onclick = copySummary;
     $("clearBtn").onclick = clearForm;
 
@@ -15596,7 +15524,7 @@
       preview?.finish();
       scheduleCloudStartupCheck();
       if(isSmokeTestMode()){
-        await loadExternalScript("./training-smoke.js?v=5");
+        await loadExternalScript("./training-smoke.js?v=6");
       }else if("serviceWorker" in navigator){
         runWhenIdle(() => navigator.serviceWorker.register("./sw.js")
           .catch(error => console.error("Service Worker 注册失败", error)));

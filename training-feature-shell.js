@@ -2,143 +2,29 @@ function renderStepIcon(plus){
   return `<svg class="step-icon" aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 10H17${plus?' M10 3V17':''}"/></svg>`;
 }
 
+function recordHeader(id,title,closeId){
+  return `<header class="cp-head" tabindex="-1" autofocus>
+    <b id="${id}">${title}</b>
+    <button id="${closeId}" data-record-close class="btn-outline" type="button" aria-label="关闭${title}">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg>
+    </button>
+  </header>`;
+}
+
 // These sections are mounted once, after the local plan is visible.
 document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
-    <section id="record" class="section">
-      <div class="card">
-        <h2>本周反馈填写</h2>
-
-        <div class="softbox">
-          <b>用一句话填写</b>
-          <textarea id="aiNaturalLogInput" placeholder="例如，本周体重 55 kg，平均睡眠 7 小时，引体 19 个。" style="margin-top:10px;"></textarea>
-          <button class="btn-outline full" id="aiParseLogBtn" type="button">AI 解析并填入</button>
-          <div class="help" id="aiNaturalLogStatus"></div>
-        </div>
-
-        <label class="label">周次</label>
-        <input id="weekLabel" placeholder="例如：4月第1周 / 2026-04-01 至 2026-04-07" />
-
-        <label class="label">7天空腹体重（kg）</label>
-        <div class="help" id="recordHealthWeight" hidden></div>
-        <div class="grid7">
-          <input id="weight1" placeholder="周一" inputmode="decimal" />
-          <input id="weight2" placeholder="周二" inputmode="decimal" />
-          <input id="weight3" placeholder="周三" inputmode="decimal" />
-          <input id="weight4" placeholder="周四" inputmode="decimal" />
-          <input id="weight5" placeholder="周五" inputmode="decimal" />
-          <input id="weight6" placeholder="周六" inputmode="decimal" />
-          <input id="weight7" placeholder="周日" inputmode="decimal" />
-        </div>
-
-        <div class="softbox">自动计算周平均体重：<b id="autoAvg">未填写</b></div>
-
-        <div class="grid2">
-          <div>
-            <label class="label">平均睡眠</label>
-            <input id="avgSleep" placeholder="例如：7小时40分" />
-          </div>
-          <div>
-            <label class="label">最晚入睡</label>
-            <input id="latestSleep" placeholder="例如：1:20" />
-          </div>
-        </div>
-
-        <div class="sleep-csv-import-card">
-          <div>
-            <div class="sleep-csv-import-title">AutoSleep 睡眠数据</div>
-          </div>
-          <button class="mini-btn" id="autoSleepCsvImportBtn" type="button">导入 CSV</button>
-          <input type="file" id="autoSleepCsvFile" accept=".csv,text/csv" style="display:none" />
-          <div class="help" id="autoSleepCsvStatus"></div>
-        </div>
-
-        <div class="grid2">
-          <div>
-            <label class="label">训练完成天数</label>
-            <input id="trainingDays" placeholder="例如：5" />
-          </div>
-          <div>
-            <label class="label">俯卧撑最高一组</label>
-            <input id="pushupBest" placeholder="例如：30个" />
-          </div>
-        </div>
-
-        <div class="grid2">
-          <div>
-            <label class="label">引体最高一组</label>
-            <input id="pullupBest" placeholder="例如：8个" />
-          </div>
-          <div>
-            <label class="label">本周引体总量</label>
-            <input id="pullupTotal" placeholder="例如：26个" />
-          </div>
-        </div>
-
-        <label class="label">饮食执行情况</label>
-        <textarea id="diet" placeholder="例如：三顿基本吃满，晚饭有两天吃得偏少"></textarea>
-
-        <label class="label">本周状态</label>
-        <textarea id="status" placeholder="例如：周四有点累，周五恢复正常"></textarea>
-
-        <label class="label">备注</label>
-        <textarea id="notes" placeholder="例如：胸部酸胀明显，背部发力感一般"></textarea>
-
-        <div class="softbox" id="aiWeeklySummaryDraftCard">
-          <b>AI 周总结草稿</b>
-          <div class="help">基于训练日历生成，保留手写内容。</div>
-          <div id="aiWeeklySummaryDraftMeta" class="help" style="margin-top:8px;">等待训练日历数据。</div>
-          <div id="aiWeeklySummaryDraftContent" style="margin-top:8px;white-space:pre-wrap;">还没有生成草稿。</div>
-          <div class="btns" style="margin-top:10px;">
-            <button class="btn-outline" id="refreshAiWeeklyDraftBtn" type="button">刷新草稿</button>
-            <button class="btn-outline" id="copyAiWeeklyDraftBtn" type="button">复制草稿</button>
-          </div>
-        </div>
-
-        <div class="btns">
-          <button class="btn" id="saveBtn">保存本周（含打卡）</button>
-          <button class="btn-outline" id="copyBtn">复制给教练</button>
-        </div>
-
-        <button class="btn-outline full" id="aiWeeklyBtn" type="button">生成 AI 教练反馈</button>
-        <button class="btn-outline full" id="aiNextPlanBtn" type="button">根据本周情况生成下周计划</button>
-        <button class="btn-outline full" id="restoreDraftBackupBtn" type="button" style="display:none;">恢复上次被覆盖前的草稿</button>
-        <button class="btn-outline full" id="clearBtn">清空当前填写</button>
-        <div class="help">草稿保存在本机，清除浏览器数据前请备份。</div>
-      </div>
-
-      <pre id="summaryPreview" style="display:none"></pre>
-
-      <div class="card" id="aiWeeklyFeedbackCard" style="display:none;">
-        <h2>AI 教练反馈</h2>
-        <div id="aiWeeklyFeedbackContent" class="softbox">还没有生成反馈。</div>
-        <div class="btns">
-          <button class="btn-outline" id="copyAiWeeklyBtn" type="button">复制 AI 反馈</button>
-          <button class="btn-outline" id="saveAiWeeklyBtn" type="button">保存到历史记录</button>
-        </div>
-      </div>
-
-      <div class="card" id="aiNextPlanCard" style="display:none;">
-        <h2>AI 下周计划预览</h2>
-        <div id="aiNextPlanContent" class="softbox">还没有生成计划。</div>
-        <div class="btns">
-          <button class="btn" id="adoptAiPlanBtn" type="button">采用 AI 计划</button>
-          <button class="btn-outline" id="copyAiPlanBtn" type="button">复制计划</button>
-        </div>
-        <button class="btn-outline full" id="regenerateAiPlanBtn" type="button">重新生成</button>
-        <button class="btn-danger full" id="cancelAiPlanBtn" type="button">取消预览</button>
-      </div>
-    </section>
-
     <section id="history" class="section">
-      <nav id="historyNav" class="view-switch" aria-label="训练历史">
+      <nav id="historyNav" class="view-switch" aria-label="训练记录">
         <span data-lens aria-hidden="true"></span>
         <button type="button" class="view-tab active" data-te="history-mode" data-value="logs" aria-controls="te-logs" aria-pressed="true" aria-current="page"><span>训练日志</span></button>
         <button type="button" class="view-tab" data-te="history-mode" data-value="stats" aria-controls="te-statistics" aria-pressed="false"><span>训练统计</span></button>
       </nav>
       <div id="te-logs">
-        <div class="card">
-          <h2>近三个月趋势</h2>
-          <button class="btn-outline full" id="aiTrendBtn" type="button">AI 分析最近记录</button>
+        <div class="card record-shortcut">
+          <div class="collapsible-card-head">
+            <h2>近三个月趋势</h2>
+            <button class="btn-outline" id="aiTrendBtn" type="button">AI 分析最近记录</button>
+          </div>
           <div id="aiTrendResult" class="softbox" style="display:none;"></div>
         </div>
 
@@ -159,13 +45,22 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
             <div class="calendar-weekday">日</div>
           </div>
           <div id="calendarGrid" class="calendar-grid"></div>
-          <div id="healthDay" class="calendar-detail-card" hidden></div>
-          <div id="calendarDetail" class="calendar-detail-card">点击某一天查看训练详情。</div>
         </div>
 
-        <div class="card">
-          <h2>已保存周记录</h2>
-          <div id="historyList" class="muted">暂无周记录。</div>
+        <div class="card record-shortcut">
+          <div class="collapsible-card-head">
+            <h2>本周反馈填写</h2>
+            <button class="btn-outline" id="openWeeklyFeedbackBtn" type="button" aria-haspopup="dialog" aria-controls="weeklyFeedbackModal">填写</button>
+          </div>
+        </div>
+        <div class="card record-shortcut">
+          <div class="collapsible-card-head">
+            <h2>已保存的周记录</h2>
+            <button class="btn-outline" id="weeklyHistoryCollapseBtn" type="button" aria-controls="weeklyHistoryBody" aria-expanded="false">展开</button>
+          </div>
+          <div class="collapsible-card-body collapsed" id="weeklyHistoryBody">
+            <div id="historyList" class="muted">暂无周记录。</div>
+          </div>
         </div>
       </div>
       <div id="te-statistics" class="card te" hidden>
@@ -188,7 +83,6 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
         </div>
         <div id="te-stat-results"></div>
       </div>
-      <div id="te-saved-entries" class="card te te-history-details"></div>
     </section>
 
     <section id="tools" class="section">
@@ -349,7 +243,7 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
         <div id="healthBody" class="collapsible-card-body collapsed">
           <div class="tool-row">
             <a class="btn" href="./TrainingHealth.zip?v=6" download="TrainingHealth.zip">下载 ZIP</a>
-            <a class="btn-outline" href="./apple-health.html?v=6" target="_blank" rel="noopener">设置教程</a>
+            <a class="btn-outline" href="./apple-health.html?v=7" target="_blank" rel="noopener">设置教程</a>
           </div>
           <div class="help">解压并打开 TrainingHealth.shortcut，粘贴 64 位上传令牌。首次解锁运行并授权后，可用「特定时间」自动同步，无需打开「健康」。</div>
           <a class="btn-outline full" href="./TrainingHealth.shortcut?v=6" download="TrainingHealth.shortcut">直接下载 .shortcut</a>
@@ -458,19 +352,129 @@ document.body.insertAdjacentHTML("beforeend", String.raw`
     </div>
   </div>
 
-  <div id="historyRecordModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:998;align-items:center;justify-content:center;padding:20px;">
-    <div style="width:min(560px,100%);max-height:min(82vh,760px);overflow:auto;background:rgba(255,255,255,.94);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);border-radius:24px;padding:22px;box-shadow:0 20px 50px rgba(15,23,42,.2);">
-      <div id="historyRecordModalContent"></div>
-      <div class="btns">
-        <button id="copyHistoryJsonBtn" class="btn-outline" type="button">复制 JSON</button>
-        <button id="loadHistoryToFormBtn" class="btn-outline" type="button">载入到当前填写</button>
+    <dialog id="weeklyFeedbackModal" class="record-dialog" aria-labelledby="weeklyFeedbackTitle">
+      ${recordHeader("weeklyFeedbackTitle","本周反馈填写","closeWeeklyFeedbackBtn")}
+      <div class="record-scroll">
+        <label class="label" for="weekLabel">周次</label>
+        <input id="weekLabel" placeholder="例如：12 月第 3 周" />
+
+        <label class="label">7天空腹体重（kg）</label>
+        <div class="help" id="recordHealthWeight" hidden></div>
+        <div class="grid7">
+          <input id="weight1" aria-label="周一空腹体重" placeholder="周一" inputmode="decimal" />
+          <input id="weight2" aria-label="周二空腹体重" placeholder="周二" inputmode="decimal" />
+          <input id="weight3" aria-label="周三空腹体重" placeholder="周三" inputmode="decimal" />
+          <input id="weight4" aria-label="周四空腹体重" placeholder="周四" inputmode="decimal" />
+          <input id="weight5" aria-label="周五空腹体重" placeholder="周五" inputmode="decimal" />
+          <input id="weight6" aria-label="周六空腹体重" placeholder="周六" inputmode="decimal" />
+          <input id="weight7" aria-label="周日空腹体重" placeholder="周日" inputmode="decimal" />
+        </div>
+
+        <div class="softbox">自动计算周平均体重：<b id="autoAvg">未填写</b></div>
+
+        <div class="grid2">
+          <div>
+            <label class="label" for="avgSleep">平均睡眠</label>
+            <input id="avgSleep" placeholder="7 小时 40 分" />
+          </div>
+          <div>
+            <label class="label" for="latestSleep">最晚入睡</label>
+            <input id="latestSleep" placeholder="01:20" />
+          </div>
+        </div>
+
+        <div class="sleep-csv-import-card">
+          <div>
+            <div class="sleep-csv-import-title">AutoSleep 睡眠数据</div>
+          </div>
+          <button class="mini-btn" id="autoSleepCsvImportBtn" type="button">导入 CSV</button>
+          <input type="file" id="autoSleepCsvFile" accept=".csv,text/csv" style="display:none" />
+          <div class="help" id="autoSleepCsvStatus"></div>
+        </div>
+
+        <div class="grid2">
+          <div>
+            <label class="label" for="trainingDays">训练完成天数</label>
+            <input id="trainingDays" placeholder="例如：5" />
+          </div>
+          <div>
+            <label class="label" for="pushupBest">俯卧撑最高一组</label>
+            <input id="pushupBest" placeholder="例如：30个" />
+          </div>
+        </div>
+
+        <div class="grid2">
+          <div>
+            <label class="label" for="pullupBest">引体最高一组</label>
+            <input id="pullupBest" placeholder="例如：8个" />
+          </div>
+          <div>
+            <label class="label" for="pullupTotal">本周引体总量</label>
+            <input id="pullupTotal" placeholder="例如：26个" />
+          </div>
+        </div>
+
+        <label class="label" for="diet">饮食执行情况</label>
+        <textarea id="diet" placeholder="例如：三顿基本吃满，晚饭有两天吃得偏少"></textarea>
+
+        <label class="label" for="status">本周状态</label>
+        <textarea id="status" placeholder="例如：周四有点累，周五恢复正常"></textarea>
+
+        <label class="label" for="notes">备注</label>
+        <textarea id="notes" placeholder="例如：胸部酸胀明显，背部发力感一般"></textarea>
+
+        <button class="btn-outline full" id="aiWeeklyBtn" type="button">生成 AI 教练反馈</button>
+        <button class="btn-outline full" id="aiNextPlanBtn" type="button">根据本周情况生成下周计划</button>
+        <button class="btn-outline full" id="restoreDraftBackupBtn" type="button" style="display:none;">恢复上次被覆盖前的草稿</button>
+        <button class="btn-outline full" id="clearBtn">清空当前填写</button>
+        <div class="help">草稿保存在本机，清除浏览器数据前请备份。</div>
+      <pre id="summaryPreview" style="display:none"></pre>
+
+      <div class="card" id="aiWeeklyFeedbackCard" style="display:none;">
+        <h2>AI 教练反馈</h2>
+        <div id="aiWeeklyFeedbackContent" class="softbox">还没有生成反馈。</div>
+        <div class="btns">
+          <button class="btn-outline" id="copyAiWeeklyBtn" type="button">复制 AI 反馈</button>
+          <button class="btn-outline" id="saveAiWeeklyBtn" type="button">保存到历史记录</button>
+        </div>
       </div>
-      <div class="btns">
-        <button id="deleteHistoryFromModalBtn" class="btn-danger" type="button">删除记录</button>
-        <button id="closeHistoryRecordModalBtn" class="btn" type="button">关闭</button>
+
+      <div class="card" id="aiNextPlanCard" style="display:none;">
+        <h2>AI 下周计划预览</h2>
+        <div id="aiNextPlanContent" class="softbox">还没有生成计划。</div>
+        <div class="btns">
+          <button class="btn" id="adoptAiPlanBtn" type="button">采用 AI 计划</button>
+          <button class="btn-outline" id="copyAiPlanBtn" type="button">复制计划</button>
+        </div>
+        <button class="btn-outline full" id="regenerateAiPlanBtn" type="button">重新生成</button>
+        <button class="btn-danger full" id="cancelAiPlanBtn" type="button">取消预览</button>
       </div>
+      </div>
+      <footer class="btns record-actions">
+        <button class="btn-outline" id="copyBtn" type="button">复制给教练</button>
+        <button class="btn" id="saveBtn" type="button">保存本周</button>
+      </footer>
+    </dialog>
+
+  <dialog id="calendarDayModal" class="record-dialog" aria-labelledby="calendarDayTitle">
+    ${recordHeader("calendarDayTitle","当天训练日志","closeCalendarDayBtn")}
+    <div class="record-scroll">
+      <div id="calendarDetail"></div>
+      <div id="healthDay" class="calendar-detail-card" hidden></div>
     </div>
-  </div>
+  </dialog>
+
+  <dialog id="historyRecordModal" class="record-dialog" aria-labelledby="historyRecordTitle">
+    ${recordHeader("historyRecordTitle","周记录详情","closeHistoryRecordModalBtn")}
+    <section class="record-scroll">
+      <div id="historyRecordModalContent"></div>
+      <button id="deleteHistoryFromModalBtn" class="btn-danger full" type="button">删除记录</button>
+    </section>
+    <footer class="btns record-actions">
+      <button id="copyHistoryJsonBtn" class="btn-outline" type="button">复制 JSON</button>
+      <button id="loadHistoryToFormBtn" class="btn" type="button">载入到当前填写</button>
+    </footer>
+  </dialog>
 
   <div id="planGuideModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:998;align-items:center;justify-content:center;padding:20px;">
     <div style="width:min(560px,100%);max-height:min(80vh,760px);overflow:auto;background:rgba(255,255,255,.92);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);border-radius:24px;padding:22px;box-shadow:0 20px 50px rgba(15,23,42,.2);">
