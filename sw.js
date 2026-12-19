@@ -1,4 +1,4 @@
-const CACHE_NAME = "gain-tracker-pwa-v87-workout-presets";
+const CACHE_NAME = "gain-tracker-pwa-v88-template-editor";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CORE_ASSETS = [
   "./index.html",
@@ -7,13 +7,13 @@ const CORE_ASSETS = [
   "./training-plan.css?v=3",
   "./training-enhancements.css?v=9",
   "./exercise-media.css?v=5",
-  "./plan-editor.css?v=9",
-  "./training-app.css?v=18",
+  "./plan-editor.css?v=10",
+  "./training-app.css?v=19",
   "./index-liquid-glass-functional.html",
   "./training-controls.js?v=1",
   "./training-feature-shell.js?v=24",
   "./training-workout.js?v=4",
-  "./training-app.js?v=52",
+  "./training-app.js?v=53",
   "./coach-engine.js?v=9",
   "./apple-health.js?v=9",
   "./coach-runtime.js?v=12",
@@ -22,11 +22,11 @@ const CORE_ASSETS = [
   "./coach-panel.js?v=8",
   "./training-core.js?v=20261220-workout4",
   "./training-records.js?v=2",
-  "./training-workout-ui.js?v=5",
-  "./training-ui.js?v=27",
+  "./training-workout-ui.js?v=6",
+  "./training-ui.js?v=28",
   "./exercise-media.js?v=5",
   "./训练动作库/media-manifest.json?v=20261219-ai2",
-  "./plan-editor-ui.js?v=13",
+  "./plan-editor-ui.js?v=14",
   "./训练动作库/muscle-regions.json",
   "./训练动作库/actions.json",
   "./manifest.webmanifest",

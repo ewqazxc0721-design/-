@@ -12,19 +12,19 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="format-detection" content="telephone=no" />
 
-  <link rel="preload" href="./training-app.js?v=52" as="script" fetchpriority="low" />
+  <link rel="preload" href="./training-app.js?v=53" as="script" fetchpriority="low" />
   <script id="trainingRuntimeAssets" type="application/json">
     {
-      "styles": ["./training-enhancements.css?v=9","./exercise-media.css?v=5","./plan-editor.css?v=9","./training-app.css?v=18"],
+      "styles": ["./training-enhancements.css?v=9","./exercise-media.css?v=5","./plan-editor.css?v=10","./training-app.css?v=19"],
       "scripts": [
         "./training-controls.js?v=1",
         "./training-feature-shell.js?v=24",
         "./training-core.js?v=20261220-workout4",
         "./training-records.js?v=2",
         "./training-workout.js?v=4",
-        "./training-app.js?v=52",
-        "./training-workout-ui.js?v=5",
-        "./training-ui.js?v=27",
+        "./training-app.js?v=53",
+        "./training-workout-ui.js?v=6",
+        "./training-ui.js?v=28",
         "./coach-engine.js?v=9",
         "./apple-health.js?v=9",
         "./coach-runtime.js?v=12",
@@ -32,7 +32,7 @@
         "./coach-planner-ui.js?v=2",
         "./coach-panel.js?v=8",
         "./exercise-media.js?v=5",
-        "./plan-editor-ui.js?v=13"
+        "./plan-editor-ui.js?v=14"
       ]
     }
   </script>
@@ -879,6 +879,7 @@ function materializeModuleDays(template){
   return order.slice(0,7).map((id,i)=>{
     const module=modules.find(m=>m.id===id)||modules[0]||{};
     return {day:names[i],weekday:i+1,moduleId:module.id,moduleName:module.name,moduleType:module.type,focus:module.focus||module.name||'',items:module.items||[],protein:module.protein||'',
+      ...(Array.isArray(module.exerciseKeys)?{exerciseKeys:module.exerciseKeys.slice()}:{}),
       ...(Array.isArray(module.equipmentPresets)?{equipmentPresets:module.equipmentPresets}:{})};
   });
 }
@@ -974,6 +975,7 @@ function normalizeTempDailyPlanOverrides(raw = {}){
       weekday: Number(value.weekday) || dayIndex + 1,
       focus: String(value.focus || "").trim(),
       items,
+      ...(Array.isArray(value.exerciseKeys)&&value.exerciseKeys.length===items.length?{exerciseKeys:value.exerciseKeys.slice()}:{}),
       ...(Array.isArray(value.equipmentPresets)?{equipmentPresets:value.equipmentPresets}:{}),
       protein: String(value.protein || "").trim(),
       source: String(value.source || "ai_daily_adjust"),
@@ -1006,6 +1008,7 @@ function getPlanDays(){
     return {
       ...day,
       ...(day.equipmentPresets?{equipmentPresets:[]}:{}),
+      ...(day.exerciseKeys?{exerciseKeys:[]}:{}),
       ...override,
       day: override.day || day.day,
       weekday: override.weekday || day.weekday,
@@ -1395,35 +1398,32 @@ if(typeof window === "object" && document.body?.dataset?.trainingStarting !== un
         <div id="planMapContent"></div>
       </div>
 
-      <div class="card" id="weeklyScheduleCard"><div class="collapsible-card-head"><h2>本周训练顺序</h2><button type="button" class="btn-outline" id="weeklyScheduleCollapseBtn" aria-expanded="false" aria-controls="weeklyScheduleBody">展开</button></div><div id="weeklyScheduleBody" hidden><p class="help">选择另一天互换计划，或拖动排序。调整仅本周有效，下周一恢复每周模板。已完成的训练保留在原日期。</p><div id="weeklyScheduleList"></div></div></div>
+      <div class="card" id="weeklyScheduleCard"><div class="collapsible-card-head"><h2>本周训练顺序</h2><button type="button" class="btn-outline collapsible-toggle-btn" id="weeklyScheduleCollapseBtn" aria-expanded="false" aria-controls="weeklyScheduleBody">展开</button></div><div id="weeklyScheduleBody" hidden><p class="help">选择另一天互换计划，或拖动排序。调整仅本周有效，下周一恢复每周模板。已完成的训练保留在原日期。</p><div id="weeklyScheduleList"></div></div></div>
 
-      <div class="card">
+      <div class="card" id="planTemplateCard">
         <div class="collapsible-card-head">
           <h2>训练计划管理</h2>
           <button class="btn-outline collapsible-toggle-btn" id="planTemplateCollapseBtn" type="button" aria-expanded="false" aria-controls="planTemplateBody">展开</button>
         </div>
         <div id="planTemplateBody" class="collapsible-card-body collapsed">
           <button class="btn-outline full" id="coachPlanStart" type="button">找 AI 教练定制整周计划</button>
-          <div class="softbox">当前编辑：<b id="editorDayLabel">周一</b></div>
+          <label class="label" for="planModuleSelect">选择训练模板</label>
+          <select id="planModuleSelect"></select>
 
-          <label class="label" for="planEditDaySelect">选择要编辑的星期</label>
-          <select id="planEditDaySelect" aria-label="选择要编辑的星期"></select>
-          <input id="planDayNameEdit" hidden aria-hidden="true" style="display:none" />
-
-          <label class="label">训练重点</label>
+          <label class="label" for="planFocusEdit">训练重点</label>
           <input id="planFocusEdit" placeholder="例如：胸部主练 + 肩前中束 + 三头 + 腹" />
 
           <label class="label">训练项目</label>
-          <textarea id="planItemsEdit" hidden aria-hidden="true" style="display:none"></textarea>
           <div id="visualPlanEditor"></div>
 
-          <label class="label">蛋白安排</label>
+          <label class="label" for="planProteinEdit">蛋白安排</label>
           <textarea id="planProteinEdit" placeholder="例如：训练后 1 份蛋白粉"></textarea>
 
-          <div class="btns">
-            <button class="btn" id="savePlanDayBtn">保存所选星期计划</button>
-            <button class="btn-outline" id="resetPlanTemplateBtn">恢复默认模板</button>
+          <div class="btns pe-actions">
+            <button type="button" class="btn" id="savePlanDayBtn">保存计划</button>
+            <button type="button" class="btn-outline" id="pe-discard">放弃修改</button>
           </div>
+          <output id="pe-status" role="status" aria-live="polite" hidden></output>
 
           <button class="btn-outline full" id="exportPlanTemplateBtn">导出训练计划模板（JSON）</button>
           <button class="btn-outline full" id="importPlanTemplateBtn">导入训练计划模板（JSON）</button>

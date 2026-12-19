@@ -24,9 +24,12 @@ return await (async()=>{
  check('muscle selection preserves the clicked button and readable text',muscle===document.querySelector('#te-plan-map .te-muscle-list [data-muscle="deltoids"]')&&muscle.getAttribute('aria-pressed')==='true'&&getComputedStyle(muscle,'::before').content==='none');
  check('daily AI adjustment feature is removed',!document.getElementById('aiDailyAdjustBtn')&&!document.body.textContent.includes('今天状态不一样'));
  if(document.getElementById('planTemplateBody').classList.contains('collapsed'))click('#planTemplateCollapseBtn');
- check('plan management uses a weekday selector',document.getElementById('planEditDaySelect').options.length===7&&document.getElementById('planDayNameEdit').hidden);
- fill('#planEditDaySelect','4','change');check('weekday selector edits Friday independently of today',activePlanDay===4&&document.getElementById('editorDayLabel').textContent.includes('周五'));
- fill('[data-sets="0"]','6');click('#savePlanDayBtn');check('selected weekday edits persist',getPlanDays()[4].items[0].includes('6组')&&!getPlanDays()[0].items[0].includes('6组'));
+ const modules=document.getElementById('planModuleSelect');
+ check('plan management lists actual modules without a weekday',modules.options.length===7&&![...modules.options].some(o=>/^周[一二三四五六日]/.test(o.textContent)));
+ fill('#planModuleSelect',template.days[4].moduleId,'change');
+ check('editing a template keeps the original training day',activePlanDay===0&&modules.value===template.days[4].moduleId);
+ fill('[data-sets="0"]','6');click('#savePlanDayBtn');
+ check('selected template edits persist',getPlanDays()[4].items[0].includes('6组')&&getPlanTemplate().days[4].items[0].includes('6组')&&!getPlanDays()[0].items[0].includes('6组'));
  click('#weeklyScheduleCollapseBtn');
  const prior=getPlanDays().map(d=>d.moduleId),menus=Array.from(document.querySelectorAll('[data-week-module]'));
  check('each selector lists only the current week',menus.length===7&&menus.every((menu,i)=>menu.options.length===7&&menu.selectedIndex===i));
@@ -35,8 +38,8 @@ return await (async()=>{
  document.querySelector('[data-week-drag="0"]').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));
  check('moving a whole training day updates body-part order',getPlanDays()[0].moduleId===prior[1]&&getPlanDays()[1].moduleId===prior[3]);
  check('reordering preserves performed facts on the real calendar date',getDailyLogs()[date].exerciseEntries.length===2);
- check('week-specific edit stays with its moved training content',getPlanDays()[4].items[0].includes('6组'));
- const checks=[...document.querySelectorAll('#planContainer .day-panel.active .te-record-open,#weeklyScheduleList button,#pe-scope,.te-muscle-list button')].filter(e=>e.getClientRects().length);
+ check('template edit stays with its moved training content',getPlanDays()[4].items[0].includes('6组'));
+ const checks=[...document.querySelectorAll('#planContainer .day-panel.active .te-record-open,#weeklyScheduleList button,#planModuleSelect,.te-muscle-list button')].filter(e=>e.getClientRects().length);
  const overflow=checks.filter(e=>e.getBoundingClientRect().right>innerWidth+1||e.scrollWidth>e.clientWidth+2);
  check('mobile control labels fit without overflow',overflow.length===0,overflow.map(e=>e.outerHTML));
  localStorage.setItem('gain-weekly-ui-check',JSON.stringify({results,expected:getPlanDays().map(d=>({moduleId:d.moduleId,items:d.items}))}));

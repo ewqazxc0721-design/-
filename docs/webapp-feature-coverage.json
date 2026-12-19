@@ -481,7 +481,7 @@
     },
     {
       "id": "visual-plan-editor-persistence",
-      "name": "训练计划可视化编辑、导入与本周单日顺序持久化",
+      "name": "独立训练模板、动作库弹窗、逐组器材、导入与本周顺序持久化",
       "status": "covered",
       "changeRisk": "顺序变更可能造成打卡错位，模板更新或云同步可能覆盖单日调整及实际训练事实。",
       "coverage": [
@@ -511,10 +511,23 @@
             "object exercise imports produce meaningful names and dose",
             "cloud merges preserve changes on different days rather than replacing the entire map"
           ]
+        },
+        {
+          "testFile": ".agents/tests/weekly-plan-ui.test.js",
+          "tests": [
+            "editing the moved back template changes this week and the recurring module without retargeting its original weekday",
+            "the template editor separates both old compound entries and retains their sets, checks, doses and actual date after reordering",
+            "changing a module preserves a replaced movement in history without crediting an unrelated action",
+            "saving a shared recurring module updates its assigned slots only and never adds unused suggestions",
+            "failed template writes and stale editor drafts leave schedule, logs and measurements intact",
+            "synced browsers receive the edited template and swapped week without altering existing equipment or measurements",
+            "two editors can split an old compound while another device records it",
+            "module picker resolves stale aliases in imported templates before saving a different module"
+          ]
         }
       ],
       "manualChecks": [
-        "真实 JSON 文件导入；手机编辑动作、组数和顺序；切换日期及刷新后核对。"
+        "核对模板与星期独立、添加和替换共用筛选、逐组器材与数量同排，切换草稿、放弃修改、拖动和左滑删除。用实际 JSON 文件验证导入，换序后保存模板并核对原日期日志。"
       ]
     },
     {

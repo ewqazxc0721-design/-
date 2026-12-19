@@ -235,7 +235,7 @@
     const source=C.planSourceText(log,p);
     if(!p||(p.snapshotItemText!==text&&source!==text))throw new Error('计划快照已变化，请重新打开训练计划');
     text=source;
-    const {specs,alternatives}=getPlanGroupSpecs(text,log,p);
+    const {specs,alternatives}=getPlanGroupSpecs(text,log,p,p.exerciseRef||day.exerciseKeys?.[itemIndex]);
     if(day.equipmentPresets?.length){
       const W=window.TrainingWorkout,inventory=workout.stock();
       specs.forEach((spec,partIndex)=>{
@@ -528,6 +528,7 @@
     refreshHistory,filterLibrary,showGuide,guardIntent,openEditor,openPlan,openDetailedPlan,
     togglePlanCheck:toggleQuickPlanCheck,completeDay:completeQuickDay,checkCard:workout.checkCard,planCards:workout.planCards,
     sessionChanged:workout.sessionChanged,refreshEstimate:workout.refreshEstimate,accountChanging:workout.persist,
+    planLibrary:workout.openLibrary,closePlanLibrary:()=>{if($('te-overlay')?.dataset.workout==='plan-library')closeSheet();},
     planEquipment:workout.openPreset,personalStock:workout.stock,dayProgress:workout.dayProgress,calendarProgress:workout.calendarProgress,
     accountChanged:workout.accountChanged,clearLocal:workout.clearLocal};
   document.addEventListener('input',event=>{

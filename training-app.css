@@ -5,7 +5,7 @@
 #healthDay .mini{font-variant-numeric:tabular-nums;display:grid;gap:3px}
 .calendar-cell.has-health .calendar-day-num::after{content:"";display:inline-block;vertical-align:middle;margin-left:3px;width:5px;height:5px;border-radius:50%;background:#d04764}
 .mini-btn{font-size:12px;padding:8px 13px;}
-#planEditDaySelect{max-width:100%;text-overflow:ellipsis}
+#planModuleSelect{max-width:100%;text-overflow:ellipsis}
 button:is(:disabled,[aria-disabled=true]){opacity:.5;cursor:default;}
 button:focus-visible,a:where(.btn,.btn-outline):focus-visible,[role="button"]:not(svg *):focus-visible{outline:3px solid #1678de;outline-offset:2px;}
 @media (hover:hover){

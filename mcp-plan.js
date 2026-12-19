@@ -1120,8 +1120,9 @@ globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom){
       const exerciseKey = action?.exerciseKey || makeExerciseKey("item", getPlanItemExerciseName(itemText) || itemText);
       return `d${dayIndex}_i${itemIndex}_${exerciseKey}`;
     }
-    function buildPlanProgressItem(dayIndex, itemIndex, itemText, previousItems = [], checks = getPlanChecks(),mappedItem=null){
-      const action = getExerciseActionForPlanItem(itemText);
+    function buildPlanProgressItem(dayIndex, itemIndex, itemText, previousItems = [], checks = getPlanChecks(),mappedItem=null,exerciseRef=null){
+      const selected=exerciseRef&&getExerciseLibrary().find(a=>a.exerciseKey===exerciseRef);
+      const action=selected||getExerciseActionForPlanItem(itemText);
       const dose = getPlanItemTargetDose(itemText);
       const itemId = makePlanProgressItemId(dayIndex, itemIndex, itemText, action);
       const previous = mappedItem || previousItems.find((item) => item?.itemId === itemId)
@@ -1138,6 +1139,7 @@ globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom){
         itemId,
         planCheckKey:checkKey,
         sourcePlanItemIndex:itemIndex,
+        ...(selected?{exerciseRef:selected.exerciseKey}:{}),
         exerciseKey:action.exerciseKey,
         snapshotDisplayName:action.displayName,
         snapshotItemText:itemText,
@@ -1167,7 +1169,7 @@ globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom){
     const dayType=getPlanDayType(day),planProgressItems=[];
     day.items.forEach((text,i)=>{
       if(dayType!=='note_only'||isTrackablePlanProgressItemText(text)){
-        planProgressItems.push(buildPlanProgressItem(dayIndex,i,text,[],{}));
+        planProgressItems.push(buildPlanProgressItem(dayIndex,i,text,[],{},null,day.exerciseKeys?.[i]));
       }
     });
     return {dayType,planProgressItems};

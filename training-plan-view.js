@@ -177,6 +177,7 @@ function materializeModuleDays(template){
   return order.slice(0,7).map((id,i)=>{
     const module=modules.find(m=>m.id===id)||modules[0]||{};
     return {day:names[i],weekday:i+1,moduleId:module.id,moduleName:module.name,moduleType:module.type,focus:module.focus||module.name||'',items:module.items||[],protein:module.protein||'',
+      ...(Array.isArray(module.exerciseKeys)?{exerciseKeys:module.exerciseKeys.slice()}:{}),
       ...(Array.isArray(module.equipmentPresets)?{equipmentPresets:module.equipmentPresets}:{})};
   });
 }
@@ -272,6 +273,7 @@ function normalizeTempDailyPlanOverrides(raw = {}){
       weekday: Number(value.weekday) || dayIndex + 1,
       focus: String(value.focus || "").trim(),
       items,
+      ...(Array.isArray(value.exerciseKeys)&&value.exerciseKeys.length===items.length?{exerciseKeys:value.exerciseKeys.slice()}:{}),
       ...(Array.isArray(value.equipmentPresets)?{equipmentPresets:value.equipmentPresets}:{}),
       protein: String(value.protein || "").trim(),
       source: String(value.source || "ai_daily_adjust"),
@@ -304,6 +306,7 @@ function getPlanDays(){
     return {
       ...day,
       ...(day.equipmentPresets?{equipmentPresets:[]}:{}),
+      ...(day.exerciseKeys?{exerciseKeys:[]}:{}),
       ...override,
       day: override.day || day.day,
       weekday: override.weekday || day.weekday,

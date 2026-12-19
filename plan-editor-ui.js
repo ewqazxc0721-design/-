@@ -2,55 +2,96 @@
 (function(){
   'use strict';
   const $=id=>document.getElementById(id),esc=escapeHtml;
-  const drafts=new Map();let current=null,search='',muscle='';
-  const fields=['planDayNameEdit','planFocusEdit','planProteinEdit'];
-  const signature=day=>JSON.stringify([day.day,day.focus,day.items,day.protein,day.moduleId,day.moduleName,day.moduleType,day.equipmentPresets||[]]);
+  const C=window.TrainingCore,W=window.TrainingWorkout;
+  const draftsByAccount=new Map(),fields=['planFocusEdit','planProteinEdit'];
+  let drafts=new Map();
+  draftsByAccount.set(cloudAccount,drafts);
   const library=()=>getExerciseLibrary();
-  function capture(){if(!current)return;current.day=$('planDayNameEdit').value;current.focus=$('planFocusEdit').value;current.protein=$('planProteinEdit').value;}
-  function dirty(){if(!current)return;capture();current.dirty=true;$('pe-status').textContent='有未保存的修改';}
-  const C=window.TrainingCore;
-  function planRows(day,visible=null){
-    return day.items.map((text,i)=>({text,origin:visible?visible.items.indexOf(text):i,
-      presets:C.list(day.equipmentPresets).filter(p=>p?.itemIndex===i)}));
+  let current=null,statusTimer=0;
+  const paths={edit:'M14.5 5.5l4 4 M4 20l4.8-1 11-11a2.82 2.82 0 0 0-4-4l-11 11L4 20Z',
+    plus:'M12 5v14M5 12h14',next:'m9 5 7 7-7 7',check:'m4 12 5 5 11-11'};
+  const icon=(key,size=18)=>`<svg width="${size}" height="${size}" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[key]}"/></svg>`;
+  const status=$('pe-status');
+  document.body.append(status);
+  function flash(message,error=false){
+    clearTimeout(statusTimer);
+    status.textContent=message;
+    status.classList.toggle('pe-error',error);
+    status.hidden=false;
+    statusTimer=setTimeout(()=>{status.hidden=true;status.textContent='';},error?5200:2200);
+  }
+  function capture(){
+    if(!current)return;
+    current.focus=$('planFocusEdit').value;
+    current.protein=$('planProteinEdit').value;
+  }
+  function dirty(){
+    capture();
+    drafts.set(current.id,current);
+  }
+  function cardModel(row){
+    const dose=C.planDose(row.text),action=row.action;
+    const category=row.text.match(/^(.{1,10})[:：]/)?.[1];
+    const unit=dose.amount?dose.unit:action?.recordingMode==='time'?'秒':'次';
+    const name=action?.displayName||row.text;
+    return {...row,original:row.text,dose,name,unit,category:category&&name!==row.text?category:'',
+      groups:String(dose.groups??1),quantity:dose.amount,perSide:dose.perSide||(!dose.amount&&action?.laterality==='unilateral')};
+  }
+  function load(id){
+    if(!$('weeklyScheduleBody')?.hidden)renderWeeklySchedule();
+    if($('planTemplateBody').classList.contains('collapsed'))return;
+    const {modules,week,order}=trainingTemplateCatalog();
+    const key=[id,current?.id,week[activePlanDay],order[0]].find(k=>modules.has(k));
+    if(!key)return;
+    const module=modules.get(key);
+    const selector=$('planModuleSelect');
+    const options=Array.from(modules.values()),counts=new Map();
+    selector.innerHTML=options.map(m=>{
+      const occurrence=(counts.get(m.name)||0)+1;
+      counts.set(m.name,occurrence);
+      const label=options.some(other=>other!==m&&other.name===m.name)?`${m.name}（${occurrence}）`:m.name;
+      return `<option value="${esc(m.id)}">${esc(label)}</option>`;
+    }).join('');
+    selector.value=key;
+    current=drafts.get(key)||{id:key,signature:trainingTemplateSignature(module),focus:module.focus,protein:module.protein,
+      rows:trainingTemplateRows(module).map(cardModel)};
+    $('planFocusEdit').value=current.focus;
+    $('planProteinEdit').value=current.protein;
+    render();
+  }
+  function doseControls(row){
+    if(!row.action)return '';
+    return `<div class="pe-dose" data-part="0">
+      <label class="pe-sets"><span>组数</span><input type="number" inputmode="numeric" required min="1" max="100" step="1" value="${esc(row.groups)}"></label>
+      <label class="pe-reps"><span>${row.perSide?'每侧数量':'每组数量'}（${row.unit}）</span><input type="text" value="${esc(row.quantity)}" placeholder="未设" autocomplete="off"></label>
+      <div class="pe-equipment"><span>器材</span><button type="button" class="btn-outline pe-gear"></button></div>
+    </div>`;
   }
   function renderEquipment(row,model){
-    const W=window.TrainingWorkout,ui=window.TrainingEnhancements;
-    if(!W||!ui?.planEquipment)return;
-    const text=model.text.trim();
-    const parts=text&&!/^(不进行|不做|避免|禁止|暂停训练)/.test(text)?getPlanGroupSpecs(text,{},null).specs:[];
-    const inventory=ui.personalStock();
-    row.querySelectorAll('.pe-gear').forEach((button,partIndex)=>{
-      const spec=parts[partIndex],profile=spec&&W.recordProfile(spec.action);
-      button.hidden=!profile||!Number.isInteger(spec.plannedGroups)||spec.plannedGroups<1||spec.plannedGroups>100;
-      if(button.hidden)return;
-      const {action}=spec;
-      const values=W.presetFor(model.presets,null,partIndex,spec);
-      const label=W.presetSummary(values,profile,inventory);
-      button.querySelector('span').textContent=label;
-      button.setAttribute('aria-label',action.displayName+' 预设器材 '+label);
-      button.onclick=()=>ui.planEquipment({action,values,onSave(sets){
-        const edit=current?.rows.indexOf(model)??-1;
-        if(edit<0||model.text.trim()!==text)throw Error('计划已变化，请重新打开器材设置');
-        model.presets=C.list(model.presets).filter(p=>p.partIndex!==partIndex);
-        if(sets.some(Boolean))model.presets.push({partIndex,exerciseKey:action.exerciseKey,sets});
-        dirty();
-        renderEquipment($('pe-rows').children[edit],model);
-      }});
-    });
-  }
-  function doseControls(text){
-    const parts=C.planGroupParts(text);
-    if(!parts.length)parts.push('');
-    return parts.map((part,j)=>{
-      const d=C.planDose(part);
-      const name=part.slice(0,d.group?.index??d.from??part.length).trim();
-      return `<div class="pe-dose" data-part="${j}">
-        ${parts.length>1?`<strong>${j+1} · ${esc(name)}</strong>`:''}
-        <label class="pe-sets"><span>组数</span><input type="number" inputmode="numeric" min="1" max="100" step="1" value="${d.groups??''}" placeholder="未设" /></label>
-        <label class="pe-reps"><span>每组数量（${d.perSide?'每侧':''}${d.unit}）</span><input type="text" value="${esc(d.amount)}" placeholder="未设" /></label>
-        <button type="button" class="btn-outline pe-gear" hidden>预设器材<span></span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
-      </div>`;
-    }).join('');
+    const button=row.querySelector('.pe-gear');
+    if(!button)return;
+    const ui=window.TrainingEnhancements,action=model.action,profile=W.recordProfile(action);
+    const count=Number(model.groups);
+    const enabled=Number.isInteger(count)&&count>0&&count<=100&&profile&&ui?.planEquipment;
+    button.disabled=!enabled;
+    if(!profile){
+      button.textContent='不适用';
+      button.setAttribute('aria-label',model.name+' 无需器材');
+      return;
+    }
+    const values=enabled?Array.from({length:count},(_,i)=>model.sets[i]||null):[];
+    const summary=W.presetSummary(values,profile,ui.personalStock()),configured=values.some(Boolean);
+    const label=summary==='器材需重选'?'重新选择':'预设器材';
+    button.classList.toggle('pe-set',configured);
+    button.innerHTML=`<span>${label}</span>${icon(configured&&label==='预设器材'?'check':'next',14)}`;
+    button.setAttribute('aria-label',model.name+' 预设器材 '+summary);
+    button.title=summary;
+    button.onclick=()=>ui.planEquipment({action,values,onSave(sets){
+      const i=current.rows.indexOf(model);
+      if(i<0)throw Error('模板已变化，请重新打开器材设置');
+      model.sets=sets;
+      dirty();renderEquipment($('pe-rows').children[i],model);
+    }});
   }
   function checkDose(box){
     const sets=box.querySelector('.pe-sets input'),qty=box.querySelector('.pe-reps input');
@@ -63,98 +104,64 @@
     return {value,valid:!value||valid};
   }
   function editDose(input){
-    const box=input.closest('.pe-dose'),row=box.closest('.pe-row'),i=Number(row.dataset.row),j=Number(box.dataset.part);
-    const {value,valid}=checkDose(box),isSets=input.hasAttribute('data-sets');
+    const box=input.closest('.pe-dose'),node=box.closest('.pe-row'),row=current.rows[Number(node.dataset.row)];
+    const sets=box.querySelector('.pe-sets input'),qty=box.querySelector('.pe-reps input');
+    row.groups=sets.value;row.quantity=qty.value;
     dirty();
-    if(isSets){
-      input.setCustomValidity(Number.isInteger(+input.value)&&+input.value>=1&&+input.value<=100?'':'组数应为 1–100 的整数');
-      if(!input.validity.valid)return;
-    }else if(!valid)return;
-    const text=current.rows[i].text,parts=C.planGroupParts(text);
-    const base=isSets?parts[j]:input._originalPart??parts[j];
-    parts[j]=C.setPlanField(base||'',isSets?'sets':'amount',isSets?String(+input.value):value);
-    row.querySelector('textarea').value=current.rows[i].text=parts.join(' + ')+(text.match(/[;；][\s\S]*/)?.[0]||'');
-    renderEquipment(row,current.rows[i]);
-  }
-  function load(){
-    if(!document.getElementById('weeklyScheduleBody')?.hidden)renderWeeklySchedule();
-    if($('planTemplateBody').classList.contains('collapsed'))return;
-    const day=getPlanDays()[activePlanDay];if(!day)return;
-    if(current?.dirty&&current.index!==activePlanDay)drafts.set(current.index,current);
-    const draft=drafts.get(activePlanDay);
-    if(current?.index!==activePlanDay || (!current.dirty&&current.signature!==signature(day))){
-      current=draft?.dirty?draft:{index:activePlanDay,signature:signature(day),day:day.day,focus:day.focus,protein:day.protein,scope:'week',dirty:false,rows:planRows(day)};
+    const {value,valid}=checkDose(box);
+    renderEquipment(node,row);
+    if(!sets.validity.valid||!valid||!qty.validity.valid)return;
+    // Rebuild from the untouched prescription so editing a count never drops
+    // a time unit, side, body-part cue, or an imported note.
+    let text=row.original;
+    if(+row.groups!==(row.dose.groups??1))text=C.setPlanField(text,'sets',row.groups);
+    if(value!==row.dose.amount){
+      if(!row.dose.amount&&value){
+        if(!C.planDose(text).group)text=C.setPlanField(text,'sets',row.groups);
+        const i=C.planDose(text).after;
+        text=text.slice(0,i)+' × '+(row.perSide?'每侧':'')+value+row.unit+text.slice(i);
+      }else text=C.setPlanField(text,'amount',value);
     }
-    $('editorDayLabel').textContent=current.day||'';
-    $('planDayNameEdit').value=current.day||'';$('planFocusEdit').value=current.focus||'';$('planProteinEdit').value=current.protein||'';
-    const daySelect=$('planEditDaySelect');
-    if(daySelect){daySelect.innerHTML=weeklyModuleChoices().slots.map((d,i)=>`<option value="${i}">${esc(d.day)} · ${esc(d.label)}</option>`).join('');daySelect.value=String(activePlanDay);daySelect.onchange=()=>setActivePlanDay(Number(daySelect.value));}
-    render();
+    row.text=text;
   }
   function render(){
     const host=$('visualPlanEditor');if(!host||!current)return;
     if(gesture?.list===$('pe-rows'))endGesture(false);
     closeDelete();
-    const regions=window.TrainingCore?.REGIONS||{};
-    host.innerHTML=`<div class="pe-scope"><label for="pe-scope">保存范围</label><select id="pe-scope"><option value="week">本周所选星期</option><option value="template">所选星期 + 后续周模板</option></select><span>${esc(getDateForPlanDayInCurrentWeek(current.day,current.index))}</span></div>
-      <p class="help">每组可填固定值（12）、区间（8–12）或逐组数量（12/10/8）。</p>
+    host.innerHTML=`<p class="help pe-help">每组可填固定值（12）、区间（8–12）或逐组数量（12/10/8）。</p>
       <ol id="pe-rows" class="pe-rows">${current.rows.map(row=>`<li class="pe-row">
         <div class="pe-line">
-          <label class="pe-text"><span></span><textarea rows="3">${esc(row.text)}</textarea></label>
-          <div class="pe-doses">${doseControls(row.text)}</div>
+          <div class="pe-index"></div>
+          <button class="btn-outline pe-edit" type="button"><span>${esc(row.name)}</span>${icon('edit',19)}</button>
           ${grip('aria-expanded="false"','训练项目')}
+          ${doseControls(row)}
         </div>
         <button type="button" class="pe-remove" hidden><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6.5h17M9 6.5v-2a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M5.5 6.5l.9 12.2a2 2 0 0 0 2 1.8h7.2a2 2 0 0 0 2-1.8l.9-12.2M10 10v7M14 10v7"/></svg></button>
       </li>`).join('')}</ol>
       ${current.rows.length?'':'<p class="softbox">暂无动作，可保存为休息日。</p>'}
-      <div class="pe-picker"><h3>从训练动作库添加</h3><div class="pe-filters"><label>肌肉分布<select id="pe-muscle"><option value="">全部肌群</option>${Object.entries(regions).map(([key,name])=>`<option value="${esc(key)}">${esc(name)}</option>`).join('')}</select></label><label>搜索动作<input id="pe-search" type="search" placeholder="动作名称、别名或器械" value="${esc(search)}" /></label></div><p id="pe-result-count" class="help" aria-live="polite"></p><div id="pe-results" class="pe-results"></div></div>
-      <div class="pe-footer"><button type="button" class="btn-outline" id="pe-restore">恢复所选星期模板</button><button type="button" class="btn-outline" id="pe-discard">放弃未保存修改</button><span id="pe-status" role="status">${current.dirty?'有未保存的修改':'已载入当前生效计划'}</span></div>`;
+      <button type="button" class="btn-outline full" id="pe-add">${icon('plus',20)}添加训练动作</button>`;
     numberItems();
-    $('pe-scope').value=current.scope;$('pe-muscle').value=muscle;
-    $('pe-scope').onchange=e=>{current.scope=e.target.value;dirty();};
-    $('pe-search').oninput=e=>{search=e.target.value;renderLibrary();};
-    $('pe-muscle').onchange=e=>{muscle=e.target.value;renderLibrary();};
-    $('pe-rows').onfocusin=e=>{
-      if(e.target.matches('[data-reps]')){
-        const box=e.target.closest('.pe-dose');
-        e.target._originalPart=C.planGroupParts(box.closest('.pe-row').querySelector('textarea').value)[box.dataset.part];
-      }
-    };
-    $('pe-rows').oninput=e=>{
-      const el=e.target;
-      if(el.matches('[data-text]')){
-        current.rows[Number(el.dataset.text)].text=el.value;
-        el.closest('.pe-row').querySelector('.pe-doses').innerHTML=doseControls(el.value);
-        numberItems();dirty();
-      }else if(el.matches('input'))editDose(el);
-    };
-    $('pe-restore').onclick=()=>{
-      const day=getPlanTemplate().days[current.index],visible=getPlanDays()[current.index];
-      capture();
-      current.rows=planRows(day,visible);
-      current.restoredModule={moduleId:day.moduleId||"",moduleName:day.moduleName||"",moduleType:day.moduleType||""};
-      current.day=day.day;current.focus=day.focus;current.protein=day.protein;current.scope='week';current.dirty=true;
-      $('planDayNameEdit').value=current.day;$('planFocusEdit').value=current.focus;$('planProteinEdit').value=current.protein;render();
-    };
-    $('pe-discard').onclick=()=>{drafts.delete(current.index);current=null;load();};
-    renderLibrary();
+    $('pe-add').onclick=()=>openLibrary();
+    $('pe-rows').oninput=e=>{if(e.target.matches('.pe-dose input'))editDose(e.target);};
   }
   function numberItems(){
     Array.from($('pe-rows').children).forEach((row,i)=>{
-      const text=row.querySelector('textarea'),handle=row.querySelector('.pe-grip');
+      const model=current.rows[i],handle=row.querySelector('.pe-grip'),edit=row.querySelector('.pe-edit');
       const name='项目 '+(i+1);
-      row.dataset.row=text.dataset.text=handle.dataset.itemDrag=String(i);
-      row.querySelector('.pe-text span').textContent=name;
-      text.setAttribute('aria-label',name+' 内容');
-      row.querySelectorAll('.pe-dose').forEach((box,j)=>{
-        const key=j?i+'-'+j:String(i),label=name+(j?' 动作 '+(j+1):'');
+      row.dataset.row=handle.dataset.itemDrag=String(i);
+      row.querySelector('.pe-index').textContent=name+(model.category?' · '+model.category:'');
+      edit.setAttribute('aria-label','修改动作 '+model.name);
+      edit.dataset.edit=String(i);
+      edit.onclick=()=>openLibrary(model);
+      const box=row.querySelector('.pe-dose');
+      if(box){
         const sets=box.querySelector('.pe-sets input'),qty=box.querySelector('.pe-reps input');
-        sets.dataset.sets=key;qty.dataset.reps=key;
-        sets.setAttribute('aria-label',label+' 组数');
-        qty.setAttribute('aria-label',label+' '+box.querySelector('.pe-reps span').textContent);
+        sets.dataset.sets=qty.dataset.reps=String(i);
+        sets.setAttribute('aria-label',name+' 组数');
+        qty.setAttribute('aria-label',name+' '+box.querySelector('.pe-reps span').textContent);
         checkDose(box);
-      });
-      renderEquipment(row,current.rows[i]);
+        renderEquipment(row,model);
+      }
       handle.setAttribute('aria-label','拖动'+name+'调整顺序，向左滑动显示删除');
       const remove=row.querySelector('.pe-remove');
       remove.dataset.remove=String(i);
@@ -203,31 +210,77 @@
       if(e.detail===0)$('pe-rows').children[Math.min(i,current.rows.length-1)].querySelector('.pe-grip').focus();
     }
   });
-  function renderLibrary(){
-    const regions=window.TrainingCore?.REGIONS||{},q=search.trim().toLowerCase();
-    const results=library().filter(a=>(!muscle||[...(a.primaryMuscles||[]),...(a.secondaryMuscles||[])].includes(muscle))&&(!q||JSON.stringify([a.displayName,a.englishName,a.aliases,a.equipment]).toLowerCase().includes(q)));
-    $('pe-result-count').textContent=`${results.length} 个动作${muscle?' · 包含主要及辅助参与肌群':''}`;
-    $('pe-results').innerHTML=results.map(a=>`<div class="pe-result"><div><b>${esc(a.displayName)}</b><small>主要：${esc((a.primaryMuscles||[]).map(k=>regions[k]||k).join('、')||'未标注')}${muscle&&(a.secondaryMuscles||[]).includes(muscle)?' · 此肌群辅助参与':''}</small></div><button type="button" class="btn-outline" data-add-exercise="${esc(a.exerciseKey)}" aria-label="添加${esc(a.displayName)}">添加</button></div>`).join('')||'<p class="help">没有匹配的动作，请切换肌群或搜索词。</p>';
-    $('pe-results').querySelectorAll('[data-add-exercise]').forEach(el=>el.onclick=()=>{
-      const action=library().find(a=>a.exerciseKey===el.dataset.addExercise);capture();current.rows.push({text:`${action.displayName} 3组 × ${action.laterality==='unilateral'?'每侧':''}${action.recordingMode==='time'?'30秒':'8–12次'}`,origin:-1});dirty();render();$('pe-status').textContent=`已添加${action.displayName}，保存后生效`;
+  function openLibrary(replacing=null){
+    const ui=window.TrainingEnhancements,target=current;
+    const title=replacing?'修改训练动作':'添加训练动作';
+    const body=`<div class="pe-picker">
+      <div class="pe-filters">
+        <label>肌肉分布<select id="pe-muscle"><option value="">全部肌群</option>${Object.entries(C.REGIONS).map(([key,name])=>`<option value="${esc(key)}">${esc(name)}</option>`).join('')}</select></label>
+        <label>搜索动作<input id="pe-search" type="search" placeholder="动作、别名或器材" autocomplete="off"></label>
+      </div>
+      <p id="pe-result-count" role="status"></p>
+      <div id="pe-results" class="pe-results"></div>
+    </div>`;
+    if(!ui.planLibrary(title,body))return;
+    const list=$('pe-results'),search=$('pe-search'),muscle=$('pe-muscle');
+    const entries=library().map(a=>{
+      const equipment=C.list(a.equipment).map(k=>W.item(k)?.name||(k==='bodyweight'?'自重':k));
+      const names=[a.displayName,a.englishName,...C.list(a.aliases),...C.list(a.equipment),...equipment];
+      return {a,search:names.join(' ').toLowerCase(),primary:C.list(a.primaryMuscles),secondary:C.list(a.secondaryMuscles)};
     });
+    const assigned=new Set(current.rows.map(row=>row.exerciseKey));
+    function renderLibrary(){
+      const region=muscle.value,q=search.value.trim().toLowerCase();
+      const found=entries.filter(entry=>(!region||entry.primary.includes(region)||entry.secondary.includes(region))&&entry.search.includes(q));
+      $('pe-result-count').textContent=found.length?`${found.length} 个动作`:'没有匹配的动作';
+      list.innerHTML=found.map(({a,primary,secondary})=>{
+        const inPlan=assigned.has(a.exerciseKey);
+        const label=replacing?.exerciseKey===a.exerciseKey?'当前动作':inPlan?'已添加':replacing?'替换':'添加';
+        const muscles=primary.map(k=>C.REGIONS[k]||k).join('、')||'未标注';
+        return `<div class="pe-result"><div><b>${esc(a.displayName)}</b><small>主要肌群 · ${esc(muscles)}${region&&secondary.includes(region)?' · 辅助参与':''}</small></div>
+          <button type="button" class="btn-outline wo-small" data-add-exercise="${esc(a.exerciseKey)}" aria-label="${label}${esc(a.displayName)}" ${inPlan?'disabled':''}>${label}</button></div>`;
+      }).join('');
+      list.scrollTop=0;
+    }
+    search.oninput=muscle.onchange=renderLibrary;
+    list.onclick=event=>{
+      const button=event.target.closest('[data-add-exercise]');
+      if(!button||button.disabled||target!==current)return;
+      const action=library().find(a=>a.exerciseKey===button.dataset.addExercise);
+      const i=replacing?current.rows.indexOf(replacing):current.rows.length;
+      if(!action||i<0)return;
+      capture();
+      const timed=action.recordingMode==='time',side=action.laterality==='unilateral';
+      const compatible=replacing?.action&&timed===(replacing.unit!=='次');
+      const groups=replacing?.action&&Number(replacing.groups)>0?replacing.groups:'3';
+      const quantity=compatible?replacing.quantity:timed?'30':'8–12',unit=compatible?replacing.unit:timed?'秒':'次';
+      const prefix=replacing?.category?replacing.category+'：':'';
+      const text=prefix+action.displayName+' '+groups+'组'+(quantity?' × '+(side?'每侧':'')+quantity+unit:'');
+      const profile=W.recordProfile(action);
+      const sets=profile?W.usablePresets(replacing?.sets||[],profile,ui.personalStock()):[];
+      const model=cardModel({origin:-1,partIndex:0,text,exerciseKey:action.exerciseKey,action,sets});
+      current.rows.splice(i,replacing?1:0,model);
+      dirty();ui.closePlanLibrary();render();
+      const card=$('pe-rows').children[i];
+      card.querySelector('.pe-edit').focus({preventScroll:true});
+      card.scrollIntoView({block:'nearest'});
+    };
+    renderLibrary();
   }
   function save(){
-    if(!current)return;capture();
-    const invalid=$('visualPlanEditor').querySelector('input:invalid');if(invalid){invalid.reportValidity();return;}
-    const day={...current.restoredModule,day:current.day.trim()||`第${current.index+1}天`,focus:current.focus.trim(),protein:current.protein.trim(),items:current.rows.map(r=>r.text.trim())};
-    if(day.items.some(t=>!t)){ $('pe-status').textContent='请补全空项目，或删除该项目后保存';return; }
+    if(!current)return;
+    capture();
+    const invalid=$('visualPlanEditor').querySelector('input:invalid');
+    if(invalid){invalid.reportValidity();return;}
     try{
-      day.equipmentPresets=current.rows.flatMap((row,itemIndex)=>C.list(row.presets).map(p=>({...p,itemIndex})));
-      const saved=persistVisualPlanDay(current.index,day,current.scope,current.rows.map(r=>r.origin));
-      const scope=current.scope;drafts.delete(current.index);current=null;
-      $('planItemsEdit').value=saved.items.join('\n');renderPlan();updateSummary();
-      $('pe-status').textContent=scope==='template'?'已保存本周当天，并更新后续周模板':'已保存，本周当天的动作和顺序持续生效';
-    }catch(error){$('pe-status').textContent=`保存失败，修改仍保留：${error.message}`;}
+      const id=current.id;
+      saveTrainingTemplate(id,current,current.signature);
+      drafts.delete(id);renderPlan();updateSummary();
+      flash('计划已保存');
+    }catch(error){flash('未保存，'+error.message,true);}
   }
   function commitWeeklyChange(action){
-    if([...drafts.values(),current].some(d=>d?.dirty))throw Error('请先保存或放弃计划管理中的未保存修改，再调整本周顺序。');
-    action();drafts.clear();current=null;renderPlan();updateSummary();
+    action();renderPlan();updateSummary();
   }
   function finishWeeklyChange(action){
     try{commitWeeklyChange(action);}
@@ -407,11 +460,33 @@
   bindOrder($('weeklyScheduleList'),moveWeekDay);
   bindOrder($('visualPlanEditor'),moveItem);
   $('weeklyScheduleCollapseBtn').onclick=()=>{const open=$('weeklyScheduleBody').hidden;$('weeklyScheduleBody').hidden=!open;$('weeklyScheduleCollapseBtn').setAttribute('aria-expanded',String(open));$('weeklyScheduleCollapseBtn').textContent=open?'收起':'展开';if(open)renderWeeklySchedule();};
-  window.PlanEditor={save,refresh:load,
-    hasDraft:index=>!!(current?.index===index&&current.dirty||drafts.get(index)?.dirty),
+  function accountChanged(clear=false){
+    endGesture(false);
+    closeDelete();
+    if(clear)draftsByAccount.clear();
+    drafts=draftsByAccount.get(cloudAccount)||new Map();
+    draftsByAccount.set(cloudAccount,drafts);
+    current=null;
+    status.hidden=true;
+    $('planModuleSelect').replaceChildren();
+    $('visualPlanEditor').replaceChildren();
+    fields.forEach(id=>{$(id).value='';});
+    load();
+  }
+  window.PlanEditor={save,refresh:load,accountChanged,
+    hasDraft(index){
+      if(!drafts.size)return false;
+      const {week,order}=trainingTemplateCatalog();
+      return drafts.has(week[index])||drafts.has(order[index]);
+    },
     applyWeekOrder:order=>commitWeeklyChange(()=>applyWeeklyDayOrder(order,{source:"coach_week_order"}))
   };
-  fields.forEach(id=>$(id)?.addEventListener('input',dirty));
+  fields.forEach(id=>$(id).addEventListener('input',dirty));
+  $('planModuleSelect').onchange=e=>load(e.target.value);
   $('savePlanDayBtn').onclick=save;
-  window.addEventListener('beforeunload',e=>{if([...drafts.values(),current].some(d=>d?.dirty)){e.preventDefault();e.returnValue='';}});
+  $('pe-discard').onclick=()=>{
+    if(!current)return;
+    drafts.delete(current.id);load(current.id);flash('已放弃本次修改');
+  };
+  window.addEventListener('beforeunload',e=>{if(Array.from(draftsByAccount.values()).some(d=>d.size)){e.preventDefault();e.returnValue='';}});
 })();

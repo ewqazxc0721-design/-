@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.20-workout-presets";
+    const APP_VERSION = "v2026.12.20-template-editor";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -2800,19 +2800,25 @@
         const explicit=revision&&revision.at===at&&sameCloudValue(revision.allItems,before.items)&&
           revision.rowOrigins?.length===day.items.length;
         const recorded=explicit?revision.rowOrigins:sameCloudValue(day.previousItems,before.items)?day.rowOrigins:null;
-        const origins=planRowOrigins(before.items,day.items,recorded);
+        // The editor may have split an old combination into several rows. Its
+        // movements can share one previous index, but never the same sets.
+        const rows=day.exerciseKeys?.length===day.items.length?trainingTemplateRows(day):null;
+        const links=rows?.length===day.items.length?templateRowLinks(before,rows.map((row,i)=>({
+          ...row,origin:recorded?.[i]??null,partIndex:null
+        }))):null;
+        const origins=links?links.map(link=>link?.origin??-1):planRowOrigins(before.items,day.items,recorded);
         if(target&&!target.planEditedAt)edited.dailyLogs[date]={...target,planEditedAt:at};
         realigned.add(date);
         for(const state of [common,peer]){
           const log=state.dailyLogs[date];
-          relinkPlanChecks(index,before,day,origins,state.planChecks,state.planCheckMeta);
+          relinkPlanChecks(index,before,day,origins,state.planChecks,state.planCheckMeta,links);
           if(!log)continue;
           const source=asArray(log.allItems).map((text,i)=>{
             const p=log.planProgressItems?.find(item=>item.sourcePlanItemIndex===i);
             return window.TrainingCore?.planSourceText?.(log,p)||text;
           });
           if(!sameCloudValue(source,before.items))cloudConflict("同一天的计划和训练记录");
-          const aligned=relinkPlanLog(cloneAppStateValue(log),index,before,day,origins,state.planChecks,at,isWeeklyOrderSource(day.source));
+          const aligned=relinkPlanLog(cloneAppStateValue(log),index,before,day,origins,state.planChecks,at,!!links||isWeeklyOrderSource(day.source),links);
           if(state===peer)window.TrainingCore?.alignPlanEntryIds?.(aligned,target,base.dailyLogs[date]);
           if(log.updatedAtIso>at)aligned.updatedAtIso=log.updatedAtIso;
           state.dailyLogs[date]=aligned;
@@ -5416,7 +5422,7 @@
     }
 
     // Both the editor and the logging dialog resolve the same movements.
-    function getPlanGroupSpecs(text,log,p){
+    function getPlanGroupSpecs(text,log,p,exerciseKey=p?.exerciseRef){
       const C=window.TrainingCore;
       // A plus block contains multiple exercises; "or" names an alternative, not extra work.
       const alternatives=/或/.test(text),parts=C.planGroupParts(text),specs=[];
@@ -5425,7 +5431,8 @@
         const original=alternatives?part.split('或')[0]:part;
         const segment=original.replace(/双杠辅助臂屈伸/g,'双杠臂屈伸').replace(/折刀俯卧撑/g,'下犬式俯卧撑');
         const matches=getExerciseLibrary().filter(a=>a.exerciseType!=='choice').flatMap(a=>[a.displayName,...C.list(a.aliases)].filter(Boolean).map(name=>({a,name}))).filter(x=>segment.includes(x.name)).sort((a,b)=>b.name.length-a.name.length);
-        const action={...(matches[0]?.a||getExerciseActionForPlanItem(segment))},dose=C.planDose(part);
+        const pinned=parts.length===1&&exerciseKey&&getExerciseLibrary().find(a=>a.exerciseKey===exerciseKey);
+        const action={...(pinned||matches[0]?.a||getExerciseActionForPlanItem(segment))},dose=C.planDose(part);
         // An explicit plan unit takes priority over the library default for new records.
         // Previously saved entries keep their original unit and side below.
         if(dose.amount&&dose.unit!=='次')action.recordingMode='time';
@@ -5460,8 +5467,9 @@
       return `d${dayIndex}_i${itemIndex}_${exerciseKey}`;
     }
 
-    function buildPlanProgressItem(dayIndex, itemIndex, itemText, previousItems = [], checks = getPlanChecks(),mappedItem=null){
-      const action = getExerciseActionForPlanItem(itemText);
+    function buildPlanProgressItem(dayIndex, itemIndex, itemText, previousItems = [], checks = getPlanChecks(),mappedItem=null,exerciseRef=null){
+      const selected=exerciseRef&&getExerciseLibrary().find(a=>a.exerciseKey===exerciseRef);
+      const action=selected||getExerciseActionForPlanItem(itemText);
       const dose = getPlanItemTargetDose(itemText);
       const itemId = makePlanProgressItemId(dayIndex, itemIndex, itemText, action);
       const previous = mappedItem || previousItems.find((item) => item?.itemId === itemId)
@@ -5478,6 +5486,7 @@
         itemId,
         planCheckKey:checkKey,
         sourcePlanItemIndex:itemIndex,
+        ...(selected?{exerciseRef:selected.exerciseKey}:{}),
         exerciseKey:action.exerciseKey,
         snapshotDisplayName:action.displayName,
         snapshotItemText:itemText,
@@ -5525,7 +5534,8 @@
       const progressItems = dayType === "note_only"
         ? indexedItems.filter(({ item }) => isTrackablePlanProgressItemText(item))
         : indexedItems;
-      return progressItems.map(({ item, itemIndex }) => buildPlanProgressItem(dayIndex, itemIndex, item, previousItems, checks));
+      return progressItems.map(({item,itemIndex})=>buildPlanProgressItem(dayIndex,itemIndex,item,previousItems,checks,null,
+        day.items?.[itemIndex]===item?day.exerciseKeys?.[itemIndex]:null));
     }
 
     function buildLegacyCompatibility(previous = {}, nextProgressItems = []){
@@ -11530,6 +11540,7 @@
       window.TrainingEnhancements?.accountChanging?.();
       cloudAccount=uid;
       window.TrainingEnhancements?.accountChanged?.();
+      window.PlanEditor?.accountChanged?.();
       window.CoachPanel?.planner?.accountChanged();
       refreshCalendarCloudStatus();
       const button = $("cloudLegacyBackupBtn");
@@ -11824,6 +11835,7 @@
       }
       const type=day.moduleType||(getPlanDayType(day)==="note_only"?"rest":"training");
       const module={id,name,type,focus:day.focus,items:day.items.slice(),protein:day.protein,
+        ...(day.exerciseKeys?.length?{exerciseKeys:day.exerciseKeys.slice()}:{}),
         ...(day.equipmentPresets?.length?{equipmentPresets:day.equipmentPresets}:{})};
       modules.push(module);
       return module;
@@ -11847,6 +11859,7 @@
         const name=match?.name || day.moduleName || day.focus || getPlanItemExerciseName(day.items[0]||"") || "自定义计划";
         const type=day.moduleType || match?.type || (getPlanDayType(day)==="note_only"?"rest":"training");
         return {id,name,type,focus:day.focus,items:day.items.slice(),protein:day.protein,
+          ...(day.exerciseKeys?.length?{exerciseKeys:day.exerciseKeys.slice()}:{}),
           ...(day.equipmentPresets?.length?{equipmentPresets:day.equipmentPresets}:{})};
       });
     }
@@ -11865,7 +11878,7 @@
 
     function applyWeeklyDayContents(contents,{source="week_order"}={},before=getPlanDays()){
       if(contents.length!==before.length)throw new Error('星期数量不匹配');
-      const contentKey=day=>JSON.stringify([day.focus,day.items,day.moduleId,day.moduleName,day.moduleType,day.protein,day.equipmentPresets||[]]);
+      const contentKey=day=>JSON.stringify([day.focus,day.items,day.moduleId,day.moduleName,day.moduleType,day.protein,day.equipmentPresets||[],day.exerciseKeys||[]]);
       const changed=contents.map((day,i)=>i).filter(i=>contentKey(before[i])!==contentKey(contents[i]));
       if(!changed.length)return before;
       // Commit all affected dates together. The reusable template is independent of this week.
@@ -11919,9 +11932,6 @@
       queueAutoSync(clearChecks ? "导入或重置训练模板" : "训练模板更新");
     }
 
-
-
-
     function parseTrainingPlanImport(text){
       const parsed=JSON.parse(String(text).replace(/^\uFEFF/, ""));
       let data=parsed?.plan && !parsed.days ? parsed.plan : parsed;
@@ -11938,7 +11948,6 @@
       return normalizePlanTemplate(data);
     }
 
-
     function mergeDailyPlanOverrides(local={},remote={}){
       const result={};
       for(const key of new Set([...Object.keys(local||{}),...Object.keys(remote||{})])){
@@ -11947,6 +11956,151 @@
         result[key]=!a?b:!b?a:rank(a)>=rank(b)?a:b;
       }
       return result;
+    }
+
+    // Template identity belongs to the reusable plan. The current week's
+    // permutation is a separate list of references, never editor indices.
+    function trainingTemplateCatalog(template=getPlanTemplate(),visible=getPlanDays()){
+      const library=new Map([...(DEFAULT_PLAN_TEMPLATE.modules||[]),...(template.modules||[])].map(m=>[m.id,m]));
+      const modules=new Map(),order=[];
+      template.days.forEach((day,i)=>{
+        const assigned=day.moduleId||template.schedule?.moduleOrder?.[i];
+        const matching=[...library.values()].find(m=>matchesWeeklyModule(day,m));
+        const original=library.get(assigned);
+        const source=matching&&(!original||!matchesWeeklyModule(day,original))?matching:original;
+        let id=String(source?.id||assigned||`template-${i+1}`);
+        // Some old JSON plans reused an id for different days. Keep these
+        // variants independent, but share a genuinely repeated module.
+        if(modules.has(id)&&!matchesWeeklyModule(day,modules.get(id))){
+          id=matching?.id&&!modules.has(matching.id)?matching.id:id+'-'+(i+1);
+          while(modules.has(id))id+='-edit';
+        }
+        if(!modules.has(id)){
+          const label=source?.name||day.moduleName||day.focus||getPlanItemExerciseName(day.items[0]||'');
+          const name=String(label||'').replace(/^周[一二三四五六日天](?:\s*[·：:]\s*|$)/,'').trim()||'训练模板 '+(i+1);
+          modules.set(id,{id,name,type:day.moduleType||source?.type||(getPlanDayType(day)==='note_only'?'rest':'training'),
+            focus:day.focus,items:day.items.slice(),protein:day.protein,
+            exerciseKeys:Array.isArray(day.exerciseKeys)?day.exerciseKeys.slice():[],
+            equipmentPresets:Array.isArray(day.equipmentPresets)?day.equipmentPresets:[]});
+        }
+        order.push(id);
+      });
+      const week=visible.map((day,i)=>{
+        if(!day.baseItems)return order[i];
+        const ref=String(day.moduleId||'');
+        const matches=[...modules.values()].filter(m=>matchesWeeklyModule(day,m));
+        if(matches.length===1&&!matches.some(m=>m.id===ref))return matches[0].id;
+        if(modules.has(ref))return ref;
+        return ref?null:order[i];
+      });
+      return {modules,order,week};
+    }
+
+    // Legacy grouped prescriptions are presented as one card per movement.
+    // Preserve the old part number to route measurements during the first save.
+    function trainingTemplateRows(day){
+      const C=window.TrainingCore;
+      return day.items.flatMap((line,origin)=>{
+        const parts=C.planGroupParts(line);
+        const specs=getPlanGroupSpecs(line,{},null,day.exerciseKeys?.[origin]).specs;
+        return (parts.length>1?parts:[line]).map((part,partIndex)=>{
+          const note=parts.length>1&&partIndex===parts.length-1?line.match(/[;；][\s\S]*/)?.[0]||'':'';
+          const text=part+note,spec=specs[partIndex];
+          const reminder=!spec||C.isRestInstruction({},text)||/^(?:保证|记录|拍照|睡眠|喝水)/.test(text);
+          const action=reminder?null:spec.action;
+          const exerciseKey=action?.exerciseKey||'';
+          const saved=C.list(day.equipmentPresets).find(p=>p?.itemIndex===origin&&p.partIndex===partIndex&&p.exerciseKey===exerciseKey);
+          return {text,origin,partIndex,exerciseKey,action,sets:C.list(saved?.sets).slice()};
+        });
+      });
+    }
+
+    function trainingTemplateSignature(module){
+      return JSON.stringify([module.id,module.name,module.type,module.focus,module.items,module.protein,module.exerciseKeys,module.equipmentPresets]);
+    }
+
+    function modulePrescription(module){
+      const {focus,items,protein,exerciseKeys,equipmentPresets}=module;
+      return {focus,items:items.slice(),protein,...(exerciseKeys?.some(Boolean)?{exerciseKeys:exerciseKeys.slice()}:{}),
+        ...(equipmentPresets?.length?{equipmentPresets}:{} )};
+    }
+
+    function assignTrainingTemplate(day,module){
+      const {equipmentPresets,exerciseKeys,...base}=day;
+      return {...base,...modulePrescription(module),moduleId:module.id,moduleName:module.name,moduleType:module.type};
+    }
+
+    function templateRowLinks(day,rows){
+      const previous=trainingTemplateRows(day),used=new Set();
+      return rows.map(row=>{
+        if(row.origin<0)return null;
+        const eligible=p=>!used.has(p)&&p.exerciseKey===row.exerciseKey&&(row.exerciseKey||p.text===row.text);
+        const prior=previous.find(p=>p.origin===row.origin&&(row.partIndex==null||p.partIndex===row.partIndex)&&eligible(p))||
+          previous.find(p=>p.text===row.text&&eligible(p))||previous.find(eligible);
+        if(!prior)return null;
+        used.add(prior);
+        return prior;
+      });
+    }
+
+    function saveTrainingTemplate(id,edit,expected){
+      const template=getPlanTemplate(),visible=getPlanDays(),overrides=getTempDailyPlanOverrides();
+      const {modules,order,week}=trainingTemplateCatalog(template,visible),before=modules.get(id);
+      if(!before||trainingTemplateSignature(before)!==expected)throw Error('此模板已在其他页面更新，请先核对修改');
+      const rows=edit.rows;
+      if(!Array.isArray(rows)||rows.some(row=>!row.text?.trim()))throw Error('训练项目不能为空');
+      const next={...before,focus:edit.focus.trim(),protein:edit.protein.trim(),items:rows.map(row=>row.text.trim()),
+        exerciseKeys:rows.map(row=>row.exerciseKey||null),equipmentPresets:[]};
+      rows.forEach((row,itemIndex)=>{
+        if(!row.exerciseKey||!row.sets?.some(Boolean))return;
+        const spec=getPlanGroupSpecs(next.items[itemIndex],{},null,row.exerciseKey).specs[0];
+        const sets=row.sets.slice(0,spec.plannedGroups);
+        if(sets.some(Boolean))next.equipmentPresets.push({itemIndex,partIndex:0,exerciseKey:row.exerciseKey,sets});
+      });
+      const now=new Date().toISOString(),weekStart=getCurrentWeekRange().start;
+      modules.set(id,next);
+      const library=new Map((template.modules||[]).map(m=>[m.id,m]));
+      for(const m of modules.values()){
+        const {exerciseKeys,equipmentPresets,...meta}=library.get(m.id)||{};
+        library.set(m.id,{...meta,id:m.id,name:m.name,type:m.type,...modulePrescription(m)});
+      }
+      template.modules=[...library.values()];
+      template.schedule={...template.schedule,moduleOrder:order,updatedAt:now};
+      template.days=template.days.map((day,i)=>assignTrainingTemplate(day,modules.get(order[i])));
+      const checks=getPlanChecks(),meta=getPlanCheckMeta(),logs=getDailyLogs();
+      const touched=[];
+      // Update only actual occurrences of this module this week. In particular
+      // the original weekday may now contain an entirely different workout.
+      week.forEach((moduleId,i)=>{
+        if(moduleId!==id)return;
+        const original=visible[i],day=assignTrainingTemplate({day:original.day,weekday:original.weekday},next);
+        const links=templateRowLinks(original,rows),origins=links.map(r=>r?.origin??-1);
+        const date=getDateForPlanDayInCurrentWeek(original.day,i);
+        const override=overrides[i];
+        if(isActivePlanOverride(override)){
+          overrides[i]={...day,source:isWeeklyOrderSource(override.source)?override.source:'week_order',
+            message:'本周顺序调整',weekStart,createdAt:override.createdAt||now,updatedAt:now,
+            ...(!logs[date]?{previousItems:original.items,rowOrigins:origins}:{})};
+        }
+        if(JSON.stringify(original.items)===JSON.stringify(day.items)&&original.focus===day.focus)return;
+        relinkPlanChecks(i,original,day,origins,checks,meta,links);
+        if(logs[date]){
+          logs[date]=relinkPlanLog(logs[date],i,original,day,origins,checks,now,true,links);
+          window.TrainingCore.projectWeek({[date]:logs[date]},checks,meta,recordWeekDates());
+          touched.push(date);
+        }
+      });
+      const writes={[PLAN_TEMPLATE_KEY]:template,[TEMP_DAILY_PLAN_OVERRIDES_KEY]:overrides,
+        [PLAN_CHECKS_KEY]:checks,[PLAN_CHECK_META_KEY]:meta,[DAILY_LOGS_KEY]:logs};
+      window.TrainingCore.persistBackup(localStorage,Object.keys(writes),'gain-plan-editor-v1-backup');
+      trainingRecords.run(()=>{
+        trainingRecords.save(writes);
+        if(touched.length&&getAiWeeklySummaries()[weekStart]){
+          trainingRecords.after('revisedWeek:'+weekStart,()=>refreshAiWeeklySummaryDraftForDate(touched[0]));
+        }
+        trainingRecords.after('reload',()=>appState.load());
+        queueAutoSync('保存训练模板');
+      });
     }
 
     function planRowOrigins(previous,items,recorded){
@@ -11959,14 +12113,16 @@
       });
     }
 
-    function relinkPlanChecks(dayIndex,original,day,origins,checks,meta){
+    function relinkPlanChecks(dayIndex,original,day,origins,checks,meta,links){
       const oldChecks={...checks},oldMeta={...meta};
       Object.keys(checks).filter(k=>k.startsWith(`d${dayIndex}_i`)).forEach(k=>delete checks[k]);
       Object.keys(meta).filter(k=>k.startsWith(`d${dayIndex}_i`)).forEach(k=>delete meta[k]);
       day.items.forEach((text,i)=>{
         const origin=origins[i],oldKey=`d${dayIndex}_i${origin}`,newKey=`d${dayIndex}_i${i}`;
         // A changed dose needs a new completion decision; training facts remain intact.
-        if(origin>=0 && JSON.stringify(getPlanItemTargetDose(original.items[origin]))===JSON.stringify(getPlanItemTargetDose(text)) && getExerciseActionForPlanItem(original.items[origin]).exerciseKey===getExerciseActionForPlanItem(text).exerciseKey){
+        const from=links?.[i]?.text??original.items[origin];
+        if(origin>=0 && JSON.stringify(getPlanItemTargetDose(from))===JSON.stringify(getPlanItemTargetDose(text)) &&
+          (links?.[i]||getExerciseActionForPlanItem(from).exerciseKey===getExerciseActionForPlanItem(text).exerciseKey)){
           if(oldChecks[oldKey])checks[newKey]=true;
           if(oldMeta[oldKey])meta[newKey]=oldMeta[oldKey];
         }
@@ -11974,9 +12130,9 @@
     }
 
     // Use the same row identities when a plan is edited here or on a peer.
-    function relinkPlanLog(prior,dayIndex,original,clean,origins,checks,now,moving){
+    function relinkPlanLog(prior,dayIndex,original,clean,origins,checks,now,moving,links){
       const idMap=new Map(),oldProgress=prior.planProgressItems||[],core=window.TrainingCore;
-      const changedParts=new Map();
+      const changedParts=new Map(),split=new Map();
       const dayType=getPlanDayType(clean);
       const progress=clean.items.map((text,i)=>{
         if(dayType==="note_only"&&!isTrackablePlanProgressItemText(text))return null;
@@ -11986,14 +12142,14 @@
         // A compound row can keep one movement while replacing another,
         // even when the new movement has exactly the same sets and reps.
         const compound=candidate?.simpleSetTargets?.length&&source!==text&&(before.length>1||after.length>1);
-        const targets=compound?core.planSetTargets(getPlanGroupSpecs(text).specs):null;
-        const old=candidate&&(targets||candidate.exerciseKey===getExerciseActionForPlanItem(text).exerciseKey)?candidate:null;
+        const targets=compound?core.planSetTargets(getPlanGroupSpecs(text,{},null,clean.exerciseKeys?.[i]).specs):null;
+        const old=candidate&&(links?.[i]||targets||candidate.exerciseKey===getExerciseActionForPlanItem(text).exerciseKey)?candidate:null;
         // The editor already verified the row origin before renumbering it.
-        const next=buildPlanProgressItem(dayIndex,i,text,[],checks,old);
+        const next=buildPlanProgressItem(dayIndex,i,text,[],checks,old,clean.exerciseKeys?.[i]);
         if(old){
           const changes=after.map((part,j)=>{
             const t=targets?.[j];
-            const previous=t?old.simpleSetTargets.findIndex(x=>x.exerciseKey===t.exerciseKey&&(x.occurrence||0)===t.occurrence):j;
+            const previous=links?.[i]?.partIndex??(t?old.simpleSetTargets.findIndex(x=>x.exerciseKey===t.exerciseKey&&(x.occurrence||0)===t.occurrence):j);
             return previous<0||!sameCloudValue(getPlanItemTargetDose(before[previous]),getPlanItemTargetDose(part));
           });
           if(targets){
@@ -12002,23 +12158,31 @@
             next.simpleSetTargets=next.simpleSetTargets.map((t,j)=>({...t,groups:getPlanGroupCount(after[j],text)}));
           }
           if(targets||before.length!==after.length||changes.some(Boolean)){
-            changedParts.set(old.itemId,changes);
+            changedParts.set(next.itemId,changes);
             next.completedAmount=0;next.status='active';next.setRecordBaseAmount=0;
             delete next.plannedSetDetails;delete next.doseRevisionSource;delete next.doseRevisionOriginalText;
           }
-          idMap.set(old.itemId,next.itemId);
+          if(links?.[i]&&before.length>1&&after.length===1){
+            // One old plan item can become several independently sorted cards.
+            const part=links[i].partIndex,target=old.simpleSetTargets?.[part];
+            const key=target?.exerciseKey||links[i].exerciseKey;
+            if(!split.has(old.itemId))split.set(old.itemId,new Map());
+            split.get(old.itemId).set(JSON.stringify([key,target?.occurrence||0]),next.itemId);
+          }else idMap.set(old.itemId,next.itemId);
         }
         return next;
       }).filter(Boolean);
       const detach=e=>({...e,previousPlanItemId:e.planItemId,previousDayType:prior.dayType||getPlanDayType(original),planItemId:null,reconciliationState:'unlinked'});
       const entries=(prior.exerciseEntries||[]).map(e=>{
         if(!e.planItemId)return e;
-        if(!idMap.has(e.planItemId))return detach(e);
-        const nextId=idMap.get(e.planItemId),next=progress.find(p=>p.itemId===nextId);
-        const changes=changedParts.get(e.planItemId);
-        const part=next.simpleSetTargets?.findIndex(t=>t.exerciseKey===e.exerciseKey&&(t.occurrence||0)===(e.occurrence||0));
+        const separated=split.get(e.planItemId);
+        const nextId=separated?separated.get(JSON.stringify([e.exerciseKey,e.occurrence||0])):idMap.get(e.planItemId);
+        if(!nextId)return detach(e);
+        const next=progress.find(p=>p.itemId===nextId),changes=changedParts.get(nextId);
+        const occurrence=separated?0:e.occurrence||0;
+        const part=next.simpleSetTargets?.findIndex(t=>t.exerciseKey===e.exerciseKey&&(t.occurrence||0)===occurrence);
         if(changes&&part===-1)return detach(e);
-        const linked={...e,planItemId:nextId,...(e.planCheckKey?{planCheckKey:next.planCheckKey}:{})};
+        const linked={...e,...(separated?{occurrence}:{}),planItemId:nextId,...(e.planCheckKey?{planCheckKey:next.planCheckKey}:{})};
         if(changes&&changes[part]!==false){
           linked.reconciliationState='needs_confirmation';
           delete linked.acceptedSetDoses;
@@ -12047,7 +12211,7 @@
         const prior=inherit?origins[itemIndex]:itemIndex;
         const entries=source.filter(p=>p?.itemIndex===prior&&Array.isArray(p.sets));
         if(prior<0||!entries.length)return [];
-        const {specs}=getPlanGroupSpecs(text,{},null);
+        const {specs}=getPlanGroupSpecs(text,{},null,day.exerciseKeys?.[itemIndex]);
         return specs.flatMap(({action,plannedGroups},partIndex)=>{
           const exerciseKey=action.exerciseKey;
           const found=entries.find(p=>p.partIndex===partIndex&&p.exerciseKey===exerciseKey);
@@ -12068,7 +12232,11 @@
       relinkPlanChecks(dayIndex,original,day,origins,checks,meta);
       const moving=isWeeklyOrderSource(scope),fallback=moving?{}:original;
       const equipmentPresets=planEquipmentForRows(original,day,origins,!moving&&scope!=='base'&&day.equipmentPresets===undefined);
+      const mappedKeys=origins.map((origin,i)=>origin>=0&&day.items[i]===original.items[origin]?original.exerciseKeys?.[origin]||null:null);
+      const exerciseKeys=Array.isArray(day.exerciseKeys)&&(moving||scope==='base'||day.exerciseKeys!==original.exerciseKeys)&&day.exerciseKeys.length===day.items.length
+        ?day.exerciseKeys:!moving&&scope!=='base'?mappedKeys:[];
       const clean={day:day.day,weekday:original.weekday,focus:day.focus,items:day.items.slice(),protein:day.protein,
+        ...(exerciseKeys.some(Boolean)?{exerciseKeys}:{}),
         ...(equipmentPresets.length?{equipmentPresets}:{}),
         moduleId:day.moduleId??fallback.moduleId??"",moduleName:day.moduleName??fallback.moduleName??"",moduleType:day.moduleType??fallback.moduleType??""};
       if(scope==='base')template.days[dayIndex]=clean;
@@ -12084,6 +12252,8 @@
           const shared=template.days.some((d,i)=>i!==dayIndex && weeklyModuleId(d,modules)===id);
           if(module&&!shared){
             Object.assign(module,{focus:clean.focus,items:clean.items.slice(),protein:clean.protein});
+            if(clean.exerciseKeys)module.exerciseKeys=clean.exerciseKeys;
+            else delete module.exerciseKeys;
             if(equipmentPresets.length)module.equipmentPresets=equipmentPresets;
             else delete module.equipmentPresets;
           }
@@ -12116,9 +12286,6 @@
       return getPlanDays()[dayIndex];
     }
 
-
-
-
     function setTempDailyPlanOverrides(overrides, options = {}){
       const normalized = normalizeTempDailyPlanOverrides(overrides);
       const before=getPlanDays();
@@ -12129,6 +12296,7 @@
         if(next && JSON.stringify(old.items)!==JSON.stringify(next.items)){
           const incoming=isActivePlanOverride(value);
           const saved=persistVisualPlanDay(i,{...old,...next,equipmentPresets:next.equipmentPresets??(incoming?undefined:[])},"week",next.items.map(text=>old.items.indexOf(text)));
+          if(incoming&&saved.exerciseKeys?.length)value.exerciseKeys=saved.exerciseKeys;
           if(incoming&&saved.equipmentPresets?.length)value.equipmentPresets=saved.equipmentPresets;
         }
       });
@@ -12673,7 +12841,6 @@
       syncDayButtons(buttons);
       panels.forEach((panel, index) => panel.classList.toggle("active", index === activePlanDay));
       dayDock?.sync({ animate:true, revealNeighbors });
-      fillPlanEditorFromActiveDay();
       if(planGuideQuery) renderPlanGuideSearchResults();
       window.TrainingEnhancements?.refreshPlan();
     }
@@ -12716,16 +12883,8 @@
       container.addEventListener("touchcancel", () => { planSwipeTracking = false; }, { passive:true });
     }
 
-    function fillPlanEditorFromActiveDay(){
-      if(window.PlanEditor) return window.PlanEditor.refresh();
-      const days = getPlanDays();
-      const day = days[activePlanDay] || days[0];
-      if(!day) return;
-      $("editorDayLabel").textContent = day.day || "周一";
-      $("planDayNameEdit").value = day.day || "";
-      $("planFocusEdit").value = day.focus || "";
-      $("planItemsEdit").value = (day.items || []).join("\n");
-      $("planProteinEdit").value = day.protein || "";
+    function refreshPlanEditor(){
+      window.PlanEditor?.refresh();
     }
 
     function parsePlanCheckKey(key){
@@ -13336,63 +13495,15 @@
         };
       });
 
-      fillPlanEditorFromActiveDay();
+      refreshPlanEditor();
       if(planGuideQuery) renderPlanGuideSearchResults();
       window.TrainingEnhancements?.refreshPlan();
     }
 
-    function saveCurrentPlanDay(){
-      if(window.PlanEditor) return window.PlanEditor.save();
-      const template = getPlanTemplate();
-      const days = template.days;
-      if(!days[activePlanDay]) return;
-
-      const dayName = $("planDayNameEdit").value.trim() || `第${activePlanDay + 1}天`;
-      const focus = $("planFocusEdit").value.trim();
-      const items = $("planItemsEdit").value.split(/\n+/).map((x) => x.trim()).filter(Boolean);
-      const protein = $("planProteinEdit").value.trim();
-
-      if(!items.length){
-        alert("训练项目至少保留一项");
-        return;
-      }
-
-      days[activePlanDay] = {
-        day: dayName,
-        weekday: inferPlanWeekday({ day: dayName, weekday: days[activePlanDay]?.weekday }, activePlanDay),
-        focus,
-        items,
-        protein
-      };
-
-      setPlanTemplate(template, true);
-      renderPlan();
-      updateSummary();
-      alert("已保存当前天设置，并清空旧打卡");
-      syncToCloud(false).catch(() => {});
-    }
-
-    function resetPlanTemplate(){
-      const ok = confirm("确定恢复默认训练计划模板吗？这会清空现有训练打卡。");
-      if(!ok) return;
-      const now=new Date().toISOString();
-      const removed=Object.fromEntries(Object.entries(getTempDailyPlanOverrides()).map(([key,value])=>[key,{...value,items:[],updatedAt:now,deletedAt:now}]));
-      setTempDailyPlanOverrides(removed,{sync:false});
-      setPlanTemplate(DEFAULT_PLAN_TEMPLATE, true);
-      domainPersistence.remove(PLAN_CHECKS_KEY);
-      domainPersistence.remove(PLAN_CHECK_META_KEY);
-      domainPersistence.remove(AI_MILESTONE_KEY);
-      activePlanDay = 0;
-      localStorage.setItem(ACTIVE_PLAN_DAY_KEY, "0");
-      renderPlan();
-      updateSummary();
-      alert("已恢复默认训练计划模板");
-      syncToCloud(false).catch(() => {});
-    }
-
     function buildWeeklyPlanExport(){
       const template=getPlanTemplate(),visible=getPlanDays(),modules=[];
-      const current=getWeeklyTrainingModules(visible).map(({id,name,type,focus,items,protein,equipmentPresets},index)=>({
+      const current=getWeeklyTrainingModules(visible).map(({id,name,type,focus,items,protein,equipmentPresets,exerciseKeys},index)=>({
+        ...(exerciseKeys?.length?{exerciseKeys}:{}),
         ...(equipmentPresets?.length?{equipmentPresets}:{}),
         day:visible[index].day,weekday:visible[index].weekday,focus,items,protein,moduleId:id,moduleName:name,moduleType:type
       }));
@@ -14616,6 +14727,23 @@
       }).join("");
     }
 
+    function renderEarlierPlanEntries(log){
+      const core=window.TrainingCore;
+      if(!core?.workSets)return '';
+      const rows=core.list(log.exerciseEntries).map(entry=>{
+        if(entry.planItemId||!entry.previousPlanItemId||entry.revoked||entry.deletedAt||entry.deleted)return '';
+        const sets=core.workSets([entry]);
+        if(!sets.length)return '';
+        const name=entry.displayNameSnapshot||entry.planText||entry.exerciseKey||'训练动作';
+        const detail=core.groupDetail(sets,entry);
+        return `<li class="calendar-progress-item">
+          <div class="calendar-progress-name">${escapeHtml(name)}</div>
+          <div class="calendar-progress-meta">实际 ${sets.length}组${detail?' · '+escapeHtml(detail):''}</div>
+        </li>`;
+      }).join('');
+      return rows?`<div class="label">调整前的训练记录</div><ul class="calendar-items calendar-progress-list">${rows}</ul>`:'';
+    }
+
     function renderCalendarDetail(){
       if(trainingRecords.busy)return trainingRecords.after("renderCalendarDetail",renderCalendarDetail);
       const box = $("calendarDetail");
@@ -14677,6 +14805,7 @@
 
         <div class="label">当天计划进度</div>
         <ul class="calendar-items calendar-progress-list">${renderCalendarPlanProgressList(log,progressItems,movements?.parts)}</ul>
+        ${renderEarlierPlanEntries(log)}
 
         <div class="label">自动捕捉记录</div>
         <ul class="calendar-items">
@@ -15234,6 +15363,7 @@
       try{
         const state = appState.clearLocalData({ reason:"清空本地记录" });
         window.TrainingEnhancements?.clearLocal?.();
+        window.PlanEditor?.accountChanged?.(true);
         applyAppStateToUi(state, { reason:"清空本地记录" });
       }finally{
         suppressAutoSync = false;
@@ -16136,8 +16266,6 @@
     $("weeklyResetBtn").onclick = resetPlanChecks;
     $("resetAllBtn").onclick = resetAll;
 
-    $("savePlanDayBtn").onclick = saveCurrentPlanDay;
-    $("resetPlanTemplateBtn").onclick = resetPlanTemplate;
     $("exportPlanTemplateBtn").onclick = exportPlanTemplate;
     $("importPlanTemplateBtn").onclick = () => $("planTemplateFile").click();
     $("planTemplateFile").addEventListener("change", (e) => {

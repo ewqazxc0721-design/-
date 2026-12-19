@@ -34,7 +34,7 @@ const code = [
     const dayType=getPlanDayType(day),planProgressItems=[];
     day.items.forEach((text,i)=>{
       if(dayType!=='note_only'||isTrackablePlanProgressItemText(text)){
-        planProgressItems.push(buildPlanProgressItem(dayIndex,i,text,[],{}));
+        planProgressItems.push(buildPlanProgressItem(dayIndex,i,text,[],{},null,day.exerciseKeys?.[i]));
       }
     });
     return {dayType,planProgressItems};

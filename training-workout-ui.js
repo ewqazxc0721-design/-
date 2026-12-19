@@ -152,7 +152,7 @@ window.createWorkoutUI = function(ui){
       const key='d'+index+'_i'+i,source=snapshots?snapshots[i]:progress.get(key);
       const done=snapshots?source.targetAmount>0&&Number(source.completedAmount)>=Number(source.targetAmount):!!checks[key];
       const reminder=C.isRestInstruction(log,text,source)||(!source&&getPlanDayType(day)==='note_only'&&!isTrackablePlanProgressItemText(text));
-      const specs=reminder?[]:getPlanGroupSpecs(C.planSourceText(log,source)||text,log,source).specs;
+      const specs=reminder?[]:getPlanGroupSpecs(C.planSourceText(log,source)||text,log,source,source?.exerciseRef||day.exerciseKeys?.[i]).specs;
       return {key,text,source,specs,done};
     });
     return W.dayGroups(rows,C.planGroupParts);
@@ -598,6 +598,11 @@ window.createWorkoutUI = function(ui){
     return btn('wo-edit-pick',`${gear?esc(W.weightText(gear,true)):'选择器材'}${icon('next',14)}`,
       'btn-outline wo-picker',`data-id="${esc(s.id)}" data-index="${i}" aria-label="第 ${i+1} 组器材 ${esc(W.weightText(gear))}"`);
   }
+  function openLibrary(title,body){
+    if(quick||view||editorEntry())return false;
+    panel('plan-library',title,body);
+    return true;
+  }
   function openPreset({action,values,onSave}){
     const profile=W.recordProfile(action);
     if(!profile||!values.length||quick||view)return;
@@ -941,6 +946,6 @@ window.createWorkoutUI = function(ui){
       default:inventoryClick(cmd,b);
     }
   }
-  return {stock,planCards,dayProgress,calendarProgress,prepareChecks,checkCard,openPlan,openPreset,editorPicker,personalRecord,input,step,saveQuickGroups,click,closing,
+  return {stock,planCards,dayProgress,calendarProgress,prepareChecks,checkCard,openPlan,openPreset,openLibrary,editorPicker,personalRecord,input,step,saveQuickGroups,click,closing,
     accountChanged,clearLocal,sessionChanged,refreshEstimate,persist,editing:()=>!!quick||!!view};
 };

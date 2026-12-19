@@ -72,7 +72,9 @@ async function verify(browser,width){
     assert.ok(offsets.length>=4&&Math.max(...offsets)<0.1,"step icon offsets "+offsets);
     await click(".wo-head [data-te=close]");
     await click("#planTemplateCollapseBtn");
-    await check(".pe-scope","label","select");
+    await page.locator('#planModuleSelect').selectOption('pullup_back');
+    await check(".pe-row",".pe-edit",".pe-grip");
+    await check(".pe-dose",".pe-reps input",".pe-gear");
     await check(".pe-row",".pe-sets span",".pe-reps span");
     await check(".pe-row",".pe-sets input",".pe-reps input");
     await openTab("tools");

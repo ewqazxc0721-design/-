@@ -37,11 +37,13 @@ async function verify(browser){
   const click=selector=>page.locator(selector).first().click();
   await fill('[data-sets="0"]','3');
   await fill('[data-reps="0"]','12');
-  await fill('[data-reps="1-1"]','45');
-  assert.match(await page.inputValue('[data-text="0"]'),/3组 × 12次；动作放慢/);
-  assert.match(await page.inputValue('[data-text="1"]'),/8-12次 .*2组 × 45秒/);
-  assert.equal(await page.inputValue('[data-reps="2"]'),'6/5/5/4');
+  await fill('[data-reps="2"]','45');
+  assert.equal(await page.inputValue('[data-reps="3"]'),'6/5/5/4');
   await click('#savePlanDayBtn');
+  const items=await page.evaluate(()=>getPlanDays()[0].items);
+  assert.match(items[0],/3组 × 12次；动作放慢/);
+  assert.match(items[1],/8-12次/);
+  assert.match(items[2],/2组 × 45秒/);
   await page.reload();await ready();
   await page.evaluate(()=>{setActivePlanDay(0);switchTab('plan',false);});
   const openDetails=()=>click('[data-te="wo-details"]');
@@ -75,7 +77,7 @@ async function verify(browser){
   await fill('[data-wo-row="0"][data-wo-field="0"]','11');await back();
   await fill('[data-quick-count="0"]','2');
   await click('[data-te="save-quick-groups"]');
-  await click('[data-item="d0_i1"][data-workout-card="2"]');await openDetails();
+  await click('[data-item="d0_i2"][data-workout-card="2"]');await openDetails();
   assert.deepEqual(await values(),['45','45']);await back();
   await fill('[data-quick-count="0"]','1');
   await click('[data-te="save-quick-groups"]');

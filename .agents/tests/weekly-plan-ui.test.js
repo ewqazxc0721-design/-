@@ -994,3 +994,166 @@ test('removed specs are skipped for new sets while stored measurements and the p
  assert.deepEqual(saved(),[null,16,null]);
  assert.deepEqual(presetWeights(a.api.getPlanDays()[5]),[10,8,6]);
 });
+
+function editModule(a,id,edit=()=>{}){
+ const {context:c}=a,module=c.trainingTemplateCatalog().modules.get(id);
+ const draft={focus:module.focus,protein:module.protein,rows:c.trainingTemplateRows(module)};
+ const signature=c.trainingTemplateSignature(module);
+ edit(draft);
+ a.advanceTo(new Date(+a.now()+1100));
+ c.saveTrainingTemplate(id,draft,signature);
+}
+function recurringOnSaturday(a,items){
+ const tpl=a.api.getPlanTemplate(),day=tpl.days[5];
+ Object.assign(day,{focus:'力量训练',items,moduleType:'training'});
+ Object.assign(tpl.modules.find(m=>m.id===day.moduleId),{focus:day.focus,items,type:day.moduleType});
+ a.api.setPlanTemplate(tpl);
+ return day.moduleId;
+}
+test('editing the moved back template changes this week and the recurring module without retargeting its original weekday',()=>{
+ const a=checklist(),{api,context:c}=a;
+ const initial=visibleWeek(api),swap=[0,5,2,3,4,1,6];
+ assert.deepEqual(Array.from(c.trainingTemplateCatalog().modules.values(),m=>m.name),defaultTitles);
+ api.applyWeeklyDayOrder(swap);
+ const before=visibleWeek(api);
+ assert.equal(before[5].moduleId,'pullup_back');
+ editModule(a,'pullup_back',draft=>{
+   draft.focus='练背更新';draft.protein='计划备注';draft.rows[0].text='热身：肩胛引体 3组 × 9次';
+   draft.rows[6].sets=[testGear(8),testGear(6)];
+ });
+ const changed=api.getPlanTemplate(),days=api.getPlanDays();
+ assert.deepEqual(Array.from(changed.schedule.moduleOrder),defaultOrder);
+ assert.equal(changed.days[1].focus,'练背更新');
+ assert.equal(changed.modules.find(m=>m.id==='pullup_back').protein,'计划备注');
+ assert.deepEqual(Array.from(days,d=>d.moduleId),swap.map(i=>initial[i].moduleId));
+ assert.equal(days[5].items[0],'热身：肩胛引体 3组 × 9次');
+ assert.deepEqual(presetWeights(days[5]),[8,6]);
+ assert.deepEqual(visibleWeek(api)[1],before[1]);
+ const restored=checklist(a.localStorage._store);
+ assert.deepEqual(visibleWeek(restored.api),visibleWeek(api));
+ restored.advanceTo(new Date(2026,11,21,1));
+ assert.equal(restored.api.getPlanDays()[1].items[0],days[5].items[0]);
+ assert.deepEqual(presetWeights(restored.api.getPlanDays()[1]),[8,6]);
+ assert.deepEqual(visibleWeek(restored.api)[5],initial[5]);
+});
+test('the template editor separates both old compound entries and retains their sets, checks, doses and actual date after reordering',()=>{
+ const a=checklist();
+ const id=recurringOnSaturday(a,['标准俯卧撑 2组 × 12次 + 深蹲 2组 × 10次','哑铃飞鸟 3组 × 10次']);
+ recordRow(a,0,[[11,9],[8,6]]);
+ recordRow(a,1,[[7,6]]);
+ const prior=structuredClone(a.log().exerciseEntries),facts=totals(a);
+ editModule(a,id,d=>{d.rows=[d.rows[1],d.rows[2],d.rows[0]];d.rows[1].sets=[testGear(8),testGear(6)];});
+ assert.equal(a.log().allItems.length,3);
+ assert.deepEqual(totals(a),facts);
+ for(const before of prior){
+   const now=a.log().exerciseEntries.find(e=>e.id===before.id);
+   assert.deepEqual(structuredClone(now.sets),before.sets);
+   assert.equal(now.reconciliationState,'accepted');
+   const p=a.log().planProgressItems.find(p=>p.itemId===now.planItemId);
+   assert.equal(p.simpleSetTargets[0].exerciseKey,now.exerciseKey);
+ }
+ assert.deepEqual(Object.keys(a.api.getPlanChecks()).sort(),['d5_i0','d5_i2']);
+ assert.deepEqual(Array.from(visibleExerciseCards(a),card=>card.actual),[2,2,2]);
+ const reload=checklist(a.localStorage._store);
+ assert.deepEqual(totals(reload),facts);
+ tapCard(reload,0);
+ assert.deepEqual(Array.from(visibleExerciseCards(reload),card=>card.actual),[0,2,2]);
+ assert.equal(reload.log().date,a.date);
+});
+test('changing a module preserves a replaced movement in history without crediting an unrelated action',()=>{
+ const a=checklist(),c=a.context,id=recurringOnSaturday(a,['标准俯卧撑 2组 × 10次','深蹲 2组 × 10次']);
+ recordRow(a,0,[[9,8]]);tapCard(a,1);
+ const actual=structuredClone(a.log().exerciseEntries[0]),summary=totals(a);
+ editModule(a,id,d=>{
+   const replacement=c.trainingTemplateRows({items:['平板支撑 2组 × 30秒']})[0];
+   d.rows[0]={...replacement,origin:-1};
+ });
+ assert.deepEqual(totals(a),summary);
+ assert.deepEqual(structuredClone(a.log().exerciseEntries.find(e=>e.id===actual.id).sets),actual.sets);
+ assert.deepEqual(Array.from(visibleExerciseCards(a),x=>x.done),[false,true]);
+ assert.deepEqual(Array.from(visibleExerciseCards(a),x=>x.actual),[0,2]);
+ assert.deepEqual(Object.keys(a.api.getPlanChecks()),['d5_i1']);
+ assert.match(a.api.renderCalendarDetailForDate(a.date),/调整前的训练记录[\s\S]+俯卧撑[\s\S]+9 \/ 8次/);
+});
+test('saving a shared recurring module updates its assigned slots only and never adds unused suggestions',()=>{
+ const a=checklist(),t=a.api.getPlanTemplate();
+ t.days[6]={...t.days[1],day:'周日',weekday:7};
+ t.modules.push({id:'unused',name:'不在本周的模板',focus:'备用',items:['散步 30分钟']});
+ t.schedule.moduleOrder[6]=t.days[1].moduleId;
+ a.api.setPlanTemplate(t);
+ const list=a.context.trainingTemplateCatalog();
+ assert.equal(list.modules.size,6);
+ assert.equal(list.modules.has('unused'),false);
+ editModule(a,'pullup_back',d=>{d.focus='同模板共用';});
+ assert.deepEqual(Array.from(a.api.getPlanDays(),(d,i)=>d.focus==='同模板共用'?i:-1).filter(i=>i>=0),[1,6]);
+ assert.equal(a.api.getPlanTemplate().modules.some(m=>m.id==='unused'),true);
+});
+test('failed template writes and stale editor drafts leave schedule, logs and measurements intact',()=>{
+ const a=checklist(),c=a.context;
+ a.api.applyWeeklyDayOrder([0,5,2,3,4,1,6]);tapCard(a,1);
+ const raw=()=>structuredClone([a.api.getPlanTemplate(),a.api.getPlanDays(),a.api.getDailyLogs(),a.api.getPlanChecks()]);
+ const before=raw(),set=a.localStorage.setItem.bind(a.localStorage);
+ let failed=false;
+ try{
+   a.localStorage.setItem=(k,v)=>{if(!failed&&k==='gain-plan-template'){failed=true;throw Error('quota failure');}return set(k,v);};
+   assert.throws(()=>editModule(a,'pullup_back',d=>{d.focus='未写入';}),/quota failure/);
+ }finally{a.localStorage.setItem=set;}
+ assert.deepEqual(raw(),before);
+ const previous=c.trainingTemplateCatalog().modules.get('pullup_back');
+ editModule(a,'pullup_back',d=>{d.focus='已保存版本';});
+ const saved=raw();
+ assert.throws(()=>c.saveTrainingTemplate('pullup_back',{focus:'过期版本'},c.trainingTemplateSignature(previous)),/其他页面更新/);
+ assert.deepEqual(raw(),saved);
+});
+test('synced browsers receive the edited template and swapped week without altering existing equipment or measurements',async()=>{
+ const db=cloudTable(),a=syncedTrainingApp(db),b=syncedTrainingApp(db);
+ a.api.applyWeeklyDayOrder([0,5,2,3,4,1,6]);
+ a.context.savePersonalEquipment({'dumbbell:10':2,'dumbbell:6':2});
+ recordRow(a,0,[[9,7]]);
+ await a.sync();await b.sync();a.advance(10);b.advance(20);
+ editModule(b,'pullup_back',d=>{d.focus='练背模板';d.rows[6].sets=[testGear(10),testGear(6)];});
+ await converge(b,a);
+ assert.equal(a.api.getPlanTemplate().days[1].focus,'练背模板');
+ assert.equal(a.api.getPlanDays()[5].focus,'练背模板');
+ assert.deepEqual(presetWeights(a.api.getPlanDays()[5]),[10,6]);
+ assert.deepEqual(Array.from(a.log().exerciseEntries[0].sets,s=>s.reps),[9,7]);
+ tapCard(a,6);await converge(a,b);
+ assert.deepEqual(Array.from(b.log().exerciseEntries[1].sets,s=>s.externalLoadKg),[20,12]);
+});
+
+test('two editors can split an old compound while another device records it',async()=>{
+ const db=cloudTable(),a=syncedTrainingApp(db),b=syncedTrainingApp(db);
+ const id=recurringOnSaturday(a,['标准俯卧撑 2组 × 12次 + 深蹲 2组 × 10次','哑铃飞鸟 3组 × 10次']);
+ await a.sync();await b.sync();a.advance(9);b.advance(15);
+ editModule(a,id,d=>{d.rows.reverse();});
+ recordRow(b,0,[[9,8],[10,10]]);
+ const facts=totals(b);
+ await converge(a,b);
+ for(const client of [a,b]){
+  assert.deepEqual(totals(client),facts);
+  assert.deepEqual(Array.from(visibleExerciseCards(client),card=>card.actual),[0,2,2]);
+  assert.deepEqual(Object.keys(client.api.getPlanChecks()).sort(),['d5_i1','d5_i2']);
+  assert.equal(client.log().exerciseEntries.every(e=>e.planItemId&&e.reconciliationState==='accepted'),true);
+ }
+});
+test('module picker resolves stale aliases in imported templates before saving a different module',()=>{
+ const template=shell().api.getPlanTemplate();
+ template.modules=template.modules.filter(m=>!['pullup_back','shoulders_core','recovery_core'].includes(m.id));
+ for(const i of [1,4]){
+  delete template.days[i].moduleId;
+  delete template.days[i].moduleName;
+  template.schedule.moduleOrder[i]='day-'+i;
+ }
+ template.days[5].moduleId=template.schedule.moduleOrder[5]='full_rest';
+ template.days[5].moduleName='完全休息';
+ const a=checklist({'gain-plan-template':JSON.stringify(template)});
+ const catalog=a.context.trainingTemplateCatalog();
+ assert.deepEqual(Array.from(catalog.modules.values(),m=>m.name),defaultTitles);
+ assert.deepEqual(Array.from(catalog.order),defaultOrder);
+ a.api.applyWeeklyDayOrder([5,1,2,3,4,0,6]);
+ editModule(a,'recovery_core',d=>{d.focus='修改恢复课';});
+ assert.equal(a.api.getPlanDays()[0].focus,'修改恢复课');
+ assert.equal(a.api.getPlanDays()[5].moduleId,'full_rest');
+ assert.equal(a.api.getPlanTemplate().days[5].focus,'修改恢复课');
+ assert.equal(a.api.getPlanTemplate().days[0].moduleId,'full_rest');
+});

@@ -75,6 +75,10 @@ return await (async()=>{
   // Work on a different day, using the actual visual plan editor and picker.
   setActivePlanDay(2);
   if($('#planTemplateBody').classList.contains('collapsed'))click('#planTemplateCollapseBtn');
+  const selectModule=day=>{
+    const selector=$('#planModuleSelect');selector.value=getPlanTemplate().days[day].moduleId;
+    selector.dispatchEvent(new Event('change',{bubbles:true}));
+  };
   const presetButton=(i,j=0)=>`#pe-rows [data-row="${i}"] [data-part="${j}"] .pe-gear`;
   const presetChoice=(i,id)=>{cmd('wo-preset-pick',`[data-index="${i}"]`);cmd('wo-use',`[data-choice="${id}"]`);};
   const byDay=(day,i,part=0)=>{
@@ -89,14 +93,14 @@ return await (async()=>{
   presetChoice(-1,'dumbbell:10');presetChoice(1,'dumbbell:8');presetChoice(2,'dumbbell:6');
   check('bulk and per-set selections use inventory',text().includes('10 kg × 2 只')&&text().includes('8 kg × 2 只')&&text().includes('6 kg × 2 只'));
   cmd('wo-preset-save');
-  check('presets are held in the plan editor until saved',$(presetButton(1)).textContent.includes('10 / 8 / 6')&&!getPlanDays()[2].equipmentPresets?.length);
+  check('presets are held in the plan editor until saved',$(presetButton(1)).title.includes('10 / 8 / 6')&&!getPlanDays()[2].equipmentPresets?.length);
   click(presetButton(1));presetChoice(-1,'none');cmd('close');
-  check('cancelling the picker does not erase choices',$(presetButton(1)).textContent.includes('10 / 8 / 6'));
+  check('cancelling the picker does not erase choices',$(presetButton(1)).title.includes('10 / 8 / 6'));
   click(presetButton(0));presetChoice(-1,'pull-up-bar');presetChoice(1,'body');cmd('wo-preset-save');
   click('#savePlanDayBtn');
-  check('saving a weekly plan stores its set choices only for this week',getPlanDays()[2].equipmentPresets?.length===2&&!getPlanTemplate().days[2].equipmentPresets?.length,$('#pe-status')?.textContent);
-  setActivePlanDay(1);setActivePlanDay(2);
-  check('plan presets remain visible after switching weekdays',$(presetButton(1)).textContent.includes('10 / 8 / 6'));
+  check('the template and its current instance both receive the new set choices',getPlanDays()[2].equipmentPresets?.length===2&&getPlanTemplate().days[2].equipmentPresets?.length===2,$('#pe-status')?.textContent);
+  setActivePlanDay(1);selectModule(1);setActivePlanDay(2);selectModule(2);
+  check('plan presets remain visible after switching weekdays',$(presetButton(1)).title.includes('10 / 8 / 6'));
   record(1,2);cmd('wo-details');
   check('recording starts with all preset weights',text().includes('10 kg × 2 只')&&text().includes('8 kg × 2 只')&&text().includes('6 kg × 2 只'));
   choose(0,'dumbbell:8');edit(0,11);edit(1,9);cmd('wo-back');cmd('close');
@@ -113,11 +117,11 @@ return await (async()=>{
   check('changing a preset never replaces previous measurements',JSON.stringify(byDay(2,1))===measured,summary(2,1));
   press(2,1);press(2,1);
   check('unchecking and rechecking keeps the measured loads',summary(2,1)==='dumbbell:16:11/dumbbell:16:9/dumbbell:12:10',summary(2,1));
-  setActivePlanDay(3);
+  setActivePlanDay(3);selectModule(3);
   click(presetButton(1));presetChoice(-1,'dumbbell:10');cmd('wo-preset-save');click('#savePlanDayBtn');
   record(1,3);choose(0,'none');step();step();step();
   check('plus auto-finish respects an explicit skipped load and preset defaults',summary(3,1)==='-:-:10/dumbbell:20:10/dumbbell:20:10'&&keys().length===0&&$('#te-overlay').hidden,summary(3,1));
-  setActivePlanDay(4);
+  setActivePlanDay(4);selectModule(4);
   click(presetButton(1));presetChoice(-1,'dumbbell:10');presetChoice(2,'dumbbell:6');cmd('wo-preset-save');click('#savePlanDayBtn');
   press(4,1);
   check('direct check fills presets without opening the counter',summary(4,1)==='dumbbell:20:10/dumbbell:20:10/dumbbell:12:10',summary(4,1));
@@ -135,14 +139,14 @@ return await (async()=>{
   click('[data-day-complete="4"]');
   check('retry only clears drafts after a successful save',keys().length===0&&byDay(4,2)[0].externalLoadKg===8&&byDay(4,0)[0].equipmentSnapshot.kind==='body');
   // The user can change a weekly goal or presets between autosave and checking.
-  setActivePlanDay(5);
+  setActivePlanDay(5);selectModule(5);
   record(1,5);cmd('wo-details');choose(0,'dumbbell:8');edit(1,11);cmd('wo-back');cmd('close');
   fill('[data-sets="1"]',4);fill('[data-reps="1"]','12');
   click(presetButton(1));presetChoice(-1,'dumbbell:6');cmd('wo-preset-save');click('#savePlanDayBtn');
   check('new targets and equipment are visible before checking',getPlanDays()[5].equipmentPresets[0].sets.length===4&&getPlanDays()[5].items[1].includes('12'));
   press(5,1);
   check('changing the plan after a draft preserves only explicitly entered fields',summary(5,1)==='dumbbell:16:12/dumbbell:12:11/dumbbell:12:12/dumbbell:12:12'&&keys().length===0,[summary(5,1),keys().length]);
-  setActivePlanDay(6);
+  setActivePlanDay(6);selectModule(6);
   record(1,6);cmd('wo-details');choose(0,'dumbbell:8');edit(0,10);choose(2,'dumbbell:6');edit(2,7);cmd('wo-back');cmd('close');
   fill('[data-sets="1"]',2);fill('[data-reps="1"]','9');click('#savePlanDayBtn');
   click('[data-day-complete="6"]');
