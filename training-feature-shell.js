@@ -222,8 +222,8 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
           <div class="tool-row">
             <button class="btn" id="cloudSyncBtn">立即同步</button>
             <button class="btn-outline" id="cloudRestoreBtn">从云端恢复到本机</button>
-            <button class="btn-outline" id="cloudLegacyBackupBtn" hidden>导出首次同步前的本机备份</button>
           </div>
+          <button class="btn-outline full" id="cloudLegacyBackupBtn" type="button" hidden>导出首次同步前的本机备份</button>
           <div class="tool-row">
             <button class="btn-outline" id="cloudAutoSyncBtn">自动同步：关闭</button>
             <button class="btn-outline" id="aiSyncKeyBtn" type="button">同步key：开启</button>

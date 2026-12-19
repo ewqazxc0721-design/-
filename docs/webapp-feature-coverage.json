@@ -21,6 +21,7 @@
           "testFile": ".agents/tests/ui-regression.test.js",
           "tests": [
             "PWA manifest and exercise library assets referenced by the page exist",
+            "offline page fallback never supplies HTML for Apple Health downloads",
             "iOS day indicator clamp keeps the dark pill inside the visible nav bounds",
             "bottom navigation drag keeps the iOS touch chain locked until release"
           ]
@@ -368,7 +369,20 @@
           "testFile": ".agents/tests/training-capture.test.js",
           "tests": [
             "high-risk persistence setters write once per domain and hydrate cleanly after reload",
+            "a failed restore rolls back the log, checks and cloud marker together",
+            "a later saved edit recovers a failed marker and a view error reports the actual storage result",
+            "the first account backup survives a retry and an export cannot follow an account switch",
+            "unreadable sync metadata never prevents local recording or starts an automatic upload",
+            "a confirmed restore stops on edits or account changes while waiting for a tab lock, login or download",
+            "malformed cloud collections never replace a local record and valid legacy logs still restore",
+            "invalid or cancelled backup imports and storage errors leave all existing records untouched",
             "cloud sync upload preserves remote daily logs when the local snapshot is newer"
+          ]
+        },
+        {
+          "testFile": ".agents/tests/ui-regression.test.js",
+          "tests": [
+            "the first cloud backup is a single full-width button between paired rows"
           ]
         }
       ]
@@ -491,6 +505,7 @@
             "reducing and cancelling one row preserves the other set measurements across reload and merge",
             "two devices can cancel and reduce different rows without changing the third row",
             "reordered same-name rows keep separate IDs including legacy collisions and stale cloud copies",
+            "removing a middle set and adding a new one never shifts weights or restores a deleted measurement",
             "a confirmed dose remains editable and each compound exercise uses its own target",
             "calendar shows manual recovery rows without counting them as work sets",
             "module-based plans retain the module library and the chosen weekly order",
@@ -539,6 +554,8 @@
             "animation failures try each available format once, then allow manual retry",
             "a stale asynchronous codec check cannot restart a removed exercise",
             "cached animations are reused without a background network request",
+            "upgrades leave unrelated caches intact and prefer current HTML after failed media migration",
+            "a failed cache write or navigation preload still delivers the network response",
             "core cache upgrades migrate and retain previously downloaded exercise media",
             "cache quota failure still displays the successfully downloaded animation"
           ]
@@ -568,6 +585,7 @@
             "checking a plan immediately records its prescribed work groups in statistics",
             "repeated completion and saving unchanged counts never duplicate groups",
             "unchecking retracts groups and rechecking restores the same identities",
+            "topping up ignores a manually removed last set and pending or revoked measurements",
             "editing count updates plan progress and completion tops up only missing groups",
             "compound completion uses each action target instead of summing toward the first action",
             "completion reuses existing detailed sets without changing their recorded quantities",

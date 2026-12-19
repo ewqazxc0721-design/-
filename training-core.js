@@ -386,12 +386,15 @@
         entries=[{id,occurrence,exerciseKey:a.exerciseKey,displayNameSnapshot:a.displayName,mode:a.recordingMode||'reps',laterality:a.laterality||'bilateral',planItemId:itemId,planCheckKey:p.planCheckKey,planText:p.snapshotItemText,source,sets:[],createdAt:now}];
         log.exerciseEntries.push(entries[0]);
       }
-      const rows=entries.flatMap(e=>list(e.sets).filter(s=>s.phase!=='warmup').map(s=>({e,s}))),active=rows.filter(({s})=>s.status==='completed'&&!s.deletedAt);
-      // Reductions retain tombstones. Re-checking reuses these same rows and IDs.
-      for(const {s} of active.slice(count))Object.assign(s,editSet(s,{deletedAt:now},now));
-      let missing=count-Math.min(count,active.length);
-      for(const {s} of rows.filter(({s})=>s.deletedAt||s.status!=='completed')){
+      const rows=entries.flatMap(e=>list(e.sets).filter(s=>s.phase!=='warmup'));
+      for(const s of existing.slice(count))Object.assign(s,editSet(s,{deletedAt:now},now));
+      // Only restore trailing count reductions. Filling a gap would shift the
+      // surviving measurements to a different set's weight and revision ID.
+      let missing=Math.max(0,count-existing.length);
+      const tail=existing.length?rows.indexOf(existing[existing.length-1])+1:0;
+      for(const s of rows.slice(tail)){
         if(missing<=0)break;
+        if(!s.deletedAt||s.removedIndividually||s.deleted||s.revoked||s.status!=='completed')continue;
         Object.assign(s,editSet(s,{status:'completed',phase:'work',deletedAt:null},now));missing--;
       }
       const target=entries[entries.length-1];

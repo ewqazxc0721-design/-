@@ -1,4 +1,4 @@
-const CACHE_NAME = "gain-tracker-pwa-v79-set-sync";
+const CACHE_NAME = "gain-tracker-pwa-v82-cloud-backup";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CORE_ASSETS = [
   "./index.html",
@@ -8,18 +8,18 @@ const CORE_ASSETS = [
   "./training-enhancements.css?v=7",
   "./exercise-media.css?v=5",
   "./plan-editor.css?v=8",
-  "./training-app.css?v=16",
+  "./training-app.css?v=17",
   "./index-liquid-glass-functional.html",
   "./training-controls.js?v=1",
-  "./training-feature-shell.js?v=22",
-  "./training-app.js?v=45",
+  "./training-feature-shell.js?v=23",
+  "./training-app.js?v=47",
   "./coach-engine.js?v=7",
   "./apple-health.js?v=9",
   "./coach-runtime.js?v=8",
   "./coach-panel.js?v=5",
-  "./training-core.js?v=20261219-sets",
+  "./training-core.js?v=20261219-group-edits",
   "./training-records.js?v=1",
-  "./training-ui.js?v=21",
+  "./training-ui.js?v=23",
   "./exercise-media.js?v=5",
   "./训练动作库/media-manifest.json?v=20261219-ai2",
   "./plan-editor-ui.js?v=10",
@@ -42,7 +42,8 @@ self.addEventListener("activate", (event) => {
     (async () => {
       const mediaCache = await caches.open(MEDIA_CACHE_NAME).catch(() => null);
       for(const name of await caches.keys()){
-        if(name === CACHE_NAME || name === MEDIA_CACHE_NAME) continue;
+        // CacheStorage is shared by every project hosted on this origin.
+        if(name === CACHE_NAME || !/^gain-tracker-pwa-v\d+(?:-|$)/.test(name)) continue;
         if(!mediaCache) continue;
         let preservePrevious = false;
         try {
@@ -62,6 +63,22 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+// A retained animation cache may still contain older HTML and scripts.
+// Only the current shell may satisfy an offline page load.
+async function matchAppAsset(request){
+  try{return await caches.match(request,{cacheName:CACHE_NAME});}
+  catch{return undefined;}
+}
+
+function rememberAppAsset(event,response){
+  if(!response?.ok || response.status===206)return;
+  const copy=response.clone();
+  const write=caches.open(CACHE_NAME)
+    .then(cache=>cache.put(event.request,copy))
+    .catch(()=>{}); // A full cache must not turn a network success into an error.
+  event.waitUntil?.(write);
+}
+
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
 
@@ -70,10 +87,6 @@ self.addEventListener("fetch", (event) => {
 
   // Leave downloads to the browser. A failed navigation must never save the app shell.
   if (/\/TrainingHealth\.(?:shortcut|zip)$/.test(url.pathname)) return;
-
-  const isMediaRequest =
-    url.pathname.includes("/gifs/") ||
-    event.request.destination === "image";
 
   if(url.pathname.includes('/gifs/')){
     event.respondWith((async () => {
@@ -91,19 +104,17 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (isMediaRequest) {
+  if (event.request.destination === "image") {
     event.respondWith(
-      caches.match(event.request).then((cached) => {
+      matchAppAsset(event.request).then((cached) => {
         const networkUpdate = fetch(event.request)
           .then((response) => {
-            if (response && response.ok) {
-              const cloned = response.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(event.request, cloned));
-            }
+            rememberAppAsset(event,response);
             return response;
           })
           .catch(() => null);
 
+        if(cached)event.waitUntil?.(networkUpdate);
         return cached || networkUpdate.then((response) => {
           if (response) return response;
           return new Response("离线中，且该图片尚未缓存。", {
@@ -123,25 +134,20 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     (async () => {
       if(versionedAsset){
-        const cache = await caches.open(CACHE_NAME);
-        const cached = await cache.match(event.request);
+        const cached = await matchAppAsset(event.request);
         if(cached) return cached;
       }
-      return (event.request.mode === "navigate" && await event.preloadResponse) || fetch(event.request);
+      const preload=event.request.mode==="navigate" && await event.preloadResponse?.catch(()=>null);
+      const response=preload||await fetch(event.request);
+      rememberAppAsset(event,response);
+      return response;
     })()
-      .then((response) => {
-        if (response && response.ok) {
-          const cloned = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, cloned));
-        }
-        return response;
-      })
       .catch(async () => {
-        const cached = await caches.match(event.request);
+        const cached = await matchAppAsset(event.request);
         if (cached) return cached;
 
         if (event.request.mode === "navigate") {
-          const fallback = await caches.match("./index.html");
+          const fallback = await matchAppAsset("./index.html");
           if (fallback) return fallback;
         }
 

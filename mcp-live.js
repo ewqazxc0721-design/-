@@ -95,23 +95,12 @@
     if(!checked.ok)fail('逐组数据无效：'+checked.errors.join('，'));
     return C.editSet(old,checked.set,now);
   }
-  function review(log,entry){
+  function review(log,entry,previous){
     if(!entry.planItemId)return;
     const p=log.planProgressItems.find(p=>p.itemId===entry.planItemId);
     if(!p)fail('动作关联已失效，请先在网页核对');
-    if(C.list(p.simpleSetTargets).length>1){
-      // Compound targets use the part's own dose, not the whole row's first dose.
-      const part=C.planGroupParts(p.snapshotItemText)[p.simpleSetTargets.findIndex(x=>x.exerciseKey===entry.exerciseKey&&(x.occurrence||0)===(entry.occurrence||0))];
-      const dose=C.planDose(part||'');
-      const mismatch=active(entry).some((s,i)=>{
-        if(s.countOnly)return false;
-        const target=C.prescribedValue({action:{recordingMode:entry.mode,laterality:entry.laterality},dose,plannedGroups:dose.groups||1},i);
-        return target!=null&&C.setFields({recordingMode:entry.mode,laterality:entry.laterality}).some(k=>s[k]!==target);
-      });
-      entry.reconciliationState=mismatch?'needs_confirmation':'accepted';
-    }else{
-      Object.assign(entry,ui.prepareEntry(log,entry));
-    }
+    // Apply the same per-exercise targets and prior confirmations as the editor.
+    Object.assign(entry,ui.prepareEntry(log,entry,previous));
   }
   function change(s,args,now){
     const {operation:op,sets,row,part,exerciseName,setId}=args;
@@ -140,7 +129,7 @@
           for(const e of s.log.exerciseEntries){
             if(e.planItemId!==q.p.itemId||e.exerciseKey!==spec.action.exerciseKey||(e.occurrence||0)!==spec.occurrence)continue;
             for(const set of active(e))Object.assign(set,measurement(set,sets[j++],e,now));
-            review(s.log,e);
+            review(s.log,e,log.exerciseEntries.find(saved=>saved.id===e.id));
           }
           if(j!==sets.length)fail('保存数量与实际组不符');
         }
@@ -170,9 +159,9 @@
       if(!setId||row||part!=null||exerciseKey||op==='correct'&&(sets.length!==1||!Object.keys(sets[0]).length))fail('请指定唯一一组');
       const matches=log.exerciseEntries.flatMap(e=>C.activeSets(e).filter(x=>x.id===setId).map(set=>({e,set})));
       if(matches.length!==1)fail('该组不存在或存在冲突');
-      const {e,set}=matches[0];
-      Object.assign(set,op==='remove'?C.editSet(set,{deletedAt:now},now):measurement(set,sets[0],e,now,true));
-      e.updatedAt=now;review(log,e);
+      const {e,set}=matches[0],previous=C.copy(e);
+      Object.assign(set,op==='remove'?C.editSet(set,{deletedAt:now,removedIndividually:true},now):measurement(set,sets[0],e,now,true));
+      e.updatedAt=now;review(log,e,previous);
       const p=C.list(log.planProgressItems).find(p=>p.itemId===e.planItemId);
       if(p)p.groupRecordUpdatedAt=now;
     }else fail('未知记录操作');

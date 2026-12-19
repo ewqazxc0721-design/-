@@ -320,6 +320,13 @@ test("one record tab opens feedback, day and saved week dialogs without retired 
   }
 });
 
+test("the first cloud backup is a single full-width button between paired rows",()=>{
+  const html=readPageWithAssets();
+  assert.equal((html.match(/id="cloudLegacyBackupBtn"/g)||[]).length,1);
+  assert.match(html,/id="cloudRestoreBtn"[^>]*>[^<]*<\/button>\s*<\/div>\s*<button class="btn-outline full" id="cloudLegacyBackupBtn" type="button" hidden>导出首次同步前的本机备份<\/button>\s*<div class="tool-row">\s*<button[^>]*id="cloudAutoSyncBtn"/);
+  assert.match(html,/\.full\s*\{\s*width:\s*100%/);
+});
+
 test("offline page fallback never supplies HTML for Apple Health downloads", async () => {
   const origin = "https://test.invalid";
   const listeners = {};

@@ -109,20 +109,50 @@ test('delivery sources prefer AVIF when available, then WebP, then the compresse
 function worker(initial={},failWrites=false,{offline=false}={}){
  const stores=new Map(Object.entries(initial).map(([name,map])=>[name,new Map(Object.entries(map))])),handlers={},counts={network:0,claimed:0};
  const k=request=>typeof request==='string'?request:request.url;
- const caches={keys:async()=>Array.from(stores.keys()),delete:async name=>stores.delete(name),match:async request=>{for(const map of stores.values()){const response=map.get(k(request));if(response)return response.clone();}},open:async name=>{if(!stores.has(name))stores.set(name,new Map());const map=stores.get(name);return {keys:async()=>Array.from(map.keys()).map(url=>({url})),match:async request=>map.get(k(request)),put:async(request,response)=>{if(failWrites)throw new Error('quota');map.set(k(request),response);},addAll:async()=>{}};}};
- const self={location:{origin:'https://fitness.test'},clients:{claim:async()=>{counts.claimed++;}},addEventListener:(name,fn)=>handlers[name]=fn};
+ const caches={keys:async()=>Array.from(stores.keys()),delete:async name=>stores.delete(name),match:async (request,options={})=>{for(const [name,map] of stores){if(options.cacheName&&options.cacheName!==name)continue;const response=map.get(k(request));if(response)return response.clone();}},open:async name=>{if(!stores.has(name))stores.set(name,new Map());const map=stores.get(name);return {keys:async()=>Array.from(map.keys()).map(url=>({url})),match:async request=>map.get(k(request)),put:async(request,response)=>{if(failWrites)throw new Error('quota');map.set(k(request),response);},addAll:async()=>{}};}};
+ const self={location:{origin:'https://fitness.test',href:'https://fitness.test/-/sw.js'},clients:{claim:async()=>{counts.claimed++;}},addEventListener:(name,fn)=>handlers[name]=fn};
  vm.runInNewContext(fs.readFileSync(path.join(root,'sw.js'),'utf8'),{self,caches,URL,Response,fetch:async()=>{counts.network++;if(offline)throw new Error('offline');return new Response('new animation',{status:200});}});
  return {handlers,stores,counts};
 }
+test('upgrades leave unrelated caches intact and prefer current HTML after failed media migration',async()=>{
+ const current=fs.readFileSync(path.join(root,'sw.js'),'utf8').match(/const CACHE_NAME = "([^"]+)"/)[1];
+ const page='https://fitness.test/-/index.html',media='https://fitness.test/-/gifs/a.gif';
+ const w=worker({
+   'unrelated-app':{'https://fitness.test/other/':new Response('other')},
+   'gain-tracker-pwa-v78-independent-checks':{[page]:new Response('old'),[media]:new Response('animation')},
+   [current]:{[page]:new Response('current')}
+ },true,{offline:true});
+ let activation,result;
+ w.handlers.activate({waitUntil:value=>{activation=value;}});await activation;
+ assert.equal(w.stores.has('unrelated-app'),true);
+ w.handlers.fetch({request:{url:page,method:'GET',mode:'navigate',destination:'document'},respondWith:value=>{result=value;}});
+ assert.equal(await (await result).text(),'current');
+ w.handlers.fetch({request:{url:media,method:'GET',destination:'image'},respondWith:value=>{result=value;}});
+ assert.equal(await (await result).text(),'animation');
+});
+test('a failed cache write or navigation preload still delivers the network response',async()=>{
+ const w=worker({},true);
+ for(const [path,destination] of [['icons/app-icon.svg','image'],['training-app.js?v=test','script'],['','document']]){
+   const waits=[];let result;
+   w.handlers.fetch({
+     request:{url:'https://fitness.test/-/'+path,method:'GET',destination,mode:path?'cors':'navigate'},
+     preloadResponse:path?undefined:Promise.reject(Error('preload offline')),
+     respondWith:value=>{result=value;},waitUntil:value=>waits.push(value)
+   });
+   assert.equal(await (await result).text(),'new animation');
+   await Promise.all(waits);
+ }
+ assert.equal(w.counts.network,3);
+});
 test('cached animations are reused without a background network request',async()=>{
  const url='https://fitness.test/-/gifs/optimized/test.webp',w=worker({'gain-exercise-media-v1':{[url]:new Response('cached animation')}});let result;
  w.handlers.fetch({request:{url,method:'GET',destination:'image'},respondWith:value=>{result=value;}});
  assert.equal(await (await result).text(),'cached animation');assert.equal(w.counts.network,0);
 });
 test('core cache upgrades migrate and retain previously downloaded exercise media',async()=>{
- const url='https://fitness.test/-/gifs/0662.gif',w=worker({'old-app-cache':{[url]:new Response('existing media')}});let done;
+ const url='https://fitness.test/-/gifs/0662.gif',w=worker({'gain-tracker-pwa-v78-independent-checks':{[url]:new Response('existing media')}});let done;
  w.handlers.activate({waitUntil:value=>{done=value;}});await done;
- assert.equal(w.stores.has('old-app-cache'),false);assert.equal(await w.stores.get('gain-exercise-media-v1').get(url).text(),'existing media');
+ assert.equal(w.stores.has('gain-tracker-pwa-v78-independent-checks'),false);assert.equal(await w.stores.get('gain-exercise-media-v1').get(url).text(),'existing media');
 });
 test('cache quota failure still displays the successfully downloaded animation',async()=>{
  const url='https://fitness.test/-/gifs/optimized/new.webp',w=worker({},true);let result;
@@ -131,13 +161,13 @@ test('cache quota failure still displays the successfully downloaded animation',
 });
 
 test('cache quota during upgrade retains original media and still activates',async()=>{
- const url='https://fitness.test/-/gifs/existing.gif',w=worker({'old-app-cache':{[url]:new Response('original')}},true);let done;
+ const url='https://fitness.test/-/gifs/existing.gif',w=worker({'gain-tracker-pwa-v78-independent-checks':{[url]:new Response('original')}},true);let done;
  w.handlers.activate({waitUntil:value=>{done=value;}});await done;
- assert.equal(w.counts.claimed,1);assert.equal(w.stores.has('old-app-cache'),true);assert.equal(await w.stores.get('old-app-cache').get(url).text(),'original');
+ assert.equal(w.counts.claimed,1);assert.equal(w.stores.has('gain-tracker-pwa-v78-independent-checks'),true);assert.equal(await w.stores.get('gain-tracker-pwa-v78-independent-checks').get(url).text(),'original');
 });
 
 test('media retained after a failed cache migration remains available offline',async()=>{
- const url='https://fitness.test/-/gifs/existing.gif',w=worker({'old-app-cache':{[url]:new Response('original')}},true,{offline:true});let done,result;
+ const url='https://fitness.test/-/gifs/existing.gif',w=worker({'gain-tracker-pwa-v78-independent-checks':{[url]:new Response('original')}},true,{offline:true});let done,result;
  w.handlers.activate({waitUntil:value=>{done=value;}});await done;
  w.handlers.fetch({request:{url,method:'GET',destination:'image'},respondWith:value=>{result=value;}});
  assert.equal(await (await result).text(),'original');assert.equal(w.counts.network,0);assert.equal(w.counts.claimed,1);

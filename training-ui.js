@@ -457,7 +457,7 @@
     node.dataset.completed='false';node.querySelector('strong').textContent=node.querySelector('strong').textContent.replace('已完成','待记录');
     const b=node.querySelector('[data-te="complete-set"]');if(b)b.textContent='完成该组';
   }
-  function prepareEntry(log,entry){
+  function prepareEntry(log,entry,previous){
     const e=C.copy(entry),p=C.list(log.planProgressItems).find(p=>p.itemId===e.planItemId);e.updatedAt=new Date().toISOString();
     if(p){
       if(e.legacyChoice==='pending')throw new Error('请先选择补齐已有记录或另外新做的训练。');
@@ -469,14 +469,17 @@
       const sets=C.activeSets(e).filter(s=>s.phase!=='warmup');
       const repRange=String(dose.plannedRepsText||'').match(/(\d+)\s*[-–—~～至]\s*(\d+)/),quantity=C.planDose(part).amount,targets=quantity.includes('/')?quantity.split('/').map(Number):null;
       const plannedSets=dose.unit==='组'?sets.slice(0,dose.targetAmount):sets;
-      let mismatched=plannedSets.some((s,i)=>{
+      // Removing an adjacent set does not invalidate an already accepted
+      // measurement. Match by ID, even when the displayed numbers shift.
+      const prior=previous?.reconciliationState==='accepted'&&previous.planItemId===e.planItemId
+        ? new Map(C.activeSets(previous).map(s=>[s.id,s])) : null;
+      const sameDose=(old,s)=>old&&['reps','durationSeconds','leftReps','rightReps','leftSeconds','rightSeconds'].every(k=>(old[k]??null)===(s[k]??null));
+      const mismatched=(e.acceptedSetDoses?sets:plannedSets).some((s,i)=>{
+        if(sameDose(prior?.get(s.id),s))return false;
+        if(e.acceptedSetDoses)return !sameDose(e.acceptedSetDoses[s.id],s);
         const reps=e.laterality==='unilateral'?(Number(s.leftReps)+Number(s.rightReps))/2:Number(s.reps);
         const unit=dose.durationUnit==='分钟'?60:1,seconds=e.laterality==='unilateral'?Number(s.durationSeconds)/2:Number(s.durationSeconds);
         return !s.countOnly&&((dose.repsPerSet&&reps!==dose.repsPerSet)||(repRange&&(reps<Number(repRange[1])||reps>Number(repRange[2])))||(targets&&i<targets.length&&reps!==targets[i])||(dose.duration&&seconds&&(seconds/unit<Number(dose.durationMin||dose.duration)||seconds/unit>Number(dose.durationMax||dose.duration))));
-      });
-      if(e.acceptedSetDoses)mismatched=sets.some(s=>{
-        const old=e.acceptedSetDoses?.[s.id];
-        return !old||old.reps!==s.reps||old.durationSeconds!==s.durationSeconds||old.leftReps!==s.leftReps||old.rightReps!==s.rightReps;
       });
       if(mismatched&&!e.acceptActualDose){e.reconciliationState='needs_confirmation';}
       else e.reconciliationState='accepted';
@@ -487,7 +490,7 @@
         p.plannedRepsText='';p.plannedDurationText='';p.doseRevisionSource=e.id;
         if(Number.isInteger(p.sourcePlanItemIndex)&&C.list(log.allItems).length)log.allItems[p.sourcePlanItemIndex]=p.snapshotItemText;
         log.snapshotVersion=(Number(log.snapshotVersion)||1)+1;
-        e.acceptedSetDoses=Object.fromEntries(sets.map(s=>[s.id,{reps:s.reps,durationSeconds:s.durationSeconds,leftReps:s.leftReps,rightReps:s.rightReps}]));
+        e.acceptedSetDoses=Object.fromEntries(sets.map(s=>[s.id,{reps:s.reps,durationSeconds:s.durationSeconds,leftReps:s.leftReps,rightReps:s.rightReps,leftSeconds:s.leftSeconds,rightSeconds:s.rightSeconds}]));
       }
       delete e.acceptActualDose;
       if(e.legacyChoice==='replace'){
@@ -504,7 +507,7 @@
     const logs=getDailyLogs();let log=logs[date];
     if(!log)log={schemaVersion:3,date,dayType:'training',planProgressItems:[],extraTrainingEvents:[],aiCaptureRecords:[]};
     log=C.copy(log);log.schemaVersion=3;
-    const prepared=entries.map(e=>prepareEntry(log,e));
+    const prepared=entries.map(e=>prepareEntry(log,e,C.list(log.exerciseEntries).find(saved=>saved.id===e.id)));
     log.exerciseEntries=C.mergeEntries(C.list(log.exerciseEntries),prepared);
     C.rebuildSetProgress(log);
     log.updatedAtIso=new Date().toISOString();logs[date]=log;
@@ -646,8 +649,17 @@
         if(localStorage.getItem('gain-set-rest-auto')==='1'){const btn=$('timerStartBtn')||$('portableTimerStartBtn');if(btn)btn.click();}
         renderEditor();
       }
-      if(cmd==='delete-set'){const s=editor.entry.sets.find(s=>s.id===b.dataset.id);Object.assign(s,C.editSet(s,{deletedAt:new Date().toISOString()}));storeEditorDraft();renderEditor();}
-      if(cmd==='undo-delete'){const s=[...editor.entry.sets].reverse().find(s=>s.deletedAt&&!s.conflictVersions);if(s)Object.assign(s,C.editSet(s,{deletedAt:null}));storeEditorDraft();renderEditor();}
+      if(cmd==='delete-set'){
+        const s=editor.entry.sets.find(s=>s.id===b.dataset.id);
+        Object.assign(s,C.editSet(s,{deletedAt:new Date().toISOString(),removedIndividually:true}));
+        storeEditorDraft();renderEditor();
+      }
+      if(cmd==='undo-delete'){
+        const deleted=editor.entry.sets.filter(s=>s.deletedAt&&!s.conflictVersions);
+        const s=deleted.sort((a,b)=>String(b.deletedAt).localeCompare(String(a.deletedAt)))[0];
+        if(s)Object.assign(s,C.editSet(s,{deletedAt:null,removedIndividually:false}));
+        storeEditorDraft();renderEditor();
+      }
       if(cmd==='copy-set'){const s=editor.entry.sets.find(s=>s.id===b.dataset.id);editor.entry.sets.push({...C.copy(s),id:C.uid('set'),revisionId:C.uid('rev'),revision:1,baseRevisionId:null,status:'pending',deletedAt:null});storeEditorDraft();renderEditor();}
       if(cmd==='toggle-load'){editor.entry.showLoad=!editor.entry.showLoad;storeEditorDraft();renderEditor();}
       if(cmd==='legacy-choice'){editor.entry.legacyChoice=b.dataset.value;storeEditorDraft();renderEditor();}
@@ -680,7 +692,7 @@
   mount();
   if(typeof location!=='undefined' && location.search && new URLSearchParams(location.search).get('mcp')==='1' && window.top===window.self){
     window.TrainingLiveAdapter={planGroupContext,prepareEntry,editing:()=>!!editor||!!quickContext};
-    loadExternalScript('./mcp-live.js?v=4').then(()=>loadExternalScript('./mcp-page.js?v=4'))
+    loadExternalScript('./mcp-live.js?v=5').then(()=>loadExternalScript('./mcp-page.js?v=4'))
       .catch(()=>{document.title='MCP 加载失败 · 一周训练记录'});
   }
 })();

@@ -205,6 +205,31 @@ test('quantities, corrections, deletion and stale revisions', async () => {
   const d = await write({ operation: 'remove', setId });
   assert.equal(d.entries[0].sets.length, 1);
 });
+test('removing one accepted set keeps the other actual quantities and never refills the removed weight', async () => {
+  const { write, row, run } = setup();
+  const a = await write({
+    operation: 'replace',
+    row: 'd4_i0',
+    sets: [{ reps: 10, kg: 5 }, { reps: 10, kg: 6 }],
+  });
+  // A prior quick entry on the website explicitly recorded fewer reps in the first set.
+  const entry = row().daily_logs_json['2026-12-18'].exerciseEntries[0];
+  entry.sets[0].reps = 8;
+  row().form_json.__dailyLogs['2026-12-18'].exerciseEntries[0].sets[0].reps = 8;
+  run('localStorage.setItem(DAILY_LOGS_KEY,' + JSON.stringify(JSON.stringify(row().daily_logs_json)) + ')');
+  const setId = a.entries[0].sets[1].setId;
+  const partial = await write({ operation: 'remove', setId });
+  assert.equal(partial.entries[0].state, 'accepted');
+  assert.equal(partial.plan[0].checked, false);
+  const done = await write({ operation: 'check', row: 'd4_i0' });
+  assert.equal(done.plan[0].checked, true);
+  const [kept, next] = done.entries[0].sets;
+  assert.equal(kept.setId, a.entries[0].sets[0].setId);
+  assert.equal(kept.kg, 5);
+  assert.equal(kept.reps, 8);
+  assert.notEqual(next.setId, setId);
+  assert.equal(next.kg, null);
+});
 test('compound completion requires all parts and duration is in seconds', async () => {
   const { write } = setup();
   const a = await write({ operation: 'replace', row: 'd4_i3', part: 0, sets: [{}, {}] });

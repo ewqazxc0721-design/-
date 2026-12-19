@@ -23,6 +23,18 @@ test('unchecking retracts groups and rechecking restores the same identities',()
  assert.equal(stats(cleared).groups,0);assert.equal(cleared.planProgressItems[0].status,'active');assert.equal(cleared.completedItems.length,0);assert.ok(cleared.exerciseEntries[0].sets.every(s=>s.deletedAt));
  assert.equal(stats(restored).groups,3);assert.deepEqual(restored.exerciseEntries[0].sets.map(s=>s.id),ids);
 });
+test('topping up ignores a manually removed last set and pending or revoked measurements',()=>{
+ const log=check(fresh()),sets=log.exerciseEntries[0].sets;
+ sets[2]=C.editSet(sets[2],{deletedAt:'2026-11-09T10:00:00Z',removedIndividually:true,reps:7,externalLoadKg:20});
+ sets.push({id:'draft',status:'pending',phase:'work',reps:9},{id:'revoked',status:'completed',phase:'work',revoked:true,reps:11});
+ const restored=check(log),current=C.activeSets(restored.exerciseEntries[0]);
+ assert.equal(current.length,3);
+ assert.deepEqual(restored.exerciseEntries[0].sets.slice(0,5),sets);
+ assert.ok(!sets.some(s=>s.id===current[2].id));
+ assert.equal(current[2].externalLoadKg,null);
+ assert.equal(stats(restored).reps,0);
+ assert.equal(stats(restored).volume,0);
+});
 test('editing count updates plan progress and completion tops up only missing groups',()=>{
  let log=record(fresh(),2);assert.equal(stats(log).groups,2);assert.equal(log.planProgressItems[0].completedAmount,2);
  log=check(log);assert.equal(stats(log).groups,3);log=record(log,5);assert.equal(log.planProgressItems[0].setRecordExtraAmount,2);assert.equal(stats(check(log)).groups,5);

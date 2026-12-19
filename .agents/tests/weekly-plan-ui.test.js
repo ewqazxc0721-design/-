@@ -172,6 +172,33 @@ test('reordered same-name rows keep separate IDs including legacy collisions and
  b.click(2);
  assert.deepEqual(totals(b,b.context.mergeCloudDailyLog(legacy,b.log())),[3,36,0,1]);
 });
+test('removing a middle set and adding a new one never shifts weights or restores a deleted measurement',()=>{
+ const a=checklist(),C=a.context.TrainingCore;
+ trainingDay(a,['标准俯卧撑3组×12次','深蹲2组×10次']);
+ recordRow(a,0,[[12,8,6]]);a.click(1);
+ const original=a.log(),e=original.exerciseEntries[0];
+ e.sets.forEach((s,i)=>s.externalLoadKg=[10,20,30][i]);
+ a.localStorage.setItem('gain-daily-logs',JSON.stringify({[a.date]:original}));
+ const kept=structuredClone(e.sets[2]),removed=e.sets[1].id;
+ const edited=a.log().exerciseEntries[0];
+ edited.sets[1]=C.editSet(edited.sets[1],{deletedAt:a.now().toISOString(),removedIndividually:true});
+ assert.equal(a.context.window.testRecords.saveEntries([edited],a.date)[0].reconciliationState,'accepted');
+ assert.deepEqual(totals(a),[4,38,0,2]);
+ recordRow(a,0,[[12,6,5]]);
+ assert.deepEqual(structuredClone(C.activeSets(a.log().exerciseEntries[0])[1]),kept);
+ a.click(0);a.click(0);
+ const b=checklist(a.localStorage._store);
+ for(const log of [b.log(),b.context.mergeCloudDailyLog(original,b.log()),b.context.mergeCloudDailyLog(b.log(),original)]){
+   const rows=C.activeSets(log.exerciseEntries[0]);
+   assert.deepEqual(Array.from(rows,s=>[s.reps,s.externalLoadKg]),[[12,10],[6,30],[5,null]]);
+   assert.equal(rows[1].id,kept.id);
+   assert.ok(rows.every(s=>s.id!==removed));
+   assert.deepEqual(totals(b,log),[5,43,0,3]);
+   assert.equal(C.stats({[b.date]:log},b.api.getExerciseLibrary()).volume,300);
+   assert.deepEqual(structuredClone(log.exerciseEntries[1]),structuredClone(original.exerciseEntries[1]));
+ }
+ assert.match(b.api.renderCalendarDetailForDate(b.date),/12 \/ 6 \/ 5次 · 共23次/);
+});
 test('a confirmed dose remains editable and each compound exercise uses its own target',()=>{
  const a=checklist(),items=['标准俯卧撑3组×12次 + 深蹲2组×10次','平板支撑2组×30秒'];
  trainingDay(a,items);a.click(0);a.click(1);

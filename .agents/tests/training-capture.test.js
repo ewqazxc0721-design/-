@@ -834,13 +834,13 @@ function cloudTable(){
   return db;
 }
 
-function device(db,values={},journal=new Map()){
-  const {api,localStorage}=loadApp({localStorageValues:{"supabase-auto-sync-enabled":"1",...values}});
-  api.setupCloud(db.client,async(key,value)=>{
-    if(value!==undefined)journal.set(key,structuredClone(value));
+function device(db,values={},journal=new Map(),localStorageOptions={}){
+  const {api,localStorage,context}=loadApp({localStorageValues:{"supabase-auto-sync-enabled":"1",...values},localStorageOptions});
+  api.setupCloud(db.client,async(key,value,{keepExisting=false}={})=>{
+    if(value!==undefined&&(!keepExisting||!journal.has(key)))journal.set(key,structuredClone(value));
     return journal.get(key);
   });
-  return {api,localStorage,journal,run:api.runCloud,
+  return {api,localStorage,context,journal,run:api.runCloud,
     reload:()=>device(db,localStorage._store,journal),state:()=>api.readLocal(),
     edit:patch=>api.changeLocal(patch)};
 }
@@ -860,6 +860,187 @@ test("old device opening with existing checks downloads the newer cloud, with ze
   assert.equal(b.api.getAiSettings().apiKey,"private");
   assert.equal(await b.reload().run(),true);
   assert.equal(db.attempts,1);
+});
+
+test("a failed restore rolls back the log, checks and cloud marker together",async()=>{
+  const db=cloudTable(),a=device(db);
+  a.edit({form:{notes:"remote"},dailyLogs:{"2026-05-12":{note:"remote"}},planChecks:{d1_i1:true}});
+  assert.ok(await a.run());
+  const local={
+    "gain-tracker-form":JSON.stringify({notes:"before"}),
+    "gain-tracker-history":JSON.stringify([{id:9}]),
+    "gain-daily-logs":JSON.stringify({"2026-05-12":{note:"old"}}),
+    "gain-plan-checks":JSON.stringify({d1_i2:true})
+  };
+  for(const key of ["gain-plan-checks","gain-ai-settings","gain-cloud-marker-v2"]){
+    const b=device(db,local,new Map(),{throwOnSetKeys:[key]});
+    const before=structuredClone(b.localStorage._store);
+    assert.equal(await b.run(),false,key);
+    assert.deepEqual(b.localStorage._store,before,key);
+    assert.equal(b.state().form.notes,"before");
+    const retry=b.reload();
+    assert.ok(await retry.run());
+    assert.equal(retry.state().form.notes,"remote");
+    assert.equal(retry.journal.get("legacy:tester").form.notes,"before");
+  }
+});
+
+test("a later saved edit recovers a failed marker and a view error reports the actual storage result",async()=>{
+  const db=cloudTable(),a=device(db);
+  a.edit({form:{notes:"start"}});assert.ok(await a.run());
+  const set=a.localStorage.setItem;
+  a.localStorage.setItem=(k,v)=>{
+    if(k==="gain-cloud-marker-v2")throw Error("temporarily full");
+    set(k,v);
+  };
+  a.edit({form:{notes:"local only"}});
+  assert.equal(await a.run(),false);
+  assert.equal(db.row.form_json.notes,"start");
+  a.localStorage.setItem=set;
+  a.edit({planChecks:{d1_i1:true}});
+  assert.ok(await a.run());
+  assert.equal(db.row.form_json.notes,"local only");
+  assert.equal(db.row.plan_checks_json.d1_i1,true);
+  const b=device(db,{"gain-tracker-form":JSON.stringify({notes:"before"})});
+  b.context.applyAppStateToUi=()=>{throw Error("render failed");};
+  assert.equal(await b.run(),false);
+  assert.match(b.api.hint(),/已写入本机.*刷新失败/);
+  assert.equal(b.state().form.notes,"local only");
+  assert.equal(b.journal.get("legacy:tester").form.notes,"before");
+  assert.ok(await b.reload().run());
+  assert.equal(db.attempts,2);
+});
+
+test("the first account backup survives a retry and an export cannot follow an account switch",async()=>{
+  const db=cloudTable(),a=device(db);
+  a.edit({form:{notes:"remote"}});assert.ok(await a.run());
+  const b=device(db,{"gain-tracker-form":JSON.stringify({notes:"first"})});
+  assert.ok(await b.run());
+  const c=device(db,{"gain-tracker-form":JSON.stringify({notes:"later"})},b.journal);
+  assert.ok(await c.run());
+  const button=c.context.document.getElementById("cloudLegacyBackupBtn"),files=[];
+  c.context.downloadJson=(name,data)=>files.push([name,data.form.notes]);
+  assert.equal(button.hidden,false);
+  await button.onclick();
+  assert.deepEqual(files,[["首次同步前的本机备份.json","first"]]);
+  c.context.cloudJournal=async()=>{throw Error("read failed");};
+  await button.onclick();assert.match(c.api.hint(),/导出失败/);
+  assert.equal(button.disabled,false);
+  let release;
+  c.context.cloudJournal=()=>new Promise(resolve=>{release=resolve;});
+  const pending=button.onclick();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(button.disabled,true);
+  c.context.setCloudAccount("another");
+  assert.equal(button.hidden,true);
+  release(c.journal.get("legacy:tester"));await pending;
+  assert.equal(files.length,1);
+});
+
+test("unreadable sync metadata never prevents local recording or starts an automatic upload",async()=>{
+  const db=cloudTable(),a=device(db);
+  a.edit({form:{notes:"remote"}});assert.ok(await a.run());
+  for(const value of ["{","null","[]",'{"owner":"tester"}']){
+    const b=device(db,{"gain-cloud-marker-v2":value});
+    b.edit({form:{notes:"local"},planChecks:{d0_i1:true}});
+    assert.equal(await b.run(),false);
+    assert.match(b.api.hint(),/标记损坏/);
+    assert.equal(b.state().form.notes,"local");assert.ok(b.state().planChecks.d0_i1);
+    assert.equal(b.localStorage.getItem("gain-cloud-marker-v2"),value);
+    assert.ok(await b.context.resolveAutoSyncState("restore",{manual:true,forceRestore:true}));
+    assert.equal(b.state().form.notes,"remote");
+    assert.ok(await b.reload().run());
+  }
+  assert.equal(db.writes,1);
+});
+
+test("a confirmed restore stops on edits or account changes while waiting for a tab lock, login or download",async()=>{
+  for(const stage of ["lock","login","download","logout","switch"]){
+    const db=cloudTable(),a=device(db),b=device(db,{"gain-tracker-form":JSON.stringify({notes:"before"})});
+    a.edit({form:{notes:"remote"}});assert.ok(await a.run());
+    const edit=()=>b.edit({form:{notes:"mine"},planChecks:{d1_i1:true}});
+    b.context.setCloudAccount("tester");
+    if(stage==="lock")b.context.navigator.locks={request:async(_,run)=>{edit();return run();}};
+    if(stage==="download")db.onRead=edit;
+    db.client.auth.getUser=async()=>{
+      if(stage==="login")edit();
+      if(stage==="logout"||stage==="switch")b.context.setCloudAccount(stage==="switch"?"another":"");
+      return {data:{user:{id:"tester"}}};
+    };
+    assert.equal(await b.context.resolveAutoSyncState("restore",{manual:true,forceRestore:true}),false,stage);
+    if(stage==="switch"||stage==="logout"){
+      assert.match(b.api.hint(),/账号已变更/);
+      assert.equal(b.state().form.notes,"before");
+    }else{
+      assert.match(b.api.hint(),/新修改/);
+      assert.equal(b.state().form.notes,"mine");
+      assert.ok(b.state().planChecks.d1_i1);
+    }
+    assert.equal(db.attempts,1);
+  }
+});
+
+test("malformed cloud collections never replace a local record and valid legacy logs still restore",async()=>{
+  const db=cloudTable(),a=device(db);
+  a.edit({form:{notes:"remote"},history:[{id:1}],dailyLogs:{"2026-05-12":{note:"remote"}}});
+  assert.ok(await a.run());
+  const good=structuredClone(db.row),b=device(db,{
+    "gain-tracker-form":JSON.stringify({notes:"keep"}),
+    "gain-tracker-history":JSON.stringify([{id:2}]),
+    "gain-daily-logs":JSON.stringify({"2026-05-12":{note:"mine"}}),
+    "gain-plan-checks":JSON.stringify({d1_i0:true})
+  });
+  const before=structuredClone(b.localStorage._store);
+  for(const patch of [
+    {history_json:{}},{daily_logs_json:[]},{plan_checks_json:"invalid"},
+    {form_json:{...good.form_json,__dailyLogs:[{}]}},
+    {form_json:{...good.form_json,__planChecks:[]}},
+    {daily_logs_json:{"2026-05-12":{exerciseEntries:[{sets:"invalid"}]}}}
+  ]){
+    db.row={...good,...patch};
+    assert.equal(await b.run(),false);
+    assert.match(b.api.hint(),/云端存档格式异常/);
+    assert.deepEqual(b.localStorage._store,before);
+    assert.equal(b.journal.size,0);
+  }
+  db.row=good;
+  delete db.row.daily_logs_json;
+  delete db.row.plan_checks_json;
+  assert.ok(await b.run());
+  assert.equal(b.state().dailyLogs["2026-05-12"].note,"remote");
+  assert.equal(db.attempts,1);
+});
+
+test("invalid or cancelled backup imports and storage errors leave all existing records untouched",()=>{
+  const b=device(cloudTable());
+  b.edit({form:{notes:"keep"},history:[{id:2}],planChecks:{d0_i1:true}});
+  const before=structuredClone(b.localStorage._store);
+  const parse=b.context.parseRecordBackup;
+  for(const data of [{},{form:{},history:"bad"},{form:{},history:[],dailyLogs:[]},{form:{},history:[],planChecks:null},
+    {form:{__dailyLogs:[]},history:[],dailyLogs:{}},{form:{__planChecks:"bad"},history:[]},
+    {form:{},history:[],dailyLogs:{"2026-05-12":{exerciseEntries:[{sets:[null]}]}}}]){
+    assert.throws(()=>parse(JSON.stringify(data)),/备份|记录/);
+  }
+  assert.throws(()=>parse('{"days":[{"items":[]}]}'),/训练计划模板/);
+  assert.equal(parse("\uFEFF"+JSON.stringify(b.state())).form.notes,"keep");
+  const legacy=parse('{"form":{"__dailyLogs":{"2026-05-12":{"note":"kept"}}},"history":[],"dailyLogs":{}}');
+  assert.equal(legacy.dailyLogs["2026-05-12"].note,"kept");
+  b.context.FileReader=class {readAsText(data){this.onload({target:{result:data}});}};
+  b.context.confirm=()=>false;
+  b.context.importData('{"form":{},"history":[]}');
+  assert.deepEqual(b.localStorage._store,before);
+  const c=device(cloudTable(),before,new Map(),{throwOnSetKeys:["gain-plan-checks"]});
+  assert.throws(()=>c.api.importAppStateSnapshot({form:{notes:"new"},history:[]}),/storage failure/);
+  assert.deepEqual(c.localStorage._store,before);
+  const fresh=device(cloudTable()),alerts=[];
+  Object.assign(fresh.context,{
+    FileReader:b.context.FileReader,confirm:()=>true,alert:msg=>alerts.push(msg),
+    applyAppStateToUi:()=>{throw Error("render failed");},console:{...console,error:()=>{}}
+  });
+  fresh.context.importData('{"form":{"notes":"saved"},"history":[]}');
+  assert.equal(fresh.state().form.notes,"saved");
+  assert.ok(JSON.parse(fresh.localStorage.getItem("gain-cloud-marker-v2")).dirty);
+  assert.match(alerts[0],/已写入本机.*刷新失败/);
 });
 
 test("offline edits survive restart, a remote uncheck and history deletion do not resurrect",async()=>{

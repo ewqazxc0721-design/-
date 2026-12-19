@@ -500,6 +500,9 @@ pre{
       margin-top:10px;
     }
 #tools .collapsible-card-body>.tool-row{margin-top:12px}
+@media (max-width:400px){
+  #cloudSyncBody>.tool-row button{padding-inline:5px;font-size:clamp(13px,4vw,15px)}
+}
 .tool-row-3{
       display:grid;
       grid-template-columns:1fr 1fr 1fr;
