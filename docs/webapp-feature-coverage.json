@@ -643,7 +643,7 @@
     },
     {
       "id": "workout-equipment-records",
-      "name": "我的器材、逐组记录、暂存、估时、常亮和个人纪录",
+      "name": "我的器材、逐组预设、草稿合并、估时、常亮和个人纪录",
       "status": "covered",
       "changeRisk": "不同器材或左右侧口径混用会造成重量错误。临时进度需要和正式训练记录分开。",
       "coverage": [
@@ -658,7 +658,10 @@
             "personal records match same-set weight, deduplicate sessions and recalculate after removal",
             "current and session ETA exclude the last rest, and count a running break exactly once",
             "draft keys isolate date, account and action and are never included in an upgrade backup",
-            "wake lock ends with the session even when its request resolves late, and retries after a system release"
+            "wake lock ends with the session even when its request resolves late, and retries after a system release",
+            "per-set presets match the exercise, required pieces and present inventory only",
+            "non-weight apparatus records the selected stock item without inventing kilograms",
+            "only new sets use plan defaults and only entered values feed personal records"
           ]
         },
         {
@@ -668,12 +671,18 @@
             "split movement counts agree across the calendar and the coach, and unchecking one keeps the other measurements",
             "equipment survives cloud restore, concurrent additions, a removal and unrelated check edits",
             "load snapshots survive removal from inventory, full-day check, cloud sync, and cancellation of a different action",
-            "explicit per-set unit and equipment count override generic action defaults for new records"
+            "explicit per-set unit and equipment count override generic action defaults for new records",
+            "equipment follows the selected weekday, exported days and modules, and clears without changing the template",
+            "presets stay on their original movement when a plan is reordered, resized or replaced",
+            "cloud fixture syncs presets, filled loads and measured loads with a second browser",
+            "removed specs are skipped for new sets while stored measurements and the plan stay intact"
           ]
         }
       ],
       "manualChecks": [
         "在手机宽度下从空清单添加指力板、双杠和多种哑铃规格，再逐组换重并刷新。",
+        "从计划编辑器统一预设后逐组换重，分别使用勾选和一键完成，核对零组草稿、计时和左右侧数量。",
+        "验证保存成功才清除草稿，其他动作和日期不变。模拟写入失败，核对日志和草稿均能回滚。",
         "计时过程中切换器材和保存退出，核对原计时继续。",
         "实际设备检查切换前后台和退出训练时的屏幕常亮状态。"
       ]

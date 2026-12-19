@@ -79,6 +79,10 @@ button.wo-small[aria-pressed="true"]{--surface:var(--dark-glass-surface);color:w
 .wo-list>:is(.wo-item,.wo-inventory,.wo-group)+:is(.wo-item,.wo-inventory,.wo-group),.wo-specs .wo-item,.wo-counter>.wo-line,.wo-log>div+div{border-top:1px solid var(--line)}
 .wo-item>strong,.wo-line>span,.wo-item>div{flex:1;min-width:0;overflow-wrap:anywhere}
 .wo-list .wo-item strong{font-weight:600}
+.wo-presets{margin-top:10px}
+.wo-presets .wo-item strong{white-space:nowrap}
+.wo-presets .wo-item span{max-width:68%;text-align:right;font-size:14px;color:var(--muted);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.wo-presets .wo-item[data-index="-1"] strong{color:var(--wo-accent)}
 .wo-item>svg:first-child{color:#465876}
 .wo-list .wo-item small,.wo-row small,.wo-group small,.wo-input span,.wo-note,.wo-local{font-size:13px;color:var(--muted);font-weight:450}
 .wo-list .wo-item:disabled{color:var(--muted);opacity:.82}

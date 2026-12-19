@@ -910,3 +910,87 @@ test('split movement counts agree across the calendar and the coach, and uncheck
  assert.equal(ui.calendarProgress(saved).total,7);
  assert.equal(JSON.stringify(saved),original);
 });
+
+const presetItems=['哑铃飞鸟 3组 × 15次','标准俯卧撑 2组 × 10次'];
+const testGear=kg=>({kind:'dumbbell',kg,count:2,source:'stock'});
+function presetDay(a,weights=[10,8,6],scope='week'){
+ const day=a.api.getPlanDays()[5],exerciseKey=a.context.getPlanGroupSpecs(presetItems[0],{},null).specs[0].action.exerciseKey;
+ const equipmentPresets=weights.length?[{itemIndex:0,partIndex:0,exerciseKey,sets:weights.map(testGear)}]:[];
+ const stock={'dumbbell:10':2,'dumbbell:8':2,'dumbbell:6':2};
+ a.context.savePersonalEquipment(stock);
+ a.advanceTo(new Date(+a.now()+1000));
+ a.api.persistVisualPlanDay(5,{...day,focus:'力量训练',items:presetItems,equipmentPresets},scope,[0,1]);
+}
+const presetWeights=day=>Array.from(day.equipmentPresets?.[0]?.sets||[],g=>g?.kg);
+test('equipment follows the selected weekday, exported days and modules, and clears without changing the template',()=>{
+ const a=checklist(),{api}=a,weights=[10,8,6];
+ presetDay(a,weights,'template');
+ assert.deepEqual(presetWeights(api.getPlanTemplate().days[5]),weights);
+ assert.deepEqual(presetWeights(api.getWeeklyTrainingModules()[5]),weights);
+ const plan=api.buildWeeklyPlanExport(),days=a.context.parseTrainingPlanImport(JSON.stringify({...plan,days:undefined})).days;
+ assert.deepEqual(presetWeights(plan.days[5]),weights);
+ assert.deepEqual(presetWeights(days[5]),weights);
+ const swap=[0,1,2,3,5,4,6];
+ api.applyWeeklyDayOrder(swap);
+ assert.deepEqual(presetWeights(api.getPlanDays()[4]),weights);
+ assert.deepEqual(presetWeights(api.getPlanDays()[5]),[]);
+ api.applyWeeklyDayOrder(swap);
+ assert.deepEqual(presetWeights(api.getPlanDays()[5]),weights);
+ presetDay(a,[],'week');
+ assert.deepEqual(presetWeights(api.getPlanDays()[5]),[]);
+ assert.deepEqual(presetWeights(api.getPlanTemplate().days[5]),weights);
+ a.advanceTo(new Date(2026,11,21,0,0,1));
+ assert.deepEqual(presetWeights(api.getPlanDays()[5]),weights);
+ presetDay(a,[],'template');
+ assert.deepEqual(presetWeights(api.getPlanTemplate().days[5]),[]);
+ a.advanceTo(new Date(2026,11,28,12));
+ assert.deepEqual(presetWeights(api.getPlanDays()[5]),[]);
+});
+test('presets stay on their original movement when a plan is reordered, resized or replaced',()=>{
+ const a=checklist(),{api}=a;
+ presetDay(a);
+ const change=(items,order)=>{
+   const day=api.getPlanDays()[5];
+   a.advanceTo(new Date(+a.now()+1000));
+   return api.persistVisualPlanDay(5,{...day,items,equipmentPresets:undefined},'week',order,day);
+ };
+ const reordered=change([presetItems[1],'哑铃飞鸟 2组 × 10次'],[1,0]);
+ assert.equal(reordered.equipmentPresets[0].itemIndex,1);
+ assert.deepEqual(presetWeights(reordered),[10,8]);
+ tapCard(a,1);
+ assert.match(visibleExerciseCards(a)[1].detail,/10 kg × 2 只/);
+ assert.match(visibleExerciseCards(a)[1].detail,/8 kg × 2 只/);
+ assert.doesNotMatch(visibleExerciseCards(a)[1].detail,/6 kg/);
+ const changed=change([presetItems[1],'哑铃卧推 2组 × 10次'],[0,1]);
+ assert.deepEqual(presetWeights(changed),[]);
+});
+test('cloud fixture syncs presets, filled loads and measured loads with a second browser',async()=>{
+ const {a,b}=await trainingPair(x=>presetDay(x),presetItems);
+ assert.deepEqual(presetWeights(b.api.getPlanDays()[5]),[10,8,6]);
+ const {api,date,context}=b,logs=api.getDailyLogs(),text=api.getPlanDays()[5].items[0];
+ const q=context.window.testRecords.planGroupContext(5,text,'d5_i0',logs);
+ logs[date]=context.TrainingCore.recordPlanGroups(q.log,q.p.itemId,[{...q.specs[0],count:1,values:[[12]],loads:[testGear(6)]}]);
+ api.commitTrainingEntries(logs,{},{planDates:[date]});
+ b.context.window.TrainingEnhancements.completeDay(5);
+ await converge(b,a);
+ for(const app of [a,b]){
+   const entry=app.log().exerciseEntries.find(e=>e.exerciseKey===q.specs[0].action.exerciseKey);
+   const actual=app.context.TrainingCore.activeSets(entry);
+   assert.deepEqual(Array.from(actual,s=>[s.reps,s.externalLoadKg]),[[12,12],[15,16],[15,12]]);
+   assert.deepEqual(presetWeights(app.api.getPlanDays()[5]),[10,8,6]);
+   const calendar=app.api.renderCalendarDetailForDate(app.date);
+   assert.match(calendar,/12 \/ 15 \/ 15次/);
+   assert.match(calendar,/6 kg × 2 \/ 8 kg × 2 \/ 6 kg × 2/);
+ }
+});
+test('removed specs are skipped for new sets while stored measurements and the plan stay intact',()=>{
+ const a=checklist();presetDay(a);
+ a.context.savePersonalEquipment({'dumbbell:8':2,'dumbbell:10':1});
+ tapCard(a,0);
+ const saved=()=>Array.from(a.context.TrainingCore.activeSets(a.log().exerciseEntries[0]),s=>s.externalLoadKg);
+ assert.deepEqual(saved(),[null,16,null]);
+ a.context.savePersonalEquipment({});
+ a.context.window.TrainingEnhancements.completeDay(5);
+ assert.deepEqual(saved(),[null,16,null]);
+ assert.deepEqual(presetWeights(a.api.getPlanDays()[5]),[10,8,6]);
+});

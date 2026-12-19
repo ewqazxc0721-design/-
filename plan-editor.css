@@ -22,6 +22,10 @@
 .pe-doses{grid-column:1/-1;grid-row:2;display:grid;gap:10px}
 .pe-dose{display:grid;grid-template-columns:minmax(60px,1fr) minmax(0,2fr);gap:5px 10px}
 .pe-dose strong{grid-column:1/-1;font-size:13px;overflow-wrap:anywhere}
+.pe-dose .pe-gear:not([hidden]){grid-column:1/-1;display:flex;align-items:center;gap:7px;min-height:44px;min-width:0;margin-top:4px;padding:9px 13px;font-size:14px;line-height:1.45;white-space:nowrap}
+.pe-dose .pe-gear[hidden]{display:none}
+.pe-dose .pe-gear span{flex:1;min-width:0;text-align:right;white-space:normal;overflow-wrap:anywhere;color:var(--muted);font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}
+.pe-dose .pe-gear svg{display:block;flex:none;pointer-events:none}
 .pe-dose label>span{text-align:center}
 .pe-dose input{min-height:44px;font-variant-numeric:tabular-nums}
 .pe-picker{border:1px solid rgba(110,140,150,.24);padding:14px;border-radius:14px}

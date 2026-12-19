@@ -176,7 +176,8 @@ function materializeModuleDays(template){
   const names=['周一','周二','周三','周四','周五','周六','周日'];
   return order.slice(0,7).map((id,i)=>{
     const module=modules.find(m=>m.id===id)||modules[0]||{};
-    return {day:names[i],weekday:i+1,moduleId:module.id,moduleName:module.name,moduleType:module.type,focus:module.focus||module.name||'',items:module.items||[],protein:module.protein||''};
+    return {day:names[i],weekday:i+1,moduleId:module.id,moduleName:module.name,moduleType:module.type,focus:module.focus||module.name||'',items:module.items||[],protein:module.protein||'',
+      ...(Array.isArray(module.equipmentPresets)?{equipmentPresets:module.equipmentPresets}:{})};
   });
 }
 
@@ -271,6 +272,7 @@ function normalizeTempDailyPlanOverrides(raw = {}){
       weekday: Number(value.weekday) || dayIndex + 1,
       focus: String(value.focus || "").trim(),
       items,
+      ...(Array.isArray(value.equipmentPresets)?{equipmentPresets:value.equipmentPresets}:{}),
       protein: String(value.protein || "").trim(),
       source: String(value.source || "ai_daily_adjust"),
       message: String(value.message || "").trim(),
@@ -301,6 +303,7 @@ function getPlanDays(){
     if(!isActivePlanOverride(override)) return day;
     return {
       ...day,
+      ...(day.equipmentPresets?{equipmentPresets:[]}:{}),
       ...override,
       day: override.day || day.day,
       weekday: override.weekday || day.weekday,

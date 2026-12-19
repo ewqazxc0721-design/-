@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.20-workout-v1";
+    const APP_VERSION = "v2026.12.20-workout-presets";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -5320,7 +5320,7 @@
       return getPlanDays().map((day,index)=>week.dates[inferPlanWeekday(day,index)-1]);
     }
 
-    function commitTrainingEntries(logs,extra={},{planDates=[],noteChecks={},resetChecks=false}={}){
+    function commitTrainingEntries(logs,extra={},{planDates=[],noteChecks={},resetChecks=false,consumedDrafts=[]}={}){
       const core=window.TrainingCore;
       core.persistBackup(localStorage,Object.keys(localStorage));
       const checks=resetChecks?{}:getPlanChecks(),meta=resetChecks?{}:getPlanCheckMeta();
@@ -5354,6 +5354,15 @@
       }
       trainingRecords.run(()=>{
         trainingRecords.save({...extra,[DAILY_LOGS_KEY]:logs,[PLAN_CHECKS_KEY]:checks,[PLAN_CHECK_META_KEY]:meta});
+        // Remove exactly the drafts used in this save. The transaction rolls the
+        // records and the removals back together if any storage write fails.
+        for(const {id,version} of consumedDrafts){
+          if(!id.startsWith("gain-quick-draft-v1:")||!version||
+              safeJsonParse(trainingRecords.storage.getItem(id),null)?.version!==version){
+            throw Error("草稿已在其他页面更新，请重新打开");
+          }
+          trainingRecords.storage.removeItem(id);
+        }
         if(planDates.length){
           const date=planDates[0];
           if(week.includes(date))refreshAiWeeklySummaryDraftForDate(date);
@@ -11791,7 +11800,8 @@
     }
 
     function matchesWeeklyModule(day,module){
-      return module.focus===day.focus && module.protein===day.protein && JSON.stringify(module.items)===JSON.stringify(day.items);
+      return module.focus===day.focus && module.protein===day.protein && JSON.stringify(module.items)===JSON.stringify(day.items) &&
+        JSON.stringify(module.equipmentPresets||[])===JSON.stringify(day.equipmentPresets||[]);
     }
 
     function weeklyModuleId(day,modules){
@@ -11813,7 +11823,8 @@
         variant++;
       }
       const type=day.moduleType||(getPlanDayType(day)==="note_only"?"rest":"training");
-      const module={id,name,type,focus:day.focus,items:day.items.slice(),protein:day.protein};
+      const module={id,name,type,focus:day.focus,items:day.items.slice(),protein:day.protein,
+        ...(day.equipmentPresets?.length?{equipmentPresets:day.equipmentPresets}:{})};
       modules.push(module);
       return module;
     }
@@ -11835,7 +11846,8 @@
         const match=catalog.find(m=>m.id===id);
         const name=match?.name || day.moduleName || day.focus || getPlanItemExerciseName(day.items[0]||"") || "自定义计划";
         const type=day.moduleType || match?.type || (getPlanDayType(day)==="note_only"?"rest":"training");
-        return {id,name,type,focus:day.focus,items:day.items.slice(),protein:day.protein};
+        return {id,name,type,focus:day.focus,items:day.items.slice(),protein:day.protein,
+          ...(day.equipmentPresets?.length?{equipmentPresets:day.equipmentPresets}:{})};
       });
     }
 
@@ -11853,7 +11865,7 @@
 
     function applyWeeklyDayContents(contents,{source="week_order"}={},before=getPlanDays()){
       if(contents.length!==before.length)throw new Error('星期数量不匹配');
-      const contentKey=day=>JSON.stringify([day.focus,day.items,day.moduleId,day.moduleName,day.moduleType,day.protein]);
+      const contentKey=day=>JSON.stringify([day.focus,day.items,day.moduleId,day.moduleName,day.moduleType,day.protein,day.equipmentPresets||[]]);
       const changed=contents.map((day,i)=>i).filter(i=>contentKey(before[i])!==contentKey(contents[i]));
       if(!changed.length)return before;
       // Commit all affected dates together. The reusable template is independent of this week.
@@ -12026,6 +12038,25 @@
     }
 
     // Reconcile rows by their prior position, never by the new positional checkbox key.
+    // Keep the structured set choices separate from editable plan text. A
+    // carry-over must match both the original row and the movement in it.
+    function planEquipmentForRows(original,day,origins,inherit){
+      const source=inherit?original.equipmentPresets:day.equipmentPresets;
+      if(!Array.isArray(source)||!source.length)return [];
+      return day.items.flatMap((text,itemIndex)=>{
+        const prior=inherit?origins[itemIndex]:itemIndex;
+        const entries=source.filter(p=>p?.itemIndex===prior&&Array.isArray(p.sets));
+        if(prior<0||!entries.length)return [];
+        const {specs}=getPlanGroupSpecs(text,{},null);
+        return specs.flatMap(({action,plannedGroups},partIndex)=>{
+          const exerciseKey=action.exerciseKey;
+          const found=entries.find(p=>p.partIndex===partIndex&&p.exerciseKey===exerciseKey);
+          const sets=found?.sets.slice(0,plannedGroups);
+          return sets?.some(Boolean)?[{itemIndex,partIndex,exerciseKey,sets}]:[];
+        });
+      });
+    }
+
     function persistVisualPlanDay(dayIndex,day,scope="week",rowOrigins=[],previousDay=null){
       const original=previousDay || getPlanDays()[dayIndex];
       if(!original || !Array.isArray(day.items) || day.items.some(x=>!String(x).trim())) throw new Error("训练项目不能为空");
@@ -12036,7 +12067,9 @@
       const origins=planRowOrigins(original.items,day.items,rowOrigins);
       relinkPlanChecks(dayIndex,original,day,origins,checks,meta);
       const moving=isWeeklyOrderSource(scope),fallback=moving?{}:original;
+      const equipmentPresets=planEquipmentForRows(original,day,origins,!moving&&scope!=='base'&&day.equipmentPresets===undefined);
       const clean={day:day.day,weekday:original.weekday,focus:day.focus,items:day.items.slice(),protein:day.protein,
+        ...(equipmentPresets.length?{equipmentPresets}:{}),
         moduleId:day.moduleId??fallback.moduleId??"",moduleName:day.moduleName??fallback.moduleName??"",moduleType:day.moduleType??fallback.moduleType??""};
       if(scope==='base')template.days[dayIndex]=clean;
       if(scope==='week' || scope==='template'){
@@ -12049,7 +12082,11 @@
         if(module)Object.assign(clean,{moduleId:id,moduleName:module.name,moduleType:module.type});
         if(scope==='template'){
           const shared=template.days.some((d,i)=>i!==dayIndex && weeklyModuleId(d,modules)===id);
-          if(module&&!shared)Object.assign(module,{focus:clean.focus,items:clean.items.slice(),protein:clean.protein});
+          if(module&&!shared){
+            Object.assign(module,{focus:clean.focus,items:clean.items.slice(),protein:clean.protein});
+            if(equipmentPresets.length)module.equipmentPresets=equipmentPresets;
+            else delete module.equipmentPresets;
+          }
           template.days[dayIndex]=clean;
           template.days=linkWeeklyModules(template.days,modules);
           // Preserve existing user data without adding unrelated built-in modules.
@@ -12090,7 +12127,9 @@
         if(!old)return;
         const next=isActivePlanOverride(value)?value:getPlanTemplate().days[i];
         if(next && JSON.stringify(old.items)!==JSON.stringify(next.items)){
-          persistVisualPlanDay(i,{...old,...next},"week",next.items.map(text=>old.items.indexOf(text)));
+          const incoming=isActivePlanOverride(value);
+          const saved=persistVisualPlanDay(i,{...old,...next,equipmentPresets:next.equipmentPresets??(incoming?undefined:[])},"week",next.items.map(text=>old.items.indexOf(text)));
+          if(incoming&&saved.equipmentPresets?.length)value.equipmentPresets=saved.equipmentPresets;
         }
       });
       trainingRecords.storage.setItem(TEMP_DAILY_PLAN_OVERRIDES_KEY, JSON.stringify(normalized));
@@ -13353,7 +13392,8 @@
 
     function buildWeeklyPlanExport(){
       const template=getPlanTemplate(),visible=getPlanDays(),modules=[];
-      const current=getWeeklyTrainingModules(visible).map(({id,name,type,focus,items,protein},index)=>({
+      const current=getWeeklyTrainingModules(visible).map(({id,name,type,focus,items,protein,equipmentPresets},index)=>({
+        ...(equipmentPresets?.length?{equipmentPresets}:{}),
         day:visible[index].day,weekday:visible[index].weekday,focus,items,protein,moduleId:id,moduleName:name,moduleType:type
       }));
       const days=linkWeeklyModules(current,modules);

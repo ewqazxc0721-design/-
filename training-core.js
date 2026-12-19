@@ -410,15 +410,19 @@
     patch.quantitySource=patch.countOnly?null:values.every(v=>number(v)===fixed)?'plan_confirmed':'entered';
     Object.assign(s,editSet(s,patch,now));
   }
-  function setEquipment(s,spec,i,now){
-    if(!spec.loads||spec.loads[i]===undefined)return;
-    const gear=spec.loads[i];
+  function setEquipment(s,spec,i,now,created){
+    // Presets apply to new sets only. An explicit null skips the preset,
+    // and re-checking must restore the original measured weight.
+    const entered=spec.loads?.[i];
+    const gear=entered===undefined&&created?spec.equipmentPresets?.[i]:entered;
+    if(gear===undefined)return;
     if(gear===null&&!s.equipmentSnapshot&&s.externalLoadKg==null&&s.loadInputKg==null)return;
     const dual=gear?.count===2;
-    if(gear&&(!Number.isFinite(gear.kg)||gear.kg<0||gear.kg>9999||(!gear.kg&&gear.kind!=='body')||
+    const apparatus=gear?.kg===null&&gear.source==='stock'&&gear.count===1&&typeof gear.name==='string'&&gear.name.trim();
+    if(gear&&!apparatus&&(!Number.isFinite(gear.kg)||gear.kg<0||gear.kg>9999||(!gear.kg&&gear.kind!=='body')||
         ![1,2].includes(gear.count)||dual&&(gear.kind!=='dumbbell'||spec.action.laterality==='unilateral')))throw Error('请核对本组器材和重量');
     const next={equipmentSnapshot:gear||null,loadInputMode:dual?'perDumbbell':'total',loadInputKg:gear?.kg??null,
-      externalLoadKg:gear?Math.round(gear.kg*gear.count*1000)/1000:null};
+      externalLoadKg:gear?.kg!=null?Math.round(gear.kg*gear.count*1000)/1000:null};
     if(Object.keys(next).every(k=>JSON.stringify(s[k]??null)===JSON.stringify(next[k])))return;
     Object.assign(s,editSet(s,next,now));
   }
@@ -441,7 +445,7 @@
       let entries=log.exerciseEntries.filter(e=>e.planItemId===itemId&&e.exerciseKey===a.exerciseKey&&(e.occurrence||0)===occurrence);
       const existing=workSets(entries);
       const revisions=existing.map(s=>s.revisionId);
-      const count=complete?Math.max(spec.plannedGroups,existing.length):Number(spec.count);
+      const count=complete?Math.max(spec.plannedGroups,existing.length,Number(spec.count)||0):Number(spec.count);
       if(!Number.isInteger(count)||count<0||count>200)throw new Error('组数请输入 0–200 的整数');
       if(entries.some(e=>list(e.sets).some(s=>s.conflictVersions)))throw new Error('该动作存在同步冲突，请先在历史记录中处理');
       if(!entries.length){
@@ -461,17 +465,18 @@
         if(!s.deletedAt||s.removedIndividually||s.deleted||s.revoked||s.status!=='completed')continue;
         Object.assign(s,editSet(s,{status:'completed',phase:'work',deletedAt:null},now));missing--;
       }
-      const target=entries[entries.length-1];
+      const target=entries[entries.length-1],created=new Set();
       while(missing>0){
         let slot=1;while(target.sets.some(s=>s.id===target.id+'_group_'+slot))slot++;
         const id=target.id+'_group_'+slot;
+        created.add(id);
         target.sets.push({id,revisionId:id+'_initial',revision:1,status:'completed',phase:'work',countOnly:true,reps:null,durationSeconds:null,externalLoadKg:null,source,...(sessionId?{trainingSessionId:sessionId}:{}),updatedAt:now});missing--;
       }
       const saved=workSets(entries);
       saved.forEach((set,i)=>{
         // A completion fills only new sets. Existing measurements and old unknowns survive.
         if(spec.values?.[i]||(!existing.includes(set)&&set.countOnly))setQuantity(set,spec,i,now);
-        setEquipment(set,spec,i,now);
+        setEquipment(set,spec,i,now,created.has(set.id));
         if(spec.verified?.[i]&&!set.confirmedByUser)Object.assign(set,editSet(set,{confirmedByUser:true},now));
       });
       // Saving one part of a compound row must not confirm another part's
@@ -505,11 +510,11 @@
     const amounts=!actual?'':!known.length?'每组数量未记':
       (paired?'左+右 ':'')+series.map(n=>n??'—').join(' / ')+unit+' · '+(known.length<actual?'已记':'共')+total+unit;
     const loads=sets.map(s=>{
-      if(s.externalLoadKg==null)return '—';
+      if(s.externalLoadKg==null)return s.equipmentSnapshot?.name||'—';
       if(s.equipmentSnapshot?.kind==='body')return '自重';
       return s.loadInputMode==='perDumbbell'&&s.loadInputKg!=null?s.loadInputKg+' kg × 2':s.externalLoadKg+' kg';
     });
-    return amounts+(sets.some(s=>s.externalLoadKg!=null)?' · '+loads.join(' / '):'');
+    return amounts+(loads.some(v=>v!=='—')?' · '+loads.join(' / '):'');
   }
   // Show each part of a compound row separately. Only accepted sets advance the plan.
   function planGroups(log,p){

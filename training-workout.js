@@ -70,10 +70,22 @@
     const kinds=[...weights];
     return {kinds,pair:!single&&kinds.includes('dumbbell'),body:!!(body||weights.has('vest')||weights.has('belt'))};
   }
+  // Bars, benches and bands can identify the apparatus without implying a load.
+  function recordProfile(action={}){
+    const load=loadProfile(action);
+    const types=new Set(array(action.equipment));
+    if(/弹力绳|阻力带/.test(action.displayName))types.add('band');
+    for(const key of ['fingerboard','parallel-bars','pull-up-bar','parallel-pull-up-bar','band']){
+      if(action.displayName?.includes(item(key).name))types.add(key);
+    }
+    const supports=[...types].filter(k=>item(k)&&!item(k).weights);
+    if(!supports.length)return load;
+    return {kinds:[],pair:false,body:false,...load,supports};
+  }
   const pieces=(profile,kind)=>profile?.pair&&kind==='dumbbell'?2:1;
   function available(profile,stock){
     if(!profile)return [];
-    return listStock(stock).filter(g=>profile.kinds.includes(g.kind)&&g.count>=pieces(profile,g.kind))
+    return listStock(stock).filter(g=>(profile.kinds.includes(g.kind)||profile.supports?.includes(g.kind))&&g.count>=pieces(profile,g.kind))
       .map(g=>({...g,count:pieces(profile,g.kind)}));
   }
   function choice(profile,stock,id,manualKg,manualKind){
@@ -82,18 +94,50 @@
     if(id==='body'&&profile.body)return {kind:'body',kg:0,count:1,source:'body'};
     const valid=available(profile,stock);
     if(id==='manual'){
-      if(valid.length)throw Error('已有可用器材，请直接选择');
+      if(valid.some(g=>g.kg!=null))throw Error('已有可用器材，请直接选择');
       const kind=manualKind||profile.kinds[0];
       if(!profile.kinds.includes(kind)||!validWeight(manualKg))throw Error('请输入 0 到 9999 kg 之间的正数，最多三位小数');
       return {kind,kg:manualKg,count:pieces(profile,kind),source:'manual'};
     }
     const gear=valid.find(g=>g.id===id);
     if(!gear)throw Error('可用器材已变化，请重新选择');
-    return {kind:gear.kind,kg:gear.kg,count:gear.count,source:'stock'};
+    return {kind:gear.kind,kg:gear.kg,count:gear.count,source:'stock',...(gear.kg==null?{name:item(gear.kind).name}:{})};
+  }
+  function resolveGear(profile,stock,g){
+    if(!g)return null;
+    let id=g.source==='stock'?stockKey(g.kind,g.kg):g.source;
+    if(id==='manual'&&available(profile,stock).some(v=>v.kind===g.kind&&v.kg===g.kg))id=stockKey(g.kind,g.kg);
+    const current=choice(profile,stock,id,g.kg,g.kind);
+    if(!current||current.kind!==g.kind||current.kg!==g.kg||current.count!==g.count)throw Error('器材规格已变化，请重新选择');
+    return current;
+  }
+  function presetFor(entries,itemIndex,partIndex,spec){
+    if(!Number.isInteger(spec.plannedGroups)||spec.plannedGroups<1||spec.plannedGroups>200)return [];
+    const entry=array(entries).find(p=>p&&(itemIndex==null||p.itemIndex===itemIndex)&&p.partIndex===partIndex&&p.exerciseKey===spec.action.exerciseKey);
+    return Array.from({length:spec.plannedGroups},(_,i)=>array(entry?.sets)[i]||null);
+  }
+  function usablePresets(values,profile,stock){
+    return values.map(gear=>{
+      try{return resolveGear(profile,stock,gear);}catch{return null;}
+    });
+  }
+  function presetSummary(values,profile,stock){
+    const usable=usablePresets(values,profile,stock);
+    const selected=usable.filter(Boolean);
+    if(selected.length<values.filter(Boolean).length)return '器材需重选';
+    if(!selected.length)return '未设置';
+    if(selected.length!==values.length)return '已设 '+selected.length+' / '+values.length+' 组';
+    const labels=selected.map(g=>weightText(g,true));
+    if(labels.every(t=>t===labels[0]))return labels[0];
+    if(selected.length<=4&&selected.every(g=>g.kind===selected[0].kind&&g.count===selected[0].count)){
+      return weightText({...selected[0],kg:selected.map(g=>g.kg).join(' / ')},true);
+    }
+    return '已逐组设置 · '+selected.length+' 组';
   }
   function weightText(g,showName=false){
     if(!g)return '未记重量';
     if(g.kind==='body')return '自重';
+    if(g.kg==null)return item(g.kind)?.name||'未记器材';
     const name=showName&&item(g.kind)?item(g.kind).name+' ':'';
     return name+g.kg+' kg'+(g.kind==='dumbbell'?' × '+g.count+' 只':'');
   }
@@ -231,6 +275,7 @@
     function clearAll(){Object.keys(storage).filter(k=>k.startsWith(prefix)).forEach(k=>storage.removeItem(k));}
     return {key,read,write,clear,clearAll};
   }
-  return {catalogue,item,stockKey,normalizeStock,listStock,validWeight,loadProfile,available,choice,weightText,readWeight,
+  return {catalogue,item,stockKey,normalizeStock,listStock,validWeight,loadProfile,recordProfile,available,choice,weightText,readWeight,
+    resolveGear,presetFor,usablePresets,presetSummary,
     estimate,timeText,dayGroups,recordBook,wakeManager,draftStore};
 });

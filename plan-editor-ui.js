@@ -4,11 +4,40 @@
   const $=id=>document.getElementById(id),esc=escapeHtml;
   const drafts=new Map();let current=null,search='',muscle='';
   const fields=['planDayNameEdit','planFocusEdit','planProteinEdit'];
-  const signature=day=>JSON.stringify([day.day,day.focus,day.items,day.protein,day.moduleId,day.moduleName,day.moduleType]);
+  const signature=day=>JSON.stringify([day.day,day.focus,day.items,day.protein,day.moduleId,day.moduleName,day.moduleType,day.equipmentPresets||[]]);
   const library=()=>getExerciseLibrary();
   function capture(){if(!current)return;current.day=$('planDayNameEdit').value;current.focus=$('planFocusEdit').value;current.protein=$('planProteinEdit').value;}
   function dirty(){if(!current)return;capture();current.dirty=true;$('pe-status').textContent='有未保存的修改';}
   const C=window.TrainingCore;
+  function planRows(day,visible=null){
+    return day.items.map((text,i)=>({text,origin:visible?visible.items.indexOf(text):i,
+      presets:C.list(day.equipmentPresets).filter(p=>p?.itemIndex===i)}));
+  }
+  function renderEquipment(row,model){
+    const W=window.TrainingWorkout,ui=window.TrainingEnhancements;
+    if(!W||!ui?.planEquipment)return;
+    const text=model.text.trim();
+    const parts=text&&!/^(不进行|不做|避免|禁止|暂停训练)/.test(text)?getPlanGroupSpecs(text,{},null).specs:[];
+    const inventory=ui.personalStock();
+    row.querySelectorAll('.pe-gear').forEach((button,partIndex)=>{
+      const spec=parts[partIndex],profile=spec&&W.recordProfile(spec.action);
+      button.hidden=!profile||!Number.isInteger(spec.plannedGroups)||spec.plannedGroups<1||spec.plannedGroups>100;
+      if(button.hidden)return;
+      const {action}=spec;
+      const values=W.presetFor(model.presets,null,partIndex,spec);
+      const label=W.presetSummary(values,profile,inventory);
+      button.querySelector('span').textContent=label;
+      button.setAttribute('aria-label',action.displayName+' 预设器材 '+label);
+      button.onclick=()=>ui.planEquipment({action,values,onSave(sets){
+        const edit=current?.rows.indexOf(model)??-1;
+        if(edit<0||model.text.trim()!==text)throw Error('计划已变化，请重新打开器材设置');
+        model.presets=C.list(model.presets).filter(p=>p.partIndex!==partIndex);
+        if(sets.some(Boolean))model.presets.push({partIndex,exerciseKey:action.exerciseKey,sets});
+        dirty();
+        renderEquipment($('pe-rows').children[edit],model);
+      }});
+    });
+  }
   function doseControls(text){
     const parts=C.planGroupParts(text);
     if(!parts.length)parts.push('');
@@ -19,6 +48,7 @@
         ${parts.length>1?`<strong>${j+1} · ${esc(name)}</strong>`:''}
         <label class="pe-sets"><span>组数</span><input type="number" inputmode="numeric" min="1" max="100" step="1" value="${d.groups??''}" placeholder="未设" /></label>
         <label class="pe-reps"><span>每组数量（${d.perSide?'每侧':''}${d.unit}）</span><input type="text" value="${esc(d.amount)}" placeholder="未设" /></label>
+        <button type="button" class="btn-outline pe-gear" hidden>预设器材<span></span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
       </div>`;
     }).join('');
   }
@@ -44,6 +74,7 @@
     const base=isSets?parts[j]:input._originalPart??parts[j];
     parts[j]=C.setPlanField(base||'',isSets?'sets':'amount',isSets?String(+input.value):value);
     row.querySelector('textarea').value=current.rows[i].text=parts.join(' + ')+(text.match(/[;；][\s\S]*/)?.[0]||'');
+    renderEquipment(row,current.rows[i]);
   }
   function load(){
     if(!document.getElementById('weeklyScheduleBody')?.hidden)renderWeeklySchedule();
@@ -52,9 +83,8 @@
     if(current?.dirty&&current.index!==activePlanDay)drafts.set(current.index,current);
     const draft=drafts.get(activePlanDay);
     if(current?.index!==activePlanDay || (!current.dirty&&current.signature!==signature(day))){
-      current=draft?.dirty?draft:{index:activePlanDay,signature:signature(day),day:day.day,focus:day.focus,protein:day.protein,scope:'week',dirty:false,rows:day.items.map((text,origin)=>({text,origin}))};
+      current=draft?.dirty?draft:{index:activePlanDay,signature:signature(day),day:day.day,focus:day.focus,protein:day.protein,scope:'week',dirty:false,rows:planRows(day)};
     }
-    if(!current)current={index:activePlanDay,signature:signature(day),day:day.day,focus:day.focus,protein:day.protein,scope:'week',dirty:false,rows:day.items.map((text,origin)=>({text,origin}))};
     $('editorDayLabel').textContent=current.day||'';
     $('planDayNameEdit').value=current.day||'';$('planFocusEdit').value=current.focus||'';$('planProteinEdit').value=current.protein||'';
     const daySelect=$('planEditDaySelect');
@@ -101,7 +131,7 @@
     $('pe-restore').onclick=()=>{
       const day=getPlanTemplate().days[current.index],visible=getPlanDays()[current.index];
       capture();
-      current.rows=day.items.map(text=>({text,origin:visible.items.indexOf(text)}));
+      current.rows=planRows(day,visible);
       current.restoredModule={moduleId:day.moduleId||"",moduleName:day.moduleName||"",moduleType:day.moduleType||""};
       current.day=day.day;current.focus=day.focus;current.protein=day.protein;current.scope='week';current.dirty=true;
       $('planDayNameEdit').value=current.day;$('planFocusEdit').value=current.focus;$('planProteinEdit').value=current.protein;render();
@@ -124,6 +154,7 @@
         qty.setAttribute('aria-label',label+' '+box.querySelector('.pe-reps span').textContent);
         checkDose(box);
       });
+      renderEquipment(row,current.rows[i]);
       handle.setAttribute('aria-label','拖动'+name+'调整顺序，向左滑动显示删除');
       const remove=row.querySelector('.pe-remove');
       remove.dataset.remove=String(i);
@@ -187,6 +218,7 @@
     const day={...current.restoredModule,day:current.day.trim()||`第${current.index+1}天`,focus:current.focus.trim(),protein:current.protein.trim(),items:current.rows.map(r=>r.text.trim())};
     if(day.items.some(t=>!t)){ $('pe-status').textContent='请补全空项目，或删除该项目后保存';return; }
     try{
+      day.equipmentPresets=current.rows.flatMap((row,itemIndex)=>C.list(row.presets).map(p=>({...p,itemIndex})));
       const saved=persistVisualPlanDay(current.index,day,current.scope,current.rows.map(r=>r.origin));
       const scope=current.scope;drafts.delete(current.index);current=null;
       $('planItemsEdit').value=saved.items.join('\n');renderPlan();updateSummary();

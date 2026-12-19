@@ -12,27 +12,27 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="format-detection" content="telephone=no" />
 
-  <link rel="preload" href="./training-app.js?v=51" as="script" fetchpriority="low" />
+  <link rel="preload" href="./training-app.js?v=52" as="script" fetchpriority="low" />
   <script id="trainingRuntimeAssets" type="application/json">
     {
-      "styles": ["./training-enhancements.css?v=8","./exercise-media.css?v=5","./plan-editor.css?v=8","./training-app.css?v=18"],
+      "styles": ["./training-enhancements.css?v=9","./exercise-media.css?v=5","./plan-editor.css?v=9","./training-app.css?v=18"],
       "scripts": [
         "./training-controls.js?v=1",
         "./training-feature-shell.js?v=24",
-        "./training-core.js?v=20261220-workout2",
+        "./training-core.js?v=20261220-workout4",
         "./training-records.js?v=2",
-        "./training-workout.js?v=2",
-        "./training-app.js?v=51",
-        "./training-workout-ui.js?v=3",
-        "./training-ui.js?v=26",
+        "./training-workout.js?v=4",
+        "./training-app.js?v=52",
+        "./training-workout-ui.js?v=5",
+        "./training-ui.js?v=27",
         "./coach-engine.js?v=9",
         "./apple-health.js?v=9",
-        "./coach-runtime.js?v=11",
+        "./coach-runtime.js?v=12",
         "./coach-planner.js?v=2",
         "./coach-planner-ui.js?v=2",
         "./coach-panel.js?v=8",
         "./exercise-media.js?v=5",
-        "./plan-editor-ui.js?v=11"
+        "./plan-editor-ui.js?v=13"
       ]
     }
   </script>
@@ -910,7 +910,8 @@ function materializeModuleDays(template){
   const names=['周一','周二','周三','周四','周五','周六','周日'];
   return order.slice(0,7).map((id,i)=>{
     const module=modules.find(m=>m.id===id)||modules[0]||{};
-    return {day:names[i],weekday:i+1,moduleId:module.id,moduleName:module.name,moduleType:module.type,focus:module.focus||module.name||'',items:module.items||[],protein:module.protein||''};
+    return {day:names[i],weekday:i+1,moduleId:module.id,moduleName:module.name,moduleType:module.type,focus:module.focus||module.name||'',items:module.items||[],protein:module.protein||'',
+      ...(Array.isArray(module.equipmentPresets)?{equipmentPresets:module.equipmentPresets}:{})};
   });
 }
 
@@ -1005,6 +1006,7 @@ function normalizeTempDailyPlanOverrides(raw = {}){
       weekday: Number(value.weekday) || dayIndex + 1,
       focus: String(value.focus || "").trim(),
       items,
+      ...(Array.isArray(value.equipmentPresets)?{equipmentPresets:value.equipmentPresets}:{}),
       protein: String(value.protein || "").trim(),
       source: String(value.source || "ai_daily_adjust"),
       message: String(value.message || "").trim(),
@@ -1035,6 +1037,7 @@ function getPlanDays(){
     if(!isActivePlanOverride(override)) return day;
     return {
       ...day,
+      ...(day.equipmentPresets?{equipmentPresets:[]}:{}),
       ...override,
       day: override.day || day.day,
       weekday: override.weekday || day.weekday,

@@ -157,3 +157,48 @@ test('wake lock ends with the session even when its request resolves late, and r
   await W.wakeManager({request:null,update:s=>states.push(s)}).sync('day4');
   assert.equal(states.at(-1),'unavailable');
 });
+
+test('per-set presets match the exercise, required pieces and present inventory only',()=>{
+  const source=[{itemIndex:2,partIndex:1,exerciseKey:fly.exerciseKey,sets:[pick(10),pick(8),pick(6)]}];
+  const spec={action:fly,plannedGroups:4};
+  assert.deepEqual(W.presetFor(source,2,1,{...spec,plannedGroups:201}),[]);
+  const selected=W.presetFor(source,2,1,spec);
+  assert.deepEqual(selected,[pick(10),pick(8),pick(6),null]);
+  assert.deepEqual(W.presetFor(source,0,1,spec),[null,null,null,null]);
+  assert.deepEqual(W.presetFor(source,2,1,{...spec,action:row}),[null,null,null,null]);
+  assert.equal(W.presetSummary(selected,profile,stock),'已设 3 / 4 组');
+  assert.equal(W.presetSummary(selected.slice(0,3),profile,stock),'哑铃 10 / 8 / 6 kg × 2 只');
+  const remaining={'dumbbell:10':1,'dumbbell:8':2};
+  assert.deepEqual(W.usablePresets(selected,profile,remaining),[null,pick(8),null,null]);
+  assert.equal(W.presetSummary(selected,profile,remaining),'器材需重选');
+  const manual=W.choice(profile,{},'manual',8);
+  assert.deepEqual(W.resolveGear(profile,stock,manual),pick(8));
+  assert.throws(()=>W.resolveGear(profile,stock,{...pick(8),count:1}),/规格/);
+});
+test('non-weight apparatus records the selected stock item without inventing kilograms',()=>{
+  for(const kind of ['pull-up-bar','parallel-bars','fingerboard','band','bench','support']){
+    const action={displayName:W.item(kind).name,exerciseKey:kind,equipment:[kind],recordingMode:'reps'};
+    const p=W.recordProfile(action);
+    assert.throws(()=>W.choice(p,{},kind));
+    const gear=W.choice(p,{[kind]:1},kind);
+    assert.equal(gear.kg,null);
+    assert.equal(W.weightText(gear),W.item(kind).name);
+    const data=log(action,1,[[12]],[gear]),[saved]=observations(data);
+    assert.equal(saved.load,null);
+    assert.equal(saved.gear.kind,kind);
+    assert.ok(C.groupDetail(data.exerciseEntries[0].sets,action).includes(W.item(kind).name));
+  }
+  assert.equal(W.recordProfile({displayName:'弹力绳肩外旋'}).supports[0],'band');
+});
+test('only new sets use plan defaults and only entered values feed personal records',()=>{
+  const start=log(fly,0,[],[]);
+  const spec={action:fly,plannedGroups:3,dose:C.planDose('哑铃飞鸟 3组 × 12次'),
+    equipmentPresets:[pick(10),pick(8),pick(6)],values:[[11]],loads:[pick(8),null],verified:[true]};
+  const data=C.recordPlanGroups(start,'fly1',[spec],{complete:true,source:'plan_check'});
+  const rows=observations(data);
+  assert.deepEqual(rows.map(r=>[r.reps,r.load,r.planOnly]),[[11,16,false],[12,null,true],[12,12,true]]);
+  assert.equal(W.recordBook(rows,fly.exerciseKey)[0].metrics.daily.value,11);
+  const cancelled=C.recordPlanGroups(data,'fly1',[{action:fly,plannedGroups:3,count:0}]);
+  const restored=C.recordPlanGroups(cancelled,'fly1',[{action:fly,plannedGroups:3,equipmentPresets:[pick(10),pick(10),pick(10)]}],{complete:true});
+  assert.deepEqual(observations(restored).map(r=>[r.reps,r.load]),[[11,16],[12,null],[12,12]]);
+});

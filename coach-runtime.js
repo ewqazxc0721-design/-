@@ -294,14 +294,15 @@ window.CoachRuntime = (function(E,C){
     }
     try{
       trainingRecords.run(()=>{
-        const saved=persistVisualPlanDay(index,{...day,items},"week",origins,day);
+        const equipmentPresets=undo?lastPlanEdit?.equipmentPresets||[]:undefined;
+        const saved=persistVisualPlanDay(index,{...day,items,equipmentPresets},"week",origins,day);
         if(JSON.stringify(saved.items)!==JSON.stringify(items))throw Error("计划保存校验失败");
         if(active)setTrainingSession({...session,items:items.slice(),updatedAt:new Date().toISOString()});
       });
     }catch(error){
       return {reply:"计划未能保存，请检查本机存储空间后重试。"};
     }
-    lastPlanEdit=undo?null:{id:C.uid("plan"),index,items:day.items,origins:day.items.map((_,i)=>origins.indexOf(i)),version:stamp(index)};
+    lastPlanEdit=undo?null:{id:C.uid("plan"),index,items:day.items,equipmentPresets:day.equipmentPresets,origins:day.items.map((_,i)=>origins.indexOf(i)),version:stamp(index)};
     renderPlan();updateSummary();
     return {reply:date+" · "+day.day+"\n"+summary+"\n仅修改本周当天，已完成记录保持不变。",receipt:lastPlanEdit?.id};
   }

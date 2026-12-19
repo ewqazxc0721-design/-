@@ -3,7 +3,7 @@ window.createWorkoutUI = function(ui){
   const { $,esc,openSheet,closeSheet,planGroupContext,attachTimer,notify,showDay,editorEntry,applyEditorLoad }=ui;
   const W=window.TrainingWorkout,C=window.TrainingCore;
   const cache=new Map(),expanded=new Set();
-  let quick=null,view='',returnView='',selection=null,adding=null,dirty=false,priorView='',delay=0;
+  let quick=null,preset=null,view='',returnView='',selection=null,adding=null,dirty=false,priorView='',delay=0;
   let wakeState='idle',timerOwner=null,clock=0,session=null;
   const wakeKey='gain-workout-keep-awake';
   const scope=()=>cloudAccount||'local';
@@ -197,15 +197,10 @@ window.createWorkoutUI = function(ui){
     cache.set(index,{date,cards});
     return cards;
   }
-  function cardState(dayIndex,card,logs){
-    const contexts=new Map(),day=getPlanDays()[dayIndex];
-    const sources=card.items.map(({key,slot,text,spec})=>{
-      const item=parsePlanCheckKey(key);
-      if(!item||day?.items[item.itemIndex]!==text)throw Error('计划已变化，请重新打开');
-      if(!contexts.has(key))contexts.set(key,planGroupContext(dayIndex,text,key,logs));
-      const ctx=contexts.get(key),fresh=ctx.specs[slot];
-      if(!ctx.p||!fresh||fresh.action.exerciseKey!==spec.action.exerciseKey||
-          ctx.date!==cache.get(dayIndex)?.date)throw Error('计划已变化，请重新打开');
+  function stateFor(card,contexts){
+    const sources=card.items.map(({key,slot,spec})=>{
+      const ctx=contexts.get(key),fresh=ctx?.specs[slot];
+      if(!ctx?.p||!fresh||fresh.action.exerciseKey!==spec.action.exerciseKey)throw Error('计划已变化，请重新打开');
       return {key,slot,ctx,spec:fresh};
     });
     const date=sources[0].ctx.date;
@@ -215,42 +210,99 @@ window.createWorkoutUI = function(ui){
     ])]);
     return {sources,contexts,date,signature};
   }
-  // Save every affected plan line in one transaction, skipping unrelated slots on legacy lines.
-  function commitCard(state,logs,complete,rows){
+  function cardState(dayIndex,card,logs){
+    const contexts=new Map(),day=getPlanDays()[dayIndex];
+    for(const {key,text} of card.items){
+      const item=parsePlanCheckKey(key);
+      if(!item||day?.items[item.itemIndex]!==text)throw Error('计划已变化，请重新打开');
+      if(!contexts.has(key))contexts.set(key,planGroupContext(dayIndex,text,key,logs));
+      if(contexts.get(key).date!==cache.get(dayIndex)?.date)throw Error('计划已变化，请重新打开');
+    }
+    return stateFor(card,contexts);
+  }
+
+  // Only rows explicitly edited or counted by the user are measurements. A
+  // check supplies the missing work without converting all targets to PRs.
+  function completedSpec(spec,rows){
+    const enteredCount=rows.reduce((n,row,i)=>row.counted||row.extra?i+1:n,0);
+    const n=Math.max(spec.plannedGroups,spec.sets.length,enteredCount);
+    const values=[],loads=[],verified=[];
+    for(let i=0;i<n;i++){
+      const row=rows[i],base=spec.sets[i];
+      if(!row)continue;
+      try{
+        if(row.pendingWeight)throw Error('请先在记录组数中确认手填重量');
+        const fixed=C.prescribedValue(spec,i);
+        const fields=C.setFields(spec.action);
+        const filled=row.values.map((v,j)=>v===''||v==null?(base?.[fields[j]]??fixed):v);
+        if(row.edited||row.counted){
+          const entered=readValues({...row,values:filled},spec.action);
+          if(row.touched?.some(Boolean)||entered.some((v,j)=>v!==(base?base[fields[j]]??null:fixed)))values[i]=entered;
+        }
+        if(row.loadChanged)loads[i]=checkedGear(row,spec.action);
+        verified[i]=!!(row.edited||row.counted&&!base);
+      }catch(err){throw Error(spec.action.displayName+' 第 '+(i+1)+' 组，'+err.message);}
+    }
+    return {...spec,count:n,values,loads,verified};
+  }
+  // Build every update against the same pre-save snapshot. One old plan line
+  // may own several movements, and one movement may span several old lines.
+  function prepareChecks(contexts,done,selected,consumed){
+    const rows=Array.from(contexts,([key,ctx])=>({key,text:ctx.text,specs:ctx.specs}));
+    const cards=W.dayGroups(rows,C.planGroupParts);
+    const updates=new Map();
+    for(const card of cards){
+      if(selected?.group&&selected.group!==card.group)continue;
+      if(!card.items.length)continue;
+      const state=stateFor(card,contexts);
+      const sets=state.sources.map(()=>[]);
+      if(done){
+        const q=makeQuick(state.sources[0].ctx.dayIndex,card,state);
+        const draft=drafts.read(q.id);
+        const matched=draft&&matchDraft(draft,q);
+        if(matched)consumed.push({id:q.id,version:draft.version});
+        for(const row of matched?.rows||q.rows){
+          sets[row.owner].push({...row,counted:!!matched&&row.counted});
+        }
+      }
+      state.sources.forEach(({key,ctx,spec,slot},owner)=>{
+        if(!updates.has(key))updates.set(key,ctx.specs.map(s=>({...s,unchanged:true})));
+        updates.get(key)[slot]=done?completedSpec(spec,sets[owner]):{...spec,count:0};
+      });
+    }
+    if(contexts.size&&!updates.size)throw Error('计划已变化，请重新打开');
+    return updates;
+  }
+  function commitCard(state,logs,rows,consumedDrafts){
     const {contexts,sources,date}=state;
     let nextLog;
     for(const [key,ctx] of contexts){
       const specs=ctx.specs.map((spec,j)=>{
         const owner=sources.findIndex(s=>s.key===key&&s.slot===j);
         if(owner===-1)return {...spec,unchanged:true};
-        if(!rows)return {...spec,count:0};
         const sets=rows.filter(row=>row.owner===owner);
         return {...spec,count:sets.length,values:sets.map(row=>readValues(row,spec.action)),
           loads:sets.map(row=>checkedGear(row,spec.action)),
           verified:sets.map(row=>!row.base||row.edited)};
       });
       nextLog=C.recordPlanGroups(nextLog||ctx.log,ctx.p.itemId,specs,
-        {complete,source:rows?'quick_groups':'plan_check',sessionId:session?.date===date?session.id:''});
+        {source:'quick_groups',sessionId:session?.date===date?session.id:''});
     }
     logs[date]=nextLog;
-    commitTrainingEntries(logs,{},{planDates:[date]});
+    commitTrainingEntries(logs,{},{planDates:[date],consumedDrafts});
   }
   function checkCard(button){
     try{
       const key=button.dataset.check,dayIndex=parsePlanCheckKey(key).dayIndex;
       const card=cache.get(dayIndex)?.cards[Number(button.dataset.workoutCard)];
       if(!card||card.key!==key)throw Error('计划已变化，请重新打开');
-      if(card.simple){ui.toggleCheck(key);return;}
-      const logs=getDailyLogs(),state=cardState(dayIndex,card,logs);
-      commitCard(state,logs,!card.done);
+      if(card.items.length)cardState(dayIndex,card,getDailyLogs());
+      ui.savePlanChecks(card.items.length?card.items.map(r=>r.key):[key],!card.done,{card});
     }catch(e){alert('未能更新打卡，'+e.message);}
   }
   function checkedGear(row,action){
-    if(!row.loadChanged)return row.base?undefined:null;
-    const g=row.gear;
-    if(!g)return null;
-    const id=g.source==='stock'?W.stockKey(g.kind,g.kg):g.source;
-    return W.choice(W.loadProfile(action),stock(),id,g.kg,g.kind);
+    if(!row.loadChanged)return undefined;
+    return W.resolveGear(W.recordProfile(action),stock(),row.gear);
   }
   function readValues(row,action){
     if(row.invalid?.some(Boolean))throw Error('请核对每组数量');
@@ -263,13 +315,15 @@ window.createWorkoutUI = function(ui){
   }
   function makeRow(owner,spec,index){
     const s=spec.sets[index],fields=C.setFields(spec.action);
-    return {owner,base:s?.id||null,gear:W.readWeight(s),loadChanged:false,edited:false,
+    return {owner,base:s?.id||null,gear:s?W.readWeight(s):spec.equipmentPresets?.[index]||null,loadChanged:false,edited:false,
       values:fields.map(k=>String((s?s[k]:C.prescribedValue(spec,index))??''))};
   }
   function initialRows(sources){
     const existing=[],pending=[];
     sources.forEach(({spec},owner)=>{
-      for(let i=0;i<Math.max(spec.sets.length,spec.plannedGroups);i++){
+      const length=Math.max(spec.sets.length,spec.plannedGroups);
+      if(!Number.isInteger(length)||length+existing.length+pending.length>200)throw Error('合计超过 200 组，请检查计划');
+      for(let i=0;i<length;i++){
         (i<spec.sets.length?existing:pending).push(makeRow(owner,spec,i));
       }
     });
@@ -281,18 +335,52 @@ window.createWorkoutUI = function(ui){
     while(q.rows.length<n)q.rows.push(makeRow(owner,q.sources[owner].spec,q.rows.length));
   }
 
-  function makeQuick(dayIndex,card){
-    const state=cardState(dayIndex,card,getDailyLogs()),action=state.sources[0].spec.action;
+  function makeQuick(dayIndex,card,state=cardState(dayIndex,card,getDailyLogs())){
+    const action=state.sources[0].spec.action;
     const rows=initialRows(state.sources);
-    if(rows.target>200)throw Error('合计超过 200 组，请检查计划');
     return {...state,...rows,id:drafts.key(state.date,card.group),scope:scope(),action,
-      profile:W.loadProfile(action),dayIndex,card,version:null,draftStatus:''};
+      profile:W.recordProfile(action),dayIndex,card,version:null,draftStatus:''};
   }
-  function fits(saved,q){
-    return saved?.signature===q.signature&&Number.isInteger(saved.count)&&saved.count>=0&&saved.count<=saved.rows.length&&
-      saved.rows.length>=q.target&&saved.rows.every((row,i)=>row&&Number.isInteger(row.owner)&&
-      row.owner===(q.rows[i]?.owner??q.sources.length-1)&&row.base===(q.rows[i]?.base??null)&&
-      Array.isArray(row.values)&&row.values.length===C.setFields(q.action).length);
+  function matchDraft(saved,q){
+    if(!saved?.version||!Number.isInteger(saved.count)||saved.count<0||saved.count>saved.rows.length)return null;
+    let old;
+    try{old=JSON.parse(saved.signature);}catch{return null;}
+    if(!Array.isArray(old)||old[0]!==q.date||!Array.isArray(old[1])||old[1].length!==q.sources.length)return null;
+    const now=JSON.parse(q.signature)[1],byOwner=q.sources.map(()=>[]);
+    for(const [i,r] of saved.rows.entries()){
+      if(!Number.isInteger(r?.owner)||!byOwner[r.owner]||!Array.isArray(r.values)||
+        r.values.length!==C.setFields(q.action).length)return null;
+      byOwner[r.owner].push({...r,counted:i<saved.count});
+    }
+    let recover=false;
+    const restored=q.sources.map(()=>[]);
+    for(const [owner,{spec}] of q.sources.entries()){
+      const prior=old[1][owner],fresh=now[owner];
+      if(!Array.isArray(prior)||!Array.isArray(prior[9])||!Number.isInteger(prior[7]))return null;
+      // A unique movement can follow edits to its position and prescription.
+      // Repeated movements need their original slots to avoid mixing sets.
+      const unchanged=JSON.stringify(prior.slice(0,9))===JSON.stringify(fresh.slice(0,9));
+      if(!unchanged&&(q.sources.length!==1||!prior[4]||[4,5,6].some(j=>prior[j]!==fresh[j])))return null;
+      const ids=prior[9],rows=byOwner[owner];
+      if(rows.length<Math.max(ids.length,prior[7])||JSON.stringify(ids)!==JSON.stringify(fresh[9].slice(0,ids.length)))return null;
+      // The old release could write plan-only sets without consuming a draft.
+      // A measured or subsequently edited set must never be overwritten here.
+      for(const s of spec.sets.slice(ids.length)){
+        if(s.source!=='plan_check'||s.confirmedByUser||s.quantitySource==='entered'||s.externalLoadKg!=null||s.equipmentSnapshot)return null;
+        recover=true;
+      }
+      for(const [i,row] of rows.entries()){
+        if(row.base!==(ids[i]?.[0]??null))return null;
+        const base=makeRow(owner,spec,i);
+        // Earlier drafts stored a validity flag only on the edited inputs.
+        const touched=row.values.map((_,j)=>row.touched?.[j]===true||row.invalid?.[j]!=null);
+        const values=row.values.map((v,j)=>unchanged||row.counted||touched[j]?v:base.values[j]);
+        const extra=i>=spec.plannedGroups&&i<prior[7]&&touched.some((t,j)=>t&&values[j]!=='');
+        restored[owner].push({...row,base:base.base,values,touched,extra,gear:row.loadChanged?row.gear:base.gear});
+      }
+    }
+    const rows=q.rows.map(r=>restored[r.owner].shift()||r).concat(...restored);
+    return rows.length<=200?{rows,recover}:null;
   }
   function openPlan(index,text,key='',cardIndex){
     const day=getPlanDays()[index];
@@ -306,16 +394,23 @@ window.createWorkoutUI = function(ui){
     let saved;
     try{saved=drafts.read(quick.id);}catch{quick.draftStatus='无法读取本机草稿';}
     if(saved){
+      const match=matchDraft(saved,quick);
       quick.version=saved.version;
-      if(!fits(saved,quick)){
-        quick.stale=true;
-        panel('conflict','记录已变化',`<h3 class="wo-caption">${esc(quick.action.displayName)} · ${quick.date}</h3>
-          <p>本机草稿 ${esc(saved.count)} 组，当前记录 ${quick.count} 组。计划或训练记录已更改，草稿未写入。</p>
-          <div class="wo-log">${saved.rows.map((r,i)=>`<div><b>第 ${i+1} 组</b><span>${esc(W.weightText(r?.gear))}</span><span>${esc(C.list(r?.values).join(' / '))}</span></div>`).join('')}</div>`,
-          btn('close','保留草稿')+btn('wo-discard','放弃草稿','btn'));
-        return;
+      if(match?.recover&&card.done){
+        // Repair the old "0 draft sets / already checked" case on first use.
+        // Never rewrite an unrelated log just because the page was loaded.
+        try{
+          ui.savePlanChecks(card.items.map(r=>r.key),true,{card});
+          const updated=cache.get(index).cards.find(c=>c.group===card.group);
+          quick=makeQuick(index,updated);
+        }catch(err){quick.draftStatus=err.message;}
+      }else if(match){
+        Object.assign(quick,{count:match.recover?Math.max(quick.count,saved.count):saved.count,rows:match.rows,draftStatus:'已恢复本机草稿'});
+      }else{
+        // A real edit of the plan or a later measurement takes precedence.
+        // Keep the old values visible in context without a blocking dialog.
+        quick.unmatched=saved;
       }
-      Object.assign(quick,{count:saved.count,rows:saved.rows,draftStatus:'已恢复本机草稿'});
     }
     renderQuick();
   }
@@ -368,7 +463,7 @@ window.createWorkoutUI = function(ui){
   }
   function saveQuickGroups(){
     const q=quick;
-    if(!q||q.stale||q.saving||view!=='record'||$('te-overlay').hidden)return;
+    if(!q||q.saving||view!=='record'||$('te-overlay').hidden)return;
     if(q.scope!==scope())throw Error('账号已切换，请重新打开');
     if(!countValid())throw Error('组数请输入 0–200 的整数');
     if(Number($('quick-count-0').value)!==q.count)adjustCount();
@@ -386,16 +481,17 @@ window.createWorkoutUI = function(ui){
     }
     q.saving=true;
     try{
-      commitCard(state,logs,false,rows);
+      commitCard(state,logs,rows,q.version?[{id:q.id,version:q.version}]:[]);
       dirty=false;clearTimeout(delay);
-      try{if(q.version&&drafts.read(q.id)?.version===q.version)drafts.clear(q.id);}
-      catch{alert('组数已保存，本机草稿未能清除。');}
       quick=null;closeSheet();
     }catch(e){q.saving=false;throw e;}
   }
 
   function footerDraft(){
-    return `<div class="wo-local"><span id="wo-draft" role="status">${esc(quick.draftStatus)}</span>
+    const previous=quick.unmatched?.rows;
+    const older=previous?`<details class="wo-trend"><summary>查看未合并的旧草稿</summary><div class="wo-log">${previous.map((r,i)=>
+      `<div><b>第 ${i+1} 组</b><span>${esc(W.weightText(r?.gear))}</span><span>${esc(C.list(r?.values).join(' / '))}</span></div>`).join('')}</div></details>`:'';
+    return `${older}<div class="wo-local"><span id="wo-draft" role="status">${esc(quick.draftStatus)}</span>
       ${btn('wo-discard','放弃草稿','wo-link',`id="wo-discard" ${quick.version?'':'hidden'}`)}</div>`;
   }
   function displayGoal(q){
@@ -478,6 +574,7 @@ window.createWorkoutUI = function(ui){
     if(t.matches('[data-wo-row]')){
       const row=quick.rows[Number(t.dataset.woRow)],j=Number(t.dataset.woField);
       row.values[j]=t.value;row.edited=true;
+      (row.touched??=[])[j]=true;
       (row.invalid??=[])[j]=!t.validity.valid;
       changed(true);
     }
@@ -488,11 +585,11 @@ window.createWorkoutUI = function(ui){
       changed(true);
     }
   }
-  function qClosed(){return $('te-overlay').hidden||quick.stale;}
+  function qClosed(){return $('te-overlay').hidden;}
 
   function profileForEntry(e){
     const action=getExerciseLibrary().find(a=>a.exerciseKey===e.exerciseKey);
-    return W.loadProfile({...action,displayName:action?.displayName||e.displayNameSnapshot,
+    return W.recordProfile({...action,displayName:action?.displayName||e.displayNameSnapshot,
       equipmentCount:e.equipmentCount||action?.equipmentCount,recordingMode:e.mode,laterality:e.laterality});
   }
   function editorPicker(e,s,i){
@@ -501,12 +598,44 @@ window.createWorkoutUI = function(ui){
     return btn('wo-edit-pick',`${gear?esc(W.weightText(gear,true)):'选择器材'}${icon('next',14)}`,
       'btn-outline wo-picker',`data-id="${esc(s.id)}" data-index="${i}" aria-label="第 ${i+1} 组器材 ${esc(W.weightText(gear))}"`);
   }
+  function openPreset({action,values,onSave}){
+    const profile=W.recordProfile(action);
+    if(!profile||!values.length||quick||view)return;
+    preset={action,profile,values:values.slice(),onSave,top:0};
+    showPreset();
+  }
+  function showPreset(){
+    const {action,profile,values,top}=preset,inventory=stock();
+    const row=(i,name,value)=>btn('wo-preset-pick',`<strong>${name}</strong><span>${esc(value)}</span>${icon('next',15)}`,
+      'wo-item',`data-index="${i}"`);
+    const all=values.length>1?row(-1,'全部组',W.presetSummary(values,profile,inventory)):'';
+    const sets=values.map((g,i)=>row(i,'第 '+(i+1)+' 组',W.presetSummary([g],profile,inventory))).join('');
+    panel('preset','预设器材',`<h3 class="wo-caption">${esc(action.displayName)}</h3><div class="wo-list wo-presets">${all}${sets}</div>`,
+      btn('close','取消')+btn('wo-preset-save','完成','btn'));
+    $('te-overlay').querySelector('.te-sheet-body').scrollTop=top;
+  }
+  function pickPreset(index){
+    priorView='preset';
+    preset.top=$('te-overlay').querySelector('.te-sheet-body').scrollTop;
+    const {values,profile}=preset;
+    const gear=index>=0?values[index]:values.every(g=>JSON.stringify(g)===JSON.stringify(values[0]))?values[0]:null;
+    selection={profile,index,gear,kind:profile.kinds.includes(gear?.kind)?gear.kind:profile.kinds[0],input:''};
+    showPick();
+  }
+  function savePreset(){
+    const inventory=stock();
+    const values=preset.values.map((g,i)=>{
+      try{return W.resolveGear(preset.profile,inventory,g);}catch{throw Error('第 '+(i+1)+' 组器材已变化，请重新选择或清除');}
+    });
+    preset.onSave(values);
+    closeSheet();
+  }
   function openPick(b,editor=false){
     const i=Number(b.dataset.index);
     priorView=editor?'editor':view;
     if(view==='details')quick.detailTop=$('te-overlay').querySelector('.te-sheet-body').scrollTop;
     const entry=editor?editorEntry():null,id=editor?b.dataset.id:null;
-    const profile=editor?profileForEntry(entry):W.loadProfile(quick.sources[quick.rows[i].owner].spec.action);
+    const profile=editor?profileForEntry(entry):W.recordProfile(quick.sources[quick.rows[i].owner].spec.action);
     const row=editor?null:quick.rows[i];
     const gear=editor?W.readWeight(entry.sets.find(s=>s.id===id)):row.gear;
     const kind=[row?.pendingKind,gear?.kind].find(k=>profile.kinds.includes(k))||profile.kinds[0];
@@ -523,17 +652,23 @@ window.createWorkoutUI = function(ui){
     const current=W.item(kind);
     const types=profile.kinds.length>1?`<div class="wo-types">${profile.kinds.map(k=>
       btn('wo-kind',W.item(k).name,'btn-outline wo-small',`data-kind="${k}" aria-pressed="${k===kind}"`)).join('')}</div>`:'';
-    const manual=`<div class="wo-manual">${types}<label for="wo-manual">${current.name} · ${current.unit}</label><div class="wo-input">
+    const manual=!current||options.some(g=>g.kg!=null)?'':`<div class="wo-manual">${types}<label for="wo-manual">${current.name} · ${current.unit}</label><div class="wo-input">
       <input id="wo-manual" type="number" min="0.001" max="9999" step="0.001" inputmode="decimal" placeholder="手填重量"
         value="${esc(selection.input||(gear?.source==='manual'&&gear.kind===kind?gear.kg:''))}"><span>kg${kind==='dumbbell'&&profile.pair?' × 2':''}</span>
         ${btn('wo-use','确定','btn wo-small','data-choice="manual"')}</div></div>`;
-    panel('pick','第 '+(index+1)+' 组器材',`<div class="wo-row"><h3 class="wo-caption">${options.length?'可用器材':'暂无匹配的器材'}</h3>${btn('wo-manage','我的器材'+icon('next',14),'wo-link')}</div>
-      ${options.length?'':manual}<div class="wo-list">${choices}
-      ${profile.body?option('body','自重',gear?.kind==='body'):''}${option('none','不记重量',!gear)}</div>`,'',back(),'');
+    const skip=priorView==='preset'?'不预设':profile.kinds.length?'不记重量':'不记器材';
+    panel('pick',index<0?'全部组器材':'第 '+(index+1)+' 组器材',`<div class="wo-row"><h3 class="wo-caption">${options.length?'可用器材':'暂无匹配的器材'}</h3>${btn('wo-manage','我的器材'+icon('next',14),'wo-link')}</div>
+      ${manual}<div class="wo-list">${choices}
+      ${profile.body?option('body','自重',gear?.kind==='body'):''}${option('none',skip,!gear)}</div>`,'',back(),'');
   }
   function selectGear(id){
     const {index,kind,profile}=selection;
     const result=W.choice(profile,stock(),id,Number($('wo-manual')?.value),kind);
+    if(priorView==='preset'){
+      if(index<0)preset.values.fill(result);
+      else preset.values[index]=result;
+      goBack();return;
+    }
     if(priorView==='editor'){
       const target=selection.id;
       selection=null;view='';
@@ -551,6 +686,7 @@ window.createWorkoutUI = function(ui){
       case 'pick':
         selection=null;
         if(priorView==='editor'){view='';ui.renderEditor();}
+        else if(priorView==='preset')showPreset();
         else if(priorView==='details')showDetails();
         else renderQuick();
         break;
@@ -578,6 +714,7 @@ window.createWorkoutUI = function(ui){
     if(!card.items.length||card.done&&!progress)return [];
     const sources=card.items;
     const goal=sources.reduce((n,x)=>n+Math.max(x.spec.plannedGroups,x.spec.sets.length),0);
+    if(!Number.isInteger(goal)||goal>200)return [];
     const count=progress?.count??card.actual,rows=progress?.rows||initialRows(sources).rows;
     const durations=[];
     for(let i=count;i<goal;i++){
@@ -615,7 +752,7 @@ window.createWorkoutUI = function(ui){
   }
   function refreshEstimate(){
     const q=quick;
-    if(q&&!q.stale&&view==='record'&&$('wo-current-eta')){
+    if(q&&view==='record'&&$('wo-current-eta')){
       const durations=remaining(q.card,q);
       const seconds=W.estimate([{durations}],rest(q.date,q.card));
       $('wo-current-eta').textContent=!durations.length?'本动作已达标':durations.includes(null)?'本动作还剩 '+durations.length+' 组':'本动作约剩 '+W.timeText(seconds);
@@ -627,7 +764,7 @@ window.createWorkoutUI = function(ui){
     let text='';
     if(visible){
       const actions=day.cards.map(card=>{
-        const current=q&&q.scope===scope()&&!q.stale&&q.date===day.date&&q.card.group===card.group;
+        const current=q&&q.scope===scope()&&q.date===day.date&&q.card.group===card.group;
         return {durations:remaining(card,current?q:card.draft)};
       });
       const seconds=W.estimate(actions,rest(day.date));
@@ -708,7 +845,7 @@ window.createWorkoutUI = function(ui){
   function closing(){
     if(!persist()&&!confirm('本机暂存失败，仍要关闭并放弃未保存的输入吗？'))return false;
     clearTimeout(delay);dirty=false;
-    view='';returnView='';selection=null;quick=null;adding=null;
+    view='';returnView='';selection=null;quick=null;adding=null;preset=null;priorView='';
     setClock();return true;
   }
   document.addEventListener('focusout',event=>{
@@ -723,7 +860,7 @@ window.createWorkoutUI = function(ui){
   window.addEventListener('storage',event=>{
     if(event.key===wakeKey)syncWake();
     if(event.key?.startsWith('gain-quick-draft-v1:')){
-      if(quick&&!quick.stale&&quick.id===event.key){
+      if(quick&&quick.id===event.key){
         try{currentDraft(quick);}catch{draftMessage('无法读取本机草稿');}
       }
       for(const day of cache.values())for(const card of day.cards)if(card.group)readCardDraft(card,day.date);
@@ -772,6 +909,8 @@ window.createWorkoutUI = function(ui){
     switch(cmd){
       case 'wo-back':goBack();break;
       case 'wo-details':showDetails();break;
+      case 'wo-preset-pick':pickPreset(Number(b.dataset.index));break;
+      case 'wo-preset-save':savePreset();break;
       case 'wo-discard':discard();break;
       case 'wo-pick':case 'wo-edit-pick':openPick(b,cmd==='wo-edit-pick');break;
       case 'wo-kind':
@@ -802,6 +941,6 @@ window.createWorkoutUI = function(ui){
       default:inventoryClick(cmd,b);
     }
   }
-  return {stock,planCards,dayProgress,calendarProgress,checkCard,openPlan,editorPicker,personalRecord,input,step,saveQuickGroups,click,closing,
+  return {stock,planCards,dayProgress,calendarProgress,prepareChecks,checkCard,openPlan,openPreset,editorPicker,personalRecord,input,step,saveQuickGroups,click,closing,
     accountChanged,clearLocal,sessionChanged,refreshEstimate,persist,editing:()=>!!quick||!!view};
 };

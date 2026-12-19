@@ -236,6 +236,13 @@
     if(!p||(p.snapshotItemText!==text&&source!==text))throw new Error('计划快照已变化，请重新打开训练计划');
     text=source;
     const {specs,alternatives}=getPlanGroupSpecs(text,log,p);
+    if(day.equipmentPresets?.length){
+      const W=window.TrainingWorkout,inventory=workout.stock();
+      specs.forEach((spec,partIndex)=>{
+        const values=W.presetFor(day.equipmentPresets,itemIndex,partIndex,spec);
+        spec.equipmentPresets=W.usablePresets(values,W.recordProfile(spec.action),inventory);
+      });
+    }
     return {dayIndex,text,date,log,p,specs,alternatives};
   }
   let timerHome=null;
@@ -260,31 +267,38 @@
     const set=editor?.entry.sets.find(s=>s.id===id);
     if(!set)throw Error('记录已变化，请重新打开');
     const patch={equipmentSnapshot:gear,loadInputMode:gear?.count===2?'perDumbbell':'total',
-      loadInputKg:gear?.kg??null,externalLoadKg:gear?Math.round(gear.kg*gear.count*1000)/1000:null,
+      loadInputKg:gear?.kg??null,externalLoadKg:gear?.kg!=null?Math.round(gear.kg*gear.count*1000)/1000:null,
       confirmedByUser:true};
     Object.assign(set,C.editSet(set,patch));
     storeEditorDraft();
     renderEditor();
   }
-  function savePlanChecks(keys,done,{requireEmpty=false}={}){
-    const logs=getDailyLogs(),dates=new Set(),noteChecks={},days=getPlanDays(),session=getTrainingSession();
-    for(const key of keys){
+  function savePlanChecks(keys,done,{requireEmpty=false,card=null}={}){
+    const logs=getDailyLogs(),byDate=new Map(),noteChecks={},days=getPlanDays(),session=getTrainingSession();
+    for(const key of new Set(keys)){
       const index=parsePlanCheckKey(key);
       const text=index&&days[index.dayIndex]?.items[index.itemIndex];
       if(text==null)throw Error('计划已变化');
       const q=planGroupContext(index.dayIndex,text,key,logs);
-      dates.add(q.date);
+      if(!byDate.has(q.date))byDate.set(q.date,new Map());
+      logs[q.date]=q.log;
       if(!q.p){
         noteChecks[key]=done;
-        logs[q.date]=q.log;
         continue;
       }
       if(requireEmpty&&q.specs.some(s=>s.recorded))throw Error('已有逐组记录，请逐项确认。');
-      const specs=done?q.specs:q.specs.map(s=>({...s,count:0}));
-      const sessionId=session?.workout&&isOpenTrainingSession(session)&&session.date===q.date?session.id:'';
-      logs[q.date]=C.recordPlanGroups(q.log,q.p.itemId,specs,{complete:done,source:'plan_check',sessionId});
+      byDate.get(q.date).set(key,q);
     }
-    if(dates.size)commitTrainingEntries(logs,{},{planDates:[...dates],noteChecks});
+    const consumedDrafts=[];
+    for(const [date,contexts] of byDate){
+      const sessionId=session?.workout&&isOpenTrainingSession(session)&&session.date===date?session.id:'';
+      const updates=workout.prepareChecks(contexts,done,card,consumedDrafts);
+      for(const [key,specs] of updates){
+        const ctx=contexts.get(key);
+        logs[date]=C.recordPlanGroups(logs[date],ctx.p.itemId,specs,{complete:done,source:'plan_check',sessionId});
+      }
+    }
+    if(byDate.size)commitTrainingEntries(logs,{},{planDates:[...byDate.keys()],noteChecks,consumedDrafts});
   }
   function toggleQuickPlanCheck(key){
     try{savePlanChecks([key],!getPlanChecks()[key]);}catch(e){alert('组数未保存：'+e.message);}
@@ -509,12 +523,12 @@
   }
 
   const workout=window.createWorkoutUI({$,esc,openSheet,closeSheet,planGroupContext,attachTimer,notify,showDay,
-    editorEntry:()=>editor?.entry,applyEditorLoad,renderEditor,toggleCheck:toggleQuickPlanCheck});
+    editorEntry:()=>editor?.entry,applyEditorLoad,renderEditor,savePlanChecks});
   window.TrainingEnhancements={finishWithSets,checkBatch,refresh,refreshPlan(){renderPlanMap();workout.sessionChanged();},
     refreshHistory,filterLibrary,showGuide,guardIntent,openEditor,openPlan,openDetailedPlan,
     togglePlanCheck:toggleQuickPlanCheck,completeDay:completeQuickDay,checkCard:workout.checkCard,planCards:workout.planCards,
     sessionChanged:workout.sessionChanged,refreshEstimate:workout.refreshEstimate,accountChanging:workout.persist,
-    personalStock:workout.stock,dayProgress:workout.dayProgress,calendarProgress:workout.calendarProgress,
+    planEquipment:workout.openPreset,personalStock:workout.stock,dayProgress:workout.dayProgress,calendarProgress:workout.calendarProgress,
     accountChanged:workout.accountChanged,clearLocal:workout.clearLocal};
   document.addEventListener('input',event=>{
     try{workout.input(event.target);if(event.target.matches('#te-overlay [data-field]'))updateRow(event.target);if(event.target.id==='te-picker-search')$('te-picker-action').innerHTML=pickerOptions(event.target.value);}catch(e){notify('草稿保存失败：'+e.message);}
