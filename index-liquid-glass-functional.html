@@ -12,23 +12,23 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="format-detection" content="telephone=no" />
 
-  <link rel="preload" href="./training-app.js?v=40" as="script" fetchpriority="low" />
+  <link rel="preload" href="./training-app.js?v=41" as="script" fetchpriority="low" />
   <script id="trainingRuntimeAssets" type="application/json">
     {
       "styles": ["./training-enhancements.css?v=7","./exercise-media.css?v=5","./plan-editor.css?v=8","./training-app.css?v=16"],
       "scripts": [
         "./training-controls.js?v=1",
         "./training-feature-shell.js?v=22",
-        "./training-core.js?v=20261219-feedback",
+        "./training-core.js?v=20261219-swap",
         "./training-records.js?v=1",
-        "./training-app.js?v=40",
+        "./training-app.js?v=41",
         "./training-ui.js?v=18",
         "./coach-engine.js?v=7",
         "./apple-health.js?v=9",
         "./coach-runtime.js?v=8",
         "./coach-panel.js?v=5",
         "./exercise-media.js?v=5",
-        "./plan-editor-ui.js?v=8"
+        "./plan-editor-ui.js?v=9"
       ]
     }
   </script>
@@ -1018,6 +1018,10 @@ function getTempDailyPlanOverrides(){
   return normalizeTempDailyPlanOverrides(safeJsonParse((window.TrainingRecordStorage || localStorage).getItem(TEMP_DAILY_PLAN_OVERRIDES_KEY) || "{}", {}));
 }
 
+function isWeeklyOrderSource(source){
+  return source==="week_order" || source==="coach_week_order";
+}
+
 function getPlanDays(){
   const template = getPlanTemplate();
   const overrides = getTempDailyPlanOverrides();
@@ -1029,8 +1033,8 @@ function getPlanDays(){
       ...override,
       day: override.day || day.day,
       weekday: override.weekday || day.weekday,
-      focus: override.source==="coach_week_order" ? override.focus : override.focus || day.focus,
-      protein: override.source==="coach_week_order" ? override.protein : override.protein || day.protein,
+      focus: isWeeklyOrderSource(override.source) ? override.focus : override.focus || day.focus,
+      protein: isWeeklyOrderSource(override.source) ? override.protein : override.protein || day.protein,
       isTemporary: true,
       baseItems: day.items || [],
       baseFocus: day.focus || "",
@@ -1347,7 +1351,7 @@ if(typeof window === "object" && document.body?.dataset?.trainingStarting !== un
         <div id="planMapContent"></div>
       </div>
 
-      <div class="card" id="weeklyScheduleCard"><div class="collapsible-card-head"><h2>本周训练顺序</h2><button type="button" class="btn-outline" id="weeklyScheduleCollapseBtn" aria-expanded="false" aria-controls="weeklyScheduleBody">展开</button></div><div id="weeklyScheduleBody" hidden><p class="help">调整顺序后，已完成记录保留在原日期。</p><div id="weeklyScheduleList"></div><button type="button" class="btn-outline full" id="pe-original-modules">恢复原按部位训练安排</button></div></div>
+      <div class="card" id="weeklyScheduleCard"><div class="collapsible-card-head"><h2>本周训练顺序</h2><button type="button" class="btn-outline" id="weeklyScheduleCollapseBtn" aria-expanded="false" aria-controls="weeklyScheduleBody">展开</button></div><div id="weeklyScheduleBody" hidden><p class="help">选择本周已有的安排可互换两天，选择备用模块只替换当天。已完成的训练保留在原日期。</p><div id="weeklyScheduleList"></div><button type="button" class="btn-outline full" id="pe-original-modules">恢复原按部位训练安排</button></div></div>
 
       <div class="card">
         <div class="collapsible-card-head">

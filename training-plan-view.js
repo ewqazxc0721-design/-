@@ -325,6 +325,10 @@ function getTempDailyPlanOverrides(){
   return normalizeTempDailyPlanOverrides(safeJsonParse((window.TrainingRecordStorage || localStorage).getItem(TEMP_DAILY_PLAN_OVERRIDES_KEY) || "{}", {}));
 }
 
+function isWeeklyOrderSource(source){
+  return source==="week_order" || source==="coach_week_order";
+}
+
 function getPlanDays(){
   const template = getPlanTemplate();
   const overrides = getTempDailyPlanOverrides();
@@ -336,8 +340,8 @@ function getPlanDays(){
       ...override,
       day: override.day || day.day,
       weekday: override.weekday || day.weekday,
-      focus: override.source==="coach_week_order" ? override.focus : override.focus || day.focus,
-      protein: override.source==="coach_week_order" ? override.protein : override.protein || day.protein,
+      focus: isWeeklyOrderSource(override.source) ? override.focus : override.focus || day.focus,
+      protein: isWeeklyOrderSource(override.source) ? override.protein : override.protein || day.protein,
       isTemporary: true,
       baseItems: day.items || [],
       baseFocus: day.focus || "",

@@ -486,7 +486,10 @@
           "tests": [
             "module-based plans retain the module library and the chosen weekly order",
             "whole-day moves preserve edited content while performed facts stay at their real date",
-            "choosing a body-part module changes only the selected weekday",
+            "choosing an unused body-part module changes only the selected weekday",
+            "choosing an occupied module swaps Monday rest and Thursday chest in either direction",
+            "a full reorder retargets progress but keeps completed work on its actual date and in stats",
+            "legacy template choices include every weekday, all built-in modules and saved presets",
             "invalid weekly orders do not overwrite plans"
           ]
         }

@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.19-default-plan";
+    const APP_VERSION = "v2026.12.19-weekly-swap";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -2400,7 +2400,7 @@
       const planWinner=String(preferred.planEditedAt||"")>=String(secondary.planEditedAt||"")?preferred:secondary;
       if(planWinner.planEditedAt){
         const other=planWinner===preferred?secondary:preferred;
-        for(const key of ["allItems","planDay","focus","planEditedAt","planRevisions","snapshotVersion","isTemporaryPlan"]) if(planWinner[key]!==undefined)merged[key]=cloneAppStateValue(planWinner[key]);
+        for(const key of ["allItems","planDay","dayType","focus","planEditedAt","planRevisions","snapshotVersion","isTemporaryPlan"]) if(planWinner[key]!==undefined)merged[key]=cloneAppStateValue(planWinner[key]);
         merged.planProgressItems=(planWinner.planProgressItems||[]).map(p=>{
           const old=(other.planProgressItems||[]).find(q=>q.snapshotItemText===p.snapshotItemText && q.exerciseKey===p.exerciseKey);
           return old?{...p,completedAmount:Math.max(Number(p.completedAmount)||0,Number(old.completedAmount)||0)}:p;
@@ -2408,11 +2408,11 @@
         const valid=new Set(merged.planProgressItems.map(p=>p.itemId));
         merged.exerciseEntries=(merged.exerciseEntries||[]).map(e=>{
           const winnerEntry=(planWinner.exerciseEntries||[]).find(x=>x.id===e.id);
-          if(winnerEntry)return {...e,planItemId:winnerEntry.planItemId,reconciliationState:winnerEntry.reconciliationState,previousPlanItemId:winnerEntry.previousPlanItemId};
+          if(winnerEntry)return {...e,planItemId:winnerEntry.planItemId,reconciliationState:winnerEntry.reconciliationState,previousPlanItemId:winnerEntry.previousPlanItemId,previousDayType:winnerEntry.previousDayType};
           if(!e.planItemId || valid.has(e.planItemId))return e;
           const old=(other.planProgressItems||[]).find(p=>p.itemId===e.planItemId);
           const next=old && merged.planProgressItems.find(p=>p.snapshotItemText===old.snapshotItemText && p.exerciseKey===old.exerciseKey);
-          return {...e,planItemId:next?.itemId||null,previousPlanItemId:e.planItemId};
+          return {...e,planItemId:next?.itemId||null,previousPlanItemId:e.planItemId,previousDayType:other.dayType};
         });
       }
       merged.completedItems = mergeCloudUniqueArray(preferred.completedItems, secondary.completedItems, (item) => `completed:${String(item)}`);
@@ -11328,154 +11328,93 @@
       }
     }
 
-    const DEFAULT_TRAINING_MODULES = [
-      {
-        id:"chest_strength",
-        name:"胸部主练 + 三头",
-        type:"training",
-        focus:"胸部厚度、上胸刺激、肱三头力量和俯卧撑动作质量",
-        items:[
-          "热身：肩绕环1分钟 + 肩胛俯卧撑2组 x 12次",
-          "宽距俯卧撑3组 x 12-15次｜下降2秒，底部停1秒｜休息90秒",
-          "下斜俯卧撑3组 x 8-12次｜双脚垫高20-30cm｜休息120秒",
-          "窄距俯卧撑3组 x 10-15次｜保留1-2次余力｜休息90秒",
-          "哑铃地板卧推3组 x 15-20次｜5kg/手，下降3秒",
-          "哑铃侧平举3组 x 15-20次｜2.5kg/手，顶端停1秒",
-          "胸部与肱三头轻拉伸5分钟",
-          "腹部补充：死虫式2组 x 每侧10次｜慢速控制，腰部贴地"
-        ],
-        protein:"训练后补充1份蛋白粉，并在正餐中保证主食和肉蛋奶。"
-      },
-      {
-        id:"back_strength",
-        name:"背部主练 + 二头",
-        type:"training",
-        focus:"引体向上能力、背阔肌宽度、肩胛后缩和肱二头刺激",
-        items:[
-          "热身：肩胛引体2组 x 6-8次 + 弹力绳拉开1组 x 20次",
-          "引体向上5组 x 6-7次｜目标总次数30-33次｜休息150-180秒",
-          "弹力绳坐姿划船4组 x 15-20次｜先后缩肩胛，再拉动手臂",
-          "单臂哑铃划船3组 x 每侧15-20次｜5kg，顶端停2秒",
-          "弹力绳面拉3组 x 18-20次｜避免耸肩",
-          "哑铃弯举3组 x 15-20次｜5kg/手，下降2-3秒",
-          "主动悬垂2组 x 25-35秒｜双臂伸直，肩胛轻微下沉",
-          "腹部补充：悬垂屈膝举腿2组 x 8-10次｜不摆动身体"
-        ],
-        protein:"训练后补充1份蛋白粉，晚饭保证肉类、鸡蛋或牛奶。"
-      },
-      {
-        id:"posture_recovery",
-        name:"恢复 + 肩胛姿态修正",
-        type:"training",
-        focus:"缓解含胸和肩部前倾，恢复肩袖、肩胛与核心控制",
-        items:[
-          "轻松散步15-25分钟",
-          "墙面滑手3组 x 10-12次｜腰背贴墙，肋骨不要外翻",
-          "弹力绳肩外旋3组 x 每侧15次｜使用轻阻力",
-          "肩胛俯卧撑3组 x 12-15次｜手肘保持伸直",
-          "死虫式3组 x 每侧10-12次｜腰部贴紧瑜伽垫",
-          "胸小肌拉伸2组 x 每侧30-40秒",
-          "背阔肌拉伸2组 x 每侧30-40秒",
-          "腹部补充：鸟狗2组 x 每侧10次｜保持骨盆稳定"
-        ],
-        protein:"低强度恢复日不强制蛋白粉，保证正常三餐和充足饮水。"
-      },
-      {
-        id:"legs_core",
-        name:"腿部 + 核心",
-        type:"training",
-        focus:"下肢肌肉、髋部后链、单腿稳定和腹部控制",
-        items:[
-          "热身：徒手深蹲2组 x 15次 + 髋踝活动2分钟",
-          "双哑铃杯式深蹲4组 x 15-20次｜总负重10kg｜休息90-120秒",
-          "保加利亚分腿蹲3组 x 每侧10-12次｜先徒手，稳定后持哑铃",
-          "双哑铃罗马尼亚硬拉4组 x 15-20次｜5kg/手，髋部向后移动",
-          "单腿臀桥3组 x 每侧12-15次｜顶端停2秒",
-          "腹部主训练：悬垂屈膝举腿3组 x 8-12次 + 侧平板支撑3组 x 每侧30-45秒"
-        ],
-        protein:"腿部训练后补充1份蛋白粉，并保证足量米饭、面食或其他碳水。"
-      },
-      {
-        id:"shoulder_focus",
-        name:"肩部强化 + 上背稳定",
-        type:"training",
-        focus:"肩中束、肩后束、肩部推力和肩胸连接处的视觉改善",
-        items:[
-          "热身：肩绕环1分钟 + 弹力绳肩外旋2组 x 每侧12次",
-          "折刀俯卧撑3组 x 8-12次｜髋部抬高，肩部主导｜休息120秒",
-          "哑铃肩推3组 x 12-15次｜5kg/手，不要过度后仰",
-          "哑铃侧平举4组 x 15-25次｜2.5kg/手，手肘略高于手腕",
-          "俯身反向飞鸟3组 x 15-20次｜2.5kg/手",
-          "弹力绳面拉3组 x 18-20次｜顶端停1秒",
-          "弹力绳拉开2组 x 20-25次｜作为收尾，不做到力竭",
-          "腹部补充：平板支撑2组 x 30-45秒｜收紧臀部与腹部"
-        ],
-        protein:"训练后正常补充蛋白质，避免空腹训练。"
-      },
-      {
-        id:"arms_core",
-        name:"手臂 + 腹部补强",
-        type:"training",
-        focus:"肱二头、肱三头、前臂和腹部训练量补充",
-        items:[
-          "热身：手腕活动1分钟 + 轻阻力弹力绳弯举1组 x 20次",
-          "哑铃交替弯举3组 x 每侧15-18次｜5kg，身体不要借力",
-          "哑铃锤式弯举3组 x 15-18次｜5kg/手",
-          "双手哑铃过顶臂屈伸3组 x 15-20次｜使用一只5kg哑铃",
-          "双杠辅助臂屈伸3组 x 6-10次｜脚尖轻触地面辅助，肩部无痛才做",
-          "腹部主训练：卷腹3组 x 20次 + 反向卷腹3组 x 12-15次"
-        ],
-        protein:"作为辅助训练日，训练后按正常习惯补充蛋白质即可。"
-      },
-      {
-        id:"full_rest",
-        name:"完全休息",
-        type:"rest",
-        focus:"降低累积疲劳，恢复肌肉、关节和训练表现",
-        items:[
-          "不进行俯卧撑、引体向上或力竭训练",
-          "可轻松散步15-25分钟",
-          "胸、背、肩、髋轻度拉伸5-8分钟",
-          "记录肩、肘、腕和膝关节是否出现疼痛",
-          "保证充足睡眠；前一晚睡眠不足6小时，下一训练日总组数减少约三分之一",
-          "轻核心恢复：腹式呼吸配合腹部收紧2组 x 5次深呼吸｜不做到疲劳"
-        ],
-        protein:"不强制蛋白粉，正常三餐和固定加餐不要省。"
+    function getWeeklyTrainingModules(template=getPlanTemplate()){
+      // Saved presets override their built-in counterparts. Older templates only
+      // list seven modules and can keep custom workouts exclusively in days.
+      const presets=new Map();
+      for(const module of [...DEFAULT_PLAN_TEMPLATE.modules,...(template.modules||[])]){
+        if(!module?.id||!Array.isArray(module.items))continue;
+        const name=module.name||module.focus||module.id;
+        presets.set(module.id,{...module,name,focus:module.focus??name,protein:module.protein||"",
+          items:module.items.map(normalizePlanItemText).filter(Boolean)});
       }
-    ];
-
-
-    function getWeeklyTrainingModules(){
-      const template=getPlanTemplate();
-      const modules=new Map(DEFAULT_TRAINING_MODULES.map(m=>[m.id,{...m,items:m.items.slice()}]));
-      for(const module of (template.modules||[]))if(module?.id&&Array.isArray(module.items))modules.set(module.id,{...module,items:module.items.slice()});
-      return Array.from(modules.values());
+      const modules=Array.from(presets.values());
+      template.days.forEach((day,index)=>{
+        // A saved day can be a distinct variant even if it reuses a preset id.
+        // It must remain selectable after this week replaces it with a spare.
+        if(!modules.some(m=>matchesWeeklyModule(day,m)))addWeeklyModule(modules,day,index);
+      });
+      return modules;
     }
 
-    // Replace plans at fixed dates; performed training stays on the date it happened.
+    function matchesWeeklyModule(day,module){
+      return module.focus===day.focus && module.protein===day.protein && JSON.stringify(module.items)===JSON.stringify(day.items);
+    }
+
+    function weeklyModuleId(day,modules){
+      // Some exports gave two different rest days the same id. Prefer the
+      // unique exact prescription, retaining the original id for weekly edits.
+      const matches=modules.filter(m=>matchesWeeklyModule(day,m));
+      if(matches.length===1)return matches[0].id;
+      return day.moduleId||"";
+    }
+
+    function addWeeklyModule(modules,day,index){
+      let id=day.moduleId||`day-${index}`;
+      while(modules.some(m=>m.id===id))id+="-edit";
+      const focus=day.focus==="训练"?"":day.focus;
+      const title=day.moduleName||focus||getPlanItemExerciseName(day.items[0]||"")||"自定义计划";
+      let name=title,variant=1;
+      while(modules.some(m=>m.name===name)){
+        name=title+(variant===1?"（调整版）":`（调整版 ${variant}）`);
+        variant++;
+      }
+      const type=day.moduleType||(getPlanDayType(day)==="note_only"?"rest":"training");
+      const module={id,name,type,focus:day.focus,items:day.items.slice(),protein:day.protein};
+      modules.push(module);
+      return module;
+    }
+
+    // Keep the days and moduleOrder in agreement for both kinds of import.
+    function linkWeeklyModules(days,modules){
+      return days.map((day,index)=>{
+        const id=weeklyModuleId(day,modules);
+        let module=modules.find(m=>m.id===id);
+        if(!module || !matchesWeeklyModule(day,module))module=addWeeklyModule(modules,day,index);
+        return {...day,moduleId:module.id,moduleName:module.name,moduleType:module.type};
+      });
+    }
+
+    function weeklyModuleChoices(days=getPlanDays(),modules=getWeeklyTrainingModules()){
+      const slots=days.map((day,index)=>{
+        const id=weeklyModuleId(day,modules);
+        const module=modules.find(m=>m.id===id);
+        const adjusted=!!module && !matchesWeeklyModule(day,module);
+        const name=module?.name || day.moduleName || day.focus || day.items[0] || "自定义计划";
+        const label=adjusted ? `${name}（已调整）` : name;
+        return {id,label,index,day:day.day,adjusted};
+      });
+      const unused=modules.filter(module=>!slots.some(slot=>slot.id===module.id && !slot.adjusted));
+      return {slots,unused};
+    }
+
+    // Always permute one snapshot of the visible week, including its daily edits.
     function applyWeeklyDayOrder(order,options){
       const before=getPlanDays();
       if(!Array.isArray(order)||order.length!==before.length||new Set(order).size!==before.length||order.some(i=>!Number.isInteger(i)||i<0||i>=before.length))throw new Error('无效的星期顺序');
-      return applyWeeklyDayContents(order.map(i=>({...before[i],items:before[i].items.slice()})),options);
+      return applyWeeklyDayContents(order.map(i=>before[i]),options,before);
     }
 
-    function applyWeeklyDayContents(contents,{weekOnly=false}={}){
-      const before=getPlanDays();
+    function applyWeeklyDayContents(contents,{source="week_order"}={},before=getPlanDays()){
       if(contents.length!==before.length)throw new Error('星期数量不匹配');
-      const keys=[PLAN_TEMPLATE_KEY,TEMP_DAILY_PLAN_OVERRIDES_KEY,PLAN_CHECKS_KEY,PLAN_CHECK_META_KEY,DAILY_LOGS_KEY];
-      window.TrainingCore?.persistBackup(localStorage,keys,'gain-plan-editor-v1-backup');
+      const contentKey=day=>JSON.stringify([day.focus,day.items,day.moduleId,day.moduleName,day.moduleType,day.protein]);
+      const changed=contents.map((day,i)=>i).filter(i=>contentKey(before[i])!==contentKey(contents[i]));
+      if(!changed.length)return before;
+      // Commit all affected dates together. The reusable template is independent of this week.
       trainingRecords.run(()=>{
-        const contentKey=day=>JSON.stringify([day.focus,day.items,day.moduleId,day.moduleName,day.moduleType,day.protein]);
-        contents.forEach((source,i)=>{
-          const target=before[i],next={...source,day:target.day,weekday:target.weekday};
-          if(contentKey(target)===contentKey(next))return;
-          persistVisualPlanDay(i,next,weekOnly?'week_order':'week',next.items.map(text=>target.items.indexOf(text)),target);
-        });
-        if(!weekOnly){
-          const template=getPlanTemplate();
-          template.modules=getWeeklyTrainingModules();
-          template.schedule={weekStart:getCurrentWeekRange().start,moduleOrder:contents.map((d,i)=>d.moduleId||`day-${i}`),updatedAt:new Date().toISOString()};
-          trainingRecords.save({[PLAN_TEMPLATE_KEY]:template});
+        for(const i of changed){
+          const target=before[i],next={...contents[i],day:target.day,weekday:target.weekday};
+          persistVisualPlanDay(i,next,source,next.items.map(text=>target.items.indexOf(text)),target);
         }
         trainingRecords.after("reload",()=>appState.load());
         queueAutoSync('本周训练模块顺序调整');
@@ -11483,16 +11422,34 @@
       return getPlanDays();
     }
 
-    function changeScheduledTrainingModule(dayIndex,moduleId){
-      const module=getWeeklyTrainingModules().find(m=>m.id===moduleId);
-      if(!module)throw new Error('未找到训练模块');
-      const days=getPlanDays();
-      days[dayIndex]={...days[dayIndex],moduleId:module.id,moduleName:module.name,moduleType:module.type,focus:module.focus||module.name,items:module.items.slice(),protein:module.protein||''};
-      return applyWeeklyDayContents(days);
+    function changeScheduledTrainingModule(dayIndex,moduleId,sourceIndex){
+      const days=getPlanDays(),modules=getWeeklyTrainingModules();
+      if(!Number.isInteger(dayIndex)||!days[dayIndex])throw new Error('无效的训练日期');
+      const {slots,unused}=weeklyModuleChoices(days,modules);
+      const ids=slots.map(slot=>slot.id);
+      // An explicit source date selects that day's edits. Only a spare preset
+      // can replace a single day, including restoring an unedited prescription.
+      if(sourceIndex===-1){
+        if(!unused.some(m=>m.id===moduleId))throw new Error('本周安排已变化，请重新选择');
+      }else if(sourceIndex!==undefined){
+        if(!Number.isInteger(sourceIndex)||!days[sourceIndex]||ids[sourceIndex]!==moduleId)throw new Error('本周安排已变化，请重新选择');
+      }else{
+        if(!moduleId)throw new Error('未找到训练模块');
+        if(ids[dayIndex]===moduleId)return days;
+        sourceIndex=ids.indexOf(moduleId);
+        if(sourceIndex!==ids.lastIndexOf(moduleId))throw new Error('该模块安排了多天，请选择具体星期');
+      }
+      if(sourceIndex===dayIndex)return days;
+      const next=days.slice();
+      if(sourceIndex>=0){
+        [next[dayIndex],next[sourceIndex]]=[days[sourceIndex],days[dayIndex]];
+      }else{
+        const module=modules.find(m=>m.id===moduleId);
+        if(!module)throw new Error('未找到训练模块');
+        next[dayIndex]={moduleId:module.id,moduleName:module.name,moduleType:module.type,focus:module.focus??module.name,items:module.items.slice(),protein:module.protein||''};
+      }
+      return applyWeeklyDayContents(next,{},days);
     }
-
-
-
 
     function setPlanTemplate(template, clearChecks = false){
       const normalized = normalizePlanTemplate(template);
@@ -11566,17 +11523,34 @@
           if(oldMeta[oldKey])meta[newKey]=oldMeta[oldKey];
         }
       });
-      const moving=scope==="week_order",fallback=moving?{}:original;
+      const moving=isWeeklyOrderSource(scope),fallback=moving?{}:original;
       const clean={day:day.day,weekday:original.weekday,focus:day.focus,items:day.items.slice(),protein:day.protein,
-        moduleId:day.moduleId||fallback.moduleId||"",moduleName:day.moduleName||fallback.moduleName||"",moduleType:day.moduleType||fallback.moduleType||""};
-      if(scope==='template' || scope==='base'){
-        template.days[dayIndex]=clean;
-        if(scope==='template' && clean.moduleId && Array.isArray(template.modules)){const module=template.modules.find(m=>m.id===clean.moduleId);if(module)Object.assign(module,{focus:clean.focus,items:clean.items.slice(),protein:clean.protein});}
+        moduleId:day.moduleId??fallback.moduleId??"",moduleName:day.moduleName??fallback.moduleName??"",moduleType:day.moduleType??fallback.moduleType??""};
+      if(scope==='base')template.days[dayIndex]=clean;
+      if(scope==='week' || scope==='template'){
+        const modules=getWeeklyTrainingModules(template);
+        // Resolve the pre-edit prescription while its content can still
+        // disambiguate a missing or reused legacy id.
+        const restoring=day.moduleId!=null && day.moduleId!==original.moduleId;
+        const id=weeklyModuleId(restoring?day:original,modules);
+        const module=modules.find(m=>m.id===id);
+        if(module)Object.assign(clean,{moduleId:id,moduleName:module.name,moduleType:module.type});
+        if(scope==='template'){
+          const shared=template.days.some((d,i)=>i!==dayIndex && weeklyModuleId(d,modules)===id);
+          if(module&&!shared)Object.assign(module,{focus:clean.focus,items:clean.items.slice(),protein:clean.protein});
+          template.days[dayIndex]=clean;
+          template.days=linkWeeklyModules(template.days,modules);
+          template.modules=modules;
+          template.schedule={...template.schedule,moduleOrder:template.days.map(d=>d.moduleId),updatedAt:now};
+          Object.assign(clean,template.days[dayIndex]);
+        }
       }
-      if(scope!=='base')overrides[String(dayIndex)]={...clean,source:moving?'coach_week_order':'visual_plan_editor',message:moving?'本周顺序调整':'网页内编辑',createdAt:overrides[String(dayIndex)]?.createdAt||now,updatedAt:now,weekStart};
+      if(scope!=='base')overrides[String(dayIndex)]={...clean,source:moving?scope:'visual_plan_editor',message:moving?'本周顺序调整':'网页内编辑',createdAt:overrides[String(dayIndex)]?.createdAt||now,updatedAt:now,weekStart};
       if(prior){
         const idMap=new Map(),oldProgress=prior.planProgressItems||[];
+        const dayType=getPlanDayType(clean);
         const progress=day.items.map((text,i)=>{
+          if(dayType==="note_only"&&!isTrackablePlanProgressItemText(text))return null;
           const candidate=oldProgress.find(p=>p.sourcePlanItemIndex===origins[i] || p.planCheckKey===`d${dayIndex}_i${origins[i]}`);
           const old=candidate?.exerciseKey===getExerciseActionForPlanItem(text).exerciseKey?candidate:null;
           // The editor already verified the row origin before renumbering it.
@@ -11586,15 +11560,15 @@
           }
           if(old)idMap.set(old.itemId,next.itemId);
           return next;
-        });
+        }).filter(Boolean);
         const entries=(prior.exerciseEntries||[]).map(e=>{
           if(!e.planItemId)return e;
-          if(!idMap.has(e.planItemId))return {...e,previousPlanItemId:e.planItemId,planItemId:null,reconciliationState:'unlinked'};
+          if(!idMap.has(e.planItemId))return {...e,previousPlanItemId:e.planItemId,previousDayType:prior.dayType||getPlanDayType(original),planItemId:null,reconciliationState:'unlinked'};
           const nextId=idMap.get(e.planItemId),old=oldProgress.find(p=>p.itemId===e.planItemId),next=progress.find(p=>p.itemId===nextId);
           const changedDose=JSON.stringify(getPlanItemTargetDose(old.snapshotItemText))!==JSON.stringify(getPlanItemTargetDose(next.snapshotItemText));
           return {...e,planItemId:nextId,...(e.planCheckKey?{planCheckKey:next.planCheckKey}:{}),...(changedDose?{reconciliationState:'needs_confirmation'}:{})};
         });
-        logs[date]={...prior,planDay:clean.day,focus:clean.focus,allItems:clean.items,planProgressItems:progress,exerciseEntries:entries,
+        logs[date]={...prior,dayType,planDay:clean.day,focus:clean.focus,allItems:clean.items,planProgressItems:progress,exerciseEntries:entries,
           planEditedAt:now,updatedAtIso:now,snapshotVersion:Number(prior.snapshotVersion||1)+1,
           planRevisions:[...(prior.planRevisions||[]),{at:now,allItems:prior.allItems||original.items,planProgressItems:oldProgress}],
           completedItems:clean.items.filter((_,i)=>checks[`d${dayIndex}_i${i}`]),totalItems:clean.items.length,isTemporaryPlan:true};
@@ -12879,8 +12853,19 @@
       syncToCloud(false).catch(() => {});
     }
 
+    function buildWeeklyPlanExport(){
+      const template=getPlanTemplate(),modules=getWeeklyTrainingModules(template);
+      const current=getPlanDays().map(({day,weekday,focus,items,protein,moduleId,moduleName,moduleType})=>
+        ({day,weekday,focus,items,protein,moduleId,moduleName,moduleType}));
+      const days=linkWeeklyModules(current,modules);
+      const range=getCurrentWeekRange();
+      return {...template,days,modules,
+        meta:{...template.meta,weekStart:range.start,weekEnd:range.end,weekLabel:formatCurrentWeekLabel()},
+        schedule:{...template.schedule,weekStart:range.start,moduleOrder:days.map(d=>d.moduleId),updatedAt:new Date().toISOString()}};
+    }
+
     function exportPlanTemplate(){
-      downloadJson("训练计划模板.json", {...getPlanTemplate(), days:getPlanDays().map(({baseItems,baseFocus,isTemporary,temporaryMessage,...day})=>day)});
+      downloadJson("训练计划模板.json",buildWeeklyPlanExport());
     }
 
     function importPlanTemplate(file){
@@ -13102,8 +13087,8 @@
             ...source,
             day: source.day || base.day || `第${index + 1}天`,
             weekday: source.weekday || base.weekday || "",
-            focus: source.source==="coach_week_order" ? source.focus : source.focus || base.focus || "",
-            protein: source.source==="coach_week_order" ? source.protein : source.protein || base.protein || "",
+            focus: isWeeklyOrderSource(source.source) ? source.focus : source.focus || base.focus || "",
+            protein: isWeeklyOrderSource(source.source) ? source.protein : source.protein || base.protein || "",
             items,
             isTemporary: !!override,
             baseItems: normalizeItems(base.items),

@@ -4,7 +4,7 @@
   const $=id=>document.getElementById(id),esc=escapeHtml;
   const drafts=new Map();let current=null,search='',muscle='';
   const fields=['planDayNameEdit','planFocusEdit','planProteinEdit'];
-  const signature=day=>JSON.stringify([day.day,day.focus,day.items,day.protein]);
+  const signature=day=>JSON.stringify([day.day,day.focus,day.items,day.protein,day.moduleId,day.moduleName,day.moduleType]);
   const library=()=>getExerciseLibrary();
   function capture(){if(!current)return;current.day=$('planDayNameEdit').value;current.focus=$('planFocusEdit').value;current.protein=$('planProteinEdit').value;}
   function dirty(){if(!current)return;capture();current.dirty=true;$('pe-status').textContent='有未保存的修改';}
@@ -58,7 +58,7 @@
     $('editorDayLabel').textContent=current.day||'';
     $('planDayNameEdit').value=current.day||'';$('planFocusEdit').value=current.focus||'';$('planProteinEdit').value=current.protein||'';
     const daySelect=$('planEditDaySelect');
-    if(daySelect){daySelect.innerHTML=getPlanDays().map((d,i)=>`<option value="${i}">${esc(d.day)} · ${esc(d.moduleName||d.focus||'训练计划')}</option>`).join('');daySelect.value=String(activePlanDay);daySelect.onchange=()=>setActivePlanDay(Number(daySelect.value));}
+    if(daySelect){daySelect.innerHTML=weeklyModuleChoices().slots.map((d,i)=>`<option value="${i}">${esc(d.day)} · ${esc(d.label)}</option>`).join('');daySelect.value=String(activePlanDay);daySelect.onchange=()=>setActivePlanDay(Number(daySelect.value));}
     render();
   }
   function render(){
@@ -99,7 +99,11 @@
       }else if(el.matches('input'))editDose(el);
     };
     $('pe-restore').onclick=()=>{
-      const day=getPlanTemplate().days[current.index];capture();current.rows=day.items.map(text=>({text,origin:getPlanDays()[current.index].items.indexOf(text)}));current.day=day.day;current.focus=day.focus;current.protein=day.protein;current.scope='week';current.dirty=true;
+      const day=getPlanTemplate().days[current.index],visible=getPlanDays()[current.index];
+      capture();
+      current.rows=day.items.map(text=>({text,origin:visible.items.indexOf(text)}));
+      current.restoredModule={moduleId:day.moduleId||"",moduleName:day.moduleName||"",moduleType:day.moduleType||""};
+      current.day=day.day;current.focus=day.focus;current.protein=day.protein;current.scope='week';current.dirty=true;
       $('planDayNameEdit').value=current.day;$('planFocusEdit').value=current.focus;$('planProteinEdit').value=current.protein;render();
     };
     $('pe-discard').onclick=()=>{drafts.delete(current.index);current=null;load();};
@@ -180,7 +184,7 @@
   function save(){
     if(!current)return;capture();
     const invalid=$('visualPlanEditor').querySelector('input:invalid');if(invalid){invalid.reportValidity();return;}
-    const day={day:current.day.trim()||`第${current.index+1}天`,focus:current.focus.trim(),protein:current.protein.trim(),items:current.rows.map(r=>r.text.trim())};
+    const day={...current.restoredModule,day:current.day.trim()||`第${current.index+1}天`,focus:current.focus.trim(),protein:current.protein.trim(),items:current.rows.map(r=>r.text.trim())};
     if(day.items.some(t=>!t)){ $('pe-status').textContent='请补全空项目，或删除该项目后保存';return; }
     try{
       const saved=persistVisualPlanDay(current.index,day,current.scope,current.rows.map(r=>r.origin));
@@ -344,19 +348,32 @@
   }
   function renderWeeklySchedule(){
     const root=$('weeklyScheduleList');if(!root)return;
-    const days=getPlanDays(),modules=getWeeklyTrainingModules();
+    const days=getPlanDays(),{slots,unused}=weeklyModuleChoices(days);
+    function optionsFor(index){
+      const scheduled=slots.map(slot=>{
+        const repeated=slots.some(other=>other.index!==slot.index && (other.id===slot.id || other.label===slot.label));
+        const value=slot.id && !repeated && !slot.adjusted ? slot.id : "day:"+slot.index;
+        const label=repeated ? `${slot.day} · ${slot.label}` : slot.label;
+        return `<option value="${esc(value)}" data-source="${slot.index}" ${index===slot.index?"selected":""}>${esc(label)}</option>`;
+      }).join("");
+      const replacements=unused.map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("");
+      return `<optgroup label="本周安排 · 互换两天">${scheduled}</optgroup>`+
+        (replacements?`<optgroup label="备用模块 · 只替换当天">${replacements}</optgroup>`:"");
+    }
     if(gesture?.list===root)endGesture(false);
     root.innerHTML=days.map((d,i)=>`<div class="pe-week-row" data-week-index="${i}">
       <div class="pe-week-day"><b>${esc(d.day)}</b><small>${esc(getDateForPlanDayInCurrentWeek(d.day,i).slice(5))}</small></div>
       <div class="pe-week-content">
         <select data-week-module="${i}" aria-label="${esc(d.day)}训练模块">
-          ${!modules.some(m=>m.id===d.moduleId)?`<option value="" selected>${esc(d.moduleName||d.focus||'当前训练计划')}</option>`:''}
-          ${modules.map(m=>`<option value="${esc(m.id)}" ${m.id===d.moduleId?'selected':''}>${esc(m.name)}</option>`).join('')}
+          ${optionsFor(i)}
         </select>
         ${grip(`data-week-drag="${i}"`,d.day+'训练安排')}
       </div>
     </div>`).join('');
-    root.querySelectorAll('[data-week-module]').forEach(el=>el.onchange=()=>{if(el.value)finishWeeklyChange(()=>changeScheduledTrainingModule(Number(el.dataset.weekModule),el.value));});
+    root.querySelectorAll('[data-week-module]').forEach(el=>el.onchange=()=>{
+      const slot=slots[el.selectedOptions[0]?.dataset.source];
+      finishWeeklyChange(()=>changeScheduledTrainingModule(Number(el.dataset.weekModule),slot?slot.id:el.value,slot?.index??-1));
+    });
   }
   bindOrder($('weeklyScheduleList'),moveWeekDay);
   bindOrder($('visualPlanEditor'),moveItem);
@@ -364,7 +381,7 @@
   $('pe-original-modules').onclick=()=>{if(confirm('将本周编排恢复为胸、背、姿态恢复、腿与核心、肩、手臂与腹、完全休息。已记录的实际训练不会删除。'))finishWeeklyChange(()=>{const days=getPlanDays(),modules=getWeeklyTrainingModules(),ids=['chest_strength','back_strength','posture_recovery','legs_core','shoulder_focus','arms_core','full_rest'];applyWeeklyDayContents(days.map((d,i)=>{const m=modules.find(m=>m.id===ids[i]);return {...d,moduleId:m.id,moduleName:m.name,moduleType:m.type,focus:m.focus,items:m.items.slice(),protein:m.protein};}));});};
   window.PlanEditor={save,refresh:load,
     hasDraft:index=>!!(current?.index===index&&current.dirty||drafts.get(index)?.dirty),
-    applyWeekOrder:order=>commitWeeklyChange(()=>applyWeeklyDayOrder(order,{weekOnly:true}))
+    applyWeekOrder:order=>commitWeeklyChange(()=>applyWeeklyDayOrder(order,{source:"coach_week_order"}))
   };
   fields.forEach(id=>$(id)?.addEventListener('input',dirty));
   $('savePlanDayBtn').onclick=save;

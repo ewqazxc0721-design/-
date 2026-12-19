@@ -110,7 +110,9 @@
         if(e.planItemId&&e.replacedLegacyProgress)covered.add(e.planItemId);
         if(e.deletedAt||e.deleted||e.revoked)continue;
         const action=lib.get(e.exerciseKey)||{};
-        const phase=e.planItemId||e.planText?planPhase(log,e.planText,e.phase):e.phase;
+        // A logged set keeps its original training/recovery classification after a plan swap.
+        const context=!e.planItemId&&e.previousPlanItemId?{dayType:e.previousDayType}:log;
+        const phase=e.planItemId||e.planText?planPhase(context,e.planText,e.phase):e.phase;
         for(const s of activeSets(e))out.push({id:s.id,date,entryId:e.id,exerciseKey:e.exerciseKey,name:e.displayNameSnapshot||action.displayName||e.exerciseKey,phase:phase&&phase!=='work'?phase:s.phase||'work',mode:e.mode||'reps',reps:number(s.reps),seconds:number(s.durationSeconds),load:number(s.externalLoadKg),leftReps:s.leftReps,rightReps:s.rightReps,leftSeconds:s.leftSeconds,rightSeconds:s.rightSeconds,quantitySource:s.quantitySource,source:'sets',action,sessionId:e.sessionId||e.id});
       }
       // Only user-stated aggregate values, not the prescribed dose from check marks.
