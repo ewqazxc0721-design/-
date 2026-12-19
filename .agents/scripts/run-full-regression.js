@@ -21,6 +21,7 @@ function run(label, args) {
 
 run("feature coverage manifest", [".agents/scripts/check-webapp-feature-coverage.js"]);
 run("functional copy drift check", [".agents/scripts/generate-liquid-glass-functional.js", "--check"]);
+run("MCP plan snapshot drift check", [".agents/scripts/generate-mcp-plan.js", "--check"]);
 
 const testsDir = path.join(root, ".agents", "tests");
 const testFiles = fs.readdirSync(testsDir)

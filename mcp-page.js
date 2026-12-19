@@ -58,23 +58,41 @@
       plan_template_json:getPlanTemplate(),daily_logs_json:getDailyLogs(),plan_checks_json:getPlanChecks()},actions);
     w.localDifferences=w.days.filter((d,i)=>JSON.stringify(d)!==JSON.stringify(local.days[i])).map(d=>d.date);
     w.localNewer=newer&&w.localDifferences.length>0;
+    const dirty=!!JSON.parse(localStorage.getItem('gain-cloud-marker-v2')||'{}').dirty;
+    for(const [i,d] of w.days.entries()){
+      if(!d.editable)continue;
+      const reason=local.days[i].lockReason;
+      if(reason||((newer||dirty)&&w.localDifferences.includes(d.date))){
+        d.editable=false;
+        d.lockReason=reason?'本机'+reason:'本机该日有未同步变更，请先核对同步';
+      }
+    }
     $('summary').textContent=w.start+' 至 '+w.end+'\n有实际训练记录 '+w.days.filter(d=>d.actual.length).length+' 天'+
       (w.localNewer?'\n本机训练数据有差异，请先核对同步。':w.localDifferences.length?'\n训练页和云端有差异，请检查同步。':'\n本机与云端的本周训练数据一致。');
     if(job.action==='week')return w;
     if(job.action!=='edit')fail('工具不可用');
-    const {updated,result}=change(row,w,job.args);
-    if(w.localNewer&&w.localDifferences.includes(result.date))fail('浏览器中该日的训练内容有变化，请先核对同步');
+    const {updated,result}=change(row,w,job.args,new Date(),library);
     if(result.preview)return result;
     if(!row.form_json.__updatedAt||!Number.isFinite(Date.parse(w.cloudUpdatedAt))||Date.parse(w.cloudUpdatedAt)>=Date.now())fail('无法确认云端版本，请先同步');
     let query=client.from('app_state').update(updated).eq('user_id',uid).eq('form_json->>__updatedAt',row.form_json.__updatedAt);
     if(row.updated_at)query=query.eq('updated_at',row.updated_at);
+    if(row.form_json.__syncRevision)query=query.eq('form_json->>__syncRevision',row.form_json.__syncRevision);
     if(row.id!=null)query=query.eq('id',row.id);
     const {data,error}=await query.select('user_id');
     if(error||data?.length!==1)fail('版本冲突或未确认写入，请重新读取');
     const again=await read();
     const day=w.days.find(d=>d.date===result.date);
     const actual=again.form_json.__tempDailyPlanOverrides?.[day.index];
-    if(actual?.updatedAt!==updated.form_json.__updatedAt||actual.focus!==result.after.focus||JSON.stringify(actual.items)!==JSON.stringify(result.after.items))fail('云端回读不匹配，请重新读取');
+    if(again.form_json.__syncRevision!==updated.form_json.__syncRevision||actual?.updatedAt!==updated.form_json.__updatedAt||actual.focus!==result.after.focus||JSON.stringify(actual.items)!==JSON.stringify(result.after.items))fail('云端回读不匹配，请重新读取');
+    if(result.calendarUpdated){
+      const expected=updated.form_json.__dailyLogs[result.date];
+      for(const logs of [again.form_json.__dailyLogs,...('daily_logs_json' in updated?[again.daily_logs_json]:[])]){
+        const log=logs?.[result.date];
+        if(log?.planEditedAt!==expected.planEditedAt||log.focus!==expected.focus||
+          JSON.stringify(log.allItems)!==JSON.stringify(expected.allItems)||
+          JSON.stringify(log.planProgressItems?.map(p=>p.itemId))!==JSON.stringify(expected.planProgressItems.map(p=>p.itemId)))fail('云端日历回读不匹配，请重新读取，勿重复提交');
+      }
+    }
     $('summary').textContent=result.date+' 的计划已保存到云端。返回训练页同步后查看。';
     return {...result,verified:true};
   }

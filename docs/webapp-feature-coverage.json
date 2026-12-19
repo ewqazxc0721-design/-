@@ -444,6 +444,14 @@
       "changeRisk": "顺序变更可能造成打卡错位，模板更新或云同步可能覆盖单日调整及实际训练事实。",
       "coverage": [
         {
+          "testFile": ".agents/tests/mcp-week.test.js",
+          "tests": [
+            "login shell can be replaced and edited again without changing other dates or non-training fields",
+            "embedded logs preserve their storage shape and custom exercise identity",
+            "partial, extra, pending and legacy training remain protected even without checkmarks"
+          ]
+        },
+        {
           "testFile": ".agents/tests/plan-editor.test.js",
           "tests": [
             "editing a weekly template preserves independently adjusted daily order",

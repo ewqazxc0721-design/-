@@ -1,6 +1,25 @@
 // Shared by the Pages companion and the offline tests.
 (function(root){
   const list=x=>Array.isArray(x)?x:[];
+  const logsOf=row=>row.daily_logs_json??row.form_json?.__dailyLogs??{};
+  const current=r=>r && !r.revoked && !r.deleted && !r.deletedAt;
+  function hasTraining(log){
+    // Login materializes the prescribed dose, including zero-progress rows.
+    // Do not use the presence of a calendar entry or a target amount as proof of work.
+    const fact=r=>current(r)&&!['body_metric','body_state','feedback','technical_feedback','safety_feedback','note'].includes(r.recordType||r.type);
+    return Number(log.completedCount)>0 || list(log.completedItems).length>0 ||
+      list(log.planProgressItems).some(p=>p&&(Number(p.completedAmount)>0||Number(p.setRecordBaseAmount)>0||
+        ['completed','partial','needs_confirmation'].includes(p.status))) ||
+      list(log.exerciseEntries).some(e=>current(e)&&(e.reconciliationState==='needs_confirmation'||list(e.sets).some(current))) ||
+      list(log.records).some(fact)||list(log.aiCaptureRecords).some(fact)||list(log.extraTrainingEvents).some(current);
+  }
+  function lockReason(date,today,session,log,checks,index){
+    if(date<today)return '日期已过';
+    if(isOpenTrainingSession(session))return '训练会话进行中';
+    if(Object.keys(checks).some(k=>k.startsWith('d'+index+'_i')&&checks[k]))return '已有勾选';
+    if(hasTraining(log))return '已有训练记录或待核对的进度';
+    return '';
+  }
   function calendar(now){
     const today=new Date(+now+28800000).toISOString().slice(0,10);
     const base=Date.parse(today), offset=(new Date(base).getUTCDay()+6)%7;
@@ -9,10 +28,10 @@
   }
   async function week(row,library,now=new Date()){
     const {today,start,end,dates}=calendar(now), f=row.form_json||{};
-    const logs=row.daily_logs_json??f.__dailyLogs??{},checks=row.plan_checks_json??f.__planChecks??{};
+    const logs=logsOf(row),checks=row.plan_checks_json??f.__planChecks??{};
     const template=normalizePlanTemplate(row.plan_template_json?.days||row.plan_template_json?.modules?row.plan_template_json:f.__planTemplate);
     const overrides=normalizeTempDailyPlanOverrides(f.__tempDailyPlanOverrides);
-    const bytes=new TextEncoder().encode(JSON.stringify([start,row.user_id,row.updated_at,f.__updatedAt,template.days,overrides,checks,dates.map(d=>logs[d])]));
+    const bytes=new TextEncoder().encode(JSON.stringify([start,row.user_id,row.updated_at,f.__updatedAt,f.__syncRevision,f.__trainingSession?.status,template.days,overrides,checks,dates.map(d=>logs[d])]));
     const revision=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
     if(template.days.length!==7||new Set(template.days.map(d=>d.weekday)).size!==7)throw Error('云端计划缺少日期或星期重复');
     const days=dates.map((date,i)=>{
@@ -26,19 +45,19 @@
         leftSeconds:r.leftSeconds,rightSeconds:r.rightSeconds
       }));
       const checked=day.items.filter((_,n)=>checks['d'+index+'_i'+n]);
-      const locked=date<today||!!logs[date]||Object.keys(checks).some(k=>k.startsWith('d'+index+'_i')&&checks[k])||
-        ['active','closing'].includes(f.__trainingSession?.status);
+      const reason=lockReason(date,today,f.__trainingSession,log,checks,index);
       return {date,index,focus:day.focus,items:day.items,temporary:!!active,checked,actual,
-        completedItems:list(log.completedItems).filter(s=>typeof s==='string'),editable:!locked};
+        completedItems:list(log.completedItems).filter(s=>typeof s==='string'),editable:!reason,lockReason:reason};
     });
     return {start,end,today,revision,cloudUpdatedAt:f.__updatedAt||row.updated_at,days,
       note:'actual 每行是一个有效组或一条历史汇总。空值未记录，checked 和 completedItems 不重复累加。苹果健康请由 AI 单独调用 Health 插件。'};
   }
-  function change(row,w,args,now=new Date()){
+  function change(row,w,args,now=new Date(),library=[]){
     const {date,revision,items,focus,preview}=args;
     if(w.revision!==revision||calendar(now).start!==w.start)throw Error('版本已变化，请重新读取本周');
     const target=w.days.find(d=>d.date===date);
-    if(!target||!target.editable||date<calendar(now).today)throw Error('只修改本周尚未产生记录的今天或未来日期');
+    if(!target||date<calendar(now).today)throw Error('只能修改本周今天或未来日期');
+    if(!target.editable)throw Error('该日计划暂时无法修改，'+target.lockReason);
     const ok=s=>typeof s==='string'&&s===s.trim()&&s.length>0&&s.length<=240&&!/[<>\u0000-\u001f]/.test(s);
     if(!ok(focus)||!Array.isArray(items)||items.length>24||!items.every(ok)||normalizePlanItemsList(items).length!==items.length||typeof preview!=='boolean')throw Error('请检查动作内容、重复项或长度');
     const f=row.form_json, old=f.__tempDailyPlanOverrides||{},index=target.index;
@@ -48,9 +67,23 @@
     const patch={day:base.day,weekday:base.weekday,focus,items:[...items],protein:source.protein||'',
       moduleId:source.moduleId||'',moduleName:source.moduleName||'',moduleType:source.moduleType||'',
       source:'local_mcp',message:'本机 MCP 修改',weekStart:w.start,createdAt:target.temporary&&previous.createdAt||stamp,updatedAt:stamp};
-    const updated={form_json:{...f,__updatedAt:stamp,__lastCloudSyncAt:stamp,__tempDailyPlanOverrides:{...old,[index]:patch}}};
+    const updated={form_json:{...f,__updatedAt:stamp,__syncRevision:crypto.randomUUID(),__lastCloudSyncAt:stamp,__tempDailyPlanOverrides:{...old,[index]:patch}}};
+    // The app reads dated snapshots before the weekly override. Replace the
+    // prescription and its item IDs atomically, retaining notes and history.
+    const logs=logsOf(row),prior=logs[date];
+    if(prior){
+      const snapshot=buildMcpPlanSnapshot(patch,index,library,list(f.__customExerciseLibrary));
+      const log={...prior,...snapshot,date,planDay:patch.day,focus,allItems:patch.items,baseItems:base.items,
+        completedItems:[],completedCount:0,totalItems:items.length,isTemporaryPlan:true,
+        planSource:patch.source,aiAdjustMessage:patch.message,planEditedAt:stamp,updatedAtIso:stamp,
+        updatedAt:now.toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}),snapshotVersion:(Number(prior.snapshotVersion)||1)+1,
+        planRevisions:[...list(prior.planRevisions),{at:stamp,focus:prior.focus??target.focus,
+          allItems:prior.allItems??target.items,planProgressItems:list(prior.planProgressItems)}]};
+      updated.form_json.__dailyLogs={...logs,[date]:log};
+      if('daily_logs_json' in row)updated.daily_logs_json=updated.form_json.__dailyLogs;
+    }
     if('updated_at' in row)updated.updated_at=stamp;
-    return {updated,result:{date,preview,before:{items:target.items,focus:target.focus},after:{items,focus}}};
+    return {updated,result:{date,preview,calendarUpdated:!!prior,before:{items:target.items,focus:target.focus},after:{items,focus}}};
   }
   root.TrainingWeek={calendar,week,change};
 })(globalThis);
