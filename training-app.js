@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.16-plan-card";
+    const APP_VERSION = "v2026.12.19-cloud-sync";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -178,12 +178,23 @@
       supabaseAuthStateSubscribed = true;
       sb.auth.onAuthStateChange((event,session) => {
         window.AppleHealth?.authChanged(session?.user?.id);
-        refreshCloudUi().catch(() => {});
-        if((event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "INITIAL_SESSION") && isAutoSyncEnabled()){
-          resolveAutoSyncState("auth state change").catch((err) => {
-            console.error("auth state cloud check failed", err);
-          });
-        }
+        cloudAccount = session?.user?.id || "";
+        const backup = $("cloudLegacyBackupBtn");
+        if(backup) backup.hidden = true;
+        // Avoid awaiting auth operations inside Supabase's auth lock.
+        setTimeout(()=>{
+          if(cloudAccount){
+            const uid = cloudAccount;
+            cloudJournal("legacy:"+uid).then(saved=>{
+              if(saved && cloudAccount===uid) showCloudBackup(uid);
+            }).catch(()=>{});
+          }
+          if(isAutoSyncEnabled() && cloudAccount){
+            if(!autoSyncInFlight) scheduleCloudCheck("登录后检查版本");
+          }else{
+            refreshCloudUi().catch(()=>{});
+          }
+        },0);
       });
     }
 
@@ -196,15 +207,10 @@
     }
 
     function scheduleCloudStartupCheck(){
+      cloudReady = true;
       updateAutoSyncUi();
-      if(!isAutoSyncEnabled()) return;
-      runWhenIdle(() => {
-        refreshCloudUi().catch((err) => {
-          console.error("cloud startup check failed", err);
-        });
-      }, 1500);
+      scheduleCloudCheck("打开页面",0);
     }
-
 
     const formKeys = [
       "weekLabel",
@@ -1934,6 +1940,7 @@
         delete form[legacyKey];
       });
 
+      delete form.__syncRevision;
       const next = {
         ...defaults,
         form: normalizeAppStateForm(form),
@@ -2420,28 +2427,21 @@
       return result;
     }
 
-    function mergeCloudAppStateSnapshots(localSnapshot, remoteSnapshot, updatedAt, options = {}){
+    function mergeCloudAppStateSnapshots(localSnapshot, remoteSnapshot, updatedAt){
       const [local,remote]=TrainingRecords.reconcileDeletions(
         normalizeAppStateSnapshot(localSnapshot),normalizeAppStateSnapshot(remoteSnapshot),recordWeekDates());
       const localMs = parseTimeMs(getSnapshotUpdatedAt(local));
       const remoteMs = parseTimeMs(getSnapshotUpdatedAt(remote));
-      const preferred = options.preferLocalSnapshot === true || localMs >= remoteMs ? local : remote;
+      const preferred = localMs >= remoteMs ? local : remote;
       const secondary = preferred === local ? remote : local;
-      const preferLocalPlanChecks = options.preferLocalPlanChecks === true;
-      const planCheckSource = preferLocalPlanChecks ? local : preferred;
-      const planCheckSecondary = preferLocalPlanChecks ? remote : secondary;
       const mergedSnapshot = normalizeAppStateSnapshot({
         ...secondary,
         ...preferred,
         tempDailyPlanOverrides: mergeDailyPlanOverrides(local.tempDailyPlanOverrides, remote.tempDailyPlanOverrides),
         history: mergeCloudUniqueArray(preferred.history, secondary.history),
         dailyLogs: mergeCloudDailyLogs(preferred.dailyLogs, secondary.dailyLogs),
-        planChecks: preferLocalPlanChecks
-          ? asPlainObject(planCheckSource.planChecks, {})
-          : mergeCloudTruthMap(planCheckSource.planChecks, planCheckSecondary.planChecks),
-        planCheckMeta: preferLocalPlanChecks
-          ? asPlainObject(planCheckSource.planCheckMeta, {})
-          : { ...asPlainObject(planCheckSecondary.planCheckMeta, {}), ...asPlainObject(planCheckSource.planCheckMeta, {}) },
+        planChecks: mergeCloudTruthMap(preferred.planChecks,secondary.planChecks),
+        planCheckMeta: {...secondary.planCheckMeta,...preferred.planCheckMeta},
         aiWeeklySummaries: { ...asPlainObject(secondary.aiWeeklySummaries, {}), ...asPlainObject(preferred.aiWeeklySummaries, {}) },
         aiFeedbackHistory: mergeCloudUniqueArray(preferred.aiFeedbackHistory, secondary.aiFeedbackHistory),
         characterChatHistory: mergeCloudUniqueArray(preferred.characterChatHistory, secondary.characterChatHistory).slice(-40),
@@ -2457,6 +2457,154 @@
       window.TrainingCore?.projectWeek(mergedSnapshot.dailyLogs,mergedSnapshot.planChecks,mergedSnapshot.planCheckMeta,recordWeekDates());
       return mergedSnapshot;
     }
+
+    // Compare JSON values independently of the key order returned by jsonb.
+    function sameCloudValue(a, b){
+      if(a === b) return true;
+      if(!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+      const keys = Object.keys(a);
+      return keys.length === Object.keys(b).length && keys.every(key =>
+        Object.prototype.hasOwnProperty.call(b,key) && sameCloudValue(a[key],b[key]));
+    }
+
+    function cloudConflict(field){
+      throw new Error("两台设备都修改了" + field + "，已保留本机和云端各自的记录。请先导出本机备份，再核对云端记录。");
+    }
+
+    function mergeCloudChange(base, local, remote, field, combine){
+      if(sameCloudValue(local,base) || sameCloudValue(local,remote)) return remote;
+      if(sameCloudValue(remote,base)) return local;
+      return combine ? combine(local,remote,base) : cloudConflict(field);
+    }
+
+    function mergeCloudMap(base = {}, local = {}, remote = {}, field, combine){
+      const out = {};
+      for(const key of new Set([...Object.keys(local), ...Object.keys(remote)])){
+        const value = mergeCloudChange(base[key],local[key],remote[key],field,combine);
+        if(value !== undefined) Object.defineProperty(out,key,{value,enumerable:true,writable:true,configurable:true});
+      }
+      return out;
+    }
+
+    function mergeCloudList(local,remote,base){
+      const byId = rows => Object.fromEntries(asArray(rows).map((row,i)=>[getCloudMergeIdentity(row,i),row]));
+      return Object.values(mergeCloudMap(byId(base),byId(remote),byId(local),"同一条记录"));
+    }
+
+    function mergeConcurrentLog(local,remote,base = {}){
+      if(!local || !remote) return cloudConflict("同一天的训练和删除操作");
+      const merged = mergeCloudDailyLog(remote,local);
+      for(const key of ["note","weight","sleep","bodyState","planEditedAt"]){
+        if(![base,local,remote].some(log=>log[key]!==undefined)) continue;
+        merged[key] = mergeCloudChange(base[key],local[key],remote[key],"同一天的训练信息");
+      }
+      if(merged.exerciseEntries?.some(entry => entry.sets?.some(set => set.conflictVersions?.length))){
+        return cloudConflict("同一组训练");
+      }
+      if(merged.aiDailySummary?.source==="ai_daily_summary"){
+        merged.aiDailySummary = generateAiDailySummaryForLog(merged);
+      }
+      return merged;
+    }
+
+    // Device-only fields (timers, drafts, selected day, local connection) never
+    // participate in cloud version comparisons. Only serialize the app_state fields.
+    const cloudFields = [
+      "form","history","dailyLogs","recordDeletions","planChecks","planCheckMeta",
+      "planTemplate","tempDailyPlanOverrides","pageBackground","aiWeeklySummaries","aiSettings",
+      "aiFeedbackHistory","aiLastFeedback","aiPetState","aiPetIcon","aiMilestones",
+      "characterCards","activeCharacterCardId","characterChatHistory","recordProtocols",
+      "activeRecordProtocolId","recordProtocolDebug","trainingSession","customExerciseLibrary","exerciseTemplateDrafts"
+    ];
+
+    function cloudContent(snapshot){
+      const data = Object.fromEntries(cloudFields.map(key=>[key,snapshot[key]]));
+      data.aiSettings = getAiSettingsForBackup(snapshot.aiSettings);
+      return data;
+    }
+
+    function checkpointContent(snapshot){
+      const data = cloudContent(snapshot);
+      data.aiSettings = {...data.aiSettings,apiKey:""};
+      return data;
+    }
+
+    function rebaseCloudEdits(base,local,remote){
+      // Detect deletion vs. a new edit before tombstone pruning discards either side.
+      for(const [removed,other] of [[local,remote],[remote,local]]){
+        for(const [key,generation] of Object.entries(removed.recordDeletions)){
+          if(!key.startsWith("day:") || generation<=(base.recordDeletions[key]||0) || generation<=(other.recordDeletions[key]||0)) continue;
+          const date = key.slice(4);
+          if(!sameCloudValue(other.dailyLogs[date],base.dailyLogs[date])) cloudConflict("同一天的训练和删除操作");
+        }
+      }
+      const [left,right] = TrainingRecords.reconcileDeletions(local,remote,recordWeekDates());
+      const result = {...local};
+      const maps = ["form","planChecks","planCheckMeta","tempDailyPlanOverrides","aiMilestones"];
+      const lists = ["history","aiFeedbackHistory","characterChatHistory","customExerciseLibrary","exerciseTemplateDrafts"];
+      for(const key of cloudFields){
+        if(key==="recordDeletions"){
+          result[key] = left.recordDeletions;
+        }else if(key==="dailyLogs"){
+          result[key] = mergeCloudMap(base[key],left[key],right[key],"同一天的日志",mergeConcurrentLog);
+        }else if(key==="aiWeeklySummaries"){
+          // Two quick checks also regenerate two weekly drafts. Rebuild derived
+          // counts from the merged logs and preserve an explicitly edited text.
+          result[key] = mergeCloudMap(base[key],left[key],right[key],"同一份周总结",(a,b,old)=>{
+            if(!a || !b || !a.weekStart || a.weekStart!==b.weekStart) return cloudConflict("同一份周总结");
+            const custom = item=>item?.userModified ? item.text : undefined;
+            const text = mergeCloudChange(custom(old),custom(a),custom(b),"同一份周总结");
+            const current = text===undefined ? null : {userModified:true,text};
+            return buildWeeklyDraft(getCurrentWeekRange(parseDateKey(a.weekStart)),result.dailyLogs,current);
+          });
+        }else if(maps.includes(key)){
+          result[key] = mergeCloudMap(base[key],left[key],right[key],"同一项数据");
+        }else if(key==="aiSettings"){
+          // A private key is local only and is never stored in the checkpoint.
+          const settings = mergeCloudChange(base[key],{...left[key],apiKey:""},{...right[key],apiKey:""},"AI 设置");
+          result[key] = {...settings,apiKey:left[key].syncApiKeyToCloud ? left[key].apiKey : ""};
+        }else{
+          result[key] = mergeCloudChange(base[key],left[key],right[key],"同一项数据",lists.includes(key)?mergeCloudList:undefined);
+        }
+      }
+      window.TrainingCore?.projectWeek(result.dailyLogs,result.planChecks,result.planCheckMeta,recordWeekDates());
+      return normalizeAppStateSnapshot(result);
+    }
+
+    function cloudRevision(row){
+      if(!row) return "";
+      const form = row.form_json || {};
+      return JSON.stringify([row.id ?? null,row.columnUpdatedAt || "",form.__updatedAt || row.updated_at || "",form.__syncRevision || ""]);
+    }
+
+    function chooseAutoSyncDirection({missing,dirty,sameVersion,known}){
+      if(missing) return known ? "blocked" : "upload";
+      if(!dirty) return sameVersion ? "idle" : "restore";
+      return sameVersion ? "upload" : "merge";
+    }
+
+    // IndexedDB holds the last common contents without duplicating large images
+    // in localStorage. Fail closed if a browser cannot save its checkpoint.
+    async function cloudJournal(key, value){
+      const db = await new Promise((resolve,reject)=>{
+        const request = window.indexedDB.open("gain-cloud-sync",1);
+        request.onupgradeneeded = ()=>request.result.createObjectStore("snapshots");
+        request.onsuccess = ()=>resolve(request.result);
+        request.onerror = ()=>reject(request.error);
+      });
+      try{
+        return await new Promise((resolve,reject)=>{
+          const tx = db.transaction("snapshots",value===undefined?"readonly":"readwrite");
+          const store = tx.objectStore("snapshots");
+          const request = value===undefined ? store.get(key) : store.put(value,key);
+          tx.oncomplete = ()=>resolve(request.result);
+          tx.onabort = ()=>reject(tx.error || new Error("无法保存同步版本"));
+        });
+      }finally{
+        db.close();
+      }
+    }
+
 
     function createCloudSync(options = {}){
       const appStatePort = options.appState;
@@ -2525,121 +2673,59 @@
       }
 
       async function pushSnapshot(params = {}){
-        const {
-          userId,
-          reason = "pushSnapshot",
-          skipVersionCheck = false,
-          preferLocalPlanChecks = false
-        } = params || {};
+        const {userId, reason = "同步", prepare, stillCurrent = ()=>true} = params;
         if(!userId) throw new Error("缺少云端用户，无法上传快照");
-
-        setStatus({ phase:"pushing", error:"", blocked:false });
-
         try{
-          const previous = await withCloudOperationTimeout(
-            (signal) => cloudAdapter.pullSnapshot({ userId, reason:"version-check", signal }),
-            "Cloud version check",
-            operationTimeoutMs
+          const pulled = await pullSnapshot({userId,reason});
+          if(!stillCurrent()) throw new Error("登录或同步状态已变更");
+          const previous = pulled.remote;
+          const remote = pulled.snapshot;
+          const readLocal = ()=>{
+            appStatePort.load?.();
+            return normalizeAppStateSnapshot(appStatePort.exportSnapshot());
+          };
+          const local = readLocal();
+          const decision = prepare ? prepare(local,pulled) : {
+            // Low-level callers without a checkpoint cannot bypass a newer cloud version.
+            action:remote && parseTimeMs(pulled.updatedAt)>parseTimeMs(getSnapshotUpdatedAt(local)) ? "blocked" : "upload",
+            snapshot:remote ? mergeCloudAppStateSnapshots(local,remote) : local
+          };
+          if(decision.action==="blocked"){
+            setStatus({phase:"blocked",blocked:true});
+            return {ok:false,blocked:true,remote:previous};
+          }
+          if(decision.action==="restore" || decision.action==="idle"){
+            return {...pulled,action:decision.action,local};
+          }
+          setStatus({phase:"pushing",error:"",blocked:false});
+          const stamp = new Date(Math.max(now().getTime(),parseTimeMs(pulled.updatedAt)+1)).toISOString();
+          const outgoing = normalizeAppStateSnapshot({
+            ...decision.snapshot,aiSettings:getAiSettingsForBackup(decision.snapshot.aiSettings),
+            lastCloudSyncAt:stamp,updatedAt:stamp
+          });
+          const receipt = await withCloudOperationTimeout(
+            signal => cloudAdapter.pushSnapshot({userId,snapshot:outgoing,updatedAt:stamp,previous,reason,signal}),
+            "Cloud push",operationTimeoutMs
           );
-          // Read the current key-sync preference after the asynchronous version check.
-          if(typeof appStatePort.load === "function"){
-            appStatePort.load();
-          }
-          const localSnapshot = normalizeAppStateSnapshot(appStatePort.exportSnapshot());
-          let remoteSnapshot = null;
-
-          if(previous){
-            remoteSnapshot = readCloudAdapterSnapshot(cloudAdapter, previous);
-          }
-
-          if(remoteSnapshot && !skipVersionCheck){
-            const localMs = parseTimeMs(getSnapshotUpdatedAt(localSnapshot));
-            const remoteMs = parseTimeMs(getSnapshotUpdatedAt(remoteSnapshot));
-            if(remoteMs > localMs + 1000){
-              setStatus({
-                phase:"blocked",
-                lastSyncedAt:getSnapshotUpdatedAt(remoteSnapshot),
-                error:"",
-                blocked:true
-              });
-              return {
-                ok:false,
-                blocked:true,
-                snapshot:localSnapshot,
-                remote:previous,
-                remoteSnapshot,
-                updatedAt:getSnapshotUpdatedAt(remoteSnapshot)
-              };
-            }
-          }
-
-          const uploadUpdatedAt = now().toISOString();
-          const mergedSnapshot = remoteSnapshot
-            ? mergeCloudAppStateSnapshots(localSnapshot, remoteSnapshot, uploadUpdatedAt, { preferLocalPlanChecks })
-            : localSnapshot;
-          const outgoingSnapshot = normalizeAppStateSnapshot({
-            ...mergedSnapshot,
-            aiSettings:getAiSettingsForBackup(localSnapshot.aiSettings),
-            lastCloudSyncAt: uploadUpdatedAt,
-            updatedAt: uploadUpdatedAt
-          });
-
-          await withCloudOperationTimeout(
-            (signal) => cloudAdapter.pushSnapshot({
-              userId,
-              snapshot: outgoingSnapshot,
-              updatedAt: uploadUpdatedAt,
-              previous,
-              reason,
-              signal
-            }),
-            "Cloud push",
-            operationTimeoutMs
-          );
-
-          if(typeof appStatePort.load === "function"){
-            appStatePort.load();
-          }
-          const latestLocalSnapshot = normalizeAppStateSnapshot(appStatePort.exportSnapshot());
-          const localChangedDuringPush = JSON.stringify(latestLocalSnapshot) !== JSON.stringify(localSnapshot);
-          const synchronizedSnapshot = localChangedDuringPush
-            ? normalizeAppStateSnapshot({
-                ...mergeCloudAppStateSnapshots(latestLocalSnapshot, outgoingSnapshot, "", {
-                  preferLocalPlanChecks:true,
-                  preferLocalSnapshot:true
-                }),
-                lastCloudSyncAt:uploadUpdatedAt,
-                updatedAt:getSnapshotUpdatedAt(latestLocalSnapshot) || uploadUpdatedAt
-              })
-            : outgoingSnapshot;
-          // The upload copy can be redacted. Never write it over local AI settings.
-          const syncedState = appStatePort.importSnapshot({
-            ...synchronizedSnapshot, aiSettings:latestLocalSnapshot.aiSettings
-          }, {
-            source:"cloudSync.pushSnapshot",
-            reason
-          });
-
-          setStatus({
-            phase:"pushed",
-            lastSyncedAt:uploadUpdatedAt,
-            error:"",
-            blocked:false
-          });
-
+          if(!stillCurrent()) throw new Error("登录或同步状态已变更，请重新检查云端");
+          const latest = readLocal();
+          const changed = !sameCloudValue(cloudContent(latest),cloudContent(local));
+          // Do not import a stale copy over edits made during the request.
+          // The controller rebases those edits against the acknowledged version.
+          const state = changed || prepare ? latest : appStatePort.importSnapshot({
+            ...outgoing,aiSettings:latest.aiSettings
+          },{source:"cloudSync.pushSnapshot",reason});
+          setStatus({phase:"pushed",lastSyncedAt:stamp,error:"",blocked:false});
           return {
-            ok:true,
-            blocked:false,
-            snapshot:syncedState,
-            updatedAt:uploadUpdatedAt,
-            remote:previous,
-            needsResync:localChangedDuringPush
+            ok:true,action:decision.action,snapshot:prepare?outgoing:state,local,
+            updatedAt:stamp,remote:receipt?.row || previous,needsResync:changed
           };
         }catch(err){
-          setStatus({ phase:"error", error:getCloudErrorMessage(err), blocked:false });
+          setStatus({phase:"error",error:getCloudErrorMessage(err),blocked:false});
           throw err;
         }
       }
+
 
       function restoreSnapshot(snapshot, meta = {}){
         const normalized = normalizeAppStateSnapshot(snapshot);
@@ -5567,8 +5653,7 @@
       };
     }
 
-    function collectWeeklyDailyFacts(range){
-      const logs = getDailyLogs();
+    function collectWeeklyDailyFacts(range, logs = getDailyLogs()){
       return range.dates.map((dateKey) => {
         const log = logs[dateKey];
         if(!log) return null;
@@ -5624,12 +5709,9 @@
       };
     }
 
-    function generateAiWeeklySummaryDraft(date = new Date()){
-      const range = getCurrentWeekRange(date);
-      const dailyFacts = collectWeeklyDailyFacts(range);
+    function buildWeeklyDraft(range,logs,current){
+      const dailyFacts = collectWeeklyDailyFacts(range,logs);
       const built = buildAiWeeklySummaryText(dailyFacts);
-      const summaries = getAiWeeklySummaries();
-      const current = summaries[range.start];
       const summary = {
         weekStart:range.start,
         weekEnd:range.end,
@@ -5649,6 +5731,13 @@
         summary.text = current.text || built.text;
         summary.stale = true;
       }
+      return summary;
+    }
+
+    function generateAiWeeklySummaryDraft(date = new Date()){
+      const range = getCurrentWeekRange(date);
+      const summaries = getAiWeeklySummaries();
+      const summary = buildWeeklyDraft(range,getDailyLogs(),summaries[range.start]);
       summaries[range.start] = summary;
       setAiWeeklySummaries(summaries);
       return summary;
@@ -10578,18 +10667,21 @@
       const hint = $("cloudAutoSyncHint");
       if(hint){
         hint.textContent = isAutoSyncEnabled()
-          ? "登录后自动上传本机更改。"
+          ? "登录、返回页面或恢复联网时先检查云端，有本机修改才上传。"
           : "当前仅手动同步。";
       }
     }
 
     let autoSyncTimer = null;
-    let autoSyncReason = "";
+    const CLOUD_MARKER_KEY = "gain-cloud-marker-v2";
+    let cloudReady = false;
+    let cloudAccount = "";
+    let cloudMarkerFailed = false;
+    let firstEditBase = null;
+    let initialCloudBase = null;
     let autoSyncInFlight = false;
     let autoSyncQueuedWhileInFlight = false;
     let suppressAutoSync = false;
-    let pendingLocalAutoSyncUpload = false;
-    let localAutoSyncRevision = 0;
     let volatileLocalStateMeta = {};
 
     function parseTimeMs(value){
@@ -10640,20 +10732,33 @@
       });
     }
 
-    function queueAutoSync(reason = "本机数据变化"){
-      if(trainingRecords.busy)return trainingRecords.after("sync",()=>queueAutoSync(reason));
-      autoSyncReason = reason || autoSyncReason || "本机数据变化";
-      if(suppressAutoSync) return;
-      markLocalStateChanged(autoSyncReason);
-      if(!isAutoSyncEnabled()) return;
-      localAutoSyncRevision += 1;
-      pendingLocalAutoSyncUpload = true;
+    function scheduleCloudCheck(reason, delay = 120){
+      if(!cloudReady || !isAutoSyncEnabled()) return;
       clearTimeout(autoSyncTimer);
-      autoSyncTimer = setTimeout(() => {
-        runAutoSync().catch((err) => {
-          console.error("自动同步失败", err);
-        });
-      }, 1500);
+      autoSyncTimer = setTimeout(()=>resolveAutoSyncState(reason),delay);
+    }
+
+    function readSyncMarker(){
+      return JSON.parse(localStorage.getItem(CLOUD_MARKER_KEY) || "{}");
+    }
+
+    function queueAutoSync(reason = "本机数据变化"){
+      if(trainingRecords.busy) return trainingRecords.after("sync",()=>queueAutoSync(reason));
+      if(suppressAutoSync) return;
+      markLocalStateChanged(reason);
+      const marker = readSyncMarker();
+      // The edit marker survives a refresh, even if the device is offline.
+      if(!marker.dirty && !marker.owner && initialCloudBase && window.indexedDB){
+        firstEditBase = cloudJournal("before-first-edit",initialCloudBase).catch(()=>false);
+      }
+      try{
+        localStorage.setItem(CLOUD_MARKER_KEY,JSON.stringify({...marker,dirty:crypto.randomUUID()}));
+      }catch(error){
+        cloudMarkerFailed = true;
+        setCloudHint("无法保存同步标记，已暂停上传。请导出本机备份。");
+        return;
+      }
+      scheduleCloudCheck(reason,1500);
     }
 
     function inferLocalContentUpdatedAt(){
@@ -10666,34 +10771,6 @@
       });
     }
 
-    function chooseAutoSyncDirection(input = {}){
-      const localMs = parseTimeMs(input.localUpdatedAt);
-      const cloudMs = parseTimeMs(input.cloudUpdatedAt);
-      if(input.preferUploadLocalChanges) return "upload";
-      if(!cloudMs) return "upload";
-      if(cloudMs > localMs + 1000 || !localMs) return "restore";
-      if(localMs > cloudMs + 1000) return "upload";
-      return "idle";
-    }
-
-    function hasLocalPlanCheckProgress(){
-      return Object.values(asPlainObject(getPlanChecks(), {})).some(Boolean)
-        || Object.keys(asPlainObject(getPlanCheckMeta(), {})).length > 0;
-    }
-
-    function shouldPreferLocalAutoSyncUpload(options = {}){
-      return options.preferUploadLocalChanges === true
-        || pendingLocalAutoSyncUpload
-        || hasLocalPlanCheckProgress();
-    }
-
-    function getAutoSyncDirectionForCurrentState(cloudUpdatedAt, options = {}){
-      return chooseAutoSyncDirection({
-        localUpdatedAt:getLocalUpdatedAt(),
-        cloudUpdatedAt,
-        preferUploadLocalChanges:shouldPreferLocalAutoSyncUpload(options)
-      });
-    }
 
     function getCloudErrorMessage(err){
       if(!err) return "未知错误";
@@ -10729,7 +10806,8 @@
       const embeddedCharacterChatHistory = Array.isArray(rawForm.__characterChatHistory) ? rawForm.__characterChatHistory : [];
       const embeddedTrainingSession = rawForm.__trainingSession && typeof rawForm.__trainingSession === "object" ? rawForm.__trainingSession : null;
       return {
-        id: row.id || row.uuid || row.row_id || null,
+        id: row.id ?? null,
+        columnUpdatedAt:row.updated_at || "",
         user_id: row.user_id || "",
         form_json: rawForm,
         history_json: history,
@@ -10868,278 +10946,249 @@
       ];
     }
 
+    function cloudRace(){
+      return Object.assign(new Error("云端刚有更新，需重新读取后再同步"),{code:"CLOUD_CHANGED"});
+    }
+
     function createSupabaseCloudAdapter(){
       return Object.freeze({
-        async pullSnapshot({ userId, signal } = {}){
-          return fetchCloudSnapshot(userId, signal);
+        async pullSnapshot({userId,signal}){
+          return fetchCloudSnapshot(userId,signal);
         },
-        async pushSnapshot({ userId, snapshot, updatedAt, previous, signal } = {}){
+        async pushSnapshot({userId,snapshot,updatedAt,previous,signal}){
           const client = await getSupabaseClient();
-          const rowAttempts = createSupabaseRowsFromAppStateSnapshot(userId, snapshot, updatedAt);
-          async function writeRow(row){
-            let query = null;
-            if(previous && previous.id){
-              query = client.from(SUPABASE_TABLE).update(row).eq("id", previous.id);
-            }else if(previous){
-              query = client.from(SUPABASE_TABLE).update(row).eq("user_id", userId);
+          const rows = createSupabaseRowsFromAppStateSnapshot(userId,snapshot,updatedAt);
+          const revision = crypto.randomUUID();
+          for(const row of rows){
+            row.form_json.__syncRevision = revision;
+            let query;
+            if(previous){
+              const form = previous.form_json;
+              if(!previous.columnUpdatedAt && !form.__updatedAt && !form.__syncRevision){
+                throw new Error("云端缺少可验证的版本，已暂停上传");
+              }
+              query = client.from(SUPABASE_TABLE).update(row).eq("user_id",userId);
+              if(previous.id != null) query = query.eq("id",previous.id);
+              if(previous.columnUpdatedAt) query = query.eq("updated_at",previous.columnUpdatedAt);
+              if(form.__updatedAt) query = query.eq("form_json->>__updatedAt",form.__updatedAt);
+              if(form.__syncRevision) query = query.eq("form_json->>__syncRevision",form.__syncRevision);
             }else{
               query = client.from(SUPABASE_TABLE).insert(row);
             }
-            return await applySupabaseAbortSignal(query, signal);
+            const {data,error} = await applySupabaseAbortSignal(query.select("*"),signal);
+            if(error){
+              if(error.code==="23505") throw cloudRace();
+              if(isMissingColumnError(error) && row!==rows[rows.length-1]) continue;
+              throw error;
+            }
+            if(!Array.isArray(data) || !data.length) throw cloudRace();
+            if(data.length!==1 || data[0].form_json?.__syncRevision!==revision){
+              throw new Error("云端未确认唯一写入，已暂停同步");
+            }
+            // Legacy installations may lack a unique constraint on user_id.
+            const saved = previous ? normalizeCloudSnapshot(data[0]) : await fetchCloudSnapshot(userId,signal);
+            if(saved?.form_json?.__syncRevision!==revision) throw cloudRace();
+            return {ok:true,row:saved};
           }
-
-          let writeRes = null;
-          for(const row of rowAttempts){
-            writeRes = await writeRow(row);
-            if(!writeRes.error || !isMissingColumnError(writeRes.error)) break;
-          }
-          if(writeRes.error) throw writeRes.error;
-          return { ok:true, updatedAt };
         },
-        toAppSnapshot(record){
-          return cloudRecordToAppStateSnapshot(record);
-        }
+        toAppSnapshot:cloudRecordToAppStateSnapshot
       });
     }
 
-
     function applySupabaseAbortSignal(query, signal){
-      return signal && query && typeof query.abortSignal === "function"
-        ? query.abortSignal(signal)
-        : query;
-    }
-
-    async function fetchCloudRows(userId, signal){
-      const client = await getSupabaseClient();
-      let res = await applySupabaseAbortSignal(client
-        .from(SUPABASE_TABLE)
-        .select("id,user_id,form_json,history_json,daily_logs_json,plan_checks_json,plan_template_json,updated_at")
-        .eq("user_id", userId)
-        .limit(20), signal);
-
-      if(res.error && isMissingColumnError(res.error)){
-        res = await applySupabaseAbortSignal(client
-          .from(SUPABASE_TABLE)
-          .select("id,user_id,form_json,history_json,daily_logs_json,updated_at")
-          .eq("user_id", userId)
-          .limit(20), signal);
-      }
-
-      if(res.error && isMissingColumnError(res.error)){
-        res = await applySupabaseAbortSignal(client
-          .from(SUPABASE_TABLE)
-          .select("id,user_id,form_json,history_json,daily_logs_json")
-          .eq("user_id", userId)
-          .limit(20), signal);
-      }
-
-      if(res.error && isMissingColumnError(res.error)){
-        res = await applySupabaseAbortSignal(client
-          .from(SUPABASE_TABLE)
-          .select("user_id,form_json,history_json,daily_logs_json,updated_at")
-          .eq("user_id", userId)
-          .limit(20), signal);
-      }
-
-      if(res.error && isMissingColumnError(res.error)){
-        res = await applySupabaseAbortSignal(client
-          .from(SUPABASE_TABLE)
-          .select("user_id,form_json,history_json,daily_logs_json")
-          .eq("user_id", userId)
-          .limit(20), signal);
-      }
-
-      // 旧 Supabase 表可能没有 daily_logs_json 等列，继续回退到 form_json 内嵌数据。
-      if(res.error && isMissingColumnError(res.error)){
-        res = await applySupabaseAbortSignal(client
-          .from(SUPABASE_TABLE)
-          .select("user_id,form_json,history_json")
-          .eq("user_id", userId)
-          .limit(20), signal);
-      }
-
-      if(res.error && isMissingColumnError(res.error)){
-        res = await applySupabaseAbortSignal(client
-          .from(SUPABASE_TABLE)
-          .select("user_id,form_json")
-          .eq("user_id", userId)
-          .limit(20), signal);
-      }
-
-      if(res.error) throw res.error;
-      return Array.isArray(res.data) ? res.data : [];
+      return signal && query && typeof query.abortSignal === "function" ? query.abortSignal(signal) : query;
     }
 
     async function fetchCloudSnapshot(userId, signal){
-      const rows = await fetchCloudRows(userId, signal);
-      const normalized = rows.map(normalizeCloudSnapshot).filter(Boolean);
-      normalized.sort((a, b) => {
-        const diff = parseTimeMs(b.updated_at) - parseTimeMs(a.updated_at);
-        if(diff) return diff;
-        const aLast = Array.isArray(a.history_json) ? Math.max(0, ...a.history_json.map((x) => Number(x && x.id) || 0)) : 0;
-        const bLast = Array.isArray(b.history_json) ? Math.max(0, ...b.history_json.map((x) => Number(x && x.id) || 0)) : 0;
-        return bLast - aLast;
+      const client = await getSupabaseClient();
+      // Read optional legacy columns together. Never treat a malformed response as an empty account.
+      const {data,error} = await applySupabaseAbortSignal(
+        client.from(SUPABASE_TABLE).select("*").eq("user_id",userId).limit(2),signal);
+      if(error) throw error;
+      if(!Array.isArray(data) || data.length>1) throw new Error("无法确定唯一的云端存档，已暂停同步");
+      if(!data.length) return null;
+      const row = data[0];
+      if(row?.user_id!==userId || !row.form_json || typeof row.form_json!=="object" || Array.isArray(row.form_json)){
+        throw new Error("云端存档格式异常，已暂停同步");
+      }
+      if(!parseTimeMs(row.form_json.__updatedAt) && !parseTimeMs(row.updated_at) && !row.form_json.__syncRevision){
+        throw new Error("云端没有有效版本，已暂停同步");
+      }
+      return normalizeCloudSnapshot(row);
+    }
+
+
+    function prepareCloudExchange(local,pulled,context){
+      const {marker,checkpoint,firstBase,forceRestore} = context;
+      const sameVersion = !!checkpoint && checkpoint.version===cloudRevision(pulled.remote);
+      const action = chooseAutoSyncDirection({
+        missing:pulled.missing,known:!!checkpoint || !!local.lastCloudSyncAt,
+        dirty:!!marker.dirty,sameVersion
       });
-      return normalized[0] || null;
+      if(forceRestore){
+        if(pulled.missing) throw new Error("云端还没有记录");
+        return {action:"restore"};
+      }
+      if(action==="blocked") throw new Error("之前的云端存档无法读取，已暂停上传");
+      if(action==="idle" || action==="restore") return {action};
+      if(pulled.missing) return {action,snapshot:local};
+      const base = checkpoint?.base || firstBase;
+      if(!base) throw new Error("无法核对本机未同步的修改，已暂停同步。请先导出本机备份。");
+      const candidate = rebaseCloudEdits(base,local,pulled.snapshot);
+      if(sameCloudValue(cloudContent(candidate),cloudContent(pulled.snapshot))){
+        return {action:sameVersion && sameCloudValue(cloudContent(local),cloudContent(candidate))?"idle":"restore"};
+      }
+      return {action,snapshot:candidate};
     }
 
-    async function syncToCloud(showAlert = true, options = {}){
-      const { skipVersionCheck = false } = options || {};
-      if(!showAlert && !isAutoSyncEnabled() && !options.force){
-        return false;
+    async function syncCloudAccount(user,reason,manual,forceRestore){
+      const uid = user.id;
+      const marker = readSyncMarker();
+      if(cloudMarkerFailed) throw new Error("同步标记保存失败，请先导出本机备份");
+      if(marker.owner && marker.owner!==uid && !forceRestore){
+        throw new Error("本机记录属于其他账号。请切回原账号，或备份后从当前账号恢复。");
       }
-      const user = await getCurrentUser();
-      if(!user){
-        if(showAlert) alert("请先登录云端，再同步");
-        return false;
+      const stored = await cloudJournal("base:"+uid+":"+(marker.slot || 0));
+      const checkpoint = marker.owner===uid && stored?.version===marker.version ? stored : null;
+      if(marker.version && !checkpoint && !forceRestore){
+        throw new Error("上次同步版本无法核对，请先备份再恢复");
       }
-
-      setCloudBusy(true);
-      setCloudStatus("云端状态：正在上传本机记录...");
-      const syncStartRevision = localAutoSyncRevision;
-      try{
-        const preferLocalPlanChecks = options.preferLocalPlanChecks === true;
-        const result = await cloudSync.pushSnapshot({
-          userId: user.id,
-          reason: options.reason || "手动同步到云端",
-          skipVersionCheck,
-          preferLocalPlanChecks
-        });
-
-        if(result.blocked){
-          setCloudStatus("云端状态：检测到云端版本更新");
-          setCloudHint("已阻止旧设备把云端较新的进度覆盖掉。请先点“从云端恢复到本机”，再继续编辑。");
-          if(showAlert){
-            alert("检测到云端版本比当前设备更新。为了避免旧版本覆盖新进度，这次没有上传。请先点“从云端恢复到本机”。");
-          }
-          return false;
+      if(!forceRestore && firstEditBase && (await firstEditBase)===false) throw new Error("无法保存本机初始版本，已暂停同步");
+      const firstBase = !checkpoint && (marker.dirty ? await cloudJournal("before-first-edit") : initialCloudBase);
+      const stillCurrent = ()=> (manual || isAutoSyncEnabled()) && cloudAccount===uid;
+      let result, usedMarker;
+      for(let attempt=0;attempt<3;attempt++){
+        try{
+          result = await cloudSync.pushSnapshot({
+            userId:uid,reason,stillCurrent,
+            prepare(local,pulled){
+              usedMarker = readSyncMarker();
+              if(usedMarker.owner!==marker.owner || usedMarker.version!==marker.version) throw cloudRace();
+              if(forceRestore && marker.dirty!==usedMarker.dirty) throw new Error("读取期间有新修改，已停止恢复");
+              return prepareCloudExchange(local,pulled,{marker:usedMarker,checkpoint,firstBase,forceRestore});
+            }
+          });
+          break;
+        }catch(error){
+          if(error.code!=="CLOUD_CHANGED" || attempt===2) throw error;
         }
-
-        markLocalStateChanged("已同步到云端", result.updatedAt);
-        pendingLocalAutoSyncUpload = result.needsResync === true || syncStartRevision !== localAutoSyncRevision;
-        setLastCloudSyncAt(result.updatedAt);
-        setCloudStatus(`云端状态：已同步到云端（${getCloudUserLabel(user)}）`);
-        setCloudHint(isAutoSyncEnabled() ? "自动同步已开启：训练日历、打卡、模板和历史记录已同步。" : "以后换设备登录同一个 GitHub 账号后，可以点“从云端恢复到本机”。");
-        if(showAlert) alert("已同步到 Supabase 云端");
-        return true;
-      }catch(err){
-        console.error(err);
-        const msg = getCloudErrorMessage(err);
-        setCloudStatus("云端状态：同步失败");
-        setCloudHint("同步失败：" + msg);
-        if(showAlert) alert("同步失败：" + msg);
-        return false;
-      }finally{
-        setCloudBusy(false);
       }
+      if(result.action==="idle"){
+        if(usedMarker.dirty && readSyncMarker().dirty===usedMarker.dirty){
+          localStorage.setItem(CLOUD_MARKER_KEY,JSON.stringify({...usedMarker,dirty:""}));
+        }
+        return "本机与云端版本一致";
+      }
+      const {snapshot,local,updatedAt,action} = result;
+      if(!checkpoint && !forceRestore && action!=="upload" && !stored){
+        // Legacy clients had no durable edit marker. Keep an exportable recovery
+        // copy before the first download instead of publishing guessed changes.
+        await cloudJournal("legacy:"+uid,{...local,aiSettings:{...local.aiSettings,apiKey:""}});
+        showCloudBackup(uid);
+      }
+      const version = cloudRevision(result.remote);
+      const next = {version,base:checkpointContent(snapshot)};
+      // A pending checkpoint cannot replace the previous common ancestor if
+      // rendering or browser storage fails midway.
+      const slot = marker.slot ? 0 : 1;
+      await cloudJournal("base:"+uid+":"+slot,next);
+      if(!stillCurrent()) throw new Error("账号或同步状态已变更，已停止恢复");
+      const currentMarker = readSyncMarker();
+      if(currentMarker.version!==marker.version || currentMarker.owner!==marker.owner) throw new Error("其他标签页已完成同步，请重新检查");
+      const current = appState.load();
+      const changed = currentMarker.dirty!==usedMarker.dirty || !sameCloudValue(cloudContent(current),cloudContent(local));
+      if(changed && forceRestore) throw new Error("读取期间有新修改，已停止恢复");
+      const applied = changed ? rebaseCloudEdits(checkpointContent(local),current,snapshot) : snapshot;
+      const incoming = {...current,...cloudContent(applied),updatedAt,lastCloudSyncAt:updatedAt};
+      if(changed || action==="upload") incoming.aiSettings = current.aiSettings;
+      suppressAutoSync = true;
+      try{
+        const state = cloudSync.restoreSnapshot(incoming,{source:"云端同步",reason});
+        if(action!=="upload" || !sameCloudValue(checkpointContent(state),checkpointContent(current))){
+          applyAppStateToUi(state,{reason:"云端同步",stopTimers:false});
+          window.TrainingEnhancements?.refreshSession();
+        }
+        localStorage.setItem(CLOUD_MARKER_KEY,JSON.stringify({
+          owner:uid,version,slot,dirty:changed ? currentMarker.dirty || crypto.randomUUID() : ""
+        }));
+        initialCloudBase = null;
+        firstEditBase = null;
+      }finally{
+        suppressAutoSync = false;
+      }
+      if(changed) scheduleCloudCheck("同步过程中有新修改",0);
+      return action==="restore" ? "已下载云端最新记录" : action==="merge" ? "已合并并同步两台设备的修改" : "已同步到云端";
     }
 
-    async function resolveAutoSyncState(reason = "自动同步检查", options = {}){
+    function showCloudBackup(uid){
+      const button = $("cloudLegacyBackupBtn");
+      if(!button) return;
+      button.hidden = false;
+      button.onclick = async ()=>{
+        if((await getCurrentUser())?.id!==uid) return;
+        const saved = await cloudJournal("legacy:"+uid);
+        if(saved) downloadJson("首次同步前的本机备份.json",saved);
+      };
+    }
+
+    async function resolveAutoSyncState(reason = "自动同步检查",options = {}){
+      const {manual=false,forceRestore=false} = options;
+      if(!manual && !isAutoSyncEnabled()) return false;
       if(autoSyncInFlight){
         autoSyncQueuedWhileInFlight = true;
         return false;
       }
-      const user = await getCurrentUser();
-      if(!user){
-        setCloudHint("自动同步待命中：登录 GitHub 后，会先检查云端版本，再决定上传还是恢复。");
-        return false;
-      }
-
       autoSyncInFlight = true;
-      setCloudStatus(`云端状态：正在检查版本（${reason}）...`);
+      clearTimeout(autoSyncTimer);
+      setCloudBusy(true);
+      setCloudStatus("云端状态：正在检查版本…");
       try{
-        const cloudResult = await cloudSync.pullSnapshot({
-          userId: user.id,
-          reason
-        });
-        const localUpdatedAt = getLocalUpdatedAt();
-        const direction = getAutoSyncDirectionForCurrentState(cloudResult.updatedAt, options);
-
-        if(!cloudResult.ok || cloudResult.missing){
-          setCloudHint("云端还没有记录，已准备上传当前设备内容。");
-          return await syncToCloud(false, {
-            skipVersionCheck: true,
-            reason,
-            preferLocalPlanChecks: shouldPreferLocalAutoSyncUpload(options)
-          });
-        }
-
-        if(direction === "restore"){
-          suppressAutoSync = true;
-          try{
-            const state = cloudSync.restoreSnapshot(cloudResult.snapshot, {
-              source:"自动云端恢复",
-              reason
-            });
-            applyAppStateToUi(state, { reason:"自动云端恢复" });
-            markLocalStateChanged("自动恢复较新的云端版本", state.updatedAt || cloudResult.updatedAt || new Date().toISOString());
-          }finally{
-            suppressAutoSync = false;
-          }
-          setCloudStatus(`云端状态：已自动恢复较新的云端版本（${getCloudUserLabel(user)}）`);
-          setCloudHint("已优先保留云端新版本，避免旧设备登录后把进度回滚。");
+        const run = async ()=>{
+          const user = await getCurrentUser();
+          if(!user) throw new Error("未能确认登录状态，请检查网络或登录 GitHub");
+          cloudAccount = user.id;
+          const message = await syncCloudAccount(user,reason,manual,forceRestore);
+          setCloudStatus("云端状态：" + message + "（" + getCloudUserLabel(user) + "）");
+          setCloudHint("下次同步会先检查云端版本。");
+          if(manual) alert(message);
           return true;
-        }
-
-        if(direction === "upload"){
-          const uploaded = await syncToCloud(false, {
-            skipVersionCheck: true,
-            reason,
-            preferLocalPlanChecks: shouldPreferLocalAutoSyncUpload(options)
-          });
-          if(uploaded){
-            setCloudHint(options.preferUploadLocalChanges
-              ? "本机刚有修改，已与云端合并并上传。"
-              : "当前设备版本更新，已自动上传到云端。");
-          }
-          return uploaded;
-        }
-
-        setCloudStatus(`云端状态：已登录 ${getCloudUserLabel(user)}`.trim());
-        setCloudHint("本机与云端版本一致，无需自动同步。");
-        return true;
-      }catch(err){
-        console.error(err);
-        setCloudStatus("云端状态：版本检查失败");
-        setCloudHint("自动同步已暂停：" + getCloudErrorMessage(err) + "。你仍然可以手动同步或从云端恢复。");
+        };
+        return navigator.locks?.request ? await navigator.locks.request("gain-cloud-sync",run) : await run();
+      }catch(error){
+        const message = getCloudErrorMessage(error);
+        setCloudStatus("云端状态：同步已暂停");
+        setCloudHint(message + "。本机记录已保留。");
+        if(manual) alert(message);
         return false;
       }finally{
+        setCloudBusy(false);
         autoSyncInFlight = false;
         if(autoSyncQueuedWhileInFlight){
           autoSyncQueuedWhileInFlight = false;
-          clearTimeout(autoSyncTimer);
-          autoSyncTimer = setTimeout(() => {
-            runAutoSync().catch((err) => {
-              console.error("自动补同步失败", err);
-            });
-          }, 0);
+          scheduleCloudCheck("重新检查版本",150);
         }
       }
     }
 
-    async function runAutoSync(){
-      if(!isAutoSyncEnabled()) return false;
-      const preferUploadLocalChanges = pendingLocalAutoSyncUpload;
-      const ok = await resolveAutoSyncState(autoSyncReason || "本机数据变化", {
-        preferUploadLocalChanges
-      });
-      return ok;
+    function syncToCloud(showAlert = true){
+      return resolveAutoSyncState(showAlert?"手动同步":"本机数据变化",{manual:showAlert});
     }
+
+    function restoreFromCloud(){
+      if(!confirm("确定用云端记录覆盖当前本机记录吗？建议先导出 JSON 备份。")) return;
+      return resolveAutoSyncState("从云端恢复到本机",{manual:true,forceRestore:true});
+    }
+
 
     async function toggleAutoSync(){
       const next = !isAutoSyncEnabled();
       setAutoSyncEnabled(next);
       if(next){
         setCloudHint("自动同步已开启：以后会先比较本机和云端版本，再决定上传还是恢复。")
-        const user = await getCurrentUser();
-        if(user){
-          resolveAutoSyncState("开启自动同步后检查版本").catch((err) => {
-            console.error("开启自动同步后检查失败", err);
-          });
-        }
+        await resolveAutoSyncState("开启自动同步后检查版本");
       }else{
         clearTimeout(autoSyncTimer);
-        setCloudHint("自动同步已关闭：后续请手动点“立即同步到云端”。")
+        setCloudHint("自动同步已关闭，后续请手动点“立即同步”。")
       }
     }
 
@@ -11227,7 +11276,7 @@
       if(user){
         setCloudStatus(`云端状态：已登录 ${getCloudUserLabel(user)}`.trim());
         setCloudHint(isAutoSyncEnabled()
-          ? "自动同步已开启：本机变化会自动上传；你也可以手动同步或从云端恢复。"
+          ? "自动同步已开启，每次写入前会先核对云端版本。"
           : "现在可以手动同步到云端，或从云端恢复到本机。");
       }else{
         setCloudStatus("云端状态：未登录");
@@ -11271,52 +11320,6 @@
       }catch(err){
         console.error(err);
         alert("退出登录失败：" + (err.message || "未知错误"));
-      }finally{
-        setCloudBusy(false);
-      }
-    }
-
-    async function restoreFromCloud(){
-      const user = await getCurrentUser();
-      if(!user){
-        alert("请先登录云端，再恢复");
-        return;
-      }
-      const ok = confirm("确定用云端记录覆盖当前本机记录吗？建议先导出 JSON 备份。");
-      if(!ok) return;
-
-      setCloudBusy(true);
-      setCloudStatus("云端状态：正在读取云端记录...");
-      try{
-        const result = await cloudSync.pullSnapshot({
-          userId: user.id,
-          reason: "从云端恢复到本机"
-        });
-        if(!result.ok || result.missing){
-          alert("云端还没有记录，请先在当前设备点一次“立即同步到云端”。");
-          setCloudStatus("云端状态：当前账号还没有云端记录");
-          return;
-        }
-        suppressAutoSync = true;
-        try{
-          const state = cloudSync.restoreSnapshot(result.snapshot, {
-            source:"云端恢复",
-            reason:"从云端恢复到本机"
-          });
-          applyAppStateToUi(state, { reason:"从云端恢复到本机" });
-          markLocalStateChanged("从云端恢复到本机", state.updatedAt || result.updatedAt || new Date().toISOString());
-        }finally{
-          suppressAutoSync = false;
-        }
-        setCloudStatus(`云端状态：已从云端恢复（${getCloudUserLabel(user)}）`);
-        setCloudHint("本机记录已被云端版本覆盖。")
-        alert("已从 Supabase 云端恢复到本机");
-      }catch(err){
-        console.error(err);
-        const msg = getCloudErrorMessage(err);
-        setCloudStatus("云端状态：恢复失败");
-        setCloudHint("恢复失败：" + msg);
-        alert("恢复失败：" + msg);
       }finally{
         setCloudBusy(false);
       }
@@ -14580,6 +14583,7 @@
           }finally{
             suppressAutoSync = false;
           }
+          queueAutoSync("导入本地备份");
           alert(payload.aiSettings ? "导入成功。AI 设置已导入，如包含 API Key，请确认这是你自己的备份文件。" : "导入成功");
           syncToCloud(false).catch(() => {});
         }catch(err){
@@ -14591,7 +14595,7 @@
     }
 
     function resetAll(){
-      const ok = confirm("确定清空全部本地记录吗？这个操作不可恢复。");
+      const ok = confirm("确定清空全部本地记录并关闭自动同步吗？云端存档会保留。");
       if(!ok) return;
 
       suppressAutoSync = true;
@@ -14602,7 +14606,9 @@
         suppressAutoSync = false;
       }
 
-      queueAutoSync("清空本地记录");
+      localStorage.removeItem(CLOUD_MARKER_KEY);
+      setAutoSyncEnabled(false);
+      initialCloudBase = checkpointContent(appState.load());
       alert("已清空全部本地记录");
     }
 
@@ -15544,6 +15550,7 @@
       const preview = window.TrainingPlanPreview;
       if(preview) activePlanDay = preview.getActiveDay();
       else if(isIosDayDockMode()) activePlanDay = getTodayPlanDayIndex();
+      initialCloudBase = checkpointContent(appState.load());
       const libraryReady = loadExerciseLibraryFromFiles(libraryRequest);
 
       bindAiSettingsControls();
@@ -15568,8 +15575,16 @@
 
       // Day snapshots and queued record actions use the same catalogue as later actions.
       await libraryReady;
-      repairFalseGuideAliasTrainingRecords();
-      ensureTodayDailyLogSnapshot(new Date());
+      // Building today's empty shell and repairing historical display aliases
+      // are hydration, not a user edit. Never mark a cold start as dirty.
+      suppressAutoSync = true;
+      try{
+        repairFalseGuideAliasTrainingRecords();
+        ensureTodayDailyLogSnapshot(new Date());
+      }finally{
+        suppressAutoSync = false;
+      }
+      if(!firstEditBase) initialCloudBase = checkpointContent(appState.load());
       if(preview){
         activePlanDay = preview.getActiveDay();
         if(isIosDayDockMode()) localStorage.setItem(ACTIVE_PLAN_DAY_KEY, String(activePlanDay));
@@ -15592,10 +15607,12 @@
       updateSummary();
     });
 
+    window.addEventListener("online",()=>scheduleCloudCheck("网络已恢复"));
     document.addEventListener("visibilitychange", () => {
       if(document.visibilityState === "hidden"){
         updateSummary();
       }else{
+        scheduleCloudCheck("返回前台");
         handleTimerWakeCheck();
         maybeTriggerLateNightSleepReminder().catch((err) => console.error("深夜睡觉提醒检查失败", err));
         layoutNavigation();
@@ -15603,11 +15620,13 @@
     });
 
     window.addEventListener("pageshow", () => {
+      scheduleCloudCheck("返回页面");
       handleTimerWakeCheck();
       maybeTriggerLateNightSleepReminder().catch((err) => console.error("深夜睡觉提醒检查失败", err));
       layoutNavigation();
     });
     window.addEventListener("focus", () => {
+      scheduleCloudCheck("返回页面");
       handleTimerWakeCheck();
       maybeTriggerLateNightSleepReminder().catch((err) => console.error("深夜睡觉提醒检查失败", err));
       layoutNavigation();

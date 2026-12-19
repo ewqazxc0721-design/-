@@ -238,6 +238,10 @@ Primary tests:
 
 ### local-persistence-and-cloud-sync
 
+When auto sync is on, launch, session sign-in, foreground return and reconnection all request a cloud read. Creating today's calendar shell does not enqueue an edit. Manual sync follows the same checks. A user-confirmed cloud restore explicitly discards local edits.
+
+Local storage keeps the account, last acknowledged revision and pending edit ID in `gain-cloud-marker-v2`. IndexedDB `gain-cloud-sync` holds alternating checkpoints for three-way merges and an exportable copy of the local data before migration. These copies omit the AI API key. The cloud revision combines the existing timestamps and `form_json.__syncRevision`. Conditional updates must return the new revision for exactly one row. On a race, the app reads again for up to three attempts. Ambiguous rows and conflicting edits pause synchronization.
+
 Most state is stored in localStorage and may be synced through the cloud sync path. Domain-specific setters should own one storage write and one sync decision.
 
 Automated coverage now includes high-risk domain setter write-once checks and reload hydration for daily logs, plan checks, character chat, and active training sessions. Treat deeper cloud sync changes as high risk and add focused tests when touching them.

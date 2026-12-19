@@ -219,9 +219,22 @@ function loadApp({ formValues = {}, localStorageValues = {}, localStorageOptions
       },
       getLocalUpdatedAt,
       chooseAutoSyncDirection,
-      hasLocalPlanCheckProgress,
-      shouldPreferLocalAutoSyncUpload,
-      getAutoSyncDirectionForCurrentState,
+      setupCloud(client,journal){
+        sb=client;
+        cloudJournal=journal;
+        window.indexedDB={};
+        applyAppStateToUi=()=>{};
+        initialCloudBase=checkpointContent(appState.load());
+      },
+      readLocal:()=>appState.load(),
+      changeLocal(patch){
+        appState.importSnapshot({...appState.load(),...patch});
+        queueAutoSync("test edit");
+      },
+      runCloud:()=>resolveAutoSyncState("test"),
+      hint:()=>$("cloudSyncHint").textContent,
+      prepareCloudExchange,
+      checkpointContent,
       inferSnapshotContentUpdatedAt,
       togglePlanCheckForTest: (key) => {
         togglePlanCheck(key);
@@ -715,31 +728,189 @@ test("local version falls back to persisted plan check metadata", () => {
   });
 
   assert.equal(api.getLocalUpdatedAt(), "2026-05-20T10:00:00.000Z");
-  assert.equal(api.chooseAutoSyncDirection({
-    localUpdatedAt:"",
-    cloudUpdatedAt:"2026-05-20T09:00:00.000Z",
-    preferUploadLocalChanges:true
-  }), "upload");
-  assert.equal(api.chooseAutoSyncDirection({
-    localUpdatedAt:"",
-    cloudUpdatedAt:"2026-05-20T09:00:00.000Z",
-    preferUploadLocalChanges:false
-  }), "restore");
+  assert.equal(api.chooseAutoSyncDirection({dirty:true,sameVersion:false}), "merge");
+  assert.equal(api.chooseAutoSyncDirection({dirty:false,sameVersion:false}), "restore");
+  assert.equal(api.chooseAutoSyncDirection({dirty:true,sameVersion:true}), "upload");
+  assert.equal(api.chooseAutoSyncDirection({dirty:false,sameVersion:true}), "idle");
+  assert.equal(api.chooseAutoSyncDirection({missing:true,known:true}), "blocked");
 });
 
-test("auto sync treats existing local plan checks as upload-before-restore progress", () => {
-  const { api } = loadApp({
-    localStorageValues: {
-      "gain-plan-checks": JSON.stringify({ d2_i1:true })
+function cloudTable(){
+  const db={row:null,reads:0,attempts:0,writes:0};
+  db.client={
+    auth:{getUser:async()=>({data:{user:{id:"tester"}}})},
+    from(name){
+      assert.equal(name,"app_state");
+      const filters={};
+      let update,insert;
+      return {
+        select(){return this;},limit(){return this;},abortSignal(){return this;},
+        eq(key,value){filters[key]=value;return this;},
+        insert(data){insert=data;return this;},update(data){update=data;return this;},
+        async then(resolve,reject){
+          try{
+            if(!update&&!insert){
+              db.reads++;
+              if(db.offline) throw Error("offline");
+              await db.onRead?.();
+              return resolve({data:db.invalid?null:db.row?[structuredClone(db.row)]:[]});
+            }
+            db.attempts++;
+            await db.beforeWrite?.();
+            if(update){
+              assert.equal(filters.user_id,"tester");
+              for(const [key,value] of Object.entries(filters)){
+                const actual=key.startsWith("form_json->>")?db.row.form_json[key.slice(12)]:db.row[key];
+                if(value!==actual) return resolve({data:[]});
+              }
+            }
+            if(insert && db.row) return resolve({error:{code:"23505"}});
+            db.writes++;
+            db.row=structuredClone({...db.row,...(insert||update)});
+            await db.afterWrite?.();
+            resolve({data:[structuredClone(db.row)]});
+          }catch(error){reject(error);}
+        }
+      };
     }
-  });
-  const empty = loadApp().api;
+  };
+  return db;
+}
 
-  assert.equal(api.hasLocalPlanCheckProgress(), true);
-  assert.equal(api.shouldPreferLocalAutoSyncUpload(), true);
-  assert.equal(api.getAutoSyncDirectionForCurrentState("2026-05-21T10:00:00.000Z"), "upload");
-  assert.equal(empty.getAutoSyncDirectionForCurrentState("2026-05-21T10:00:00.000Z"), "restore");
+function device(db,values={},journal=new Map()){
+  const {api,localStorage}=loadApp({localStorageValues:{"supabase-auto-sync-enabled":"1",...values}});
+  api.setupCloud(db.client,async(key,value)=>{
+    if(value!==undefined)journal.set(key,structuredClone(value));
+    return journal.get(key);
+  });
+  return {api,localStorage,journal,run:api.runCloud,
+    reload:()=>device(db,localStorage._store,journal),state:()=>api.readLocal(),
+    edit:patch=>api.changeLocal(patch)};
+}
+
+test("old device opening with existing checks downloads the newer cloud, with zero writes even if its clock is ahead",async()=>{
+  const db=cloudTable(), a=device(db);
+  a.edit({form:{notes:"new"},planChecks:{d3_i2:true}});
+  assert.equal(await a.run(),true);
+  const b=device(db,{"gain-plan-checks":JSON.stringify({d2_i1:true}),
+    "gain-local-state-meta":JSON.stringify({updated_at:"2099-10-10T00:00:00Z"}),
+    "gain-ai-settings":JSON.stringify({apiKey:"private",syncApiKeyToCloud:false})});
+  assert.equal(await b.run(),true);
+  assert.equal(b.state().form.notes,"new");
+  assert.deepEqual(Object.keys(b.state().planChecks),["d3_i2"]);
+  assert.equal(b.journal.get("legacy:tester").planChecks.d2_i1,true);
+  assert.ok(!JSON.stringify([...b.journal]).includes("private"));
+  assert.equal(b.api.getAiSettings().apiKey,"private");
+  assert.equal(await b.reload().run(),true);
+  assert.equal(db.attempts,1);
 });
+
+test("offline edits survive restart, a remote uncheck and history deletion do not resurrect",async()=>{
+  const db=cloudTable(), a=device(db), b=device(db);
+  a.edit({history:[{id:"old"}],planChecks:{d0_i0:true,d0_i1:true}});
+  assert.ok(await a.run()); assert.ok(await b.run());
+  db.offline=true;
+  b.edit({planChecks:{d0_i0:true,d0_i1:true,d1_i0:true},dailyLogs:{"2026-05-12":{note:"offline"}}});
+  assert.equal(await b.run(),false);
+  assert.equal(db.attempts,1);
+  db.offline=false;
+  a.edit({planChecks:{d0_i1:true},history:[],recordDeletions:{"week:old":1},dailyLogs:{"2026-05-10":{note:"remote"}}});
+  assert.ok(await a.run());
+  const fresh=b.reload();
+  assert.ok(await fresh.run());
+  assert.deepEqual(db.row.plan_checks_json,{d0_i1:true,d1_i0:true});
+  assert.deepEqual(db.row.history_json,[]);
+  assert.equal(db.row.daily_logs_json["2026-05-12"].note,"offline");
+  assert.equal(db.row.daily_logs_json["2026-05-10"].note,"remote");
+  assert.equal(fresh.state().planChecks.d0_i0,undefined);
+  assert.equal(db.writes,3);
+});
+
+test("compare-and-swap fails when a second device commits between read and write, then the first rereads and merges",async()=>{
+  const db=cloudTable(), a=device(db), b=device(db);
+  assert.ok(await a.run());assert.ok(await b.run());
+  a.edit({form:{notes:"A"}});b.edit({form:{weight1:"65"}});
+  db.beforeWrite=async()=>{db.beforeWrite=null;assert.ok(await b.run());};
+  assert.ok(await a.run());
+  assert.equal(db.row.form_json.notes,"A");assert.equal(db.row.form_json.weight1,"65");
+  assert.equal(db.writes,3);assert.equal(db.attempts,4);
+  assert.equal(a.state().form.weight1,"65");
+});
+
+test("conflicting edits stay separate, invalid replies and missing known rows never authorize a write",async()=>{
+  const db=cloudTable(),a=device(db),b=device(db);
+  assert.ok(await a.run()); assert.ok(await b.run());
+  a.edit({form:{notes:"A"}});b.edit({form:{notes:"B"}});
+  assert.ok(await a.run());assert.equal(await b.run(),false);
+  assert.equal(db.row.form_json.notes,"A");assert.equal(b.state().form.notes,"B");
+  db.invalid=true;assert.equal(await b.run(),false);db.invalid=false;
+  db.row=null;assert.equal(await b.run(),false);
+  assert.equal(db.attempts,2);assert.equal(b.state().form.notes,"B");
+});
+
+test("an edit made during cloud download or upload is kept for synchronization",async()=>{
+  const db=cloudTable(),a=device(db),b=device(db);
+  assert.ok(await a.run());assert.ok(await b.run());
+  a.edit({form:{notes:"A"}});assert.ok(await a.run());
+  db.onRead=()=>{db.onRead=null;b.edit({form:{weight1:"71"}});};
+  db.afterWrite=()=>{db.afterWrite=null;b.edit({form:{weight1:"72"}});};
+  assert.ok(await b.run());
+  assert.equal(b.state().form.weight1,"72");assert.equal(b.state().form.notes,"A");
+  assert.ok(await b.reload().run());
+  assert.equal(db.row.form_json.weight1,"72");
+  assert.equal(db.row.form_json.notes,"A");
+});
+
+
+test("a concurrent deletion and edit on one date pause with both versions intact",async()=>{
+  const db=cloudTable(),a=device(db),b=device(db),date="2026-05-12";
+  a.edit({dailyLogs:{[date]:{date,note:"original"}}});
+  assert.ok(await a.run());assert.ok(await b.run());
+  a.edit({dailyLogs:{},recordDeletions:{["day:"+date]:1}});
+  b.edit({dailyLogs:{[date]:{date,note:"keep this"}}});
+  assert.ok(await a.run());assert.equal(await b.run(),false);
+  assert.equal(b.state().dailyLogs[date].note,"keep this");
+  assert.equal(db.row.daily_logs_json[date],undefined);
+  assert.equal(db.row.form_json.__recordDeletions["day:"+date],1);
+  assert.equal(db.attempts,2);
+});
+
+test("concurrent changes to independent facts regenerate one weekly draft",async()=>{
+  const db=cloudTable(),a=device(db),b=device(db),date="2026-05-12",start="2026-05-11";
+  assert.ok(await a.run());assert.ok(await b.run());
+  const edit=(name)=>({
+    dailyLogs:{[date]:{date,records:[{recordId:name,exerciseName:name}],completedItems:[name]}},
+    aiWeeklySummaries:{[start]:{weekStart:start,text:name,source:"ai_weekly_summary"}}
+  });
+  a.edit(edit("walk"));b.edit(edit("squat"));
+  assert.ok(await a.run());assert.ok(await b.run(),b.api.hint());
+  assert.equal(db.row.daily_logs_json[date].records.length,2);
+  assert.equal(db.row.form_json.__aiWeeklySummaries[start].completedItemCount,2);
+});
+
+test("persistent write contention is bounded and never clears pending local edits",async()=>{
+  const db=cloudTable(),a=device(db);
+  assert.ok(await a.run());
+  a.edit({form:{notes:"pending"}});
+  let counter=0;
+  db.beforeWrite=()=>{db.row.form_json.__syncRevision="r"+(++counter);};
+  assert.equal(await a.run(),false);
+  assert.equal(counter,3);
+  assert.equal(db.writes,1);
+  db.beforeWrite=null;
+  assert.ok(await a.reload().run());
+  assert.equal(db.row.form_json.notes,"pending");
+});
+
+test("a new check made on the first offline launch does not publish old unrelated marks",async()=>{
+  const db=cloudTable(),a=device(db),b=device(db,{"gain-plan-checks":JSON.stringify({d0_i1:true})});
+  a.edit({planChecks:{d0_i2:true}});
+  assert.ok(await a.run());
+  b.edit({planChecks:{d0_i1:true,d1_i0:true}});
+  assert.ok(await b.reload().run());
+  assert.deepEqual(db.row.plan_checks_json,{d1_i0:true,d0_i2:true});
+});
+
 
 test("cloud sync timeout aborts the underlying upload", async () => {
   const { api } = loadApp();
@@ -770,7 +941,7 @@ test("cloud sync timeout aborts the underlying upload", async () => {
   }, ["2026-05-12T10:00:00.000Z"], { operationTimeoutMs:20 });
 
   await assert.rejects(
-    () => hangingPush.pushSnapshot({ userId:"sync-user", reason:"timeout check", skipVersionCheck:true }),
+    () => hangingPush.pushSnapshot({ userId:"sync-user", reason:"timeout check" }),
     /Cloud push timed out/
   );
   await new Promise((resolve) => setTimeout(resolve, 100));
@@ -807,7 +978,6 @@ test("cloud sync upload reloads direct plan check writes before snapshotting", a
   const result = await cloudSync.pushSnapshot({
     userId:"sync-user",
     reason:"auto plan check sync",
-    skipVersionCheck:true
   });
 
   assert.equal(result.ok, true);
@@ -845,7 +1015,7 @@ test("private AI connection survives cloud restore, backup import and a newer re
   check();
   const rows=api.createSupabaseRowsFromAppStateSnapshot("test",api.exportAppStateSnapshot(),remote.updatedAt);
   assert.doesNotMatch(JSON.stringify(rows),/device-only/);
-  await sync.pushSnapshot({userId:"test",skipVersionCheck:true});
+  await sync.pushSnapshot({userId:"test"});
   assert.equal(uploaded.aiSettings.apiKey,"");
   assert.doesNotMatch(JSON.stringify(uploaded),/device-only/);
   check();
@@ -895,7 +1065,6 @@ test("cloud sync upload preserves local changes made while the request is in fli
   const inFlight = cloudSync.pushSnapshot({
     userId:"sync-user",
     reason:"concurrent edit check",
-    skipVersionCheck:true
   });
 
   await pushStarted;
@@ -908,46 +1077,16 @@ test("cloud sync upload preserves local changes made while the request is in fli
   assert.equal(result.needsResync, true, "concurrent local changes should request a follow-up upload");
 });
 
-test("auto sync local plan-check upload does not resurrect stale remote checks", async () => {
-  const { api } = loadApp();
-  const base = api.exportAppStateSnapshot();
-  let remoteRecord = {
-    snapshot: {
-      ...base,
-      planChecks: { d0_i0:true, d4_i3:true },
-      planCheckMeta: {
-        d0_i0:{ source:"old-remote", updatedAt:"2026-05-10T09:00:00.000Z" },
-        d4_i3:{ source:"old-remote", updatedAt:"2026-05-10T09:00:00.000Z" }
-      },
-      updatedAt: "2026-05-10T10:00:00.000Z"
-    },
-    updated_at: "2026-05-10T10:00:00.000Z"
-  };
-  const cloudSync = api.createCloudSyncForTest({
-    async pullSnapshot(){
-      return remoteRecord;
-    },
-    async pushSnapshot({ snapshot, updatedAt } = {}){
-      remoteRecord = { snapshot, updated_at:updatedAt };
-      return { ok:true, updatedAt };
-    },
-    toAppSnapshot(record){
-      return record && record.snapshot;
-    }
-  }, ["2026-05-12T10:10:00.000Z"]);
-
-  api.togglePlanCheckForTest("d1_i0");
-  const result = await cloudSync.pushSnapshot({
-    userId:"sync-user",
-    reason:"auto plan check sync",
-    skipVersionCheck:true,
-    preferLocalPlanChecks:true
+test("a deliberate local uncheck removes a check only when it was in the last common version", () => {
+  const {api}=loadApp();
+  const base=api.exportAppStateSnapshot();
+  base.planChecks={d0_i0:true};
+  const local={...base,planChecks:{d1_i0:true}};
+  const remote={...base,planChecks:{d0_i0:true,d4_i3:true}};
+  const decision=api.prepareCloudExchange(local,{snapshot:remote,remote:{updated_at:"new"}},{
+    marker:{dirty:"edit"},checkpoint:{version:"old",base:api.checkpointContent(base)}
   });
-
-  assert.equal(result.ok, true);
-  assert.deepEqual(Object.keys(remoteRecord.snapshot.planChecks), ["d1_i0"]);
-  const localAfterPush = api.exportAppStateSnapshot();
-  assert.deepEqual(Object.keys(localAfterPush.planChecks), ["d1_i0"]);
+  assert.deepEqual(Object.keys(decision.snapshot.planChecks).sort(),["d1_i0","d4_i3"]);
 });
 
 test("cloud sync upload preserves remote daily logs when the local snapshot is newer", async () => {
