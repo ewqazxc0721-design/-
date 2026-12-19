@@ -484,6 +484,10 @@
         {
           "testFile": ".agents/tests/weekly-plan-ui.test.js",
           "tests": [
+            "edited recovery reminders and training rows stay checked independently",
+            "a reminder with a legacy progress row survives another check and stays off after cancellation",
+            "cloud rebase keeps independent checks and respects a concurrent reminder cancellation",
+            "a moved reminder keeps its own check and a replacement row never inherits it",
             "module-based plans retain the module library and the chosen weekly order",
             "whole-day moves preserve edited content while performed facts stay at their real date",
             "the recurring default matches the seven-day export and rebuilds from its module order",

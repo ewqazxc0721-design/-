@@ -226,7 +226,7 @@
     const saved=logs[date];
     const log=saved?.allItems?.length&&Array.isArray(saved.planProgressItems)?saved:buildDailyLogShell(date,saved||{});
     const p=log.planProgressItems.find(p=>p.planCheckKey==='d'+dayIndex+'_i'+itemIndex);
-    if(/^(不进行|不做|避免|禁止|暂停训练)/.test(text.trim())&&!C.list(log.exerciseEntries).some(e=>e.planItemId===p?.itemId&&C.activeSets(e).length)){
+    if(C.isRestInstruction(log,text,p)){
       return {dayIndex,text,date,log,p:null,specs:[]};
     }
     if(!p&&log.dayType==='note_only'&&log.allItems[itemIndex]===text&&!isTrackablePlanProgressItemText(text)){
@@ -670,7 +670,7 @@
   mount();
   if(typeof location!=='undefined' && location.search && new URLSearchParams(location.search).get('mcp')==='1' && window.top===window.self){
     window.TrainingLiveAdapter={planGroupContext,prepareEntry,editing:()=>!!editor||!!quickContext};
-    loadExternalScript('./mcp-live.js?v=3').then(()=>loadExternalScript('./mcp-page.js?v=4'))
+    loadExternalScript('./mcp-live.js?v=4').then(()=>loadExternalScript('./mcp-page.js?v=4'))
       .catch(()=>{document.title='MCP 加载失败 · 一周训练记录'});
   }
 })();

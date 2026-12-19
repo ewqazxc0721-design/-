@@ -177,6 +177,7 @@
       if(p)p.groupRecordUpdatedAt=now;
     }else fail('未知记录操作');
     C.rebuildSetProgress(s.log);
+    C.syncReminderProgress(s.log);
     s.log.schemaVersion=Math.max(3,Number(s.log.schemaVersion)||0);
     s.log.updatedAtIso=now;s.log.updatedAt=new Date(now).toLocaleString('zh-CN');
     s.log.completedCount=C.list(s.log.completedItems).length;

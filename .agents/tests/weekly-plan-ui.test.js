@@ -19,6 +19,88 @@ function visibleWeek(api){
   focus:d.focus,items:Array.from(d.items),protein:d.protein
  }));
 }
+function checklist(storage={}){
+ const app=shell(storage,new Date(2026,11,19,20,14)),{context,api}=app;
+ const read=file=>fs.readFileSync(path.join(__dirname,'../..',file),'utf8');
+ context.document.addEventListener=()=>{};
+ context.alert=message=>assert.fail(message);
+ // Run both the real UI handlers and the set clock in the same isolated week.
+ vm.runInContext(read('training-core.js')+'\nwindow.TrainingCore=TrainingCore;',context);
+ vm.runInContext(read('training-ui.js'),context);
+ const date=api.getCurrentWeekRange().dates[5];
+ return {...app,date,click:i=>context.togglePlanCheck('d5_i'+i),log:()=>api.getDailyLogs()[date],
+   snapshot:()=>vm.runInContext('appState.load()',context),merge:(base,left,right)=>context.rebaseCloudEdits(base,left,right)};
+}
+function checkRows(app,expected){
+ const keys=expected.map(i=>'d5_i'+i),log=app.log();
+ assert.deepEqual(Object.keys(app.api.getPlanChecks()).filter(k=>k.startsWith('d5_')).sort(),keys);
+ assert.deepEqual(Array.from(log.completedItems),expected.map(i=>log.allItems[i]));
+ assert.equal(log.completedCount,expected.length);
+ assert.match(app.api.renderCalendarDetailForDate(app.date),new RegExp('完成项：'+expected.length+'/6'));
+ const html=app.document.getElementById('planContainer').innerHTML;
+ assert.deepEqual([...html.matchAll(/data-check="(d5_i\d+)"[^>]+aria-pressed="true"/g)].map(m=>m[1]),keys);
+}
+function editedSaturday(app,focus){
+ const {api,date}=app,day=api.getPlanDays()[5];
+ api.ensureDailyLogSnapshot(date);
+ api.persistVisualPlanDay(5,{...day,focus:focus||day.focus},'week',day.items.map((_,i)=>i));
+}
+test('edited recovery reminders and training rows stay checked independently',()=>{
+ const app=checklist();
+ editedSaturday(app);
+ for(const [i,expected] of [[0,[0]],[3,[0,3]],[1,[0,1,3]],[4,[0,1,3,4]],[2,[0,1,2,3,4]],[3,[0,1,2,4]]]){
+   app.click(i);checkRows(app,expected);
+ }
+ assert.equal(app.log().exerciseEntries.length,2);
+ const next=checklist(app.localStorage._store);
+ next.api.ensureDailyLogSnapshot(next.date);
+ next.click(1);checkRows(next,[0,2,4]);
+ next.context.completeDay(5);checkRows(next,[0,1,2,3,4,5]);
+ next.context.togglePlanCheck('d1_i1');checkRows(next,[0,1,2,3,4,5]);
+ next.click(4);checkRows(next,[0,1,2,3,5]);
+ assert.equal(next.api.getPlanChecks().d1_i1,true);
+ next.context.resetPlanChecks();checkRows(next,[]);
+});
+test('a reminder with a legacy progress row survives another check and stays off after cancellation',()=>{
+ const app=checklist();
+ editedSaturday(app,'调整');
+ assert.equal(app.log().planProgressItems[0].planCheckKey,'d5_i0');
+ app.click(0);app.click(3);checkRows(app,[0,3]);
+ app.api.ensureDailyLogSnapshot(app.date);
+ app.click(0);app.click(2);checkRows(app,[2,3]);
+ assert.equal(app.log().planProgressItems[0].completedAmount,0);
+ assert.equal(app.log().exerciseEntries.some(e=>e.planCheckKey==='d5_i0'),false);
+});
+test('cloud rebase keeps independent checks and respects a concurrent reminder cancellation',()=>{
+ const app=checklist();
+ editedSaturday(app);
+ const base=app.snapshot(),other=checklist(app.localStorage._store);
+ app.click(0);
+ assert.equal(app.merge(base,app.snapshot(),base).planChecks.d5_i0,true);
+ app.click(1);other.click(2);other.click(4);
+ for(const [left,right] of [[app,other],[other,app]]){
+   const merged=app.merge(base,left.snapshot(),right.snapshot());
+   assert.deepEqual(Object.keys(merged.planChecks).sort(),['d5_i0','d5_i1','d5_i2','d5_i4']);
+   assert.equal(merged.dailyLogs[app.date].completedCount,4);
+ }
+ const before=app.snapshot(),peer=checklist(app.localStorage._store);
+ peer.click(4);app.click(0);
+ const merged=app.merge(before,app.snapshot(),peer.snapshot());
+ assert.deepEqual(Object.keys(merged.planChecks).sort(),['d5_i1','d5_i4']);
+ assert.deepEqual(Array.from(merged.dailyLogs[app.date].completedItems),[app.log().allItems[1],app.log().allItems[4]]);
+});
+test('a moved reminder keeps its own check and a replacement row never inherits it',()=>{
+ const app=checklist();
+ editedSaturday(app);
+ app.click(0);app.click(1);
+ const before=app.snapshot(),day=app.api.getPlanDays()[5],order=[3,1,2,0,4,5];
+ app.advanceTo(new Date(+app.now()+1000));
+ app.api.persistVisualPlanDay(5,{...day,items:order.map(i=>day.items[i])},'week',order);
+ app.click(2);checkRows(app,[1,2,3]);
+ const merged=app.context.mergeCloudAppStateSnapshots(before,app.snapshot());
+ assert.deepEqual(Object.keys(merged.planChecks).sort(),['d5_i1','d5_i2','d5_i3']);
+ assert.equal(merged.dailyLogs[app.date].completedCount,3);
+});
 function reordered(week,order){
  return order.map((source,i)=>({...week[source],day:week[i].day,weekday:week[i].weekday}));
 }

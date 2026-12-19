@@ -168,13 +168,20 @@ test('check, uncheck, restore and preserve identities', async () => {
   assert.equal(row().form_json.other, 'keep');
 });
 test('specific aliases and rest reminders never fabricate the wrong exercise', async () => {
-  const { day, write } = setup();
+  const { day, write, row } = setup();
   const info = await day();
   assert.equal(info.plan[4].parts[0].exerciseKey, 'opengym-1430');
   assert.equal(info.plan[5].parts[0].exerciseKey, 'pike-pushup');
   const r = await write({ operation: 'check', row: 'd4_i6' });
   assert.equal(r.entries.length, 0);
   assert.equal(r.plan[6].checked, true);
+  const reminder = () => row().daily_logs_json['2026-12-18'].planProgressItems[6];
+  assert.equal(reminder().status, 'completed');
+  await write({ operation: 'check', row: 'd4_i0' });
+  assert.equal((await day()).plan[6].checked, true);
+  await write({ operation: 'uncheck', row: 'd4_i6' });
+  assert.equal(reminder().completedAmount, 0);
+  assert.equal((await day()).plan[0].checked, true);
 });
 test('quantities, corrections, deletion and stale revisions', async () => {
   const { write, day } = setup(),

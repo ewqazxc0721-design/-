@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.19-weekly-template";
+    const APP_VERSION = "v2026.12.19-independent-checks";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -2378,7 +2378,7 @@
       return mergeCloudUniqueArray(first,second).map(row=>cloneAppStateValue(removed.get(getCloudMergeIdentity(row))||row));
     }
 
-    function mergeCloudDailyLog(preferredLog = {}, secondaryLog = {}){
+    function mergeCloudDailyLog(preferredLog = {}, secondaryLog = {}, baseLog){
       const preferred = asPlainObject(preferredLog, {});
       const secondary = asPlainObject(secondaryLog, {});
       const merged = {
@@ -2397,7 +2397,10 @@
       merged.planProgressItems = mergeCloudPlanProgressItems(preferred.planProgressItems, secondary.planProgressItems);
 
       const planWinner=String(preferred.planEditedAt||"")>=String(secondary.planEditedAt||"")?preferred:secondary;
-      if(planWinner.planEditedAt){
+      // Keep per-row revisions when two devices checked different items on
+      // the same plan. Relink by text only across different plan revisions.
+      const samePlan=preferred.planEditedAt===secondary.planEditedAt && sameCloudValue(preferred.allItems,secondary.allItems);
+      if(planWinner.planEditedAt && !samePlan){
         const other=planWinner===preferred?secondary:preferred;
         for(const key of ["allItems","planDay","dayType","focus","planEditedAt","planRevisions","snapshotVersion","isTemporaryPlan","planSource","aiAdjustMessage"]) if(planWinner[key]!==undefined)merged[key]=cloneAppStateValue(planWinner[key]);
         merged.planProgressItems=(planWinner.planProgressItems||[]).map(p=>{
@@ -2417,8 +2420,22 @@
       merged.completedItems = mergeCloudUniqueArray(preferred.completedItems, secondary.completedItems, (item) => `completed:${String(item)}`);
       merged.completedCount = Math.max(Number(preferred.completedCount) || 0, Number(secondary.completedCount) || 0, Number(merged.completedCount) || 0);
       merged.totalItems = Math.max(Number(preferred.totalItems) || 0, Number(secondary.totalItems) || 0, Number(merged.totalItems) || 0);
-      if(planWinner.planEditedAt){ merged.completedItems=(merged.planProgressItems||[]).filter(p=>p.status==="completed").map(p=>p.snapshotItemText);merged.completedCount=merged.completedItems.length;merged.totalItems=(merged.allItems||[]).length; }
-      return window.TrainingCore?window.TrainingCore.rebuildSetProgress(merged):merged;
+      if(planWinner.planEditedAt || (samePlan && baseLog && Array.isArray(merged.allItems))){
+        // An existing reminder removed on either device stays unchecked.
+        // Across different plans never copy a check to a replacement row.
+        const done=new Set(asArray(samePlan?merged.completedItems:planWinner.completedItems,[]));
+        if(samePlan && baseLog){
+          for(const text of baseLog.completedItems||[]){
+            if(!preferred.completedItems?.includes(text)||!secondary.completedItems?.includes(text))done.delete(text);
+          }
+        }
+        merged.completedItems=(merged.allItems||[]).filter(text=>done.has(text));
+        merged.completedCount=merged.completedItems.length;
+        merged.totalItems=(merged.allItems||[]).length;
+      }
+      window.TrainingCore?.rebuildSetProgress(merged);
+      window.TrainingCore?.syncReminderProgress(merged);
+      return merged;
     }
 
     function mergeCloudDailyLogs(preferred = {}, secondary = {}){
@@ -2498,7 +2515,7 @@
 
     function mergeConcurrentLog(local,remote,base = {}){
       if(!local || !remote) return cloudConflict("同一天的训练和删除操作");
-      const merged = mergeCloudDailyLog(remote,local);
+      const merged = mergeCloudDailyLog(remote,local,base);
       for(const key of ["note","weight","sleep","bodyState","planEditedAt"]){
         if(![base,local,remote].some(log=>log[key]!==undefined)) continue;
         merged[key] = mergeCloudChange(base[key],local[key],remote[key],"同一天的训练信息");
@@ -5036,6 +5053,7 @@
           log.completedItems=log.allItems.filter((_,i)=>checks['d'+index+'_i'+i]);
           log.completedCount=log.completedItems.length;
           log.totalItems=log.allItems.length;
+          core.syncReminderProgress(log);
         }
         log.updatedAt=now.toLocaleString("zh-CN");
         log.updatedAtIso=now.toISOString();

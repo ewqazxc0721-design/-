@@ -150,7 +150,7 @@ function loadApp({ localStorageValues = {}, now = new Date(2026, 4, 11, 12, 0, 0
     };
   `, context);
   vm.runInContext(`Date.now = () => ${now.getTime()};`, context);
-  return { api: context.__testApi, localStorage, document };
+  return { api: context.__testApi, localStorage, document, context };
 }
 
 test("DailyLog v2 snapshots separate training days from note-only recovery days", () => {

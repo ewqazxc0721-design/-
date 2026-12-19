@@ -448,21 +448,42 @@
     }
     return log;
   }
+  // Some older snapshots gave a "do not train" reminder its own progress row.
+  // It follows the manual check, unless real sets are still linked to the row.
+  function isRestInstruction(log,text,p){
+    return /^(不进行|不做|避免|禁止|暂停训练)/.test(String(text||'').trim()) &&
+      (!p?.itemId||!list(log.exerciseEntries).some(e=>e.planItemId===p.itemId&&activeSets(e).length));
+  }
+  function syncReminderProgress(log){
+    for(const p of list(log.planProgressItems)){
+      if(!isRestInstruction(log,p.snapshotItemText,p))continue;
+      const done=list(log.completedItems).includes(p.snapshotItemText);
+      p.status=done?'completed':'active';
+      p.completedAmount=done?Number(p.targetAmount)||1:0;
+    }
+  }
   function projectWeek(logs,checks,meta,dates){
     for(const [index,date] of dates.entries()){
       const log=logs[date];
       if(!log)continue;
       const prefix='d'+index+'_i';
+      const rows=list(log.planProgressItems),done=new Set(list(log.completedItems));
       if(log.planEditedAt){
-        const valid=new Set(list(log.planProgressItems).filter(p=>p.status==='completed').map(p=>p.planCheckKey));
+        // An edited day can contain reminders outside planProgressItems. Keep
+        // only existing checks that still belong to the dated plan's rows.
+        const valid=new Set(rows.map(p=>p.planCheckKey));
+        list(log.allItems).forEach((text,i)=>{if(done.has(text))valid.add(prefix+i);});
         for(const key of new Set([...Object.keys(checks),...Object.keys(meta)])){
           if(key.startsWith(prefix)&&!valid.has(key)){delete checks[key];delete meta[key];}
         }
       }
-      for(const p of list(log.planProgressItems)){
+      for(const p of rows){
         const key=p.planCheckKey;
         if(!key?.startsWith(prefix)||(!p.setRecordManaged&&!p.recordRevision&&!log.planEditedAt))continue;
-        if(p.status!=='completed'){delete checks[key];delete meta[key];continue;}
+        const reminder=isRestInstruction(log,p.snapshotItemText,p);
+        const complete=reminder?done.has(p.snapshotItemText):p.status==='completed';
+        if(!complete){delete checks[key];delete meta[key];continue;}
+        if(reminder)continue;
         checks[key]=true;
         if(p.setRecordManaged)meta[key]={source:'set_records',updatedAt:p.groupRecordUpdatedAt||log.updatedAtIso||p.updatedAt||''};
       }
@@ -475,5 +496,5 @@
     storage.setItem(backupKey,JSON.stringify(data));
     if(!storage.getItem(backupKey))throw new Error('备份未能保存');return true;
   }
-  return {REGIONS,list,copy,uid,number,dayKey,range,validateSet,editSet,mergeSets,mergeEntries,activeSets,migrateLogs,observations,stats,weeklyFeedbackMetrics,projection,planGroupParts,planDose,setPlanField,prescribedValue,workSets,setFields,planGroups,recordPlanGroups,clearQuickGroups,rebuildSetProgress,projectWeek,persistBackup};
+  return {REGIONS,list,copy,uid,number,dayKey,range,validateSet,editSet,mergeSets,mergeEntries,activeSets,migrateLogs,observations,stats,weeklyFeedbackMetrics,projection,planGroupParts,planDose,setPlanField,prescribedValue,workSets,setFields,planGroups,recordPlanGroups,clearQuickGroups,rebuildSetProgress,isRestInstruction,syncReminderProgress,projectWeek,persistBackup};
 });
