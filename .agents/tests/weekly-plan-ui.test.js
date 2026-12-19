@@ -26,7 +26,7 @@ function checklist(storage={}){
  context.alert=message=>assert.fail(message);
  // Run both the real UI handlers and the set clock in the same isolated week.
  vm.runInContext(read('training-core.js')+'\nwindow.TrainingCore=TrainingCore;',context);
- vm.runInContext(read('training-ui.js'),context);
+ vm.runInContext(read('training-ui.js').replace('  mount();','  window.testRecords={planGroupContext,saveEntries};mount();'),context);
  const date=api.getCurrentWeekRange().dates[5];
  return {...app,date,click:i=>context.togglePlanCheck('d5_i'+i),log:()=>api.getDailyLogs()[date],
    snapshot:()=>vm.runInContext('appState.load()',context),merge:(base,left,right)=>context.rebaseCloudEdits(base,left,right)};
@@ -100,6 +100,110 @@ test('a moved reminder keeps its own check and a replacement row never inherits 
  const merged=app.context.mergeCloudAppStateSnapshots(before,app.snapshot());
  assert.deepEqual(Object.keys(merged.planChecks).sort(),['d5_i1','d5_i2','d5_i3']);
  assert.equal(merged.dailyLogs[app.date].completedCount,3);
+});
+function trainingDay(app,items,origins=items.map(()=>-1)){
+ app.advanceTo(new Date(+app.now()+1000));
+ app.api.persistVisualPlanDay(5,{...app.api.getPlanDays()[5],focus:'力量训练',items},'week',origins);
+}
+function recordRow(app,row,values){
+ const {api,date,context}=app,logs=api.getDailyLogs(),text=api.getPlanDays()[5].items[row];
+ const q=context.window.testRecords.planGroupContext(5,text,'d5_i'+row,logs);
+ const specs=q.specs.map((s,i)=>({...s,count:values[i].length,values:values[i].map(n=>[n])}));
+ logs[date]=context.TrainingCore.recordPlanGroups(q.log,q.p.itemId,specs);
+ api.commitTrainingEntries(logs,{},{planDates:[date]});
+}
+function totals(app,log=app.log()){
+ const lib=app.api.getExerciseLibrary().map(a=>a.exerciseKey==='standard-pushup'?{...a,primaryMuscles:['chest']}:a);
+ const s=app.context.TrainingCore.stats({[app.date]:log},lib);
+ return [s.groups,s.reps,s.seconds,s.muscles.chest.primary];
+}
+test('reducing and cancelling one row preserves the other set measurements across reload and merge',()=>{
+ const a=checklist();
+ trainingDay(a,['标准俯卧撑3组×12次','深蹲2组×10次','平板支撑2组×30秒']);
+ recordRow(a,0,[[11,9,8]]);recordRow(a,1,[[12,7]]);recordRow(a,2,[[28,35]]);
+ const before=a.log(),others=structuredClone(before.exerciseEntries.slice(1));
+ assert.deepEqual(totals(a),[7,47,63,3]);
+ recordRow(a,0,[[11,6]]);
+ assert.deepEqual(totals(a),[6,36,63,2]);
+ assert.match(a.api.renderCalendarDetailForDate(a.date),/11 \/ 6次 · 共17次/);
+ assert.deepEqual(structuredClone(a.log().exerciseEntries.slice(1)),others);
+ a.click(0);a.click(0);
+ const b=checklist(a.localStorage._store);
+ for(const log of [b.log(),b.context.mergeCloudDailyLog(before,b.log()),b.context.mergeCloudDailyLog(b.log(),before)]){
+   assert.deepEqual(totals(b,log),[4,19,63,0]);
+   assert.deepEqual(structuredClone(log.exerciseEntries.slice(1)),others);
+   assert.equal(log.completedCount,2);
+ }
+ const html=b.api.renderCalendarDetailForDate(b.date);
+ assert.match(html,/正式组：4组/);assert.match(html,/12 \/ 7次 · 共19次/);assert.match(html,/28 \/ 35秒 · 共63秒/);
+});
+test('two devices can cancel and reduce different rows without changing the third row',()=>{
+ const a=checklist();
+ trainingDay(a,['标准俯卧撑3组×12次','深蹲2组×10次','平板支撑2组×30秒']);
+ a.api.ensureDailyLogSnapshot(a.date);
+ trainingDay(a,Array.from(a.api.getPlanDays()[5].items),[0,1,2]);
+ recordRow(a,0,[[11,9,8]]);recordRow(a,1,[[12,7]]);recordRow(a,2,[[28,35]]);
+ const base=a.snapshot(),b=checklist(a.localStorage._store);
+ a.advanceTo(new Date(+a.now()+1000));b.advanceTo(a.now());
+ a.click(0);recordRow(b,1,[[6]]);
+ for(const [l,r] of [[a,b],[b,a]]){
+   const merged=a.merge(base,l.snapshot(),r.snapshot()),log=merged.dailyLogs[a.date];
+   assert.deepEqual(totals(a,log),[3,6,63,0]);
+   assert.deepEqual(Object.keys(merged.planChecks),['d5_i2']);
+   assert.deepEqual(structuredClone(log.exerciseEntries[2]),structuredClone(base.dailyLogs[a.date].exerciseEntries[2]));
+ }
+});
+test('reordered same-name rows keep separate IDs including legacy collisions and stale cloud copies',()=>{
+ const a=checklist(),items=['标准俯卧撑3组×10次','深蹲2组×15次','标准俯卧撑2组×9次'];
+ trainingDay(a,items);recordRow(a,0,[[11,12,13]]);recordRow(a,1,[[15,14]]);
+ const old=a.log(),order=[2,1,0];
+ trainingDay(a,order.map(i=>items[i]),order);recordRow(a,0,[[9,8]]);
+ const legacy=a.log(),[first,,last]=legacy.exerciseEntries;
+ assert.notEqual(first.id,last.id);
+ assert.deepEqual(totals(a),[7,82,0,5]);
+ last.id=first.id;last.sets.forEach((s,i)=>s.id=first.sets[i].id);
+ for(const log of [legacy,a.context.mergeCloudDailyLog(legacy,old),a.context.mergeCloudDailyLog(legacy,legacy)]){
+   assert.deepEqual(totals(a,log),[7,82,0,5]);
+ }
+ const b=checklist({...a.localStorage._store,'gain-daily-logs':JSON.stringify({[a.date]:legacy})});
+ assert.equal(new Set(b.log().exerciseEntries.flatMap(e=>e.sets.map(s=>s.id))).size,7);
+ recordRow(b,0,[[7]]);
+ assert.deepEqual(totals(b,b.context.mergeCloudDailyLog(legacy,b.log())),[6,72,0,4]);
+ b.click(2);
+ assert.deepEqual(totals(b,b.context.mergeCloudDailyLog(legacy,b.log())),[3,36,0,1]);
+});
+test('a confirmed dose remains editable and each compound exercise uses its own target',()=>{
+ const a=checklist(),items=['标准俯卧撑3组×12次 + 深蹲2组×10次','平板支撑2组×30秒'];
+ trainingDay(a,items);a.click(0);a.click(1);
+ const {saveEntries}=a.context.window.testRecords,core=a.context.TrainingCore;
+ const edit=(index,patch)=>{
+   const e=a.log().exerciseEntries[index];
+   e.sets[0]=core.editSet(e.sets[0],patch);
+   return saveEntries([e],a.date)[0];
+ };
+ const changed=edit(0,{reps:8});
+ assert.equal(changed.reconciliationState,'needs_confirmation');
+ saveEntries([{...changed,acceptActualDose:true}],a.date);
+ const legacy=a.log(),p=legacy.planProgressItems[0];
+ delete p.doseRevisionOriginalText;
+ legacy.allItems[0]=p.snapshotItemText='俯卧撑 3组（各组剂量按已确认实际记录）';
+ const resolve=text=>a.context.window.testRecords.planGroupContext(5,text,p.planCheckKey,{[a.date]:legacy});
+ assert.equal(resolve(items[0]).specs.length,2);
+ assert.throws(()=>resolve('深蹲3组×12次'),/计划快照已变化/);
+ assert.equal(edit(1,{deletedAt:a.now().toISOString()}).reconciliationState,'accepted');
+ assert.deepEqual(totals(a),[6,42,60,3]);
+ a.click(0);assert.deepEqual(totals(a),[7,52,60,3]);
+ trainingDay(a,[items[0],'平板支撑1组×30秒'],[0,1]);
+ assert.equal(a.api.getPlanChecks().d5_i0,true);
+ assert.equal(a.log().planProgressItems[1].simpleSetTargets[0].groups,1);
+ a.click(0);assert.deepEqual(totals(a),[2,0,60,0]);
+});
+test('calendar shows manual recovery rows without counting them as work sets',()=>{
+ const a=checklist();a.click(0);a.click(3);a.click(0);
+ const html=a.api.renderCalendarDetailForDate(a.date);
+ assert.equal((html.match(/class="calendar-progress-item[ "]/g)||[]).length,6);
+ assert.equal((html.match(/class="calendar-progress-item completed"/g)||[]).length,1);
+ assert.match(html,/完成项：1\/6/);assert.deepEqual(totals(a),[0,0,0,0]);
 });
 function reordered(week,order){
  return order.map((source,i)=>({...week[source],day:week[i].day,weekday:week[i].weekday}));

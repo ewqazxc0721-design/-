@@ -405,7 +405,11 @@ function inferPlanWeekday(day, index = 0){
 }
 
 function getDailyLogs(){
-  return safeJsonParse((window.TrainingRecordStorage || localStorage).getItem(DAILY_LOGS_KEY), {}) || {};
+  const logs=safeJsonParse((window.TrainingRecordStorage || localStorage).getItem(DAILY_LOGS_KEY), {}) || {};
+  if(window.TrainingCore?.normalizePlanLog){
+    for(const date of Object.keys(logs))logs[date]=window.TrainingCore.normalizePlanLog(logs[date]);
+  }
+  return logs;
 }
 
 function getPlanDayProgressItems(day, index, week, logs){

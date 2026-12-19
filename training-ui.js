@@ -232,7 +232,9 @@
     if(!p&&log.dayType==='note_only'&&log.allItems[itemIndex]===text&&!isTrackablePlanProgressItemText(text)){
       return {dayIndex,text,date,log,p:null,specs:[]};
     }
-    if(!p||p.snapshotItemText!==text)throw new Error('计划快照已变化，请重新打开训练计划');
+    const source=C.planSourceText(log,p);
+    if(!p||(p.snapshotItemText!==text&&source!==text))throw new Error('计划快照已变化，请重新打开训练计划');
+    text=source;
     // A plus block contains multiple exercises; "or" names an alternative, not extra work.
     const alternatives=/或/.test(text),parts=C.planGroupParts(text),specs=[];
     for(const part of parts){
@@ -243,9 +245,7 @@
       const action={...(matches[0]?.a||getExerciseActionForPlanItem(segment))},dose=C.planDose(part);
       if(dose.amount&&dose.unit!=='次')action.recordingMode='time';
       if(dose.perSide)action.laterality='unilateral';
-      const parsed=parsePlanItemTrainingDose(part);
-      const groups=dose.groups||Number(parsed.plannedSets)||
-        (dose.amount||parsed.plannedDurationText||parsed.plannedRepsText?1:Number(parsePlanItemTrainingDose(text).plannedSets)||1);
+      const groups=getPlanGroupCount(part,text,dose);
       // Keep an existing linked entry addressable when aliases evolve.
       const prior=C.list(p.simpleSetTargets)[specs.length];
       const linked=prior&&C.list(log.exerciseEntries).find(e=>e.planItemId===p.itemId&&e.exerciseKey===prior.exerciseKey&&C.activeSets(e).length);
@@ -410,7 +410,7 @@
     const {dayIndex,text}=plan,day=getPlanDays()[dayIndex],date=getDateForPlanDayInCurrentWeek(day.day,dayIndex);
     try{
       backup();
-      const session=ensureSession(dayIndex,date),log=ensureDailyLogSnapshot(date),p=C.list(log?.planProgressItems).find(x=>x.snapshotItemText===text);
+      const session=ensureSession(dayIndex,date),log=ensureDailyLogSnapshot(date),p=C.list(log?.planProgressItems).find(x=>C.planSourceText(log,x)===text);
       let entry=session.setEntries.find(e=>e.planText===text&&e.exerciseKey===action.exerciseKey);
       if(!entry){entry=makeEntry(action,date);entry.planItemId=/[+＋]/.test(text)?null:p?.itemId||null;entry.planCheckKey=p?.planCheckKey||null;entry.planText=text;entry.planBlockDayIndex=dayIndex;entry.defaultPhase='work';entry.legacyChoice=(p?.completedAmount>0)?'pending':'additional';session.setEntries.push(entry);}
       setTrainingSession(session);openEditor(entry,date,false,plan);
@@ -462,15 +462,19 @@
     if(p){
       if(e.legacyChoice==='pending')throw new Error('请先选择补齐已有记录或另外新做的训练。');
       if(!p.setRecordManaged){p.setRecordBaseAmount=e.legacyChoice==='replace'?0:Number(p.completedAmount)||0;p.setRecordManaged=true;}
-      const dose=getPlanProgressItemDose(p),sets=C.activeSets(e).filter(s=>s.phase!=='warmup');
-      const repRange=String(dose.plannedRepsText||'').match(/(\d+)\s*[-–—~～至]\s*(\d+)/),quantity=C.planDose(p.snapshotItemText).amount,targets=quantity.includes('/')?quantity.split('/').map(Number):null;
-      const plannedSets=p.unit==='组'?sets.slice(0,Number(p.targetAmount)||sets.length):sets;
+      const source=C.planSourceText(log,p);
+      const partIndex=C.list(p.simpleSetTargets).findIndex(t=>t.exerciseKey===e.exerciseKey&&(t.occurrence||0)===(e.occurrence||0));
+      const part=C.planGroupParts(source)[partIndex]||source;
+      const dose=getPlanProgressItemDose(part===p.snapshotItemText?p:{...getPlanItemTargetDose(part),snapshotItemText:part});
+      const sets=C.activeSets(e).filter(s=>s.phase!=='warmup');
+      const repRange=String(dose.plannedRepsText||'').match(/(\d+)\s*[-–—~～至]\s*(\d+)/),quantity=C.planDose(part).amount,targets=quantity.includes('/')?quantity.split('/').map(Number):null;
+      const plannedSets=dose.unit==='组'?sets.slice(0,dose.targetAmount):sets;
       let mismatched=plannedSets.some((s,i)=>{
         const reps=e.laterality==='unilateral'?(Number(s.leftReps)+Number(s.rightReps))/2:Number(s.reps);
         const unit=dose.durationUnit==='分钟'?60:1,seconds=e.laterality==='unilateral'?Number(s.durationSeconds)/2:Number(s.durationSeconds);
         return !s.countOnly&&((dose.repsPerSet&&reps!==dose.repsPerSet)||(repRange&&(reps<Number(repRange[1])||reps>Number(repRange[2])))||(targets&&i<targets.length&&reps!==targets[i])||(dose.duration&&seconds&&(seconds/unit<Number(dose.durationMin||dose.duration)||seconds/unit>Number(dose.durationMax||dose.duration))));
       });
-      if(p.plannedSetDetails?.length)mismatched=sets.some(s=>{
+      if(e.acceptedSetDoses)mismatched=sets.some(s=>{
         const old=e.acceptedSetDoses?.[s.id];
         return !old||old.reps!==s.reps||old.durationSeconds!==s.durationSeconds||old.leftReps!==s.leftReps||old.rightReps!==s.rightReps;
       });
@@ -478,7 +482,8 @@
       else e.reconciliationState='accepted';
       if(e.acceptActualDose){
         p.plannedSetDetails=sets.map(s=>({reps:s.reps,seconds:s.durationSeconds,leftReps:s.leftReps,rightReps:s.rightReps}));
-        p.snapshotItemText=`${p.snapshotDisplayName} ${p.targetAmount}组（各组剂量按已确认实际记录）`;
+        p.doseRevisionOriginalText=source;
+        p.snapshotItemText=source+'（各组剂量按已确认实际记录）';
         p.plannedRepsText='';p.plannedDurationText='';p.doseRevisionSource=e.id;
         if(Number.isInteger(p.sourcePlanItemIndex)&&C.list(log.allItems).length)log.allItems[p.sourcePlanItemIndex]=p.snapshotItemText;
         log.snapshotVersion=(Number(log.snapshotVersion)||1)+1;
@@ -647,7 +652,12 @@
       if(cmd==='toggle-load'){editor.entry.showLoad=!editor.entry.showLoad;storeEditorDraft();renderEditor();}
       if(cmd==='legacy-choice'){editor.entry.legacyChoice=b.dataset.value;storeEditorDraft();renderEditor();}
       if(cmd==='finish')finishTrainingSession();
-      if(cmd==='save-edit'){const pending=saveEntries([editor.entry],editor.date),date=editor.date;editor=null;closeSheet();if(pending.some(e=>e.reconciliationState==='needs_confirmation'))showPending(pending,date);}
+      if(cmd==='save-edit'){
+        if(editor.entry.sets.some(s=>!s.deletedAt&&!s.conflictVersions&&s.status==='pending'))throw Error('请先完成或删除待记录的组，原记录已保留。');
+        const pending=saveEntries([editor.entry],editor.date),date=editor.date;
+        editor=null;closeSheet();
+        if(pending.some(e=>e.reconciliationState==='needs_confirmation'))showPending(pending,date);
+      }
       if(cmd==='accept-dose'){const e=C.copy(getDailyLogs()[b.dataset.date].exerciseEntries.find(e=>e.id===b.dataset.id));e.acceptActualDose=true;saveEntries([e],b.dataset.date);closeSheet();}
       if(cmd==='resolve'){
         const s=editor.entry.sets.find(s=>s.id===b.dataset.id),chosen=C.copy(s.conflictVersions[Number(b.dataset.version)]),ids=s.conflictVersions.map(v=>v.revisionId);

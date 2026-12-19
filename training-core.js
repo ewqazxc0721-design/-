@@ -71,6 +71,46 @@
     }
     return Array.from(map.values());
   }
+  // IDs made from the original slot stay with an entry when the plan moves.
+  // A new exercise in that slot must not reuse its predecessor's set IDs.
+  function availableEntryId(base,used){
+    let id=base,n=1;
+    while(used.has(id))id=base+'_copy_'+(++n);
+    return id;
+  }
+  function normalizePlanLog(log){
+    const entries=list(log?.exerciseEntries);
+    if(entries.length<2)return log;
+    const used=new Set(entries.map(e=>e?.id));
+    if(used.size===entries.length)return log;
+    // Repair old collisions within one dated snapshot, before combining devices.
+    // A moved row may legitimately have a different planItemId on another device.
+    const seen=new Map();
+    let result=log;
+    for(const [i,entry] of entries.entries()){
+      const base=entry?.id;
+      if(!String(base).startsWith('plan_groups_'))continue;
+      if(!seen.has(base)){seen.set(base,entry);continue;}
+      if(entry.planItemId&&seen.get(base).planItemId===entry.planItemId)continue;
+      if(result===log)result=copy(log);
+      const e=result.exerciseEntries[i],id=availableEntryId(base,used);
+      used.add(id);e.id=id;
+      for(const s of list(e.sets)){
+        if(!s.id?.startsWith(base+'_group_'))continue;
+        const old=s.id;
+        s.id=id+old.slice(base.length);
+        for(const v of list(s.conflictVersions))v.id=s.id;
+        if(e.acceptedSetDoses?.[old]){
+          e.acceptedSetDoses[s.id]=e.acceptedSetDoses[old];
+          delete e.acceptedSetDoses[old];
+        }
+      }
+      for(const p of list(result.planProgressItems)){
+        if(p.itemId===e.planItemId&&p.doseRevisionSource===base)p.doseRevisionSource=id;
+      }
+    }
+    return result;
+  }
   function mergeEntries(a,b){
     const map=new Map();
     for(const e of [...list(a),...list(b)]){
@@ -105,7 +145,7 @@
     const lib=new Map(list(library).map(a=>[a.exerciseKey,a])),out=[];
     for(const [date,log] of Object.entries(logs||{})){
       const linked=new Set(),covered=new Set(),precisePlans=new Set(),preciseRecords=new Set(),aggregateActions=new Set();
-      for(const e of list(log.exerciseEntries)){
+      for(const e of list(normalizePlanLog(log).exerciseEntries)){
         for(const id of list(e.linkedFactIds))linked.add(id);
         if(e.planItemId&&e.replacedLegacyProgress)covered.add(e.planItemId);
         if(e.deletedAt||e.deleted||e.revoked)continue;
@@ -324,7 +364,7 @@
     Object.assign(s,editSet(s,patch,now));
   }
   function recordPlanGroups(input,itemId,specs,{complete=false,now=new Date().toISOString(),source='quick_groups'}={}){
-    const log=copy(input),p=list(log.planProgressItems).find(p=>p.itemId===itemId);
+    const log=copy(normalizePlanLog(input)),p=list(log.planProgressItems).find(p=>p.itemId===itemId);
     if(!p)throw new Error('找不到该动作的计划记录，请重新打开计划');
     if(!list(specs).length)throw new Error('该计划没有可记录的动作');
     log.exerciseEntries=list(log.exerciseEntries);log.schemaVersion=Math.max(3,Number(log.schemaVersion)||0);
@@ -336,11 +376,13 @@
       const occurrence=spec.occurrence||0;
       let entries=log.exerciseEntries.filter(e=>e.planItemId===itemId&&e.exerciseKey===a.exerciseKey&&(e.occurrence||0)===occurrence);
       const existing=workSets(entries);
+      const revisions=existing.map(s=>s.revisionId);
       const count=complete?Math.max(spec.plannedGroups,existing.length):Number(spec.count);
       if(!Number.isInteger(count)||count<0||count>200)throw new Error('组数请输入 0–200 的整数');
       if(entries.some(e=>list(e.sets).some(s=>s.conflictVersions)))throw new Error('该动作存在同步冲突，请先在历史记录中处理');
       if(!entries.length){
-        const id='plan_groups_'+log.date+'_'+encodeURIComponent(itemId)+'_'+encodeURIComponent(a.exerciseKey)+(occurrence?'_part_'+occurrence:'');
+        const base='plan_groups_'+log.date+'_'+encodeURIComponent(itemId)+'_'+encodeURIComponent(a.exerciseKey)+(occurrence?'_part_'+occurrence:'');
+        const id=availableEntryId(base,new Set(log.exerciseEntries.map(e=>e.id)));
         entries=[{id,occurrence,exerciseKey:a.exerciseKey,displayNameSnapshot:a.displayName,mode:a.recordingMode||'reps',laterality:a.laterality||'bilateral',planItemId:itemId,planCheckKey:p.planCheckKey,planText:p.snapshotItemText,source,sets:[],createdAt:now}];
         log.exerciseEntries.push(entries[0]);
       }
@@ -358,10 +400,14 @@
         const id=target.id+'_group_'+slot;
         target.sets.push({id,revisionId:id+'_initial',revision:1,status:'completed',phase:'work',countOnly:true,reps:null,durationSeconds:null,externalLoadKg:null,source,updatedAt:now});missing--;
       }
-      workSets(entries).forEach((set,i)=>{
+      const saved=workSets(entries);
+      saved.forEach((set,i)=>{
         // A completion fills only new sets. Existing measurements and old unknowns survive.
         if(spec.values?.[i]||(!existing.includes(set)&&set.countOnly))setQuantity(set,spec,i,now);
       });
+      // Saving one part of a compound row must not confirm another part's
+      // pending dose, or replace its edit timestamp during a cloud merge.
+      if(specs.length>1&&!complete&&count>0&&existing.length===count&&saved.every((s,i)=>s.revisionId===revisions[i]))continue;
       for(const e of entries){
         e.reconciliationState='accepted';e.replacedLegacyProgress=true;e.updatedAt=now;
         e.linkedFactIds=[...new Set([...list(e.linkedFactIds),...list(log.aiCaptureRecords).filter(r=>r.structuredWrite?.itemId===itemId).map(r=>r.id),...list(log.records).filter(r=>r.exerciseKey===a.exerciseKey&&r.planItemId===itemId).flatMap(r=>[r.recordId,r.candidateId]).filter(Boolean)])];
@@ -370,6 +416,13 @@
     rebuildSetProgress(log);
     log.updatedAtIso=now;
     return log;
+  }
+  // A confirmed day-specific dose can change the displayed snapshot. Resolve
+  // older labels only through the matching entry, never via a similar name.
+  function planSourceText(log,p){
+    if(!p?.doseRevisionSource||!p.snapshotItemText?.endsWith('（各组剂量按已确认实际记录）'))return p?.snapshotItemText;
+    const entry=list(log.exerciseEntries).find(e=>e.id===p.doseRevisionSource&&e.planItemId===p.itemId);
+    return entry&&(p.doseRevisionOriginalText||entry.planText)||p.snapshotItemText;
   }
   // Show each part of a compound row separately. Only accepted sets advance the plan.
   function planGroups(log,p){
@@ -496,5 +549,5 @@
     storage.setItem(backupKey,JSON.stringify(data));
     if(!storage.getItem(backupKey))throw new Error('备份未能保存');return true;
   }
-  return {REGIONS,list,copy,uid,number,dayKey,range,validateSet,editSet,mergeSets,mergeEntries,activeSets,migrateLogs,observations,stats,weeklyFeedbackMetrics,projection,planGroupParts,planDose,setPlanField,prescribedValue,workSets,setFields,planGroups,recordPlanGroups,clearQuickGroups,rebuildSetProgress,isRestInstruction,syncReminderProgress,projectWeek,persistBackup};
+  return {REGIONS,list,copy,uid,number,dayKey,range,validateSet,editSet,mergeSets,mergeEntries,normalizePlanLog,activeSets,migrateLogs,observations,stats,weeklyFeedbackMetrics,projection,planGroupParts,planDose,planSourceText,setPlanField,prescribedValue,workSets,setFields,planGroups,recordPlanGroups,clearQuickGroups,rebuildSetProgress,isRestInstruction,syncReminderProgress,projectWeek,persistBackup};
 });

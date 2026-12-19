@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.19-independent-checks";
+    const APP_VERSION = "v2026.12.19-set-sync";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -2379,8 +2379,9 @@
     }
 
     function mergeCloudDailyLog(preferredLog = {}, secondaryLog = {}, baseLog){
-      const preferred = asPlainObject(preferredLog, {});
-      const secondary = asPlainObject(secondaryLog, {});
+      const normalize=window.TrainingCore?.normalizePlanLog || (log=>log);
+      const preferred = normalize(asPlainObject(preferredLog, {}));
+      const secondary = normalize(asPlainObject(secondaryLog, {}));
       const merged = {
         ...cloneAppStateValue(secondary),
         ...cloneAppStateValue(preferred)
@@ -5105,6 +5106,12 @@
       const reps = text.match(/(\d+)\s*(次|个|下|reps?)/i);
       if(reps) return { targetAmount:Number(reps[1]), unit:reps[2] || "次", plannedRepsText:dose.plannedRepsText || `${reps[1]}${reps[2] || "次"}`, plannedDurationText:"" };
       return { targetAmount:1, unit:"项", plannedRepsText:dose.plannedRepsText || "", plannedDurationText:dose.plannedDurationText || "" };
+    }
+
+    function getPlanGroupCount(part,text,dose=window.TrainingCore.planDose(part)){
+      const parsed=parsePlanItemTrainingDose(part);
+      return dose.groups||Number(parsed.plannedSets)||
+        (dose.amount||parsed.plannedDurationText||parsed.plannedRepsText?1:Number(parsePlanItemTrainingDose(text).plannedSets)||1);
     }
 
     function makePlanProgressItemId(dayIndex, itemIndex, itemText, action){
@@ -11560,7 +11567,8 @@
       }
       if(scope!=='base')overrides[String(dayIndex)]={...clean,source:moving?scope:'visual_plan_editor',message:moving?'本周顺序调整':'网页内编辑',createdAt:overrides[String(dayIndex)]?.createdAt||now,updatedAt:now,weekStart};
       if(prior){
-        const idMap=new Map(),oldProgress=prior.planProgressItems||[];
+        const idMap=new Map(),oldProgress=prior.planProgressItems||[],core=window.TrainingCore;
+        const changedParts=new Map();
         const dayType=getPlanDayType(clean);
         const progress=day.items.map((text,i)=>{
           if(dayType==="note_only"&&!isTrackablePlanProgressItemText(text))return null;
@@ -11568,18 +11576,34 @@
           const old=candidate?.exerciseKey===getExerciseActionForPlanItem(text).exerciseKey?candidate:null;
           // The editor already verified the row origin before renumbering it.
           const next=buildPlanProgressItem(dayIndex,i,text,[],checks,old);
-          if(old && JSON.stringify(getPlanItemTargetDose(old.snapshotItemText))!==JSON.stringify(getPlanItemTargetDose(text))){
-            next.completedAmount=0;next.status='active';next.setRecordBaseAmount=0;
+          if(old){
+            const source=core?.planSourceText?.(prior,old)||old.snapshotItemText;
+            const before=core?.planGroupParts?.(source)||[source],after=core?.planGroupParts?.(text)||[text];
+            const changes=after.map((part,j)=>JSON.stringify(getPlanItemTargetDose(before[j]))!==JSON.stringify(getPlanItemTargetDose(part)));
+            if(core&&next.simpleSetTargets?.length===after.length){
+              next.simpleSetTargets=next.simpleSetTargets.map((t,j)=>({...t,groups:getPlanGroupCount(after[j],text)}));
+            }
+            if(before.length!==after.length||changes.some(Boolean)){
+              changedParts.set(old.itemId,before.length===after.length?changes:[]);
+              next.completedAmount=0;next.status='active';next.setRecordBaseAmount=0;
+              delete next.plannedSetDetails;delete next.doseRevisionSource;delete next.doseRevisionOriginalText;
+            }
+            idMap.set(old.itemId,next.itemId);
           }
-          if(old)idMap.set(old.itemId,next.itemId);
           return next;
         }).filter(Boolean);
         const entries=(prior.exerciseEntries||[]).map(e=>{
           if(!e.planItemId)return e;
           if(!idMap.has(e.planItemId))return {...e,previousPlanItemId:e.planItemId,previousDayType:prior.dayType||getPlanDayType(original),planItemId:null,reconciliationState:'unlinked'};
-          const nextId=idMap.get(e.planItemId),old=oldProgress.find(p=>p.itemId===e.planItemId),next=progress.find(p=>p.itemId===nextId);
-          const changedDose=JSON.stringify(getPlanItemTargetDose(old.snapshotItemText))!==JSON.stringify(getPlanItemTargetDose(next.snapshotItemText));
-          return {...e,planItemId:nextId,...(e.planCheckKey?{planCheckKey:next.planCheckKey}:{}),...(changedDose?{reconciliationState:'needs_confirmation'}:{})};
+          const nextId=idMap.get(e.planItemId),next=progress.find(p=>p.itemId===nextId);
+          const changes=changedParts.get(e.planItemId);
+          const part=next.simpleSetTargets?.findIndex(t=>t.exerciseKey===e.exerciseKey&&(t.occurrence||0)===(e.occurrence||0));
+          const linked={...e,planItemId:nextId,...(e.planCheckKey?{planCheckKey:next.planCheckKey}:{})};
+          if(changes&&changes[part]!==false){
+            linked.reconciliationState='needs_confirmation';
+            delete linked.acceptedSetDoses;
+          }
+          return linked;
         });
         logs[date]={...prior,dayType,planDay:clean.day,focus:clean.focus,allItems:clean.items,planProgressItems:progress,exerciseEntries:entries,
           planEditedAt:now,updatedAtIso:now,snapshotVersion:Number(prior.snapshotVersion||1)+1,
@@ -14005,10 +14029,14 @@
 
     function getCalendarPlanProgressItems(log){
       const items = Array.isArray(log?.planProgressItems) ? log.planProgressItems : [];
-      if(items.length) return items;
       const allItems = Array.isArray(log?.allItems) ? log.allItems : [];
+      // Recovery days mix exercise rows with manual reminders. Include the
+      // latter only for display, without turning them into training sets.
+      if(items.length&&(log.dayType!=="note_only"||items.length>=allItems.length))return items;
+      const byIndex=new Map(items.map(p=>[p.sourcePlanItemIndex,p]));
+      if(items.some(p=>allItems[p.sourcePlanItemIndex]!==p.snapshotItemText))return items;
       const completedItems = new Set(Array.isArray(log?.completedItems) ? log.completedItems : []);
-      return allItems.map((item, index) => ({
+      return allItems.map((item, index) => byIndex.get(index)||({
         itemId:`legacy_${index}`,
         snapshotDisplayName:getPlanItemExerciseName(item) || item,
         snapshotItemText:item,
@@ -14061,7 +14089,7 @@
         return `
           <li class="calendar-progress-item ${isCompleted ? "completed" : ""}">
             <div class="calendar-progress-name">${escapeHtml(item.snapshotDisplayName || item.snapshotItemText || "训练动作")}</div>
-            <div class="calendar-progress-meta">${escapeHtml(plannedText)}</div>
+            ${plannedText&&plannedText!==item.snapshotDisplayName?`<div class="calendar-progress-meta">${escapeHtml(plannedText)}</div>`:""}
             ${badges||`<div class="calendar-progress-badges">
               <span class="calendar-progress-badge ${isCompleted ? "done" : ""}">已完成 ${escapeHtml(`${formatCalendarProgressAmount(completed, "")}/${formatCalendarProgressAmount(target, unit)}`)}</span>
               <span class="calendar-progress-badge ${remaining ? "todo" : "done"}">未完成 ${escapeHtml(formatCalendarProgressAmount(remaining, unit))}</span>
