@@ -1,0 +1,16 @@
+node_modules/
+coverage/
+*.log
+*.tgz
+.npmrc
+.env
+.env.*
+.training-local/
+device.key
+browser.pub
+*.pem
+*.key
+*.jwk
+*.local.json
+backups/
+exports/

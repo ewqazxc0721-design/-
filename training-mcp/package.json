@@ -1,0 +1,20 @@
+{
+  "name": "training-local-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "本机训练计划、逐组记录与网页计时器 MCP 服务",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "pair": "node server.mjs pair",
+    "test": "node --test test/week.test.mjs test/live.test.mjs && node verify.mjs --list",
+    "verify": "node verify.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
+  }
+}
