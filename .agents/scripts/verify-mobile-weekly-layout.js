@@ -8,7 +8,9 @@ const assert=require('node:assert/strict');
   const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   const page=await context.newPage();await page.goto('http://127.0.0.1:8765/',{waitUntil:'networkidle'});
   await page.evaluate(()=>{window.confirm=()=>true;window.alert=message=>{window.__lastAlert=message;};syncToCloud=async()=>false;localStorage.setItem('supabase-auto-sync-enabled','0');switchTab('plan',false);});
-  await page.locator('#weeklyScheduleCollapseBtn').click();await page.locator('#pe-original-modules').click();
+  await page.locator('#weeklyScheduleCollapseBtn').click();
+  assert.equal(await page.locator('[data-week-module]').count(),7);
+  assert.ok(await page.locator('[data-week-module]').evaluateAll(rows=>rows.every((row,i)=>row.options.length===rows.length&&row.selectedIndex===i)));
   // Wait for the app's existing day-dock scroll animation before testing a gesture.
   await page.waitForTimeout(450);
   const before=await page.evaluate(()=>getPlanDays().map(d=>d.moduleId));

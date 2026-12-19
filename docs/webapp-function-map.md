@@ -366,7 +366,7 @@ If that test fails, update the feature map or add the missing regression coverag
 
 ### weekly-modules-and-bound-recording
 
-- Template normalization retains historical modules and schedule metadata. `materializeModuleDays`, `getWeeklyTrainingModules`, `applyWeeklyDayOrder`, and `changeScheduledTrainingModule` restore module selection and whole-day scheduling while retaining dated training facts.
+- `getWeeklyTrainingModules` takes each workout from the effective week, including daily edits. `changeScheduledTrainingModule` swaps two active days and `applyWeeklyDayOrder` reorders them without moving performed training. `buildWeeklyPlanExport` includes only modules referenced by the exported week.
 - `plan-editor-ui.js`: independent weekday selector and body-part module dropdowns. The schedule and exercise list share right-hand grips with edge scrolling and keyboard support for ArrowUp, ArrowDown, Home and End. Moving a whole training day commits on release. Reordering an individual exercise waits for the editor save action.
 - `training-ui.js`: plan block recording resolves only actions belonging to the clicked block; muscle selection preserves the button and places highlights behind text.
 - `plan-editor.css`: responsive training rows, module controls, dialogs and editor fields; obsolete daily AI adjustment entry removed from the source HTML.

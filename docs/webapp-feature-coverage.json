@@ -477,25 +477,30 @@
     },
     {
       "id": "weekly-modules-and-bound-recording",
-      "name": "按部位周编排恢复、星期选择、绑定动作记录及手机布局",
+      "name": "本周训练互换、计划导出、绑定动作记录及手机布局",
       "status": "covered",
-      "changeRisk": "模块元数据丢失或整日换序可能覆盖计划，绑定动作错误可能记成其他动作，手机高亮和按钮可能遮字。",
+      "changeRisk": "周计划可能混入未安排的模块，同名训练互换可能覆盖已编辑的内容，实练记录可能关联到错误日期或动作，手机高亮和按钮可能遮字。",
       "coverage": [
         {
           "testFile": ".agents/tests/weekly-plan-ui.test.js",
           "tests": [
             "module-based plans retain the module library and the chosen weekly order",
             "whole-day moves preserve edited content while performed facts stay at their real date",
-            "choosing an unused body-part module changes only the selected weekday",
+            "the default week keeps the exported daily edits, even after reselecting modules",
+            "legacy template choices map only the seven actual days despite missing and stale module ids",
+            "off-week presets and invalid source dates cannot replace a scheduled day",
             "choosing an occupied module swaps Monday rest and Thursday chest in either direction",
+            "when a saved plan repeats a module, the chosen source date disambiguates the swap",
+            "same-name custom days without module ids swap by selected date",
+            "a weekly override excludes the displaced template day from choices and export",
+            "a swapped weekly edit survives export and reimport without the original prescription",
             "a full reorder retargets progress but keeps completed work on its actual date and in stats",
-            "legacy template choices include every weekday, all built-in modules and saved presets",
             "invalid weekly orders do not overwrite plans"
           ]
         }
       ],
       "manualChecks": [
-        "组合训练框仅记录本框动作；肌肉选择文字可见；星期下拉切换；本周模块触摸拖动并刷新；320至430px布局。"
+        "确认下拉框仅列本周七天，互换后刷新并核对同名训练和临时编辑。导出再导入，核对七天内容。检查组合训练记录、肌肉选择、触摸拖动和 320 至 430 px 布局。"
       ]
     },
     {

@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.19-weekly-swap";
+    const APP_VERSION = "v2026.12.19-active-week";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -2400,7 +2400,7 @@
       const planWinner=String(preferred.planEditedAt||"")>=String(secondary.planEditedAt||"")?preferred:secondary;
       if(planWinner.planEditedAt){
         const other=planWinner===preferred?secondary:preferred;
-        for(const key of ["allItems","planDay","dayType","focus","planEditedAt","planRevisions","snapshotVersion","isTemporaryPlan"]) if(planWinner[key]!==undefined)merged[key]=cloneAppStateValue(planWinner[key]);
+        for(const key of ["allItems","planDay","dayType","focus","planEditedAt","planRevisions","snapshotVersion","isTemporaryPlan","planSource","aiAdjustMessage"]) if(planWinner[key]!==undefined)merged[key]=cloneAppStateValue(planWinner[key]);
         merged.planProgressItems=(planWinner.planProgressItems||[]).map(p=>{
           const old=(other.planProgressItems||[]).find(q=>q.snapshotItemText===p.snapshotItemText && q.exerciseKey===p.exerciseKey);
           return old?{...p,completedAmount:Math.max(Number(p.completedAmount)||0,Number(old.completedAmount)||0)}:p;
@@ -11328,9 +11328,9 @@
       }
     }
 
-    function getWeeklyTrainingModules(template=getPlanTemplate()){
-      // Saved presets override their built-in counterparts. Older templates only
-      // list seven modules and can keep custom workouts exclusively in days.
+    // Older plans may need a matching title or id. This lookup is never a
+    // source of selectable days or prescriptions.
+    function weeklyModuleCatalog(template=getPlanTemplate()){
       const presets=new Map();
       for(const module of [...DEFAULT_PLAN_TEMPLATE.modules,...(template.modules||[])]){
         if(!module?.id||!Array.isArray(module.items))continue;
@@ -11341,7 +11341,6 @@
       const modules=Array.from(presets.values());
       template.days.forEach((day,index)=>{
         // A saved day can be a distinct variant even if it reuses a preset id.
-        // It must remain selectable after this week replaces it with a spare.
         if(!modules.some(m=>matchesWeeklyModule(day,m)))addWeeklyModule(modules,day,index);
       });
       return modules;
@@ -11385,17 +11384,20 @@
       });
     }
 
-    function weeklyModuleChoices(days=getPlanDays(),modules=getWeeklyTrainingModules()){
-      const slots=days.map((day,index)=>{
-        const id=weeklyModuleId(day,modules);
-        const module=modules.find(m=>m.id===id);
-        const adjusted=!!module && !matchesWeeklyModule(day,module);
-        const name=module?.name || day.moduleName || day.focus || day.items[0] || "自定义计划";
-        const label=adjusted ? `${name}（已调整）` : name;
-        return {id,label,index,day:day.day,adjusted};
+    function getWeeklyTrainingModules(days=getPlanDays()){
+      const catalog=weeklyModuleCatalog();
+      return days.map(day=>{
+        const id=weeklyModuleId(day,catalog);
+        const match=catalog.find(m=>m.id===id);
+        const name=match?.name || day.moduleName || day.focus || getPlanItemExerciseName(day.items[0]||"") || "自定义计划";
+        const type=day.moduleType || match?.type || (getPlanDayType(day)==="note_only"?"rest":"training");
+        return {id,name,type,focus:day.focus,items:day.items.slice(),protein:day.protein};
       });
-      const unused=modules.filter(module=>!slots.some(slot=>slot.id===module.id && !slot.adjusted));
-      return {slots,unused};
+    }
+
+    function weeklyModuleChoices(days=getPlanDays()){
+      const slots=getWeeklyTrainingModules(days).map(({id,name},index)=>({id,label:name,index,day:days[index].day}));
+      return {slots};
     }
 
     // Always permute one snapshot of the visible week, including its daily edits.
@@ -11423,31 +11425,20 @@
     }
 
     function changeScheduledTrainingModule(dayIndex,moduleId,sourceIndex){
-      const days=getPlanDays(),modules=getWeeklyTrainingModules();
+      const days=getPlanDays();
       if(!Number.isInteger(dayIndex)||!days[dayIndex])throw new Error('无效的训练日期');
-      const {slots,unused}=weeklyModuleChoices(days,modules);
-      const ids=slots.map(slot=>slot.id);
-      // An explicit source date selects that day's edits. Only a spare preset
-      // can replace a single day, including restoring an unedited prescription.
-      if(sourceIndex===-1){
-        if(!unused.some(m=>m.id===moduleId))throw new Error('本周安排已变化，请重新选择');
-      }else if(sourceIndex!==undefined){
-        if(!Number.isInteger(sourceIndex)||!days[sourceIndex]||ids[sourceIndex]!==moduleId)throw new Error('本周安排已变化，请重新选择');
-      }else{
-        if(!moduleId)throw new Error('未找到训练模块');
-        if(ids[dayIndex]===moduleId)return days;
-        sourceIndex=ids.indexOf(moduleId);
-        if(sourceIndex!==ids.lastIndexOf(moduleId))throw new Error('该模块安排了多天，请选择具体星期');
+      const {slots}=weeklyModuleChoices(days);
+      if(sourceIndex===undefined){
+        const matches=slots.filter(slot=>slot.id===moduleId);
+        if(matches.length>1)throw new Error('该模块安排了多天，请选择具体星期');
+        sourceIndex=matches[0]?.index;
+      }
+      if(!Number.isInteger(sourceIndex)||!slots[sourceIndex]||slots[sourceIndex].id!==moduleId){
+        throw new Error('本周安排已变化，请重新选择');
       }
       if(sourceIndex===dayIndex)return days;
       const next=days.slice();
-      if(sourceIndex>=0){
-        [next[dayIndex],next[sourceIndex]]=[days[sourceIndex],days[dayIndex]];
-      }else{
-        const module=modules.find(m=>m.id===moduleId);
-        if(!module)throw new Error('未找到训练模块');
-        next[dayIndex]={moduleId:module.id,moduleName:module.name,moduleType:module.type,focus:module.focus??module.name,items:module.items.slice(),protein:module.protein||''};
-      }
+      [next[dayIndex],next[sourceIndex]]=[days[sourceIndex],days[dayIndex]];
       return applyWeeklyDayContents(next,{},days);
     }
 
@@ -11528,7 +11519,7 @@
         moduleId:day.moduleId??fallback.moduleId??"",moduleName:day.moduleName??fallback.moduleName??"",moduleType:day.moduleType??fallback.moduleType??""};
       if(scope==='base')template.days[dayIndex]=clean;
       if(scope==='week' || scope==='template'){
-        const modules=getWeeklyTrainingModules(template);
+        const modules=weeklyModuleCatalog(template);
         // Resolve the pre-edit prescription while its content can still
         // disambiguate a missing or reused legacy id.
         const restoring=day.moduleId!=null && day.moduleId!==original.moduleId;
@@ -11540,7 +11531,9 @@
           if(module&&!shared)Object.assign(module,{focus:clean.focus,items:clean.items.slice(),protein:clean.protein});
           template.days[dayIndex]=clean;
           template.days=linkWeeklyModules(template.days,modules);
-          template.modules=modules;
+          // Preserve existing user data without adding unrelated built-in modules.
+          const keep=new Set([...(template.modules||[]).map(m=>m.id),...template.days.map(d=>d.moduleId)]);
+          template.modules=modules.filter(m=>keep.has(m.id));
           template.schedule={...template.schedule,moduleOrder:template.days.map(d=>d.moduleId),updatedAt:now};
           Object.assign(clean,template.days[dayIndex]);
         }
@@ -11571,7 +11564,8 @@
         logs[date]={...prior,dayType,planDay:clean.day,focus:clean.focus,allItems:clean.items,planProgressItems:progress,exerciseEntries:entries,
           planEditedAt:now,updatedAtIso:now,snapshotVersion:Number(prior.snapshotVersion||1)+1,
           planRevisions:[...(prior.planRevisions||[]),{at:now,allItems:prior.allItems||original.items,planProgressItems:oldProgress}],
-          completedItems:clean.items.filter((_,i)=>checks[`d${dayIndex}_i${i}`]),totalItems:clean.items.length,isTemporaryPlan:true};
+          completedItems:clean.items.filter((_,i)=>checks[`d${dayIndex}_i${i}`]),totalItems:clean.items.length,isTemporaryPlan:!moving,
+          ...(moving?{planSource:"weekly_plan",aiAdjustMessage:""}:{})};
         logs[date].completedCount=logs[date].completedItems.length;
         if(window.TrainingCore)window.TrainingCore.rebuildSetProgress(logs[date]);
         window.TrainingCore?.projectWeek({[date]:logs[date]},checks,meta,recordWeekDates());
@@ -12854,9 +12848,10 @@
     }
 
     function buildWeeklyPlanExport(){
-      const template=getPlanTemplate(),modules=getWeeklyTrainingModules(template);
-      const current=getPlanDays().map(({day,weekday,focus,items,protein,moduleId,moduleName,moduleType})=>
-        ({day,weekday,focus,items,protein,moduleId,moduleName,moduleType}));
+      const template=getPlanTemplate(),visible=getPlanDays(),modules=[];
+      const current=getWeeklyTrainingModules(visible).map(({id,name,type,focus,items,protein},index)=>({
+        day:visible[index].day,weekday:visible[index].weekday,focus,items,protein,moduleId:id,moduleName:name,moduleType:type
+      }));
       const days=linkWeeklyModules(current,modules);
       const range=getCurrentWeekRange();
       return {...template,days,modules,
@@ -13090,10 +13085,10 @@
             focus: isWeeklyOrderSource(source.source) ? source.focus : source.focus || base.focus || "",
             protein: isWeeklyOrderSource(source.source) ? source.protein : source.protein || base.protein || "",
             items,
-            isTemporary: !!override,
+            isTemporary: !!override && !isWeeklyOrderSource(override.source),
             baseItems: normalizeItems(base.items),
             baseFocus: base.focus || "",
-            temporaryMessage: override ? (override.message || override.coach_message || "") : ""
+            temporaryMessage: override && !isWeeklyOrderSource(override.source) ? (override.message || override.coach_message || "") : ""
           };
         });
       }
