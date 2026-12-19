@@ -32,7 +32,11 @@ window.createWorkoutUI = function(ui){
   const round=(cmd,name,k,attrs='')=>btn(cmd,icon(k,20),'btn-outline wo-round',`aria-label="${esc(name)}" ${attrs}`);
   const back=()=>round('wo-back','返回','back');
   const close=()=>round('close','关闭','close');
-  const line=(cmd,name,end,attrs='',key='')=>btn(cmd,`${key?icon(key,20):''}<span>${name}</span><b>${end}</b>${icon('next',15)}`,'wo-line',attrs);
+  const settingRow=(cmd,name,value,attrs='')=>`<div class="wo-line">
+    <label for="${cmd}-button">${name}</label>
+    ${btn(cmd,`<span>${value}</span>${icon('next',15)}`,'btn-outline',
+      `id="${cmd}-button" aria-label="${value}" aria-haspopup="dialog" ${attrs}`)}
+  </div>`;
   function panel(page,title,body,foot='',left='',right=close()){
     view=page;
     openSheet(`<div class="te-head wo-head">${left}<h2>${esc(title)}</h2>${right}</div>`,body+'<div id="te-status" class="te-status" role="status"></div>',foot);
@@ -339,7 +343,7 @@ window.createWorkoutUI = function(ui){
     const action=state.sources[0].spec.action;
     const rows=initialRows(state.sources);
     return {...state,...rows,id:drafts.key(state.date,card.group),scope:scope(),action,
-      profile:W.recordProfile(action),dayIndex,card,version:null,draftStatus:''};
+      profile:W.recordProfile(action),dayIndex,card,version:null,draftError:''};
   }
   function matchDraft(saved,q){
     if(!saved?.version||!Number.isInteger(saved.count)||saved.count<0||saved.count>saved.rows.length)return null;
@@ -392,7 +396,7 @@ window.createWorkoutUI = function(ui){
     quick=makeQuick(index,card);
     dirty=false;
     let saved;
-    try{saved=drafts.read(quick.id);}catch{quick.draftStatus='无法读取本机草稿';}
+    try{saved=drafts.read(quick.id);}catch{quick.draftError='无法读取本机草稿';}
     if(saved){
       const match=matchDraft(saved,quick);
       quick.version=saved.version;
@@ -403,9 +407,9 @@ window.createWorkoutUI = function(ui){
           ui.savePlanChecks(card.items.map(r=>r.key),true,{card});
           const updated=cache.get(index).cards.find(c=>c.group===card.group);
           quick=makeQuick(index,updated);
-        }catch(err){quick.draftStatus=err.message;}
+        }catch(err){quick.draftError=err.message;}
       }else if(match){
-        Object.assign(quick,{count:match.recover?Math.max(quick.count,saved.count):saved.count,rows:match.rows,draftStatus:'已恢复本机草稿'});
+        Object.assign(quick,{count:match.recover?Math.max(quick.count,saved.count):saved.count,rows:match.rows});
       }else{
         // A real edit of the plan or a later measurement takes precedence.
         // Keep the old values visible in context without a blocking dialog.
@@ -414,16 +418,14 @@ window.createWorkoutUI = function(ui){
     }
     renderQuick();
   }
-  function draftMessage(text){
+  function draftError(message){
     if(!quick)return;
-    quick.draftStatus=text;
-    const label=$('wo-draft');
-    if(label)label.textContent=text;
-    if($('wo-discard'))$('wo-discard').hidden=!quick.version;
+    quick.draftError=message;
+    if($('te-status'))$('te-status').textContent=message;
   }
   function currentDraft(q){
     if((drafts.read(q.id)?.version??null)===q.version)return true;
-    draftMessage('草稿已在其他页面更新，请重新打开');
+    draftError('草稿已在其他页面更新，请重新打开');
     return false;
   }
   function persist(){
@@ -436,30 +438,31 @@ window.createWorkoutUI = function(ui){
       drafts.write(q.id,{signature:q.signature,stamp:stamp(q.card),version,rows:q.rows,count:q.count});
       q.card.draft={rows:q.rows,count:q.count};
       q.version=version;dirty=false;
-      draftMessage('已暂存到本机');
+      if(q.draftError)draftError('');
       return true;
     }catch{
-      draftMessage('暂存失败，请保存组数');return false;
+      draftError('暂存失败，请保存组数');return false;
     }
   }
   function changed(typing=false){
     dirty=true;
     clearTimeout(delay);
-    draftMessage('正在暂存');
     if(typing)delay=setTimeout(persist,240);
     else persist();
     refreshEstimate();
   }
-  function discard(){
-    if(!quick||!confirm('放弃这个动作的本机草稿？已保存的记录会保留。'))return;
-    const {dayIndex,card,id,version}=quick;
-    if(drafts.read(id)?.version!==version)throw Error('草稿已变化，请重新打开。');
-    drafts.clear(id);card.draft=null;
-    dirty=false;
-    quick=null;
-    const index=cache.get(dayIndex).cards.indexOf(card);
-    if(index<0){closeSheet();return;}
-    openPlan(dayIndex,card.text,card.key,index);
+  function cancelQuick(){
+    const q=quick;
+    if(!q||q.saving||view!=='record'||qClosed())return;
+    // A different tab may already have saved a newer draft. Cancel only
+    // the version from this sheet, and never touch the committed daily log.
+    if(q.version&&q.scope===scope()&&drafts.read(q.id)?.version===q.version){
+      drafts.clear(q.id);
+    }
+    clearTimeout(delay);dirty=false;
+    readCardDraft(q.card,q.date);
+    closeSheet();
+    refreshEstimate();
   }
   function saveQuickGroups(){
     const q=quick;
@@ -487,12 +490,10 @@ window.createWorkoutUI = function(ui){
     }catch(e){q.saving=false;throw e;}
   }
 
-  function footerDraft(){
+  function unmatchedDraft(){
     const previous=quick.unmatched?.rows;
-    const older=previous?`<details class="wo-trend"><summary>查看未合并的旧草稿</summary><div class="wo-log">${previous.map((r,i)=>
+    return previous?`<details class="wo-trend"><summary>查看未合并的旧草稿</summary><div class="wo-log">${previous.map((r,i)=>
       `<div><b>第 ${i+1} 组</b><span>${esc(W.weightText(r?.gear))}</span><span>${esc(C.list(r?.values).join(' / '))}</span></div>`).join('')}</div></details>`:'';
-    return `${older}<div class="wo-local"><span id="wo-draft" role="status">${esc(quick.draftStatus)}</span>
-      ${btn('wo-discard','放弃草稿','wo-link',`id="wo-discard" ${quick.version?'':'hidden'}`)}</div>`;
   }
   function displayGoal(q){
     // A saved over-target set in one old slot cannot replace a missing set in another.
@@ -509,23 +510,21 @@ window.createWorkoutUI = function(ui){
         <div class="wo-value"><input id="quick-count-0" data-quick-count="0" type="number" inputmode="numeric" min="0" max="200" step="1" required value="${q.count}" aria-label="${name}完成组数"><b>/ ${displayGoal(q)} 组</b></div>
         ${btn('step-groups',renderStepIcon(true),'btn',`data-step="1" aria-label="${name}增加一组"`)}
       </div>
-      <div class="wo-track"><span id="wo-progress"></span></div>
       <div id="wo-now"></div>
-      ${line('wo-details','逐组设置',(q.profile?'器材与':'')+(q.action.recordingMode==='time'?'时长':'次数'),'')}
-    </div><div class="wo-note">${icon('clock',15)}<span id="wo-current-eta"></span></div>${footerDraft()}
-    <div id="quickTimerSlot"></div>`,btn('close','稍后继续')+btn('save-quick-groups','保存组数','btn'));
+      ${settingRow('wo-details','逐组设置',(q.profile?'器材与':'')+(q.action.recordingMode==='time'?'时长':'次数'))}
+    </div><div class="wo-note">${icon('clock',15)}<span id="wo-current-eta"></span></div>
+    <div id="quickTimerSlot"></div>`,btn('wo-cancel','取消记录')+btn('save-quick-groups','保存组数','btn'));
     attachTimer();
     paintCount();
     setClock();
   }
   function paintCount(){
     const q=quick;
-    $('wo-progress').style.width=Math.min(q.count/displayGoal(q)*100,100)+'%';
     $('quick-count-0').style.width=Math.max(1,String(q.count).length)+'.2ch';
     const i=Math.min(q.count,q.rows.length-1),row=q.rows[i];
-    $('wo-now').innerHTML=q.profile?line('wo-pick',`第 ${i+1} 组器材`,row.gear?esc(W.weightText(row.gear)):'选择器材',
-      `data-index="${i}"`,row.gear?.kind==='body'?'check':row.gear?.kind||q.profile.kinds[0]):'';
-    $('te-status').textContent='';
+    $('wo-now').innerHTML=q.profile?settingRow('wo-pick',`第 ${i+1} 组器材`,row.gear?esc(W.weightText(row.gear)):'选择器材',
+      `data-index="${i}"`):'';
+    $('te-status').textContent=q.draftError;
     refreshEstimate();
   }
   function countValid(){
@@ -564,8 +563,9 @@ window.createWorkoutUI = function(ui){
     panel('details','逐组设置',`<div class="wo-row"><h3 class="wo-caption">${esc(q.action.displayName)}</h3><small>已记 ${q.count} / ${displayGoal(q)} 组</small></div>
       <div class="wo-list ${q.profile?'':'wo-plain'}"><div class="wo-group wo-title"><span>组次</span>
       ${q.profile?`<span>${q.profile.kinds.length===1&&q.profile.kinds[0]==='dumbbell'?'每只重量':'器材'}</span>`:''}
-      <span>${time?'时长':'次数'}</span></div>${groups}</div>${footerDraft()}`,
+      <span>${time?'时长':'次数'}</span></div>${groups}</div>${unmatchedDraft()}`,
       btn('wo-back','返回记录组数'),back(),btn('wo-back','完成','btn wo-small'));
+    $('te-status').textContent=q.draftError;
     $('te-overlay').querySelector('.te-sheet-body').scrollTop=q.detailTop||0;
   }
   function input(t){
@@ -866,7 +866,7 @@ window.createWorkoutUI = function(ui){
     if(event.key===wakeKey)syncWake();
     if(event.key?.startsWith('gain-quick-draft-v1:')){
       if(quick&&quick.id===event.key){
-        try{currentDraft(quick);}catch{draftMessage('无法读取本机草稿');}
+        try{currentDraft(quick);}catch{draftError('无法读取本机草稿');}
       }
       for(const day of cache.values())for(const card of day.cards)if(card.group)readCardDraft(card,day.date);
       refreshEstimate();
@@ -916,7 +916,7 @@ window.createWorkoutUI = function(ui){
       case 'wo-details':showDetails();break;
       case 'wo-preset-pick':pickPreset(Number(b.dataset.index));break;
       case 'wo-preset-save':savePreset();break;
-      case 'wo-discard':discard();break;
+      case 'wo-cancel':cancelQuick();break;
       case 'wo-pick':case 'wo-edit-pick':openPick(b,cmd==='wo-edit-pick');break;
       case 'wo-kind':
         selection.kind=b.dataset.kind;selection.input='';

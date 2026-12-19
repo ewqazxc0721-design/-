@@ -450,6 +450,8 @@ function renderPlanDay(d, dayIndex, model){
   const sessionOnThisDay = isOpenTrainingSession(openSession) && Number(openSession.dayIndex) === dayIndex;
   const sessionOnAnotherDay = isOpenTrainingSession(openSession) && Number(openSession.dayIndex) !== dayIndex;
   const restOnly=d.moduleType==="rest"&&!d.items.length;
+  const templateName=String(d.moduleName||'').trim();
+  const showName=templateName&&templateName!==d.day&&templateName!==d.focus;
   const itemsHtml = (model.cards || d.items).map((row, itemIndex) => {
     const card = model.cards ? row : null;
     const item = card ? card.text : row;
@@ -492,11 +494,11 @@ function renderPlanDay(d, dayIndex, model){
 
   return `
     <div class="day-panel ${dayIndex === activeDay ? "active" : ""}">
-      <h2>${escapeHtml(d.day)}</h2>
+      <h2>${escapeHtml(d.day)}${showName?` <span class="day-template-name">· ${escapeHtml(templateName)}</span>`:""}</h2>
       <div class="badge">${escapeHtml(d.focus)}</div>
       ${tempNotice}
       <div style="margin-top:12px">${itemsHtml}</div>
-      ${d.protein?`<div class="greenbox"><b>蛋白粉安排：</b>${escapeHtml(d.protein)}</div>`:""}
+      ${d.protein?.trim()?`<div class="greenbox plan-note"><b>备注</b>${escapeHtml(d.protein)}</div>`:""}
       <div class="plan-actions">
         ${sessionOnThisDay?`<div class="workout-eta" data-day-eta="${dayIndex}" hidden></div>`:""}
         ${!restOnly||sessionOnThisDay||sessionOnAnotherDay?trainingSessionButtons:""}

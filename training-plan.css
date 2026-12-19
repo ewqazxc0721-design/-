@@ -14,7 +14,6 @@
 @media(max-width:600px){
 #plan .collapsible-card-head{align-items:center;gap:8px}
 #plan .collapsible-card-head h2{font-size:19px;min-width:0;line-height:1.35}
-#plan .collapsible-card-head button{flex-shrink:0;white-space:nowrap;padding:10px 15px;min-width:62px}
 }
 :root{
       --glass-spring:cubic-bezier(.2,.86,.24,1);
@@ -35,6 +34,7 @@
       -webkit-tap-highlight-color:transparent;
     }
 html{
+      scrollbar-gutter:stable;
       -webkit-text-size-adjust:100%;
       text-size-adjust:100%;
       touch-action:manipulation;
@@ -217,6 +217,9 @@ h2{
       line-height:1.6;
       margin-top:10px;
     }
+.day-template-name{font-size:.78em;font-weight:600;line-height:1.45;overflow-wrap:anywhere}
+.day-panel .plan-note{overflow-wrap:anywhere;white-space:pre-wrap}
+.day-panel .plan-note b{margin-right:.65em}
 .greenbox{
       background:rgba(236,253,245,.95);
       color:var(--accent-text);
@@ -292,6 +295,21 @@ body.ios-standalone .wrap{
       align-items:center;
       justify-content:space-between;
       gap:12px;
+    }
+:is(#plan,#library,#tools) > .card > :is(.collapsible-card-head,.ai-settings-head) > .btn-outline{
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      flex:0 0 74px;
+      width:74px;
+      min-width:74px;
+      height:44px;
+      min-height:44px;
+      padding:0;
+      margin:0;
+      font-size:15px;
+      line-height:1;
+      white-space:nowrap;
     }
 .ai-settings-head h2,
     .collapsible-card-head h2{

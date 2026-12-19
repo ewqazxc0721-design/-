@@ -997,7 +997,7 @@ test('removed specs are skipped for new sets while stored measurements and the p
 
 function editModule(a,id,edit=()=>{}){
  const {context:c}=a,module=c.trainingTemplateCatalog().modules.get(id);
- const draft={focus:module.focus,protein:module.protein,rows:c.trainingTemplateRows(module)};
+ const draft={name:module.name,focus:module.focus,protein:module.protein,rows:c.trainingTemplateRows(module)};
  const signature=c.trainingTemplateSignature(module);
  edit(draft);
  a.advanceTo(new Date(+a.now()+1100));
@@ -1156,4 +1156,87 @@ test('module picker resolves stale aliases in imported templates before saving a
  assert.equal(a.api.getPlanDays()[5].moduleId,'full_rest');
  assert.equal(a.api.getPlanTemplate().days[5].focus,'修改恢复课');
  assert.equal(a.api.getPlanTemplate().days[0].moduleId,'full_rest');
+});
+
+test('template rename follows the swapped module and preserves the original calendar, sets, and note after reload',()=>{
+ const a=checklist(),{api,context:c}=a;
+ api.applyWeeklyDayOrder([0,5,2,3,4,1,6]);
+ recordRow(a,0,[[9,8]]);
+ const original=structuredClone(api.getPlanDays()[5]),sibling=visibleWeek(api)[1];
+ const facts=()=>JSON.stringify([api.getDailyLogs(),api.getPlanChecks(),totals(a)]),prior=facts();
+ const label='周三 · 背部 <力量> & 体能',remark='第一行\n第二行：训练后记下感受';
+ editModule(a,'pullup_back',m=>{m.name='  '+label+'  ';});
+ assert.equal(api.getPlanDays()[5].protein,original.protein);
+ assert.equal(api.getPlanDays()[5].moduleName,label);
+ assert.equal(api.getPlanDays()[5].focus,original.focus);
+ assert.deepEqual(visibleWeek(api)[1],sibling);
+ assert.equal(c.trainingTemplateCatalog().modules.get('pullup_back').name,label);
+ editModule(a,'pullup_back',m=>{m.protein=remark;});
+ assert.equal(facts(),prior);
+ assert.equal(api.getPlanTemplate().days[1].moduleName,label);
+ assert.equal(api.getPlanDays()[5].protein,remark);
+ assert.equal(currentSlots(api)[5].label,label);
+ assert.equal(c.getDayProgressContext(5).templateName,label);
+ assert.equal(c.getDayProgressContext(5).note,remark);
+ assert.equal(verifyExport(api).modules.find(m=>m.id==='pullup_back').name,label);
+ const fresh=checklist(a.localStorage._store);
+ assert.deepEqual(visibleWeek(fresh.api),visibleWeek(api));
+ fresh.advanceTo(new Date(2026,11,21,1));
+ assert.equal(currentSlots(fresh.api)[1].label,label);
+ assert.equal(fresh.api.getPlanDays()[1].protein,remark);
+ assert.equal(currentSlots(fresh.api)[5].label,defaultTitles[5]);
+ editModule(fresh,'pullup_back',m=>{m.protein='';});
+ assert.equal(fresh.api.getPlanDays()[1].protein,'');
+});
+test('template rename does not reformat an existing compound or remove a day-specific adjustment',()=>{
+ const a=checklist(),{api}=a;
+ const id=recurringOnSaturday(a,['标准俯卧撑 2组 × 10次 + 深蹲 2组 × 8次','哑铃卧推 2组 × 10次']);
+ recordRow(a,0,[[9,8],[8,7]]);
+ const before=structuredClone(api.getPlanTemplate().days[5]),facts=JSON.stringify(a.log());
+ editModule(a,id,m=>{m.name='双项热身';m.protein='和同伴一起练';});
+ assert.deepEqual(structuredClone(api.getPlanDays()[5].items),before.items);
+ assert.equal(JSON.stringify(a.log()),facts);
+ const first=api.getPlanDays()[5];
+ api.persistVisualPlanDay(5,{...first,items:[...first.items,'平板支撑 2组 × 20秒'],protein:'今天提前结束'},'week');
+ const revised=structuredClone(api.getPlanDays()[5]),log=JSON.stringify(a.log());
+ editModule(a,id,m=>{m.name='练习日';m.protein='早上训练';});
+ const current=api.getPlanDays()[5];
+ assert.equal(current.moduleName,'练习日');
+ assert.equal(current.protein,'今天提前结束');
+ assert.equal(current.source,revised.source);
+ assert.deepEqual(structuredClone(current.items),revised.items);
+ assert.equal(JSON.stringify(a.log()),log);
+ assert.equal(api.getPlanTemplate().days[5].protein,'早上训练');
+});
+test('template rename allows matching titles without merging ids or changing a second prescription',()=>{
+ const a=checklist(),t=a.api.getPlanTemplate();
+ const day={...t.days[1],day:'周日',weekday:7,moduleId:'other_back',moduleName:'练背二'};
+ t.days[6]=day;t.schedule.moduleOrder[6]=day.moduleId;
+ t.modules.push({...t.modules[1],name:day.moduleName,id:day.moduleId});
+ a.api.setPlanTemplate(t);
+ editModule(a,'other_back',m=>{m.name='练背';});
+ const exported=verifyExport(a.api);
+ assert.deepEqual([exported.days[1].moduleId,exported.days[6].moduleId],['pullup_back','other_back']);
+ assert.equal(exported.days[6].moduleName,'练背');
+ editModule(a,'other_back',m=>{m.protein='只改第二份';});
+ assert.notEqual(a.api.getPlanDays()[1].protein,'只改第二份');
+ assert.equal(a.api.getPlanDays()[6].protein,'只改第二份');
+ const saved=JSON.stringify(a.api.getPlanTemplate());
+ assert.throws(()=>editModule(a,'other_back',m=>{m.name='   ';}),/模板名称/);
+ assert.equal(JSON.stringify(a.api.getPlanTemplate()),saved);
+});
+test('template rename and a peer checking the same movement converge without rewriting the workout',async()=>{
+ const db=cloudTable(),a=syncedTrainingApp(db),b=syncedTrainingApp(db);
+ a.api.applyWeeklyDayOrder([0,5,2,3,4,1,6]);
+ await a.sync();await b.sync();a.advance(10);b.advance(21);
+ editModule(a,'pullup_back',m=>{m.name='背部拉力';m.protein='记下动作节奏';});
+ recordRow(b,0,[[12,7]]);
+ const measured=structuredClone(b.log().exerciseEntries[0].sets);
+ await converge(a,b);
+ for(const client of [a,b]){
+  assert.equal(currentSlots(client.api)[5].label,'背部拉力');
+  assert.equal(client.api.getPlanDays()[5].protein,'记下动作节奏');
+  assert.deepEqual(structuredClone(client.log().exerciseEntries[0].sets),measured);
+  assert.equal(client.api.getPlanChecks().d5_i0,true);
+ }
 });

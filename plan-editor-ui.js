@@ -3,7 +3,7 @@
   'use strict';
   const $=id=>document.getElementById(id),esc=escapeHtml;
   const C=window.TrainingCore,W=window.TrainingWorkout;
-  const draftsByAccount=new Map(),fields=['planFocusEdit','planProteinEdit'];
+  const draftsByAccount=new Map(),fields=['planModuleNameEdit','planFocusEdit','planProteinEdit'];
   let drafts=new Map();
   draftsByAccount.set(cloudAccount,drafts);
   const library=()=>getExerciseLibrary();
@@ -22,11 +22,13 @@
   }
   function capture(){
     if(!current)return;
+    current.name=$('planModuleNameEdit').value;
     current.focus=$('planFocusEdit').value;
     current.protein=$('planProteinEdit').value;
   }
   function dirty(){
     capture();
+    $('planModuleNameEdit').setCustomValidity('');
     drafts.set(current.id,current);
   }
   function cardModel(row){
@@ -53,8 +55,10 @@
       return `<option value="${esc(m.id)}">${esc(label)}</option>`;
     }).join('');
     selector.value=key;
-    current=drafts.get(key)||{id:key,signature:trainingTemplateSignature(module),focus:module.focus,protein:module.protein,
+    current=drafts.get(key)||{id:key,signature:trainingTemplateSignature(module),name:module.name,focus:module.focus,protein:module.protein,
       rows:trainingTemplateRows(module).map(cardModel)};
+    $('planModuleNameEdit').value=current.name;
+    $('planModuleNameEdit').setCustomValidity('');
     $('planFocusEdit').value=current.focus;
     $('planProteinEdit').value=current.protein;
     render();
@@ -270,7 +274,9 @@
   function save(){
     if(!current)return;
     capture();
-    const invalid=$('visualPlanEditor').querySelector('input:invalid');
+    const name=$('planModuleNameEdit');
+    name.setCustomValidity(current.name.trim()?'':'请填写模板名称');
+    const invalid=$('planTemplateBody').querySelector('input:invalid');
     if(invalid){invalid.reportValidity();return;}
     try{
       const id=current.id;

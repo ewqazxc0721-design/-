@@ -58,7 +58,7 @@
 #te-overlay[data-workout] .te-sheet-body{padding:12px 14px 16px}
 #te-overlay[data-workout] .te-sheet-foot{padding:4px 14px 14px;border:none;background:transparent;flex-wrap:nowrap}
 #te-overlay[data-workout] .te-sheet-foot button{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;padding:12px 5px}
-#te-overlay[data-workout] :is(.te-status,.te-sheet-foot):empty,#te-overlay[data-workout] .wo-local:has(span:empty):has(button[hidden]){display:none}
+#te-overlay[data-workout] :is(.te-status,.te-sheet-foot):empty{display:none}
 #te-overlay[data-workout] .te-status:not(:empty){margin:6px 3px 0;font-size:13px;color:#a62c30}
 #te-overlay [hidden],#planContainer .wo-log[hidden],.workout-eta[hidden],.wo-trend [hidden]{display:none!important}
 .wo-head.te-head{flex-wrap:nowrap;gap:10px}
@@ -72,26 +72,26 @@ button.wo-small[aria-pressed="true"]{--surface:var(--dark-glass-surface);color:w
 .wo-list,.wo-counter,.wo-manual{background:rgba(255,255,255,.92);border-radius:22px;border:1px solid #2335540d;
   box-shadow:inset 0 1px 1px #ffffffcc,0 2px 9px #24324e06;overflow:hidden}
 .wo-list{padding:0 12px}
-.wo-item,.wo-line,.wo-row,.wo-input,.wo-local{display:flex;align-items:center;gap:10px;min-width:0}
-.wo-list .wo-item,.wo-counter .wo-line{width:100%;font-size:15px;padding:7px 3px;border-radius:0;box-shadow:none;
+.wo-item,.wo-row,.wo-input{display:flex;align-items:center;gap:10px;min-width:0}
+.wo-list .wo-item{width:100%;font-size:15px;padding:7px 3px;border-radius:0;box-shadow:none;
   text-align:left;min-height:57px;background:transparent;line-height:1.4}
 .wo-list .wo-item[aria-pressed="true"]{color:var(--wo-accent)}
-.wo-list>:is(.wo-item,.wo-inventory,.wo-group)+:is(.wo-item,.wo-inventory,.wo-group),.wo-specs .wo-item,.wo-counter>.wo-line,.wo-log>div+div{border-top:1px solid var(--line)}
-.wo-item>strong,.wo-line>span,.wo-item>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.wo-list>:is(.wo-item,.wo-inventory,.wo-group)+:is(.wo-item,.wo-inventory,.wo-group),.wo-specs .wo-item,#wo-now:not(:empty)+.wo-line,.wo-log>div+div{border-top:1px solid var(--line)}
+.wo-item>strong,.wo-item>div{flex:1;min-width:0;overflow-wrap:anywhere}
 .wo-list .wo-item strong{font-weight:600}
 .wo-presets{margin-top:10px}
 .wo-presets .wo-item strong{white-space:nowrap}
 .wo-presets .wo-item span{max-width:68%;text-align:right;font-size:14px;color:var(--muted);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .wo-presets .wo-item[data-index="-1"] strong{color:var(--wo-accent)}
 .wo-item>svg:first-child{color:#465876}
-.wo-list .wo-item small,.wo-row small,.wo-group small,.wo-input span,.wo-note,.wo-local{font-size:13px;color:var(--muted);font-weight:450}
+.wo-list .wo-item small,.wo-row small,.wo-group small,.wo-input span,.wo-note{font-size:13px;color:var(--muted);font-weight:450}
 .wo-list .wo-item:disabled{color:var(--muted);opacity:.82}
 .wo-list .wo-item .wo-round{width:38px;height:38px;min-height:38px}
 .wo-list .wo-item .wo-round svg{width:16px;height:16px}
 .wo-item small{display:block}
 .wo-specs{padding:0 0 6px 30px}
 .wo-specs .wo-item{font-size:14px;font-variant-numeric:tabular-nums}
-.wo-row,.wo-local{justify-content:space-between}
+.wo-row{justify-content:space-between}
 .wo-row small{flex:none}
 .wo-caption,.wo-row .wo-caption{margin:4px 2px 10px;color:var(--text);font-size:15px;font-weight:650}
 .wo-row .wo-caption{margin:0;line-height:1.5}
@@ -110,10 +110,6 @@ button.wo-small[aria-pressed="true"]{--surface:var(--dark-glass-surface);color:w
 .wo-manual{padding:15px;margin-bottom:12px}
 .wo-manual label{font-size:14px;font-weight:600}
 .wo-types{margin:3px 0 12px}
-.workout-library-head,.workout-settings-card .collapsible-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.workout-library-head h2,.workout-settings-card h2{margin:0}
-.workout-library-head{margin-bottom:12px}
-.workout-library-head button,.workout-settings-card button{font-size:14px;padding:10px 16px}
 .wo-switch{position:relative;flex:none;width:54px;height:32px;min-height:32px;padding:3px;display:flex;align-items:center;justify-content:flex-start}
 button.wo-switch{--surface:#d6dbe3}
 button.wo-switch[aria-checked="true"]{--surface:#246b64}
@@ -124,7 +120,7 @@ button.wo-switch[aria-checked="true"]{--surface:#246b64}
 /* Keep the primary counter and the original timer visible in a compact sheet. */
 .wo-counter{padding:15px 15px 4px}
 .wo-counter .wo-row label{font-size:18px;font-weight:650;line-height:1.4;overflow-wrap:anywhere}
-.wo-counter .te-quick-input{display:grid;grid-template-columns:60px minmax(0,1fr) 60px;align-items:center;gap:6px;margin:16px 0}
+.wo-counter .te-quick-input{display:grid;grid-template-columns:60px minmax(0,1fr) 60px;align-items:center;gap:6px;margin:16px 0 8px}
 .te-quick-input button[data-step]{display:grid;place-items:center;padding:0;width:60px;height:60px;min-height:0}
 .te-quick-input button[data-step] svg{display:block;width:29px;height:29px;margin:0}
 .wo-value{display:flex;align-items:baseline;justify-content:center;gap:8px;min-width:0;font-variant-numeric:tabular-nums}
@@ -134,14 +130,12 @@ button.wo-switch[aria-checked="true"]{--surface:#246b64}
   font-family:inherit;color:var(--text);appearance:textfield;font-variant-numeric:tabular-nums}
 .te-quick-input input::-webkit-inner-spin-button,.te-quick-input input::-webkit-outer-spin-button,
 .wo-fields input::-webkit-inner-spin-button,.wo-input input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
-.wo-track{height:5px;border-radius:5px;background:#e9eef4;overflow:hidden}
-.wo-track span{display:block;height:100%;border-radius:5px;background:var(--wo-accent)}
-.wo-counter .wo-line{padding-inline:0;gap:5px;font-size:13px;min-height:49px;color:var(--muted);font-weight:500}
-.wo-counter .wo-line b{font-weight:600;color:var(--text);overflow-wrap:anywhere;max-width:55%;text-align:right}
-.wo-counter>.wo-line b{font-weight:500;color:var(--muted)}
+.wo-counter .wo-line{display:grid;grid-template-columns:minmax(0,1fr) min(58%,156px);align-items:center;gap:8px;
+  padding:7px 0;font-size:15px;font-weight:600;line-height:1.35;color:var(--text)}
+.wo-counter .wo-line label{margin:0;font:inherit;color:inherit;cursor:pointer}
+.wo-line .btn-outline{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:0;padding:1px 7px;font:inherit}
+.wo-line .btn-outline span{min-width:0;overflow-wrap:anywhere}
 .wo-note{display:flex;align-items:center;gap:6px;line-height:1.35;margin:11px 4px 0;font-size:12px;font-variant-numeric:tabular-nums}
-.wo-local{margin:4px 4px 0;font-size:12px;color:var(--wo-accent)}
-.wo-local button.wo-link{font-size:12px;min-height:31px;color:var(--muted)}
 .workout-eta{font-size:13px;color:var(--muted);text-align:center;line-height:1.6;margin:9px 0;font-variant-numeric:tabular-nums}
 #coachFocus .workout-eta{text-align:left;margin:5px 0}
 .wo-list .wo-group{display:grid;grid-template-columns:52px minmax(0,1fr) 79px;align-items:center;gap:8px;
@@ -192,7 +186,7 @@ button.wo-picker{min-width:0;width:100%;padding:9px 4px;display:inline-flex;alig
 @media(max-height:750px){
   #te-overlay[data-workout] .te-sheet{max-height:100%}
   .wo-counter .te-quick-input{margin:7px 0}
-  .wo-counter .wo-line{min-height:44px}
+  .wo-counter .wo-line{padding-block:5px}
 }
 @media(max-height:675px){
   #te-overlay[data-workout="record"]{padding-block:max(6px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-bottom))}
@@ -207,5 +201,5 @@ button.wo-picker{min-width:0;width:100%;padding:9px 4px;display:inline-flex;alig
 .wo-record .wo-bests{margin-bottom:11px}
 #te-overlay[data-workout] .te-sheet{position:relative}
 #te-overlay[data-workout] .te-status:not(:empty){position:sticky;bottom:0;padding:8px 10px;background:#fff3f2;border-radius:12px}
-.wo-picker,.wo-line,.wo-item,.wo-group,.wo-local,.wo-bests,.wo-log{font-variant-numeric:tabular-nums}
+.wo-picker,.wo-line,.wo-item,.wo-group,.wo-bests,.wo-log{font-variant-numeric:tabular-nums}
 @media(prefers-reduced-motion:reduce){.wo-switch span{transition:none}}

@@ -12,18 +12,18 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="format-detection" content="telephone=no" />
 
-  <link rel="preload" href="./training-app.js?v=53" as="script" fetchpriority="low" />
+  <link rel="preload" href="./training-app.js?v=54" as="script" fetchpriority="low" />
   <script id="trainingRuntimeAssets" type="application/json">
     {
-      "styles": ["./training-enhancements.css?v=9","./exercise-media.css?v=5","./plan-editor.css?v=10","./training-app.css?v=19"],
+      "styles": ["./training-enhancements.css?v=10","./exercise-media.css?v=5","./plan-editor.css?v=11","./training-app.css?v=19"],
       "scripts": [
         "./training-controls.js?v=1",
         "./training-feature-shell.js?v=24",
         "./training-core.js?v=20261220-workout4",
         "./training-records.js?v=2",
         "./training-workout.js?v=4",
-        "./training-app.js?v=53",
-        "./training-workout-ui.js?v=6",
+        "./training-app.js?v=54",
+        "./training-workout-ui.js?v=7",
         "./training-ui.js?v=28",
         "./coach-engine.js?v=9",
         "./apple-health.js?v=9",
@@ -32,7 +32,7 @@
         "./coach-planner-ui.js?v=2",
         "./coach-panel.js?v=8",
         "./exercise-media.js?v=5",
-        "./plan-editor-ui.js?v=14"
+        "./plan-editor-ui.js?v=15"
       ]
     }
   </script>
@@ -54,7 +54,6 @@
 @media(max-width:600px){
 #plan .collapsible-card-head{align-items:center;gap:8px}
 #plan .collapsible-card-head h2{font-size:19px;min-width:0;line-height:1.35}
-#plan .collapsible-card-head button{flex-shrink:0;white-space:nowrap;padding:10px 15px;min-width:62px}
 }
 :root{
 --glass-spring:cubic-bezier(.2,.86,.24,1);
@@ -75,6 +74,7 @@ box-sizing:border-box;
 -webkit-tap-highlight-color:transparent;
 }
 html{
+scrollbar-gutter:stable;
 -webkit-text-size-adjust:100%;
 text-size-adjust:100%;
 touch-action:manipulation;
@@ -257,6 +257,9 @@ font-size:14px;
 line-height:1.6;
 margin-top:10px;
 }
+.day-template-name{font-size:.78em;font-weight:600;line-height:1.45;overflow-wrap:anywhere}
+.day-panel .plan-note{overflow-wrap:anywhere;white-space:pre-wrap}
+.day-panel .plan-note b{margin-right:.65em}
 .greenbox{
 background:rgba(236,253,245,.95);
 color:var(--accent-text);
@@ -331,6 +334,21 @@ display:flex;
 align-items:center;
 justify-content:space-between;
 gap:12px;
+}
+:is(#plan,#library,#tools) > .card > :is(.collapsible-card-head,.ai-settings-head) > .btn-outline{
+display:inline-flex;
+align-items:center;
+justify-content:center;
+flex:0 0 74px;
+width:74px;
+min-width:74px;
+height:44px;
+min-height:44px;
+padding:0;
+margin:0;
+font-size:15px;
+line-height:1;
+white-space:nowrap;
 }
 .ai-settings-head h2,
 .collapsible-card-head h2{
@@ -1152,6 +1170,8 @@ function renderPlanDay(d, dayIndex, model){
   const sessionOnThisDay = isOpenTrainingSession(openSession) && Number(openSession.dayIndex) === dayIndex;
   const sessionOnAnotherDay = isOpenTrainingSession(openSession) && Number(openSession.dayIndex) !== dayIndex;
   const restOnly=d.moduleType==="rest"&&!d.items.length;
+  const templateName=String(d.moduleName||'').trim();
+  const showName=templateName&&templateName!==d.day&&templateName!==d.focus;
   const itemsHtml = (model.cards || d.items).map((row, itemIndex) => {
     const card = model.cards ? row : null;
     const item = card ? card.text : row;
@@ -1194,11 +1214,11 @@ function renderPlanDay(d, dayIndex, model){
 
   return `
     <div class="day-panel ${dayIndex === activeDay ? "active" : ""}">
-      <h2>${escapeHtml(d.day)}</h2>
+      <h2>${escapeHtml(d.day)}${showName?` <span class="day-template-name">· ${escapeHtml(templateName)}</span>`:""}</h2>
       <div class="badge">${escapeHtml(d.focus)}</div>
       ${tempNotice}
       <div style="margin-top:12px">${itemsHtml}</div>
-      ${d.protein?`<div class="greenbox"><b>蛋白粉安排：</b>${escapeHtml(d.protein)}</div>`:""}
+      ${d.protein?.trim()?`<div class="greenbox plan-note"><b>备注</b>${escapeHtml(d.protein)}</div>`:""}
       <div class="plan-actions">
         ${sessionOnThisDay?`<div class="workout-eta" data-day-eta="${dayIndex}" hidden></div>`:""}
         ${!restOnly||sessionOnThisDay||sessionOnAnotherDay?trainingSessionButtons:""}
@@ -1410,14 +1430,17 @@ if(typeof window === "object" && document.body?.dataset?.trainingStarting !== un
           <label class="label" for="planModuleSelect">选择训练模板</label>
           <select id="planModuleSelect"></select>
 
+          <label class="label" for="planModuleNameEdit">模板名称</label>
+          <input id="planModuleNameEdit" type="text" autocomplete="off" required placeholder="输入模板名称" />
+
           <label class="label" for="planFocusEdit">训练重点</label>
           <input id="planFocusEdit" placeholder="例如：胸部主练 + 肩前中束 + 三头 + 腹" />
 
           <label class="label">训练项目</label>
           <div id="visualPlanEditor"></div>
 
-          <label class="label" for="planProteinEdit">蛋白安排</label>
-          <textarea id="planProteinEdit" placeholder="例如：训练后 1 份蛋白粉"></textarea>
+          <label class="label" for="planProteinEdit">备注</label>
+          <textarea id="planProteinEdit" placeholder="填写训练提醒或其他备注（选填）"></textarea>
 
           <div class="btns pe-actions">
             <button type="button" class="btn" id="savePlanDayBtn">保存计划</button>
@@ -1441,10 +1464,7 @@ if(typeof window === "object" && document.body?.dataset?.trainingStarting !== un
 
     <section id="library" class="section" aria-labelledby="exerciseLibraryTitle">
       <div class="card">
-        <div class="collapsible-card-head workout-library-head">
-          <h2 id="exerciseLibraryTitle">训练动作库</h2>
-          <button type="button" class="btn-outline" data-te="my-equipment">我的器材</button>
-        </div>
+        <h2 id="exerciseLibraryTitle">训练动作库</h2>
         <div id="exerciseLibraryBody">
           <div class="exercise-library-toolbar">
             <input id="exerciseLibrarySearch" type="search" placeholder="搜索动作、别名或部位" aria-label="搜索动作、别名或部位" aria-controls="exerciseLibraryList" />
@@ -1457,6 +1477,13 @@ if(typeof window === "object" && document.body?.dataset?.trainingStarting !== un
           <div id="exerciseLibraryStatus" class="help" role="status"></div>
           <div id="exerciseLibraryList" class="exercise-library-list"></div>
           <div id="exerciseLibraryDetail" class="exercise-library-detail"></div>
+        </div>
+      </div>
+
+      <div class="card" id="personalEquipmentCard">
+        <div class="collapsible-card-head">
+          <h2>我的器材</h2>
+          <button type="button" class="btn-outline" data-te="my-equipment" aria-haspopup="dialog" aria-controls="te-overlay">管理</button>
         </div>
       </div>
     </section>

@@ -522,7 +522,11 @@
             "failed template writes and stale editor drafts leave schedule, logs and measurements intact",
             "synced browsers receive the edited template and swapped week without altering existing equipment or measurements",
             "two editors can split an old compound while another device records it",
-            "module picker resolves stale aliases in imported templates before saving a different module"
+            "module picker resolves stale aliases in imported templates before saving a different module",
+            "template rename follows the swapped module and preserves the original calendar, sets, and note after reload",
+            "template rename does not reformat an existing compound or remove a day-specific adjustment",
+            "template rename allows matching titles without merging ids or changing a second prescription",
+            "template rename and a peer checking the same movement converge without rewriting the workout"
           ]
         }
       ],

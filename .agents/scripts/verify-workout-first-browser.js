@@ -40,27 +40,58 @@ return await (async()=>{
   cmd('wo-fold');check('fold and unfold sizes',!$('.wo-specs'));cmd('wo-fold');cmd('close');
   switchTab('plan',false);
   record(0);
+  const recordingSize=()=>['.wo-counter','.te-sheet','#quickTimerSlot'].map(s=>Math.round($(s).getBoundingClientRect().height)).join('/');
+  const initialSize=recordingSize();
+  const checkSettings=(state,size=initialSize)=>{
+    const rows=Array.from(document.querySelectorAll('.wo-counter .wo-line'));
+    const [a,b]=rows.map(r=>r.querySelector('.btn-outline'));
+    const ref=getComputedStyle($('[data-te="wo-cancel"]'));
+    const font=el=>{const f=getComputedStyle(el);return [f.fontFamily,f.fontWeight,f.fontSize,f.color].join('|');};
+    const near=(a,b)=>Math.abs(a-b)<1;
+    const rect=el=>el.getBoundingClientRect();
+    check('equipment and per-set buttons use standard liquid glass '+state,rows.length===2&&a&&b&&rows.every(r=>{
+      const label=r.querySelector('label'),button=r.querySelector('button'),style=getComputedStyle(button);
+      return label.control===button&&font(label)===font(button.querySelector('span'))&&font(label)===font(a)
+        &&style.boxShadow!=='none'&&style.boxShadow===ref.boxShadow&&style.backgroundColor===ref.backgroundColor
+        &&style.borderRadius===ref.borderRadius&&rect(button).height>=44&&button.scrollWidth<=button.clientWidth
+        &&near(rect(label).top+rect(label).height/2,rect(button).top+rect(button).height/2)
+        &&rect(label).right<=rect(button).left&&rect(button).right<=rect(r).right+0.5;
+    }));
+    check('matched columns, centred contents and no jumping '+state,near(rect(a).width,rect(b).width)&&near(rect(a).left,rect(b).left)
+      &&near(rect(a).height,rect(b).height)&&recordingSize()===size&&[a,b].every(e=>{
+        const label=rect(e.querySelector('span')),arrow=rect(e.querySelector('svg'));
+        return near(label.left-rect(e).left,rect(e).right-arrow.right)&&near(arrow.top+arrow.height/2,label.top+label.height/2);
+      }));
+  };
+  checkSettings('empty');
+  const quiet=()=>!$('#wo-progress,.wo-track,.wo-local,#wo-discard')&&!/已暂存到本机|已恢复本机草稿|正在暂存|放弃草稿/.test(text());
+  check('counter opens without a meter or draft row',quiet());
   check('live countdown reused',opened('record')&&$('#quickTimerSlot #timerTool')===timer);
   check('no wake button in the workout',!$('#wo-switch')&&!text().includes('常亮'));
   check('correct movement time before a set',$('#wo-current-eta').textContent.includes('4 分 15 秒'));
   cmd('wo-pick');
   check('available gear hides manual input',opened('pick')&&!$('#wo-manual')&&text().includes('10 kg × 2 只'));
   cmd('wo-use','[data-choice="dumbbell:10"]');
+  checkSettings('selected');
   step();
-  check('local draft excludes stats and cloud',text().includes('已暂存到本机')&&facts().groups===0&&!JSON.stringify(getLocalSnapshot()).includes('gain-quick-draft'));
+  check('local draft excludes stats and cloud',quiet()&&recordingSize()===initialSize&&facts().groups===0&&!JSON.stringify(getLocalSnapshot()).includes('gain-quick-draft'));
   cmd('wo-details');gear(1,8);gear(2,6);cmd('wo-back');cmd('close');
   record(0);
-  check('resume exact count',$('[data-quick-count]').value==='1'&&text().includes('已恢复本机草稿'));
+  check('resume exact count',$('[data-quick-count]').value==='1'&&quiet()&&recordingSize()===initialSize);
   const draftKey=Array.from({length:localStorage.length},(_,i)=>localStorage.key(i)).find(k=>k?.startsWith('gain-quick-draft-v1:'));
+  check('draft actually persisted despite silent autosave',JSON.parse(localStorage.getItem(draftKey)).count===1);
   const newer={...JSON.parse(localStorage.getItem(draftKey)),version:'newer-tab'};
   localStorage.setItem(draftKey,JSON.stringify(newer));
   cmd('save-quick-groups');
   check('an older tab cannot commit a superseded draft',opened('record')&&facts().groups===0&&text().includes('其他页面更新'));
   step();step();
   check('auto completion cannot commit a superseded draft',opened('record')&&facts().groups===0&&localStorage.getItem(draftKey)===JSON.stringify(newer));
-  cmd('close');record(0);
-  check('reopen resumes the latest draft untouched',$('[data-quick-count]').value==='1'&&text().includes('已恢复本机草稿'));
+  cmd('wo-cancel');
+  check('cancel closes without deleting a newer draft from another tab',$('#te-overlay').hidden&&localStorage.getItem(draftKey)===JSON.stringify(newer));
+  record(0);
+  check('reopen resumes the latest draft untouched',$('[data-quick-count]').value==='1'&&quiet()&&recordingSize()===initialSize);
   cmd('wo-details');
+  check('set details have no duplicate draft status or discard action',quiet());
   check('individual gear choices restored',Array.from(document.querySelectorAll('.wo-group .wo-picker'),b=>b.textContent.trim()).join('/')==='10 kg × 2 只/8 kg × 2 只/6 kg × 2 只');
   cmd('wo-back');step();step();
   check('auto close and save preselected weights',$('#te-overlay').hidden&&getPlanChecks().d0_i0&&$('#tools #timerTool')===timer);
@@ -91,5 +122,25 @@ return await (async()=>{
   cmd('wo-source');
   check('record links to the correct day',$('#te-overlay .te-sheet-head').textContent.includes(date)&&text().includes('10 kg × 2 只'));
   cmd('close');
+  const committed=JSON.stringify([getDailyLogs(),getPlanChecks()]);
+  record(1);step();cmd('close');
+  const pending=Array.from({length:localStorage.length},(_,i)=>localStorage.key(i)).find(k=>k?.startsWith('gain-quick-draft-v1:'));
+  check('closing the sheet quietly keeps progress',JSON.parse(localStorage.getItem(pending)).count===1);
+  record(0);cmd('step-groups','[data-step="-1"]');
+  check('two clear actions and no old continue button',$('[data-te="wo-cancel"]').textContent==='取消记录'&&$('[data-te="save-quick-groups"]').textContent==='保存组数'&&!$('#te-overlay').textContent.includes('稍后继续'));
+  cmd('wo-cancel');
+  check('cancelling an edit keeps prior saved sets, count and the other draft',$('#te-overlay').hidden&&JSON.stringify([getDailyLogs(),getPlanChecks()])===committed&&!!localStorage.getItem(pending)&&!localStorage.getItem(draftKey));
+  record(0);check('reopening the cancelled action reads its saved sets',$('[data-quick-count]').value==='3');cmd('wo-cancel');
+  record(1);check('a draft can be resumed after cancelling a different action',$('[data-quick-count]').value==='1');
+  cmd('wo-cancel');record(1);
+  check('cancel drops the current draft only and opens at the saved count',$('[data-quick-count]').value==='0'&&!localStorage.getItem(pending)&&JSON.stringify([getDailyLogs(),getPlanChecks()])===committed);
+  cmd('close');
+  savePersonalEquipment({...getPersonalEquipment(),'dumbbell:9998.125':2});
+  record(1);
+  const beforeLargeWeight=recordingSize();
+  gear(0,9998.125);
+  check('the longest allowed decimal weight is fully displayed',$('#wo-now button').textContent.includes('9998.125 kg × 1 只'));
+  checkSettings('long decimal weight',beforeLargeWeight);
+  cmd('wo-cancel');
   return JSON.stringify(results);
 })();
