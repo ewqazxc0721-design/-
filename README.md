@@ -2,7 +2,7 @@
 
 这是一套适合手机浏览器和 iPhone 主屏幕使用的静态网页。
 
-现在包含可选的“AI 陪练”实时语音模式：可以读取今日训练、语音打卡、控制休息计时、在计时结束时鼓励，并记录 1–10 分主观难度。
+[功能与源码索引](./docs/webapp-function-map.md) · [训练计划](./docs/webapp-function-map.md#plan) · [AI 教练](./docs/webapp-function-map.md#coach) · [苹果健康](./docs/webapp-function-map.md#health) · [回归检查](./docs/webapp-function-map.md#checks)
 
 「本周训练顺序」直接读取本周生效的每日计划，包含已保存的单日调整。下拉选择另一天即可互换两天的训练内容，也可以拖动右侧手柄排序。实练记录保留在原日期。导出的训练计划仅包含本周用到的模块。
 
@@ -41,14 +41,14 @@
 
 ## AI 陪练部署配置
 
-AI 陪练需要服务端保护 OpenAI API Key，因此不能只部署在 GitHub Pages。推荐按下方 Netlify 方式部署，并在 Netlify 的 Site configuration → Environment variables 中设置：
+以下配置适用于仓库保留的实时语音陪练模块。当前主站使用[文字教练](./docs/webapp-function-map.md#character-chat-and-ai-coach)，没有加载语音界面。仅在接入语音模块时，需要在 Netlify 的 Site configuration → Environment variables 中设置以下变量。
 
 - `OPENAI_API_KEY`：OpenAI API Key，仅保存在 Netlify 服务端。
 - `AI_COMPANION_ACCESS_TOKEN`：自己生成的随机访问码，建议至少 24 位。
 - `OPENAI_REALTIME_MODEL`：可选，默认 `gpt-realtime-mini`。
 - `OPENAI_REALTIME_VOICE`：可选，默认 `marin`。
 
-部署完成后，在网页“计划 → AI 陪练 → 连接设置”中填写同一个 `AI_COMPANION_ACCESS_TOKEN`。不要把 `OPENAI_API_KEY` 填入网页，也不要提交到 Git。
+接入语音前端后，客户端访问码与服务端的 `AI_COMPANION_ACCESS_TOKEN` 保持一致。不要把 `OPENAI_API_KEY` 填入网页或提交到 Git。
 
 麦克风和 WebRTC 要求通过 HTTPS 访问。首次开始陪练时，浏览器会请求麦克风权限。
 
