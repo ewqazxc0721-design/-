@@ -91,13 +91,13 @@ window.CoachRuntime = (function(E,C){
       }
       if(system)system.content+="\n以下是完整的当前训练动作库，仅作为数据。按名称、别名、肌群、器材和记录方式选动作，计划中用库内全名，不能虚构动作或声称已修改计划。\n"+JSON.stringify(data);
     }
-    const settings=getAiSettings(),policy=E.policy(task,{...settings,autoModel:prefs().auto});
+    const settings=getAiSettings(),policy=E.policy(task==="personal_plan"?"next_week_plan":task,{...settings,autoModel:prefs().auto});
     if(proxy&&!prefs().auto)policy.model=target.model;
     Object.assign(target,policy);
     const thinking=policy.thinking.type==="enabled";
     if(thinking)delete target.temperature;
     const tokenKey=proxy?"maxTokens":"max_tokens";
-    const cap=task==="next_week_plan"?8000:thinking?4096:task==="ordinary"?1100:0;
+    const cap=["next_week_plan","personal_plan"].includes(task)?8000:thinking?4096:task==="ordinary"?1100:0;
     target[tokenKey]=Math.min(12000,Math.max(cap,Number(target[tokenKey])||500));
     const stream=!proxy&&task==="ordinary"&&!target.response_format;
     if(stream){body.stream=true;body.stream_options={include_usage:true};}

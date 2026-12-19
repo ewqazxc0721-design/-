@@ -1,4 +1,4 @@
-const CACHE_NAME = "gain-tracker-pwa-v83-cloud-consistency";
+const CACHE_NAME = "gain-tracker-pwa-v84-coach-planner";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CORE_ASSETS = [
   "./index.html",
@@ -8,15 +8,17 @@ const CORE_ASSETS = [
   "./training-enhancements.css?v=7",
   "./exercise-media.css?v=5",
   "./plan-editor.css?v=8",
-  "./training-app.css?v=17",
+  "./training-app.css?v=18",
   "./index-liquid-glass-functional.html",
   "./training-controls.js?v=1",
   "./training-feature-shell.js?v=23",
-  "./training-app.js?v=48",
+  "./training-app.js?v=49",
   "./coach-engine.js?v=7",
   "./apple-health.js?v=9",
-  "./coach-runtime.js?v=8",
-  "./coach-panel.js?v=5",
+  "./coach-runtime.js?v=9",
+  "./coach-planner.js?v=1",
+  "./coach-planner-ui.js?v=1",
+  "./coach-panel.js?v=6",
   "./training-core.js?v=20261219-cloud-consistency",
   "./training-records.js?v=2",
   "./training-ui.js?v=24",

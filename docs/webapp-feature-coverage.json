@@ -18,6 +18,12 @@
       "changeRisk": "Layout, manifest, service worker, or functional copy drift can make the app appear usable while mobile or PWA surfaces are broken.",
       "coverage": [
         {
+          "testFile": ".agents/tests/coach-planner.test.js",
+          "tests": [
+            "first launch animates once after a successful load and recovers on error or timeout"
+          ]
+        },
+        {
           "testFile": ".agents/tests/ui-regression.test.js",
           "tests": [
             "PWA manifest and exercise library assets referenced by the page exist",
@@ -235,6 +241,19 @@
       "changeRisk": "Visible chat and hidden record capture share one flow but must not leak or override each other.",
       "coverage": [
         {
+          "testFile": ".agents/tests/coach-planner.test.js",
+          "tests": [
+            "first-use welcome waits for cloud and ignores empty daily snapshots",
+            "chat onboarding recognizes goals, body units, schedules and equipment without stealing training facts",
+            "without body or history every supported schedule generates seven dated modules using available equipment",
+            "every offered movement round trips through the actual set editor with sides and units intact",
+            "invalid AI prescriptions cannot introduce invented actions, duplicates, wrong dates or unbounded doses",
+            "an edited draft needs confirmation, saves a repeating plan and never persists private inputs",
+            "AI generation and revision send only reviewed preferences and reject malformed replacements",
+            "adopting a plan preserves checked days, actual reps, and weekly changes while obsolete previews cannot write"
+          ]
+        },
+        {
           "testFile": ".agents/tests/coach-engine.test.js",
           "tests": [
             "factual lookups preserve missing values and never infer a load",
@@ -365,6 +384,12 @@
       "status": "covered",
       "changeRisk": "Direct storage writes or sync triggers can duplicate writes, skip sync, or corrupt local state.",
       "coverage": [
+        {
+          "testFile": ".agents/tests/coach-planner.test.js",
+          "tests": [
+            "cloud startup restores a personalized template without replaying onboarding or sharing body fields"
+          ]
+        },
         {
           "testFile": ".agents/tests/training-capture.test.js",
           "tests": [

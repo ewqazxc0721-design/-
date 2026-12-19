@@ -443,6 +443,7 @@ function renderPlanDay(d, dayIndex, model){
   const {activeDay, checks, openSession, progressItems, guideQuery, guideItem, guideDay} = model;
   const sessionOnThisDay = isOpenTrainingSession(openSession) && Number(openSession.dayIndex) === dayIndex;
   const sessionOnAnotherDay = isOpenTrainingSession(openSession) && Number(openSession.dayIndex) !== dayIndex;
+  const restOnly=d.moduleType==="rest"&&!d.items.length;
   const itemsHtml = d.items.map((item, itemIndex) => {
     const key = `d${dayIndex}_i${itemIndex}`;
     const done = !!checks[key];
@@ -485,10 +486,10 @@ function renderPlanDay(d, dayIndex, model){
       <div class="badge">${escapeHtml(d.focus)}</div>
       ${tempNotice}
       <div style="margin-top:12px">${itemsHtml}</div>
-      <div class="greenbox"><b>蛋白粉安排：</b>${escapeHtml(d.protein || "暂无")}</div>
+      ${d.protein?`<div class="greenbox"><b>蛋白粉安排：</b>${escapeHtml(d.protein)}</div>`:""}
       <div class="plan-actions">
-        ${trainingSessionButtons}
-        <button class="btn-outline" data-day-complete="${dayIndex}">一键完成今天</button>
+        ${!restOnly||sessionOnThisDay||sessionOnAnotherDay?trainingSessionButtons:""}
+        ${restOnly?"":`<button class="btn-outline" data-day-complete="${dayIndex}">一键完成今天</button>`}
         ${restoreTempButton}
       </div>
     </div>
@@ -595,8 +596,38 @@ function startTrainingPlanPreview(){
   };
 }
 
+// Keep the first visit independent of the runtime bundle and the cloud login.
+// A timeout only removes the cover. It never marks data as loaded.
+function startTrainingBoot(){
+  const cover=$("trainingBoot"),label=$("trainingBootStep");
+  const key="gain-training-first-load-v1";
+  if(!cover || !label)return;
+  try{if(localStorage.getItem(key)==="1")return;}catch{}
+  const start=Date.now(),reduce=window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  let done=false;
+  cover.hidden=false;
+  const dismiss=()=>{cover.hidden=true;};
+  const watchdog=setTimeout(dismiss,6500);
+  return {
+    step(text){if(!done && !cover.hidden)label.textContent=text;},
+    finish(success=true){
+      if(done)return;
+      done=true;
+      clearTimeout(watchdog);
+      if(!success){dismiss();return;}
+      try{localStorage.setItem(key,"1");}catch{}
+      if(cover.hidden || reduce){dismiss();return;}
+      setTimeout(()=>{
+        cover.classList.add("leaving");
+        setTimeout(dismiss,230);
+      },Math.max(0,950-(Date.now()-start)));
+    }
+  };
+}
+
 async function loadTrainingRuntime(){
   const { scripts, styles } = JSON.parse($("trainingRuntimeAssets").textContent);
+  window.TrainingBoot?.step("加载训练动作库");
   const libraryRequest = fetch(EXERCISE_LIBRARY_FILE, { cache:"no-cache" }).catch(() => null);
   function load(element, url){
     return new Promise((resolve, reject) => {
@@ -622,9 +653,13 @@ async function loadTrainingRuntime(){
 }
 
 if(typeof window === "object" && document.body?.dataset?.trainingStarting !== undefined){
-  startTrainingPlanPreview();
+  window.TrainingBoot=startTrainingBoot();
+  try{startTrainingPlanPreview();}catch(error){
+    console.warn("训练预览暂不可用",error);
+  }
   const start = () => {
     loadTrainingRuntime().catch(error => {
+      window.TrainingBoot?.finish(false);
       console.error("训练应用加载失败", error);
       const status = $("trainingStartupStatus");
       status.textContent = "训练操作加载失败，请重新打开网页。";

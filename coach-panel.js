@@ -26,7 +26,10 @@ window.CoachPanel=(function(R,C){
     $("coachFocus").innerHTML=`<div class="cp-row"><b>${s.session?"训练中 · "+elapsed+" 分钟":esc(day.day)+" · 今日进度"}</b><span>${finished} / ${day.items.length} 项</span></div>
       <div class="cp-track"><i style="width:${100*finished/Math.max(1,day.items.length)}%"></i></div>
       ${s.session?`<small>${pending.length?"下一项 · "+esc(pending[0]):"今天的计划已完成"}${last?" · 上次 "+fmt(last.reps," 次"):""}</small>`:""}`;
-    $("coachHints").innerHTML=action("remaining","还剩哪些")+action("review","本周复盘")+action("short","调整计划");
+    if(!day.items.length&&day.moduleType==="rest"&&!s.session)$("coachFocus").innerHTML=`<div class="cp-row"><b>${esc(day.day)} · 休息日</b><span>今天不安排正式训练</span></div>`;
+    const first=planner.welcoming();
+    if(first)$("coachFocus").innerHTML='<div class="cp-row"><b>第一次来？我可以为你定制一周计划</b></div><small>点下方“定制计划”，或直接告诉我你的目标和时间。</small>';
+    $("coachHints").innerHTML=action("remaining","还剩哪些")+(first?action("plan","定制计划"):action("review","本周复盘"))+action("short","调整计划");
   }
   function renderReceipts(){
     const {pendingChoice,lastPlanEdit}=R.planReceipts();
@@ -141,14 +144,15 @@ window.CoachPanel=(function(R,C){
   });
 
   function show(next,animate=false){
+    if(mode==="planner"&&next!=="planner")planner.leave();
     mode=next;
     const chatting=mode==="chat",history=mode==="history";
     sheet.classList.toggle("chat-mode",chatting);
     sheet.classList.toggle("history-mode",!chatting);
     $("coachTitle").textContent=getActiveCharacterCard()?.name||"AI 教练";
-    $("coachSubtitle").textContent=history?"反馈历史":mode==="memory"?"本机偏好与用量":mode==="analytics"?"训练分析":isOpenTrainingSession(getTrainingSession())?"训练中":"训练助手";
+    $("coachSubtitle").textContent=mode==="planner"?"定制训练计划":history?"反馈历史":mode==="memory"?"本机偏好与用量":mode==="analytics"?"训练分析":isOpenTrainingSession(getTrainingSession())?"训练中":"训练助手";
     for(const b of nav.querySelectorAll("[data-mode]")){
-      const selected=b.dataset.mode===(history?"analytics":mode);
+      const selected=b.dataset.mode===(history?"analytics":mode==="planner"?"chat":mode);
       b.classList.toggle("active",selected);
       b.setAttribute("aria-pressed",String(selected));
     }
@@ -159,7 +163,8 @@ window.CoachPanel=(function(R,C){
     view.hidden=chatting;
     if(chatting){
       daySummary();renderCharacterChat();input.placeholder="记录训练、修改计划或提问";
-    }else if(mode==="analytics")analytics();
+    }else if(mode==="planner")planner.render();
+    else if(mode==="analytics")analytics();
     else if(mode==="memory")memories();
     else if(history)view.insertAdjacentHTML("afterbegin",action("back","‹ 返回分析"));
     view.scrollTop=0;
@@ -174,12 +179,7 @@ window.CoachPanel=(function(R,C){
     s.days.forEach((day,index)=>{
       const slot=inferPlanWeekday(day,index)-1,date=range.dates[slot],log=s.logs[date]||{};
       const active=s.session&&(s.session.date===date||!s.session.date&&s.session.dayIndex===index);
-      const locked=!!(active||day.items.some((_,i)=>s.checks["d"+index+"_i"+i])||log.completedCount>0||
-        C.list(log.planProgressItems).some(p=>p.completedAmount>0)||
-        C.list(log.exerciseEntries).some(e=>C.activeSets(e).length)||
-        C.list(log.aiCaptureRecords).some(r=>!r.revoked&&r.recordType==="training_fact")||
-        C.list(log.records).some(r=>!r.revoked&&["plan_progress","extra_training","training_fact"].includes(r.type))||
-        C.list(log.extraTrainingEvents).some(e=>!e.revoked));
+      const locked=!!(active||day.items.some((_,i)=>s.checks["d"+index+"_i"+i])||window.CoachPlanner.hasTraining(log,C.activeSets));
       slots[slot]={index,date,day,locked};
     });
     if(s.days.length!==7||slots.includes(undefined))return null;
@@ -237,7 +237,10 @@ window.CoachPanel=(function(R,C){
     if(log.querySelector(".cp-adjust-picker")){renderCharacterChat();return;}
     if(preview){scrollCharacterChatToLatest();return;}
     const state=weekState(R.state());
-    if(!state){input.value="帮我调整今天的训练计划";input.focus();return;}
+    if(!state){
+      log.insertAdjacentHTML("beforeend",'<article class="cp-box cp-adjust-picker cp-actions">'+action("daily-plan","调整单日")+action("plan","定制整周计划")+'</article>');
+      scrollCharacterChatToLatest();return;
+    }
     const options=selected=>state.slots.map(({locked},i)=>
       `<option value="${i}"${locked?" disabled":""}${i===selected?" selected":""}>${E.weekdayNames[i]}</option>`).join("");
     const free=state.slots.flatMap((slot,i)=>slot.locked?[]:[i]);
@@ -251,6 +254,7 @@ window.CoachPanel=(function(R,C){
       <div class="cp-row"><strong>调整计划</strong><button type="button" class="btn-outline" data-cp="dismiss-picker" aria-label="收起调整计划">×</button></div>
       ${swap}
       <div class="cp-plan-choices">${action("daily-plan","调整单日")}${action("reorder-week","整周重排")}</div>
+      ${action("plan","定制整周计划","btn-outline full")}
     </article>`);
     scrollCharacterChatToLatest();
   }
@@ -383,6 +387,7 @@ window.CoachPanel=(function(R,C){
     renderReceipts();renderPreview();daySummary();
   }
   function send(text){sendCharacterChat(text);}
+  const planner=window.createCoachPlanner({view,show,weekState,active:()=>mode==="planner",clearPreview:()=>{preview=null;}});
   log.addEventListener("change",event=>{
     const pair=event.target.closest(".cp-swap-pair");
     if(!pair)return;
@@ -406,6 +411,7 @@ window.CoachPanel=(function(R,C){
       switch(cp){
         case "remaining":send("我今天还剩哪些动作没做？");break;
         case "short":chooseAdjustment();break;
+        case "plan":show("planner");break;
         case "dismiss-picker":renderCharacterChat();break;
         case "daily-plan":
           renderCharacterChat();
@@ -435,6 +441,9 @@ window.CoachPanel=(function(R,C){
     if(event.key==="Escape"&&panel.style.display!=="none")closeAiCoachPanel();
   });
   scheduleReminders();
-  return {show,clearPreview(){preview=null;},adjust,adjustWeek,redraw,remind,close(){dock.cancel();clearInterval(updateTimer);}};
+  return {show,planner,clearPreview(){preview=null;},adjust,adjustWeek,redraw,remind,close(){
+    if(mode==="planner"){planner.leave();mode="chat";view.innerHTML="";}
+    dock.cancel();clearInterval(updateTimer);
+  }};
 })(window.CoachRuntime,window.TrainingCore);
 

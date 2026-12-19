@@ -12,21 +12,23 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="format-detection" content="telephone=no" />
 
-  <link rel="preload" href="./training-app.js?v=48" as="script" fetchpriority="low" />
+  <link rel="preload" href="./training-app.js?v=49" as="script" fetchpriority="low" />
   <script id="trainingRuntimeAssets" type="application/json">
     {
-      "styles": ["./training-enhancements.css?v=7","./exercise-media.css?v=5","./plan-editor.css?v=8","./training-app.css?v=17"],
+      "styles": ["./training-enhancements.css?v=7","./exercise-media.css?v=5","./plan-editor.css?v=8","./training-app.css?v=18"],
       "scripts": [
         "./training-controls.js?v=1",
         "./training-feature-shell.js?v=23",
         "./training-core.js?v=20261219-cloud-consistency",
         "./training-records.js?v=2",
-        "./training-app.js?v=48",
+        "./training-app.js?v=49",
         "./training-ui.js?v=24",
         "./coach-engine.js?v=7",
         "./apple-health.js?v=9",
-        "./coach-runtime.js?v=8",
-        "./coach-panel.js?v=5",
+        "./coach-runtime.js?v=9",
+        "./coach-planner.js?v=1",
+        "./coach-planner-ui.js?v=1",
+        "./coach-panel.js?v=6",
         "./exercise-media.js?v=5",
         "./plan-editor-ui.js?v=10"
       ]
@@ -461,6 +463,22 @@ white-space:normal;
   </style>
   <style id="trainingStartupStyles">
     [data-training-starting] #aiCoachPet {display:none}
+    #trainingBoot:not([hidden]){
+      position:fixed;inset:0;z-index:100000;display:grid;place-items:center;
+      color:var(--text);background:radial-gradient(ellipse at 50% 38%,#fff 5%,#f2f6fb 70%,#e8eef6);
+      text-align:center;transition:opacity .22s ease-out;
+    }
+    #trainingBoot.leaving{opacity:0;pointer-events:none}
+    #trainingBoot .boot-content{display:grid;justify-items:center;gap:9px;margin-bottom:5vh}
+    #trainingBoot svg{width:86px;height:86px;color:#354154;margin-bottom:12px;filter:drop-shadow(0 8px 12px #25335118)}
+    #trainingBoot .boot-ring{stroke-dasharray:92 136;transform-origin:50% 50%;animation:trainingBootSpin 1.35s linear infinite}
+    #trainingBoot strong{font-size:19px;letter-spacing:.04em}
+    #trainingBoot small{color:#58677c;font-size:13px}
+    @keyframes trainingBootSpin{to{transform:rotate(360deg)}}
+    @media(prefers-reduced-motion:reduce){
+      #trainingBoot .boot-ring{animation:none}
+      #trainingBoot:not([hidden]){transition:none}
+    }
     /* Navigation stays in the first paint, including offline and file launches. */
     :root {
       --floating-depth:0 1px 2px #091c3812, 0 6px 20px #192e4b1b, 0 14px 38px #192e4b0e;
@@ -612,6 +630,19 @@ white-space:normal;
   </style>
 </head>
 <body data-training-starting>
+  <div id="trainingBoot" role="status" aria-live="polite" hidden>
+    <div class="boot-content">
+      <svg viewBox="0 0 84 84" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true">
+        <circle cx="42" cy="42" r="36" fill="white" stroke="#dae3ee" stroke-width="4"/>
+        <circle class="boot-ring" cx="42" cy="42" r="36" stroke-width="4"/>
+        <g transform="rotate(-36 42 42)" stroke-width="5">
+          <path d="M23 37v10m6-17v24m26-24v24m6-17v10M29 42h26"/>
+        </g>
+      </svg>
+      <strong>正在加载训练数据</strong>
+      <small id="trainingBootStep">读取本机计划和训练记录</small>
+    </div>
+  </div>
   <div id="pageBgLayer" aria-hidden="true"></div>
   <div class="wrap">
     <nav class="tabs" aria-label="主导航">
@@ -655,6 +686,14 @@ white-space:normal;
     <section id="plan" class="section active">
       <div class="card">
         <h2>训练计划</h2>
+        <aside id="coachWelcome" hidden aria-labelledby="coachWelcomeTitle">
+          <strong id="coachWelcomeTitle">让 AI 教练帮你安排第一周</strong>
+          <p>告诉我你的身体情况、想练的部位和每周能练几天。没有训练记录也能开始，身体数据可以跳过。</p>
+          <div class="cp-actions">
+            <button class="btn" id="coachWelcomeStart" type="button">定制训练计划</button>
+            <button class="btn-outline" id="coachWelcomeSkip" type="button">先用当前计划</button>
+          </div>
+        </aside>
         <nav class="day-tabs" id="dayTabs" aria-label="训练日"></nav>
         <p id="trainingStartupStatus" role="status" hidden>正在加载训练操作…</p>
         <div id="planContainer"></div>
@@ -1104,6 +1143,7 @@ function renderPlanDay(d, dayIndex, model){
   const {activeDay, checks, openSession, progressItems, guideQuery, guideItem, guideDay} = model;
   const sessionOnThisDay = isOpenTrainingSession(openSession) && Number(openSession.dayIndex) === dayIndex;
   const sessionOnAnotherDay = isOpenTrainingSession(openSession) && Number(openSession.dayIndex) !== dayIndex;
+  const restOnly=d.moduleType==="rest"&&!d.items.length;
   const itemsHtml = d.items.map((item, itemIndex) => {
     const key = `d${dayIndex}_i${itemIndex}`;
     const done = !!checks[key];
@@ -1146,10 +1186,10 @@ function renderPlanDay(d, dayIndex, model){
       <div class="badge">${escapeHtml(d.focus)}</div>
       ${tempNotice}
       <div style="margin-top:12px">${itemsHtml}</div>
-      <div class="greenbox"><b>蛋白粉安排：</b>${escapeHtml(d.protein || "暂无")}</div>
+      ${d.protein?`<div class="greenbox"><b>蛋白粉安排：</b>${escapeHtml(d.protein)}</div>`:""}
       <div class="plan-actions">
-        ${trainingSessionButtons}
-        <button class="btn-outline" data-day-complete="${dayIndex}">一键完成今天</button>
+        ${!restOnly||sessionOnThisDay||sessionOnAnotherDay?trainingSessionButtons:""}
+        ${restOnly?"":`<button class="btn-outline" data-day-complete="${dayIndex}">一键完成今天</button>`}
         ${restoreTempButton}
       </div>
     </div>
@@ -1256,8 +1296,38 @@ function startTrainingPlanPreview(){
   };
 }
 
+// Keep the first visit independent of the runtime bundle and the cloud login.
+// A timeout only removes the cover. It never marks data as loaded.
+function startTrainingBoot(){
+  const cover=$("trainingBoot"),label=$("trainingBootStep");
+  const key="gain-training-first-load-v1";
+  if(!cover || !label)return;
+  try{if(localStorage.getItem(key)==="1")return;}catch{}
+  const start=Date.now(),reduce=window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  let done=false;
+  cover.hidden=false;
+  const dismiss=()=>{cover.hidden=true;};
+  const watchdog=setTimeout(dismiss,6500);
+  return {
+    step(text){if(!done && !cover.hidden)label.textContent=text;},
+    finish(success=true){
+      if(done)return;
+      done=true;
+      clearTimeout(watchdog);
+      if(!success){dismiss();return;}
+      try{localStorage.setItem(key,"1");}catch{}
+      if(cover.hidden || reduce){dismiss();return;}
+      setTimeout(()=>{
+        cover.classList.add("leaving");
+        setTimeout(dismiss,230);
+      },Math.max(0,950-(Date.now()-start)));
+    }
+  };
+}
+
 async function loadTrainingRuntime(){
   const { scripts, styles } = JSON.parse($("trainingRuntimeAssets").textContent);
+  window.TrainingBoot?.step("加载训练动作库");
   const libraryRequest = fetch(EXERCISE_LIBRARY_FILE, { cache:"no-cache" }).catch(() => null);
   function load(element, url){
     return new Promise((resolve, reject) => {
@@ -1283,9 +1353,13 @@ async function loadTrainingRuntime(){
 }
 
 if(typeof window === "object" && document.body?.dataset?.trainingStarting !== undefined){
-  startTrainingPlanPreview();
+  window.TrainingBoot=startTrainingBoot();
+  try{startTrainingPlanPreview();}catch(error){
+    console.warn("训练预览暂不可用",error);
+  }
   const start = () => {
     loadTrainingRuntime().catch(error => {
+      window.TrainingBoot?.finish(false);
       console.error("训练应用加载失败", error);
       const status = $("trainingStartupStatus");
       status.textContent = "训练操作加载失败，请重新打开网页。";
@@ -1319,6 +1393,7 @@ if(typeof window === "object" && document.body?.dataset?.trainingStarting !== un
           <button class="btn-outline collapsible-toggle-btn" id="planTemplateCollapseBtn" type="button" aria-expanded="false" aria-controls="planTemplateBody">展开</button>
         </div>
         <div id="planTemplateBody" class="collapsible-card-body collapsed">
+          <button class="btn-outline full" id="coachPlanStart" type="button">找 AI 教练定制整周计划</button>
           <div class="softbox">当前编辑：<b id="editorDayLabel">周一</b></div>
 
           <label class="label" for="planEditDaySelect">选择要编辑的星期</label>
