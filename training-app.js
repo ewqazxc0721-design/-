@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.19-weekly-fill";
+    const APP_VERSION = "v2026.12.19-default-plan";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -1107,12 +1107,14 @@
         "standard-pushup":["标准俯卧撑","徒手俯卧撑"],
         "close-grip-pushup":["窄距"],
         "lat-pulldown-band":["弹力带高位下拉","阻力带高位下拉"],
-        "band-row":["弹力带划船","阻力带划船"],
+        "band-row":["弹力带划船","阻力带划船","弹力绳坐姿划船"],
         "single-arm-db-row":["单臂划船"],
         "band-face-pull":["面拉","弹力带面拉"],
         "reverse-fly":["反向飞鸟","后束飞鸟"],
         "side-plank":["侧平板","侧向平板支撑"],
-        "general-stretch":["胸、背、髋、肩轻拉伸","轻拉伸"],
+        walk:["轻松散步","可轻松散步"],
+        "general-stretch":["胸、背、髋、肩轻拉伸","轻拉伸","胸、背、肩、髋轻度拉伸"],
+        "opengym-1430":["双杠辅助臂屈伸"],
         "db-calf-raise":["小腿提踵","提踵"],
         "short-bridge":["臀桥","臀桥热身"],
         "assisted-single-leg-squat-box":["辅助单腿深蹲到底箱/椅"]
@@ -5131,7 +5133,8 @@
       if(!text || !/\d/.test(text)) return false;
       if(/^(?:\[[^\]]*\]\s*)?(?:记录|拍照|拍同角度|体重|睡眠|多吃|多睡|喝水|热量|蛋白)/.test(text)) return false;
       const name = getPlanItemExerciseName(text).replace(/^(?:可选|选做|轻度|轻)\s*[:：]?\s*/, "").trim();
-      return !!(readExerciseLibraryAction(name) || readExerciseLibraryAction(text));
+      // Recovery plans can prescribe sets for an exercise outside the library.
+      return !!(readExerciseLibraryAction(name) || readExerciseLibraryAction(text) || /\d+\s*组\s*[×xX*]\s*\d+/.test(text));
     }
 
     function checksForLogDate(dateKey,log={}){

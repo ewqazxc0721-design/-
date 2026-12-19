@@ -157,16 +157,21 @@ test("DailyLog v2 snapshots separate training days from note-only recovery days"
   const { api } = loadApp();
 
   const monday = api.ensureDailyLogSnapshot("2026-05-11");
-  assert.equal(monday.schemaVersion, 2);
-  assert.equal(monday.dayType, "training");
-  assert.ok(monday.planProgressItems.length > 0);
-  assert.equal(monday.planProgressItems[0].completedAmount, 0);
-  assert.ok(monday.planProgressItems[0].exerciseKey);
+  assert.equal(monday.dayType, "note_only");
+  assert.deepEqual(Array.from(monday.planProgressItems, p=>p.exerciseKey), ["walk","general-stretch"]);
+
+  const tuesday = api.ensureDailyLogSnapshot("2026-05-12");
+  assert.equal(tuesday.schemaVersion, 2);
+  assert.equal(tuesday.dayType, "training");
+  assert.ok(tuesday.planProgressItems.length > 0);
+  assert.equal(tuesday.planProgressItems[0].completedAmount, 0);
+  assert.ok(tuesday.planProgressItems[0].exerciseKey);
 
   const sunday = api.ensureDailyLogSnapshot("2026-05-17");
   assert.equal(sunday.schemaVersion, 2);
   assert.equal(sunday.dayType, "note_only");
   assert.equal(Array.isArray(sunday.planProgressItems), true);
+  assert.ok(sunday.planProgressItems.some(p=>p.snapshotItemText.includes("腹式呼吸") && p.targetAmount===2));
   assert.ok(sunday.planProgressItems.some((item) => item.snapshotItemText.includes("散步")));
   assert.ok(sunday.planProgressItems.some((item) => item.snapshotItemText.includes("拉伸")));
   assert.equal(sunday.planProgressItems.some((item) => /体重|睡眠|多吃|多睡/.test(item.snapshotItemText)), false);
@@ -188,19 +193,19 @@ test("recovery-day capture updates visible plan progress and surplus extras", ()
   const log = api.getDailyLogs()[dateKey];
   const walking = log.planProgressItems.find((item) => item.snapshotItemText.includes("\u6563\u6b65"));
   const stretching = log.planProgressItems.find((item) => item.snapshotItemText.includes("\u62c9\u4f38"));
-  assert.equal(walking.completedAmount, 20);
+  assert.equal(walking.completedAmount, 25);
   assert.equal(walking.status, "completed");
-  assert.equal(stretching.completedAmount, 10);
+  assert.equal(stretching.completedAmount, 8);
   assert.equal(stretching.status, "completed");
-  assert.ok((log.extraTrainingEvents || []).some((event) => event.snapshotDisplayName === "\u6563\u6b65" && Number(event.amount) === 10));
-  assert.ok((log.extraTrainingEvents || []).some((event) => event.snapshotDisplayName === "\u62c9\u4f38" && Number(event.amount) === 5));
+  assert.ok((log.extraTrainingEvents || []).some((event) => event.snapshotDisplayName === "\u6563\u6b65" && Number(event.amount) === 5));
+  assert.ok((log.extraTrainingEvents || []).some((event) => event.snapshotDisplayName === "\u62c9\u4f38" && Number(event.amount) === 7));
 
   const html = api.renderCalendarDetailForDate(dateKey);
   assert.match(html, /\u5f53\u5929\u8ba1\u5212\u8fdb\u5ea6/);
   assert.match(html, /\u6563\u6b65/);
   assert.match(html, /\u62c9\u4f38/);
-  assert.doesNotMatch(html, /\u5df2\u5b8c\u6210\s*0\/20\u5206\u949f/);
-  assert.doesNotMatch(html, /\u5df2\u5b8c\u6210\s*0\/10\u5206\u949f/);
+  assert.doesNotMatch(html, /\u5df2\u5b8c\u6210\s*0\/25\u5206\u949f/);
+  assert.doesNotMatch(html, /\u5df2\u5b8c\u6210\s*0\/8\u5206\u949f/);
   assert.match(log.aiDailySummary.text, /\u8ba1\u5212\u8fdb\u5ea6/);
   assert.match(log.aiDailySummary.text, /\u989d\u5916\u8bad\u7ec3/);
 });
@@ -275,7 +280,7 @@ test("training capture updates plan progress first and writes extra events only 
 });
 
 test("daily facts are collected by category instead of reading only legacy AI capture records", () => {
-  const { api } = loadApp({ now: new Date(2026, 4, 11, 12, 0, 0) });
+  const { api } = loadApp({ localStorageValues:{ "gain-plan-template": require("./webapp-sources").historicalPlan }, now: new Date(2026, 4, 11, 12, 0, 0) });
   api.ensureDailyLogSnapshot("2026-05-11");
   api.handleCharacterTrainingCapture("今天侧平举一组", { now: new Date(2026, 4, 11, 12, 0, 0) });
   api.handleCharacterTrainingCapture("肩膀有点不舒服", { now: new Date(2026, 4, 11, 12, 2, 0) });
@@ -341,7 +346,7 @@ test("training calendar detail shows completed and unfinished amounts for every 
 });
 
 test("short training reference only binds while the active v2 snapshot reference is valid", () => {
-  const { api } = loadApp({ now: new Date(2026, 4, 11, 12, 0, 0) });
+  const { api } = loadApp({ localStorageValues:{ "gain-plan-template": require("./webapp-sources").historicalPlan }, now: new Date(2026, 4, 11, 12, 0, 0) });
   api.ensureDailyLogSnapshot("2026-05-11");
 
   api.handleCharacterTrainingCapture("今天侧平举一组", { now: new Date(2026, 4, 11, 12, 0, 0) });

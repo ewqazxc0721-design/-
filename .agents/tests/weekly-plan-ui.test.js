@@ -5,6 +5,32 @@ function shell(){
  source=source.replace('const window = {','const window = { TrainingCore:require("../../training-core.js"),');
  const env={require,__dirname,__filename,console,setTimeout,clearTimeout,setInterval,clearInterval};vm.runInNewContext(source+'\nglobalThis.run=loadApp;',env);return env.run();
 }
+test('the default week keeps the exported daily edits, even after reselecting modules',()=>{
+ const {api,localStorage}=shell(),template=api.getPlanTemplate();
+ const days=template.days;
+ assert.deepEqual(Array.from(days,d=>d.items.length),[3,7,6,6,6,6,6]);
+ assert.deepEqual(Array.from(days,d=>d.moduleId),Array.from(template.schedule.moduleOrder));
+ assert.equal(days[1].items[1],'引体向上 6组 × 10次');
+ assert.equal(days[4].items.at(-1),'腹部补充：平板支撑2组 x 120秒');
+ assert.notEqual(days[0].moduleId,days[6].moduleId);
+ assert.match(days[6].items.at(-1),/腹式呼吸/);
+ const rebuilt=api.normalizePlanTemplate({modules:template.modules,schedule:template.schedule});
+ assert.deepEqual(rebuilt.days,days);
+ template.modules.find(m=>m.id===days[1].moduleId).items[1]='编辑中';
+ template.schedule.moduleOrder.reverse();
+ assert.equal(localStorage.getItem('gain-plan-template'),null);
+ assert.deepEqual(api.getPlanTemplate().days,days);
+ assert.deepEqual(Array.from(api.getPlanTemplate().schedule.moduleOrder),Array.from(days,d=>d.moduleId));
+ assert.equal(api.getPlanTemplate().modules.find(m=>m.id===days[1].moduleId).items[1],days[1].items[1]);
+});
+test('a saved plan and its check-ins take priority over the new default',()=>{
+ const {api,localStorage}=shell();
+ localStorage.setItem('gain-plan-template',require('./webapp-sources').historicalPlan);
+ localStorage.setItem('gain-plan-checks',JSON.stringify({d0_i0:true}));
+ const stored=JSON.stringify(localStorage._store);
+ assert.equal(api.getPlanDays()[0].items[0],'侧平举 4组 × 15–20次');
+ assert.equal(JSON.stringify(localStorage._store),stored);
+});
 test('module-based plans retain the module library and the chosen weekly order',()=>{
  const {api}=shell();const input={version:4,modules:[{id:'push',name:'胸部',focus:'胸',items:['俯卧撑 3组']},{id:'pull',name:'背部',focus:'背',items:['引体向上 4组']}],schedule:{weekStart:api.getPlanTemplate().meta.weekStart,moduleOrder:['pull','push','pull','push','pull','push','pull']}};
  const result=api.normalizePlanTemplate(input);assert.equal(result.modules.length,2);assert.equal(result.days[0].moduleId,'pull');assert.equal(result.days[0].items[0],'引体向上 4组');
