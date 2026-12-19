@@ -34,9 +34,9 @@ const DEFAULT_PLAN_TEMPLATE = {
     },
     {
       "id": "pullup_back",
-      "name": "引体向上 + 背部",
+      "name": "练背",
       "type": "training",
-      "focus": "引体向上能力、背阔肌宽度、肩胛后缩和肱二头刺激",
+      "focus": "练背",
       "items": [
         "热身：肩胛引体 2组 × 10次",
         "引体向上 6组 × 10次",
@@ -80,9 +80,9 @@ const DEFAULT_PLAN_TEMPLATE = {
     },
     {
       "id": "shoulders_core",
-      "name": "肩部 + 核心",
+      "name": "练肩",
       "type": "training",
-      "focus": "肩中束、肩后束、肩部推力和肩胸连接处的视觉改善",
+      "focus": "练肩",
       "items": [
         "热身：肩绕环1分钟 + 弹力绳肩外旋2组 x 每侧12次",
         "折刀俯卧撑3组 x 15次",
@@ -92,21 +92,6 @@ const DEFAULT_PLAN_TEMPLATE = {
         "腹部补充：平板支撑2组 x 120秒"
       ],
       "protein": "训练后正常补充蛋白质，避免空腹训练。"
-    },
-    {
-      "id": "arms_core",
-      "name": "手臂 + 腹部补强",
-      "type": "training",
-      "focus": "肱二头、肱三头、前臂和腹部训练量补充",
-      "items": [
-        "热身：手腕活动1分钟 + 轻阻力弹力绳弯举1组 x 20次",
-        "哑铃交替弯举3组 x 每侧15-18次｜5kg，身体不要借力",
-        "哑铃锤式弯举3组 x 15-18次｜5kg/手",
-        "双手哑铃过顶臂屈伸3组 x 15-20次｜使用一只5kg哑铃",
-        "双杠辅助臂屈伸3组 x 6-10次｜脚尖轻触地面辅助，肩部无痛才做",
-        "腹部主训练：卷腹3组 x 20次 + 反向卷腹3组 x 12-15次"
-      ],
-      "protein": "作为辅助训练日，训练后按正常习惯补充蛋白质即可。"
     },
     {
       "id": "recovery_core",
@@ -122,6 +107,23 @@ const DEFAULT_PLAN_TEMPLATE = {
         "轻核心恢复：腹式呼吸配合腹部收紧2组 x 5次深呼吸｜不做到疲劳"
       ],
       "protein": "不强制蛋白粉，正常三餐和固定加餐不要省。"
+    },
+    {
+      "id": "posture_recovery",
+      "name": "恢复 + 肩胛姿态修正",
+      "type": "training",
+      "focus": "缓解含胸和肩部前倾，恢复肩袖、肩胛与核心控制",
+      "items": [
+        "轻松散步15-25分钟",
+        "墙面滑手3组 x 10-12次｜腰背贴墙，肋骨不要外翻",
+        "弹力绳肩外旋3组 x 每侧15次｜使用轻阻力",
+        "肩胛俯卧撑3组 x 12-15次｜手肘保持伸直",
+        "死虫式3组 x 每侧10-12次｜腰部贴紧瑜伽垫",
+        "胸小肌拉伸2组 x 每侧30-40秒",
+        "背阔肌拉伸2组 x 每侧30-40秒",
+        "腹部补充：鸟狗2组 x 每侧10次｜保持骨盆稳定"
+      ],
+      "protein": "低强度恢复日不强制蛋白粉，保证正常三餐和充足饮水。"
     }
   ],
   "schedule": {
@@ -131,8 +133,8 @@ const DEFAULT_PLAN_TEMPLATE = {
       "legs_core",
       "chest_strength",
       "shoulders_core",
-      "arms_core",
-      "recovery_core"
+      "recovery_core",
+      "posture_recovery"
     ]
   }
 };
@@ -240,8 +242,17 @@ function normalizePlanItemsList(items){
     });
 }
 
+function planOverrideWeek(value){
+  if(value.weekStart)return value.weekStart;
+  for(const stamp of [value.updatedAt,value.createdAt]){
+    if(stamp && Number.isFinite(Date.parse(stamp)))return getCurrentWeekRange(new Date(stamp)).start;
+  }
+  // Never reapply an undated old permutation to each successive week.
+  return isWeeklyOrderSource(value.source) ? "" : getCurrentWeekRange().start;
+}
+
 function isActivePlanOverride(value){
-  return !!value && !value.deletedAt && (!value.weekStart || value.weekStart===getCurrentWeekRange().start);
+  return !!value && !value.deletedAt && planOverrideWeek(value)===getCurrentWeekRange().start;
 }
 
 function normalizeTempDailyPlanOverrides(raw = {}){
@@ -250,6 +261,8 @@ function normalizeTempDailyPlanOverrides(raw = {}){
   Object.entries(source).forEach(([key, value]) => {
     const dayIndex = Number(key);
     if(!Number.isInteger(dayIndex) || dayIndex < 0 || dayIndex > 6 || !value || typeof value !== "object") return;
+    const weekStart=planOverrideWeek(value);
+    if(!weekStart && !value.deletedAt)return;
     const items = normalizePlanItemsList(value.items || value.adjustedItems);
     if(!Array.isArray(value.items) && !Array.isArray(value.adjustedItems) && !value.deletedAt) return;
     normalized[String(dayIndex)] = {
@@ -263,7 +276,7 @@ function normalizeTempDailyPlanOverrides(raw = {}){
       message: String(value.message || "").trim(),
       createdAt: value.createdAt || new Date().toISOString(),
       updatedAt: value.updatedAt || value.createdAt || "",
-      weekStart: value.weekStart || (value.createdAt ? getCurrentWeekRange(new Date(value.createdAt)).start : getCurrentWeekRange().start),
+      weekStart,
       deletedAt: value.deletedAt || ""
     };
   });
@@ -301,8 +314,30 @@ function getPlanDays(){
   });
 }
 
+const PLAN_CHECK_META_KEY = "gain-plan-check-meta";
+
+// A d0_i0 key is reused every Monday. Leave undated legacy checks alone and
+// only filter the current view, never the saved checks or dated training logs.
+function planChecksForWeek(checks, meta, range = getCurrentWeekRange(), dateKey = formatDateKey){
+  const current = {...checks};
+  for(const key of Object.keys(current)){
+    const info = meta?.[key];
+    const stamp = info?.weekStart || info?.updatedAt || info?.createdAt;
+    if(typeof stamp !== "string" || !/^\d{4}-\d{2}-\d{2}(?:T|$)/.test(stamp)) continue;
+    const date = new Date(stamp);
+    if(!Number.isFinite(date.getTime())) continue;
+    const day = stamp.length === 10 ? stamp : dateKey(date);
+    if(day < range.start || day > range.end) delete current[key];
+  }
+  return current;
+}
+
 function getPlanChecks(){
-  return safeJsonParse((window.TrainingRecordStorage || localStorage).getItem(PLAN_CHECKS_KEY), {}) || {};
+  const storage = window.TrainingRecordStorage || localStorage;
+  return planChecksForWeek(
+    safeJsonParse(storage.getItem(PLAN_CHECKS_KEY), {}),
+    safeJsonParse(storage.getItem(PLAN_CHECK_META_KEY), {})
+  );
 }
 
 function isIosDevice(){

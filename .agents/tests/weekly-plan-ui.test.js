@@ -1,9 +1,17 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-function shell(localStorageValues={}){
+function shell(localStorageValues={},now=new Date(2026,11,20,23,59,59)){
+ // This app calculates week boundaries with new Date() as well as Date.now().
+ // Keep both clocks local to this VM, including when a tab stays open overnight.
+ class AppDate extends Date{
+  constructor(...args){super(...(args.length?args:[AppDate.now()]));}
+  static now(){return now.getTime();}
+ }
  let source=fs.readFileSync(path.join(__dirname,'daily-log-v2-action-library.test.js'),'utf8').split('\ntest(')[0];
- source=source.replace('globalThis.__testApi = {','globalThis.__testApi = {normalizePlanTemplate,getPlanTemplate,getPlanDays,getCurrentWeekRange,setPlanTemplate,getWeeklyTrainingModules,weeklyModuleChoices,buildWeeklyPlanExport,applyWeeklyDayOrder,changeScheduledTrainingModule,persistVisualPlanDay,');
+ source=source.replace('globalThis.__testApi = {','globalThis.__testApi = {normalizePlanTemplate,getPlanTemplate,getPlanDays,getCurrentWeekRange,setPlanTemplate,getWeeklyTrainingModules,weeklyModuleChoices,buildWeeklyPlanExport,applyWeeklyDayOrder,changeScheduledTrainingModule,persistVisualPlanDay,getPlanChecks,commitTrainingEntries,');
  source=source.replace('const window = {','const window = { TrainingCore:require("../../training-core.js"),');
- const env={require,__dirname,__filename,console,setTimeout,clearTimeout,setInterval,clearInterval};vm.runInNewContext(source+'\nglobalThis.run=loadApp;',env);return env.run({localStorageValues});
+ const env={require,__dirname,__filename,console,setTimeout,clearTimeout,setInterval,clearInterval,Date:AppDate};
+ vm.runInNewContext(source+'\nglobalThis.run=loadApp;',env);
+ return {...env.run({localStorageValues,now}),now:()=>new Date(AppDate.now()),advanceTo:date=>{AppDate.now=()=>date.getTime();}};
 }
 function visibleWeek(api){
  return Array.from(api.getPlanDays(),d=>({
@@ -14,9 +22,9 @@ function visibleWeek(api){
 function reordered(week,order){
  return order.map((source,i)=>({...week[source],day:week[i].day,weekday:week[i].weekday}));
 }
-function verifyWeek({api,localStorage},expected){
+function verifyWeek({api,localStorage,now},expected){
  assert.deepEqual(visibleWeek(api),expected);
- const reload=shell(localStorage._store);
+ const reload=shell(localStorage._store,now());
  assert.deepEqual(visibleWeek(reload.api),expected);
  return reload;
 }
@@ -42,6 +50,81 @@ function verifyExport(api){
  return exported;
 }
 const swapMondayThursday=[3,1,2,0,4,5,6];
+const defaultOrder=['full_rest','pullup_back','legs_core','chest_strength','shoulders_core','recovery_core','posture_recovery'];
+const defaultTitles=['完全休息','练背','腿部 + 核心','胸部主练 + 三头','练肩','休息 + 轻核心恢复','恢复 + 肩胛姿态修正'];
+test('importing a matching prescription preserves all dated logs and check-ins despite renamed ids',()=>{
+ const {api,localStorage}=shell();
+ const saved=api.getPlanTemplate();
+ for(const i of [1,4]){
+  saved.modules[i].id=saved.days[i].moduleId=saved.schedule.moduleOrder[i]='day-'+i;
+ }
+ localStorage.setItem('gain-plan-template',JSON.stringify(saved));
+ localStorage.setItem('gain-plan-checks',JSON.stringify({d0_i0:true,d1_i1:true}));
+ for(const date of api.getCurrentWeekRange().dates)api.ensureDailyLogSnapshot(date,{persist:true});
+ const before=localStorage.getItem('gain-daily-logs');
+ const template=shell().api.getPlanTemplate();
+ api.setPlanTemplate({modules:template.modules,schedule:template.schedule},true);
+ assert.deepEqual(Array.from(api.getPlanTemplate().schedule.moduleOrder),defaultOrder);
+ assert.equal(localStorage.getItem('gain-daily-logs'),before);
+ assert.deepEqual(structuredClone(api.getPlanChecks()),{d0_i0:true,d1_i1:true});
+});
+test('old orders missing a week marker do not repeat in a later week',()=>{
+ const {api}=shell({'gain-temp-daily-plan-overrides':JSON.stringify({
+  0:{source:'week_order',items:['Old order'],updatedAt:'2026-12-10T10:00:00Z'},
+  1:{source:'coach_week_order',items:['Undated order']}
+ })});
+ assert.deepEqual(visibleWeek(api),visibleWeek(shell().api));
+});
+test('Sunday swaps survive refresh and expire on Monday without carrying checks or rewriting history',()=>{
+ const app=shell(),{api}=app,baseline=visibleWeek(api);
+ const week=api.getCurrentWeekRange();
+ assert.equal(week.start,'2026-12-14');
+ assert.equal(week.end,'2026-12-20');
+ api.changeScheduledTrainingModule(0,'chest_strength',3);
+ const log=api.ensureDailyLogSnapshot(week.start,{persist:true});
+ assert.deepEqual(Array.from(log.allItems),baseline[3].items);
+ const core=require('../../training-core.js'),item=log.planProgressItems[1];
+ const completed=core.recordPlanGroups(log,item.itemId,[{
+  action:{exerciseKey:item.exerciseKey,displayName:item.snapshotDisplayName},
+  plannedGroups:item.targetAmount,values:Array.from({length:item.targetAmount},()=>[12])
+ }],{complete:true,source:'plan_check',now:app.now().toISOString()});
+ api.commitTrainingEntries({...api.getDailyLogs(),[week.start]:completed},{},{planDates:[week.start]});
+ const reload=verifyWeek(app,reordered(baseline,swapMondayThursday));
+ assert.equal(reload.api.getPlanChecks()[item.planCheckKey],true);
+ const history=structuredClone(reload.api.getDailyLogs()[week.start]);
+ assert.deepEqual(history.exerciseEntries[0].sets.map(s=>s.reps),Array(item.targetAmount).fill(12));
+ reload.advanceTo(new Date(2026,11,21,0,0,1));
+ assert.equal(reload.api.getCurrentWeekRange().start,'2026-12-21');
+ assert.ok(!reload.api.getPlanChecks()[item.planCheckKey]);
+ const monday=verifyWeek(reload,baseline);
+ assert.ok(!monday.api.getPlanChecks()[item.planCheckKey]);
+ const nextLog=monday.api.ensureDailyLogSnapshot();
+ assert.equal(nextLog.date,'2026-12-21');
+ assert.deepEqual(Array.from(nextLog.allItems),baseline[0].items);
+ assert.equal(nextLog.exerciseEntries?.length||0,0);
+ assert.equal(nextLog.completedItems.length,0);
+ assert.deepEqual(structuredClone(monday.api.getDailyLogs()[week.start]),history);
+ assert.deepEqual(Array.from(currentSlots(monday.api),s=>s.id),baseline.map(d=>d.moduleId));
+ const exported=verifyExport(monday.api);
+ assert.equal(exported.schedule.weekStart,'2026-12-21');
+ assert.deepEqual(Array.from(exported.schedule.moduleOrder),baseline.map(d=>d.moduleId));
+});
+test('the saved long-term template wins after weekly edits and coach reordering expire',()=>{
+ const app=shell(),{api,localStorage}=app;
+ api.persistVisualPlanDay(1,{...api.getPlanDays()[1],items:['引体向上 3组 × 7次']},'template');
+ const saved=localStorage.getItem('gain-plan-template'),longTerm=visibleWeek(api);
+ assert.deepEqual(longTerm[1].items,['引体向上 3组 × 7次']);
+ api.persistVisualPlanDay(1,{...api.getPlanDays()[1],items:['引体向上 2组 × 5次']},'week');
+ const weekly=visibleWeek(api),order=[1,0,2,3,4,5,6];
+ assert.deepEqual(weekly[1].items,['引体向上 2组 × 5次']);
+ api.applyWeeklyDayOrder(order,{source:'coach_week_order'});
+ const reload=verifyWeek(app,reordered(weekly,order));
+ assert.equal(reload.localStorage.getItem('gain-plan-template'),saved);
+ const next=shell(reload.localStorage._store,new Date(2026,11,21,0,0,1));
+ const refreshed=verifyWeek(next,longTerm);
+ assert.equal(refreshed.localStorage.getItem('gain-plan-template'),saved);
+ assert.deepEqual(Array.from(verifyExport(refreshed.api).days[1].items),longTerm[1].items);
+});
 test('choosing an occupied module swaps Monday rest and Thursday chest in either direction',()=>{
  for(const [index,id] of [[3,'full_rest'],[0,'chest_strength']]){
   const app=shell(),initial=visibleWeek(app.api),template=app.api.getPlanTemplate();
@@ -101,20 +184,20 @@ test('legacy template choices map only the seven actual days despite missing and
  const template=shell().api.getPlanTemplate();
  template.modules=template.modules.filter(m=>!['pullup_back','shoulders_core','recovery_core'].includes(m.id));
  template.modules.push({id:'special',name:'自选训练',items:[{name:'深蹲',sets:3,reps:8}]});
- for(const i of [1,4,5]){
+ for(const i of [1,4]){
   delete template.days[i].moduleId;
   delete template.days[i].moduleName;
   template.schedule.moduleOrder[i]='day-'+i;
  }
- template.days[6].moduleId=template.schedule.moduleOrder[6]='full_rest';
- template.days[6].moduleName='完全休息';
+ template.days[5].moduleId=template.schedule.moduleOrder[5]='full_rest';
+ template.days[5].moduleName='完全休息';
  const app=shell({'gain-plan-template':JSON.stringify(template)}),{api}=app;
  const slots=currentSlots(api);
- assert.deepEqual(Array.from(slots,s=>s.id),['full_rest','pullup_back','legs_core','chest_strength','shoulders_core','arms_core','recovery_core']);
- assert.deepEqual(Array.from(slots,s=>s.label),['完全休息','引体向上 + 背部','腿部 + 核心','胸部主练 + 三头','肩部 + 核心','手臂 + 腹部补强','休息 + 轻核心恢复']);
+ assert.deepEqual(Array.from(slots,s=>s.id),defaultOrder);
+ assert.deepEqual(Array.from(slots,s=>s.label),defaultTitles);
  const initial=visibleWeek(api);
- api.changeScheduledTrainingModule(3,'recovery_core',6);
- const reload=verifyWeek(app,reordered(initial,[0,1,2,6,4,5,3]));
+ api.changeScheduledTrainingModule(3,'recovery_core',5);
+ const reload=verifyWeek(app,reordered(initial,[0,1,2,5,4,3,6]));
  assert.equal(currentSlots(reload.api)[3].label,'休息 + 轻核心恢复');
  assert.ok(reload.api.getPlanTemplate().modules.some(m=>m.id==='special'));
  assert.ok(!verifyExport(reload.api).modules.some(m=>m.id==='special'));
@@ -122,18 +205,18 @@ test('legacy template choices map only the seven actual days despite missing and
 test('editing a legacy recovery day does not replace the separate rest module',()=>{
  const template=shell().api.getPlanTemplate();
  template.modules=template.modules.filter(m=>m.id!=='recovery_core');
- template.days[6].moduleId=template.schedule.moduleOrder[6]='full_rest';
- template.days[6].moduleName='完全休息';
+ template.days[5].moduleId=template.schedule.moduleOrder[5]='full_rest';
+ template.days[5].moduleName='完全休息';
  const {api,localStorage}=shell({'gain-plan-template':JSON.stringify(template)});
  const monday=visibleWeek(api)[0];
- api.persistVisualPlanDay(6,{...api.getPlanDays()[6],focus:'周日轻恢复',items:['散步 18分钟']},'template');
+ api.persistVisualPlanDay(5,{...api.getPlanDays()[5],focus:'周六轻恢复',items:['散步 18分钟']},'template');
  const reload=shell(localStorage._store),saved=reload.api.getPlanTemplate();
  assert.deepEqual(visibleWeek(reload.api)[0],monday);
  assert.deepEqual(Array.from(saved.modules.find(m=>m.id==='full_rest').items),monday.items);
- assert.equal(saved.days[6].moduleId,'recovery_core');
- assert.equal(saved.schedule.moduleOrder[6],'recovery_core');
+ assert.equal(saved.days[5].moduleId,'recovery_core');
+ assert.equal(saved.schedule.moduleOrder[5],'recovery_core');
  assert.equal(saved.modules.find(m=>m.id==='recovery_core').items[0],'散步 18分钟');
- assert.equal(reload.api.weeklyModuleChoices().slots[6].label,'休息 + 轻核心恢复');
+ assert.equal(reload.api.weeklyModuleChoices().slots[5].label,'休息 + 轻核心恢复');
 });
 test('a weekly override excludes the displaced template day from choices and export',()=>{
  const {api,localStorage}=shell();
@@ -210,16 +293,17 @@ test('a full reorder retargets progress but keeps completed work on its actual d
  assert.deepEqual(Array.from(saved[mon].allItems),initial[3].items);
  assert.deepEqual(Array.from(saved[thu].allItems),initial[0].items);
 });
-test('the default week keeps the exported daily edits, even after reselecting modules',()=>{
+test('the recurring default matches the seven-day export and rebuilds from its module order',()=>{
  const {api,localStorage}=shell(),template=api.getPlanTemplate();
  const days=template.days;
- assert.deepEqual(Array.from(days,d=>d.items.length),[3,7,6,6,6,6,6]);
+ assert.deepEqual(Array.from(days,d=>d.items.length),[3,7,6,6,6,6,8]);
+ assert.deepEqual(Array.from(days,d=>d.moduleId),defaultOrder);
+ assert.deepEqual(Array.from(days,d=>d.moduleName),defaultTitles);
  assert.deepEqual(Array.from(days,d=>d.moduleId),Array.from(template.schedule.moduleOrder));
  assert.deepEqual(Array.from(template.modules,m=>m.id),Array.from(template.schedule.moduleOrder));
  assert.equal(days[1].items[1],'引体向上 6组 × 10次');
  assert.equal(days[4].items.at(-1),'腹部补充：平板支撑2组 x 120秒');
- assert.notEqual(days[0].moduleId,days[6].moduleId);
- assert.match(days[6].items.at(-1),/腹式呼吸/);
+ assert.match(days[5].items.at(-1),/腹式呼吸/);
  const rebuilt=api.normalizePlanTemplate({modules:template.modules,schedule:template.schedule});
  assert.deepEqual(rebuilt.days,days);
  template.modules.find(m=>m.id===days[1].moduleId).items[1]='编辑中';

@@ -167,24 +167,28 @@ test("DailyLog v2 snapshots separate training days from note-only recovery days"
   assert.equal(tuesday.planProgressItems[0].completedAmount, 0);
   assert.ok(tuesday.planProgressItems[0].exerciseKey);
 
+  const saturday = api.ensureDailyLogSnapshot("2026-05-16");
   const sunday = api.ensureDailyLogSnapshot("2026-05-17");
-  assert.equal(sunday.schemaVersion, 2);
-  assert.equal(sunday.dayType, "note_only");
-  assert.equal(Array.isArray(sunday.planProgressItems), true);
-  assert.ok(sunday.planProgressItems.some(p=>p.snapshotItemText.includes("腹式呼吸") && p.targetAmount===2));
-  assert.ok(sunday.planProgressItems.some((item) => item.snapshotItemText.includes("散步")));
-  assert.ok(sunday.planProgressItems.some((item) => item.snapshotItemText.includes("拉伸")));
-  assert.equal(sunday.planProgressItems.some((item) => /体重|睡眠|多吃|多睡/.test(item.snapshotItemText)), false);
+  assert.equal(sunday.planProgressItems.length,8);
+  assert.deepEqual(Array.from(sunday.planProgressItems, p=>p.targetAmount),[25,3,3,3,3,2,2,2]);
+  assert.deepEqual([2,4,7].map(i=>sunday.planProgressItems[i].plannedRepsText),["每侧15次","每侧10-12次","每侧10次"]);
+  assert.equal(saturday.schemaVersion, 2);
+  assert.equal(saturday.dayType, "note_only");
+  assert.equal(Array.isArray(saturday.planProgressItems), true);
+  assert.ok(saturday.planProgressItems.some(p=>p.snapshotItemText.includes("腹式呼吸") && p.targetAmount===2));
+  assert.ok(saturday.planProgressItems.some((item) => item.snapshotItemText.includes("散步")));
+  assert.ok(saturday.planProgressItems.some((item) => item.snapshotItemText.includes("拉伸")));
+  assert.equal(saturday.planProgressItems.some((item) => /体重|睡眠|多吃|多睡/.test(item.snapshotItemText)), false);
 });
 
 test("recovery-day capture updates visible plan progress and surplus extras", () => {
-  const { api } = loadApp({ now: new Date(2026, 4, 17, 12, 0, 0) });
-  const dateKey = "2026-05-17";
+  const { api } = loadApp({ now: new Date(2026, 4, 16, 12, 0, 0) });
+  const dateKey = "2026-05-16";
   const before = api.ensureDailyLogSnapshot(dateKey, { persist: true });
   assert.equal(before.dayType, "note_only");
 
   const result = api.handleCharacterTrainingCapture("\u4eca\u5929\u6563\u6b6530\u5206\u949f\uff0c\u62c9\u4f3815\u5206\u949f", {
-    now: new Date(2026, 4, 17, 12, 0, 0),
+    now: new Date(2026, 4, 16, 12, 0, 0),
     sourceType: "character_chat",
     createCard: false
   });

@@ -670,7 +670,7 @@
   mount();
   if(typeof location!=='undefined' && location.search && new URLSearchParams(location.search).get('mcp')==='1' && window.top===window.self){
     window.TrainingLiveAdapter={planGroupContext,prepareEntry,editing:()=>!!editor||!!quickContext};
-    loadExternalScript('./mcp-live.js?v=2').then(()=>loadExternalScript('./mcp-page.js?v=4'))
+    loadExternalScript('./mcp-live.js?v=3').then(()=>loadExternalScript('./mcp-page.js?v=4'))
       .catch(()=>{document.title='MCP 加载失败 · 一周训练记录'});
   }
 })();

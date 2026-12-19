@@ -25,7 +25,7 @@
   function snapshot(date,row){
     if(!/^\d{4}-\d\d-\d\d$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date||date>today())fail('只能记录有效的今天或过去日期');
     if(formatDateKey(new Date())!==today())fail('请将训练网页时区与上海时间对齐');
-    const f=row.form_json,logs=row.daily_logs_json??f.__dailyLogs??{},checks=row.plan_checks_json??f.__planChecks??{};
+    const f=row.form_json,logs=row.daily_logs_json??f.__dailyLogs??{},checks=planChecksForWeek(row.plan_checks_json??f.__planChecks??{},f.__planCheckMeta);
     const dates=recordWeekDates(),i=dates.indexOf(date),index=i<0?getPlanDayIndexForDate(date):i;
     const saved=logs[date],local=getDailyLogs()[date],day=getPlanDays()[index];
     const fields=l=>['exerciseEntries','records','aiCaptureRecords','extraTrainingEvents','completedItems'].map(k=>C.list(l?.[k]));

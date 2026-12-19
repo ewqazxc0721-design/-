@@ -1155,7 +1155,7 @@ globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom){
       if(/^(?:\[[^\]]*\]\s*)?(?:记录|拍照|拍同角度|体重|睡眠|多吃|多睡|喝水|热量|蛋白)/.test(text)) return false;
       const name = getPlanItemExerciseName(text).replace(/^(?:可选|选做|轻度|轻)\s*[:：]?\s*/, "").trim();
       // Recovery plans can prescribe sets for an exercise outside the library.
-      return !!(readExerciseLibraryAction(name) || readExerciseLibraryAction(text) || /\d+\s*组\s*[×xX*]\s*\d+/.test(text));
+      return !!(readExerciseLibraryAction(name) || readExerciseLibraryAction(text) || /\d+\s*组\s*[×xX*]\s*(?:每侧|每边|每组|左右各)?\s*\d+/.test(text));
     }
     let exerciseLibraryCache;
     const externalExerciseLibraryActions=library;

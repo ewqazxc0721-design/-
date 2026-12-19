@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.19-active-week";
+    const APP_VERSION = "v2026.12.19-weekly-template";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -106,7 +106,6 @@
     const PLAN_RECONCILIATION_PENDING_KEY = "gain-plan-reconciliation-pending";
     const TRAINING_CAPTURE_TOAST_MS = 5000;
     const AI_WEEKLY_SUMMARIES_KEY = "gain-ai-weekly-summaries";
-    const PLAN_CHECK_META_KEY = "gain-plan-check-meta";
     const FORM_DRAFT_BACKUP_KEY = "gain-tracker-form-draft-backup";
     const LATE_NIGHT_SLEEP_REMINDER_KEY = "gain-late-night-sleep-reminder-date";
     const LATE_NIGHT_SLEEP_REMINDER_CHECK_MS = 60000;
@@ -5134,7 +5133,7 @@
       if(/^(?:\[[^\]]*\]\s*)?(?:记录|拍照|拍同角度|体重|睡眠|多吃|多睡|喝水|热量|蛋白)/.test(text)) return false;
       const name = getPlanItemExerciseName(text).replace(/^(?:可选|选做|轻度|轻)\s*[:：]?\s*/, "").trim();
       // Recovery plans can prescribe sets for an exercise outside the library.
-      return !!(readExerciseLibraryAction(name) || readExerciseLibraryAction(text) || /\d+\s*组\s*[×xX*]\s*\d+/.test(text));
+      return !!(readExerciseLibraryAction(name) || readExerciseLibraryAction(text) || /\d+\s*组\s*[×xX*]\s*(?:每侧|每边|每组|左右各)?\s*\d+/.test(text));
     }
 
     function checksForLogDate(dateKey,log={}){
@@ -11451,9 +11450,12 @@
         trainingRecords.save({[PLAN_TEMPLATE_KEY]:normalized});
         // Single-day adjustments are independent of the reusable weekly template.
         normalized.days.forEach((day,i)=>{
-          if(previousDays[i] && !isActivePlanOverride(getTempDailyPlanOverrides()[String(i)]) && JSON.stringify(previousDays[i])!==JSON.stringify(day)){
-            persistVisualPlanDay(i,day,'base',day.items.map(text=>previousDays[i].items.indexOf(text)),previousDays[i]);
-          }
+          const previous=previousDays[i];
+          if(!previous || isActivePlanOverride(getTempDailyPlanOverrides()[String(i)]))return;
+          // Promoting the visible week can change module ids or property order.
+          // Neither is a change to the prescription in a dated training log.
+          if(previous.day===day.day && previous.weekday===day.weekday && matchesWeeklyModule(previous,day))return;
+          persistVisualPlanDay(i,day,'base',day.items.map(text=>previous.items.indexOf(text)),previous);
         });
         trainingRecords.after("reload",()=>appState.load());
       });
@@ -12869,7 +12871,7 @@
         try{
           const payload = parseTrainingPlanImport(e.target.result);
           setPlanTemplate(payload, true);
-          ensureWeekLabelAfterPlanImport(payload);
+          if(payload.meta?.weekLabel)ensureWeekLabelAfterPlanImport(payload);
           activePlanDay = 0;
           localStorage.setItem(ACTIVE_PLAN_DAY_KEY, "0");
           renderPlan();
@@ -15646,6 +15648,7 @@
       }
       renderPlan();
       bindPlanSwipeNavigation();
+      watchPlanWeek();
       document.body.removeAttribute("data-training-starting");
       bindNavigation();
       preview?.finish();
@@ -15658,6 +15661,22 @@
       }
     }
 
+    // A pinned PWA may stay open across Monday midnight. Repaint from the
+    // template even if no cloud update arrives. Paused timers catch up on wake.
+    let displayedWeekStart="",weekBoundaryTimer;
+    function watchPlanWeek(){
+      const now=new Date(),range=getCurrentWeekRange(now);
+      if(displayedWeekStart && displayedWeekStart!==range.start){
+        if(isIosDayDockMode())activePlanDay=getTodayPlanDayIndex();
+        renderPlan();
+        if($("history")?.classList.contains("active"))renderHistory();
+      }
+      displayedWeekStart=range.start;
+      clearTimeout(weekBoundaryTimer);
+      const monday=addDays(parseDateKey(range.end),1);
+      weekBoundaryTimer=setTimeout(watchPlanWeek,Math.max(1,monday-now));
+    }
+
     window.addEventListener("pagehide", () => {
       updateSummary();
     });
@@ -15667,6 +15686,7 @@
       if(document.visibilityState === "hidden"){
         updateSummary();
       }else{
+        if(displayedWeekStart)watchPlanWeek();
         scheduleCloudCheck("返回前台");
         handleTimerWakeCheck();
         maybeTriggerLateNightSleepReminder().catch((err) => console.error("深夜睡觉提醒检查失败", err));
@@ -15675,12 +15695,14 @@
     });
 
     window.addEventListener("pageshow", () => {
+      if(displayedWeekStart)watchPlanWeek();
       scheduleCloudCheck("返回页面");
       handleTimerWakeCheck();
       maybeTriggerLateNightSleepReminder().catch((err) => console.error("深夜睡觉提醒检查失败", err));
       layoutNavigation();
     });
     window.addEventListener("focus", () => {
+      if(displayedWeekStart)watchPlanWeek();
       scheduleCloudCheck("返回页面");
       handleTimerWakeCheck();
       maybeTriggerLateNightSleepReminder().catch((err) => console.error("深夜睡觉提醒检查失败", err));

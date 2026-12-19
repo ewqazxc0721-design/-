@@ -486,7 +486,10 @@
           "tests": [
             "module-based plans retain the module library and the chosen weekly order",
             "whole-day moves preserve edited content while performed facts stay at their real date",
-            "the default week keeps the exported daily edits, even after reselecting modules",
+            "the recurring default matches the seven-day export and rebuilds from its module order",
+            "Sunday swaps survive refresh and expire on Monday without carrying checks or rewriting history",
+            "the saved long-term template wins after weekly edits and coach reordering expire",
+            "a saved plan and its check-ins take priority over the new default",
             "legacy template choices map only the seven actual days despite missing and stale module ids",
             "off-week presets and invalid source dates cannot replace a scheduled day",
             "choosing an occupied module swaps Monday rest and Thursday chest in either direction",
@@ -500,7 +503,7 @@
         }
       ],
       "manualChecks": [
-        "确认下拉框仅列本周七天，互换后刷新并核对同名训练和临时编辑。导出再导入，核对七天内容。检查组合训练记录、肌肉选择、触摸拖动和 320 至 430 px 布局。"
+        "确认下拉框仅列本周七天，互换后刷新并核对同名训练和临时编辑。跨周后应恢复长期模板，保留原日期的训练记录。导出再导入，核对七天内容。检查组合训练记录、肌肉选择、触摸拖动和 320 至 430 px 布局。"
       ]
     },
     {

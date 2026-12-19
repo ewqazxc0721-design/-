@@ -20,15 +20,17 @@
     if(hasTraining(log))return '已有训练记录或待核对的进度';
     return '';
   }
+  const shanghaiDate=now=>new Date(+now+28800000).toISOString().slice(0,10);
   function calendar(now){
-    const today=new Date(+now+28800000).toISOString().slice(0,10);
+    const today=shanghaiDate(now);
     const base=Date.parse(today), offset=(new Date(base).getUTCDay()+6)%7;
     const dates=Array.from({length:7},(_,i)=>new Date(base+(i-offset)*86400000).toISOString().slice(0,10));
     return {today,start:dates[0],end:dates[6],dates};
   }
   async function week(row,library,now=new Date()){
     const {today,start,end,dates}=calendar(now), f=row.form_json||{};
-    const logs=logsOf(row),checks=row.plan_checks_json??f.__planChecks??{};
+    const logs=logsOf(row);
+    const checks=planChecksForWeek(row.plan_checks_json??f.__planChecks??{},f.__planCheckMeta,{start,end},shanghaiDate);
     const template=normalizePlanTemplate(row.plan_template_json?.days||row.plan_template_json?.modules?row.plan_template_json:f.__planTemplate);
     const overrides=normalizeTempDailyPlanOverrides(f.__tempDailyPlanOverrides);
     const bytes=new TextEncoder().encode(JSON.stringify([start,row.user_id,row.updated_at,f.__updatedAt,f.__syncRevision,f.__trainingSession?.status,template.days,overrides,checks,dates.map(d=>logs[d])]));

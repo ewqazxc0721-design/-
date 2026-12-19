@@ -67,6 +67,44 @@ test('daily adjustments are scoped to their calendar week and removal tombstones
  const a={tempDailyPlanOverrides:{'0':{items:['old'],weekStart,createdAt:'2000-01-03T00:00:00Z'}}},b={tempDailyPlanOverrides:{'0':{items:[],weekStart,updatedAt:now,deletedAt:now}}};
  assert.equal(api.mergeCloudAppStateSnapshots(a,b).tempDailyPlanOverrides['0'].deletedAt,now);
 });
+test('dated checks expire without removing this week, legacy checks or historical logs',()=>{
+ const {api,localStorage}=shell();
+ const {start,end}=api.getCurrentWeekRange();
+ const previous=new Date(start+'T00:00:00');
+ previous.setMilliseconds(-1);
+ const last=api.getCurrentWeekRange(previous);
+ const checks={d0_i0:true,d1_i0:true,d2_i0:true,d3_i0:true,d4_i0:true,d5_i0:true};
+ const meta={
+  d0_i0:{source:'manual',updatedAt:previous.toISOString()},
+  d1_i0:{source:'set_records',weekStart:last.start},
+  d2_i0:{weekStart:start},
+  d3_i0:{updatedAt:new Date(end+'T23:59:59').toISOString()},
+  d4_i0:{updatedAt:'unknown'}
+ };
+ localStorage.setItem('gain-plan-checks',JSON.stringify(checks));
+ localStorage.setItem('gain-plan-check-meta',JSON.stringify(meta));
+ localStorage.setItem('gain-daily-logs',JSON.stringify({[last.start]:{completedItems:['上周记录']}}));
+ const before=JSON.stringify(localStorage._store);
+ assert.deepEqual({...api.getPlanChecks()},{d2_i0:true,d3_i0:true,d4_i0:true,d5_i0:true});
+ assert.equal(JSON.stringify(localStorage._store),before);
+});
+test('MCP drops last week’s checks at Shanghai midnight without locking the new week',async()=>{
+ const context=vm.createContext({crypto:require('node:crypto').webcrypto,TextEncoder});
+ for(const file of ['training-plan-view.js','training-core.js','mcp-week.js']){
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'../..',file),'utf8'),context);
+ }
+ const row={form_json:{__planCheckMeta:{
+  d0_i0:{updatedAt:'2027-01-03T15:59:59Z'},
+  d1_i0:{updatedAt:'2027-01-03T16:00:00Z'}
+ }},plan_checks_json:{d0_i0:true,d1_i0:true,d2_i0:true}};
+ const week=await context.TrainingWeek.week(row,[],new Date('2027-01-03T16:00:01Z'));
+ assert.equal(week.start,'2027-01-04');
+ assert.equal(week.days[0].checked.length,0);
+ assert.equal(week.days[0].editable,true);
+ assert.equal(week.days[1].lockReason,'已有勾选');
+ assert.equal(week.days[2].lockReason,'已有勾选');
+ assert.equal(row.plan_checks_json.d0_i0,true);
+});
 test('a stale cloud plan snapshot cannot undo the new order or reattach deleted actions',()=>{
  const {api,date,day,log:old}=fixture();api.persistVisualPlanDay(0,{...day,items:[day.items[1]]},'week',[1]);const next=api.getDailyLogs()[date];
  for(const result of [api.mergeCloudDailyLog(old,next),api.mergeCloudDailyLog(next,old)]){assert.equal(result.allItems[0],day.items[1]);assert.equal(result.planProgressItems.length,1);assert.equal(result.exerciseEntries[0].planItemId,null);assert.equal(result.exerciseEntries[0].sets.length,3);}
