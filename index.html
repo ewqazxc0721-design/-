@@ -12,7 +12,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="format-detection" content="telephone=no" />
 
-  <link rel="preload" href="./training-app.js?v=54" as="script" fetchpriority="low" />
+  <link rel="preload" href="./training-app.js?v=55" as="script" fetchpriority="low" />
   <script id="trainingRuntimeAssets" type="application/json">
     {
       "styles": ["./training-enhancements.css?v=10","./exercise-media.css?v=5","./plan-editor.css?v=11","./training-app.css?v=19"],
@@ -20,16 +20,16 @@
         "./training-controls.js?v=1",
         "./training-feature-shell.js?v=24",
         "./training-core.js?v=20261220-workout4",
-        "./training-records.js?v=2",
+        "./training-records.js?v=3",
         "./training-workout.js?v=4",
-        "./training-app.js?v=54",
-        "./training-workout-ui.js?v=7",
-        "./training-ui.js?v=28",
+        "./training-app.js?v=55",
+        "./training-workout-ui.js?v=8",
+        "./training-ui.js?v=29",
         "./coach-engine.js?v=9",
         "./apple-health.js?v=9",
         "./coach-runtime.js?v=12",
         "./coach-planner.js?v=2",
-        "./coach-planner-ui.js?v=2",
+        "./coach-planner-ui.js?v=3",
         "./coach-panel.js?v=8",
         "./exercise-media.js?v=5",
         "./plan-editor-ui.js?v=15"
@@ -1017,28 +1017,31 @@ function isWeeklyOrderSource(source){
   return source==="week_order" || source==="coach_week_order";
 }
 
+function applyPlanDayOverride(day,override){
+  return {
+    ...day,
+    ...(day.equipmentPresets?{equipmentPresets:[]}:{}),
+    ...(day.exerciseKeys?{exerciseKeys:[]}:{}),
+    ...override,
+    day: override.day || day.day,
+    weekday: override.weekday || day.weekday,
+    focus: isWeeklyOrderSource(override.source) ? override.focus : override.focus || day.focus,
+    protein: isWeeklyOrderSource(override.source)||override.source==='local_mcp' ? override.protein : override.protein || day.protein,
+    // A week permutation is the scheduled plan. Resetting one side as an
+    // individual adjustment would duplicate the opposite side of the swap.
+    isTemporary: !isWeeklyOrderSource(override.source),
+    baseItems: day.items || [],
+    baseFocus: day.focus || "",
+    temporaryMessage: isWeeklyOrderSource(override.source) ? "" : override.message || ""
+  };
+}
+
 function getPlanDays(){
   const template = getPlanTemplate();
   const overrides = getTempDailyPlanOverrides();
   return template.days.map((day, index) => {
     const override = overrides[String(index)];
-    if(!isActivePlanOverride(override)) return day;
-    return {
-      ...day,
-      ...(day.equipmentPresets?{equipmentPresets:[]}:{}),
-      ...(day.exerciseKeys?{exerciseKeys:[]}:{}),
-      ...override,
-      day: override.day || day.day,
-      weekday: override.weekday || day.weekday,
-      focus: isWeeklyOrderSource(override.source) ? override.focus : override.focus || day.focus,
-      protein: isWeeklyOrderSource(override.source) ? override.protein : override.protein || day.protein,
-      // A week permutation is the scheduled plan. Resetting one side as an
-      // individual adjustment would duplicate the opposite side of the swap.
-      isTemporary: !isWeeklyOrderSource(override.source),
-      baseItems: day.items || [],
-      baseFocus: day.focus || "",
-      temporaryMessage: isWeeklyOrderSource(override.source) ? "" : override.message || ""
-    };
+    return isActivePlanOverride(override)?applyPlanDayOverride(day,override):day;
   });
 }
 

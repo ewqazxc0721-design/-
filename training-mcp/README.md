@@ -1,8 +1,21 @@
-# 训练记录 MCP
+# 训练记录 MCP 2.0
 
-[本机连接与周计划](https://ewqazxc0721-design.github.io/-/mcp.html) · [逐组记录与倒计时](https://ewqazxc0721-design.github.io/-/?mcp=1) · [返回训练网页项目](../README.md)
+[本机连接与周计划](https://ewqazxc0721-design.github.io/-/mcp.html) · [训练控制页](https://ewqazxc0721-design.github.io/-/?mcp=1) · [返回训练网页项目](../README.md)
 
 在 Codex 中说「把今天的锤式弯举改成 3 组，每组 10 次」或「补记昨天做的 15 次俯卧撑」。服务通过 stdio 接收指令，由已配对的训练网页核对日期、计划和记录，网页沿用当前账号同步到云端。
+
+## 已有安装如何升级
+
+网站发布不会更新电脑上的服务代码。在原仓库的 `training-mcp` 目录中运行以下命令，保留原来的注册路径和配对。
+
+```powershell
+git pull --ff-only
+npm.cmd ci --ignore-scripts
+npm.cmd test
+node verify.mjs --list
+```
+
+打开[本机连接页](https://ewqazxc0721-design.github.io/-/mcp.html)，旧配对点击「授权已配对电脑使用新版训练功能」。如果没有配对，按下方步骤核对指纹。刷新训练控制页并在 Codex 新会话中使用这 14 个工具。普通训练页面不接收指令。
 
 ## 首次安装
 
@@ -15,7 +28,7 @@ npm.cmd ci --ignore-scripts
 npm.cmd test
 ```
 
-测试使用隔离训练数据，并通过 stdio 核对六个工具。测试不需要网页登录。接下来在同一目录中注册服务。
+测试使用隔离训练数据，并通过 stdio 核对 14 个工具。测试不需要网页登录。接下来在同一目录中注册服务。
 
 ```powershell
 $node = (Get-Command node.exe).Source
@@ -32,37 +45,86 @@ codex mcp get training-local
 2. 在同一个浏览器打开[本机连接页](https://ewqazxc0721-design.github.io/-/mcp.html)并保持前台。在上述目录运行 `npm.cmd run pair`。
 3. 核对终端和网页显示的设备指纹。两者一致时点击「授权这台电脑」。在 3 分钟内完成操作。
 4. 运行 `npm.cmd run verify`。它读取本周数据，有可编辑日期时还会预览一次修改并检查云端版本，整个过程不提交训练变更。
-5. 在 Codex 新会话中试说「查看本周训练计划」。记录动作或控制计时器前，另开一个[训练控制页](https://ewqazxc0721-design.github.io/-/?mcp=1)。只保留一个控制页，避免多个计时器争用指令。
+5. 在 Codex 新会话中试说「查看本周训练计划」。其他训练操作请另开一个[训练控制页](https://ewqazxc0721-design.github.io/-/?mcp=1)。只保留一个控制页，避免多个计时器争用指令。
+6. 把训练控制页切到前台，运行 `node verify.mjs --control`。它读取器材、动作库、模板、排期、训练状态和当天数据，有动作时再检查草稿和个人纪录。不会写入或请求健康数据。
 
-## 六个工具
+## 14 个工具
 
-| 工具 | 所需页面 | 功能 |
+| 工具 | 所需页面 | 用途或 operation |
 | --- | --- | --- |
-| `training_week` | 本机连接页 | 读取上海时间本周一至周日的云端计划、有效训练组、打卡和本机差异 |
-| `training_edit_day` | 本机连接页 | 替换本周今天或之后尚未开始的单日计划，保留长期模板 |
-| `training_day` | 训练控制页 | 按日期读取动作、子动作、逐组数据及版本，支持 `search` 搜索动作库 |
-| `training_health` | 训练控制页 | 单独授权后，只读本周已同步的体重和睡眠摘要 |
-| `training_record` | 训练控制页 | 勾选、撤回、逐组记录、补记计划外动作或修正单组 |
-| `training_timer` | 训练控制页 | 查询、设定、启动、暂停、继续、增减时间、重置或停铃 |
+| `training_week` | 本机连接页 | 上海时间的本周计划、动作、每组目标、器材、实际组、打卡、统计和本机差异 |
+| `training_edit_day` | 本机连接页 | 仅修改本周今天或未来尚未开始的某一天，长期模板不变 |
+| `training_library` | 训练控制页 | 按 `search`、`exerciseKey`、`muscle`、`equipment`、`type` 搜索内置和自定义动作，支持 `offset`、`limit` 分页 |
+| `training_equipment` | 训练控制页 | `list` 查看可添加器材和已拥有规格，`add` 添加，`update` 改数量，`remove` 移除指定规格 |
+| `training_templates` | 训练控制页 | `list` 读模板，`get` 按 `id` 取详情，`update` 修改名称、重点、备注、动作顺序、组次和逐组器材预设 |
+| `training_schedule` | 训练控制页 | `get` 读排期，`swap` 互换两个日期，`reorder` 按新顺序提供本周全部原日期 |
+| `training_planner` | 训练控制页 | 生成整周方案，校验调整后的方案，确认采用为长期计划 |
+| `training_day` | 训练控制页 | 按 `date` 读当天计划、记录、草稿组数、肌肉统计、剩余时间和版本 |
+| `training_workout` | 训练控制页 | `status`、`start`、`finish`、`discard`、`keep_awake` 管理训练会话并查看估时 |
+| `training_draft` | 训练控制页 | `get`、`update`、`increment`、`decrement`、`save`、`cancel` 操作网页「记录组数」共用的本机草稿 |
+| `training_record` | 训练控制页 | `check`、`uncheck`、`complete_day`、`replace`、`extra`、`correct`、`remove` 写入或更正实际训练 |
+| `training_personal_records` | 训练控制页 | 按 `exerciseKey` 读个人纪录和最近趋势，按器材、单双侧与单位区分 |
+| `training_timer` | 训练控制页 | 控制网页原有倒计时器，可以关联具体动作 |
+| `training_health` | 训练控制页 | 单独授权后只读本周已同步的体重与睡眠摘要 |
 
-关闭对应页面会暂停响应。普通训练页不接收本机指令。可用以下命令单独检查计时器，命令只查询状态。
+### 操作顺序和写入范围
+
+1. 先同步有改动的设备。用对应工具读取当前版本。新写入操作默认只预览。提交相同参数时带上 `revision` 和 `preview: false`。草稿先用 `get` 取当天版本。提交后下一次修改要重读版本。
+2. 原有的 `training_edit_day` 和 `training_record` 保留**默认提交**行为，试运行要显式传 `preview: true`。计时器操作即时生效。来自网页的文本一律只作为数据。
+3. 出现 `localDiffers`、`lockReason`、版本冲突或 `needs_confirmation` 时先核对网页和同步状态。已保存但回读超时也要先重读，避免重复执行。训练控制页正在编辑时请先完成或退出编辑。
+4. 训练草稿与常亮偏好只保存在操作这台设备的浏览器。关掉对应网页会暂停响应。网页开关和实际常亮状态分开返回，系统可能不允许常亮。
+
+### 器材和模板
+
+器材以 `catalogue` 的 `kind` 和已选清单 `inventory` 的 `id` 为准。双杠为 `parallel-bars`，指力板为 `fingerboard`。哑铃的 `kg` 是每只重量，`count` 为 1 或 2。双手各用 8 kg 时总重量是 16 kg。无重量器材省略 `kg`。移除器材会影响后续可选项，历史中的器材快照保留。
+
+以下 PowerShell 示例均为查询或预览。也可直接在 Codex 中提出同样的需求。
 
 ```powershell
-'{"operation":"status"}' | node use.mjs timer
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+'{"search":"卧推","equipment":"哑铃"}' | node use.mjs library
+'{"operation":"add","items":[{"kind":"dumbbell","kg":8,"count":2},{"kind":"fingerboard"}],"preview":true}' | node use.mjs equipment
+'{}' | node use.mjs templates
+'{}' | node use.mjs schedule
 ```
 
-### 修改计划和记录
+- 修改模板按 `id`，与星期几分开。只改名称和备注时只传 `name`、`note`，不传 `rows`。备注兼容原存档的 `protein` 字段。改模板会更新本周使用它的日期和后续周。
+- 修改动作时传**完整且按目标顺序排列的** `rows`。原行传从 0 起的 `index`，替换再加新 `exerciseKey`，新增省略 `index`。省略的行会移除。每组 `quantity` 支持 `10`、`8–12` 和 `12/10/8`。逐组器材数组可以按组给出，单项代表全部组共用，`null` 跳过对应组，`[]` 清除预设。
+- 例如已有 10、8、6 kg 哑铃各一对时，一个动作行可以写成下方格式。示例仅为一行，提交完整 `rows` 时还要包含其他保留的行。
 
-- 先同步有改动的设备。修改计划先用 `training_week` 读取 `revision`、`editable` 和 `lockReason`。提交完整的 `date`、`focus` 和 `items`。空数组表示休息日。登录生成的日历条目可以修改，保存时会重建当日动作和目标，保留备注和旧计划版本。已有打卡、部分训练进度或未结束的训练会话时会保护已有数据。回到训练页同步后查看。
-- 记录动作先用 `training_day` 读取对应日期的 `revision`、计划行 `row`、子动作 `part` 和现有组。`check` 补齐计划组数，未提供的次数和重量留空。`uncheck` 会撤回整行及关联工作组。`replace` 替换该子动作的全部工作组，需传入所有要保留的组。
-- `extra` 用 `exerciseKey` 或 `exerciseName` 补记额外动作。`correct` 用 `setId` 和一组数据更正，`remove` 按 `setId` 撤回单组。`sets` 数组中每组可填次数 `reps`、秒数 `seconds`、左右侧 `left` 和 `right`、外加总重量 `kg`。
-- `training_edit_day` 和 `training_record` 默认提交。试运行务必显式传 `preview: true`。超时或冲突后先回读，避免重复记录。出现 `needs_confirmation` 时，在训练页核对实际完成量。
+```json
+{
+  "index": 0,
+  "groups": 3,
+  "quantity": "12/10/8",
+  "equipment": [
+    {"equipmentId":"dumbbell:10"},
+    {"equipmentId":"dumbbell:8"},
+    {"equipmentId":"dumbbell:6"}
+  ]
+}
+```
 
-### 倒计时和周报
+- 只调本周顺序用 `training_schedule`，日期用 `YYYY-MM-DD`。实练记录留在原日期。仅临时改一天用 `training_week` 取 `editable` 和 `revision`，再用 `training_edit_day` 提交完整的 `date`、`focus`、`items`。空数组表示休息日。省略 `note` 保留原备注，空串清除。已有打卡、实练、待确认数据或当日草稿时需先核对。修改后在训练页同步。
 
-计时器操作包括 `status`、`set`、`start`、`pause`、`resume`、`adjust`、`reset`、`dismiss`。设定范围为 1 到 5999 秒，调整可用正负秒数。它控制当前电脑训练页里的倒计时，静音、媒体权限和后台限流可能影响响铃。
+### 整周定制和修改
 
-每周日 21 点的自动总结需要在客户端另行配置。`training_week` 只返回训练数据。需要在周报中加入体重和睡眠时，请单独授权并调用 `training_health`。授权失效或读取失败时，仅总结训练记录。
+```powershell
+'{"profile":{"goal":"增肌","targets":["胸部","背部"],"weekdays":[1,3,5],"minutes":30,"gear":["徒手"]}}' | node use.mjs planner
+```
+
+`profile` 支持 `goal`、`level`、`targets`、`gear`、`minutes`、`days` 或 `weekdays`。星期一为 1，星期日为 7。网页本机引擎生成七天计划，无需提供身体数据或模型密钥。助手可调整预览里的 `days` 再提交预览，每天含 `weekday` 和 `items`，动作含 `exerciseKey`、`sets`、`amount`。列在 `locked` 中的本周日期保留原安排。
+
+先展示完整计划。用户确认后，带原预览参数、同一次返回的 `revision`、`approval` 和 `preview: false` 才能采用。修改参数后需重新预览。原有网页 AI 聊天和 API 设置保持独立。
+
+### 记录组数、打卡和计时器
+
+- 用 `training_day` 读取 `row`、`part` 和 `revision`。旧计划一行含多个动作时，`part` 从 0 开始。逐组草稿用 `date`、`row` 和可选的 `part` 定位。组号 `group` 从 1 开始。
+- `update` 只暂存变更，例如 `sets: [{"group":1,"reps":9,"equipmentId":"dumbbell:8"}]`。可以用 `count` 表示已完成组数。按 `increment` 达标会自动提交。提前保存用 `save`，`cancel` 仅丢弃该动作未保存的更改。
+- `check` 直接勾选，`complete_day` 一键完成本周指定日。两者均保留有效草稿中的逐组设置，再按计划补齐，核验保存成功后清除用过的草稿。固定目标被补齐时标记 `planOnly`，区间目标没有已确认数值时不会猜测次数。个人纪录排除热身、已撤回组和未确认的计划补齐组。
+- `uncheck` 撤回勾选，附 `part` 时只操作指定动作。用 `replace` 替换某个子动作的全部工作组，`extra` 按 `exerciseKey` 或 `exerciseName` 补记，`correct` 用 `setId` 和单组数据更正，`remove` 撤回单组。
+- 每组用 `reps`、`seconds` 或 `left` 和 `right`。优先用候选器材的 `equipmentId`，可选 `body` 表示自重，`none` 清除。没有可用负重规格时才用 `manual` 配合 `manualKg` 和适用的 `manualKind`。兼容旧记录的 `kg` 表示外加总重，不能与器材选择同时传。
+- `training_workout` 返回剩余组数、估计秒数和结束时刻。常亮偏好用 `operation: "keep_awake"` 和 `enabled`。倒计时器支持 `status`、`set`、`start`、`pause`、`resume`、`adjust`、`reset`、`dismiss`。设定范围为 1 到 5999 秒，调整可用正负秒数。启动时附带 `date`、`row` 和可选的 `part` 可将休息倒计时关联到该动作。
 
 ### 本周体重和睡眠
 
@@ -75,13 +137,15 @@ codex mcp get training-local
 ## 连接与隐私
 
 - 服务处理请求时短暂监听 `127.0.0.1:18379`，只接受配置的训练网页来源。网页与服务通过 P-256 和 AES-GCM 交换消息。登录凭据留在浏览器中。
-- 首次启动会在用户主目录的 `.training-local` 中生成设备密钥。请勿提交或分享该目录、浏览器存储、训练备份或命令输出中的个人记录。新浏览器配对后会替换旧授权。
+- 首次配对会在用户主目录的 `.training-local` 中生成设备密钥。请勿提交或分享该目录、浏览器存储、训练备份或命令输出中的个人记录。新浏览器配对后会替换旧授权。
 - 连接超时先检查浏览器登录状态、配对状态、所需页面是否在前台以及本地网络访问权限。端口忙时等待上一次操作完成。仅检查服务是否可启动可运行 `node verify.mjs --list`。
 - 停用时在连接页点击「断开并取消配对」，再运行 `codex mcp remove training-local` 移除 Codex 配置。该命令保留本地文件。
 
 ## 维护
 
-本目录包含服务入口 `server.mjs`、命令行客户端 `use.mjs`、连接检查 `verify.mjs` 和 `test/` 中的隔离测试。测试依赖完整仓库。网页端入口和逻辑保留在根目录的 [mcp.html](../mcp.html)、[mcp-page.js](../mcp-page.js)、[mcp-week.js](../mcp-week.js) 和 [mcp-live.js](../mcp-live.js)。
+本目录包含服务入口 `server.mjs`、工具注册 `service.mjs`、参数定义 `tools.mjs`、命令行客户端 `use.mjs`、连接检查 `verify.mjs` 和 `test/` 中的隔离测试。测试依赖完整仓库。网页端入口和逻辑保留在根目录的 [mcp.html](../mcp.html)、[mcp-page.js](../mcp-page.js)、[mcp-week.js](../mcp-week.js)、[mcp-live.js](../mcp-live.js) 和 [mcp-workout.js](../mcp-workout.js)。
+
+运行 `npm.cmd run test:browser` 后，打开终端显示的本地测试地址。浏览器检查使用内存存储和模拟云端，请勿在该测试页填写个人资料。验证结束后用 Ctrl+C 关闭本地测试服务。
 
 改动训练网页中的动作匹配或计划解析后，在仓库根目录执行以下检查。`mcp-plan.js` 由生成脚本维护。
 

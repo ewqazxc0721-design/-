@@ -90,7 +90,7 @@ test('dated checks expire without removing this week, legacy checks or historica
 });
 test('MCP drops last week’s checks at Shanghai midnight without locking the new week',async()=>{
  const context=vm.createContext({crypto:require('node:crypto').webcrypto,TextEncoder});
- for(const file of ['training-plan-view.js','training-core.js','mcp-week.js']){
+ for(const file of ['training-plan-view.js','training-core.js','mcp-plan.js','mcp-week.js']){
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../..',file),'utf8'),context);
  }
  const row={form_json:{__planCheckMeta:{

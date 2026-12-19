@@ -1,8 +1,8 @@
 {
   "name": "training-local-mcp",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "本机训练计划、逐组记录、网页计时器和授权周健康摘要 MCP 服务",
+  "description": "本机训练模板、器材、逐组记录、训练会话、个人纪录与单独授权的健康摘要 MCP 服务",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -10,7 +10,8 @@
   "scripts": {
     "start": "node server.mjs",
     "pair": "node server.mjs pair",
-    "test": "node --test test/week.test.mjs test/live.test.mjs && node verify.mjs --list",
+    "test": "node --test test/week.test.mjs test/live.test.mjs test/controls.test.mjs test/protocol.test.mjs && node verify.mjs --list",
+    "test:browser": "node test/browser.mjs",
     "verify": "node verify.mjs"
   },
   "dependencies": {

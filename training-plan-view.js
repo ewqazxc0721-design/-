@@ -297,28 +297,31 @@ function isWeeklyOrderSource(source){
   return source==="week_order" || source==="coach_week_order";
 }
 
+function applyPlanDayOverride(day,override){
+  return {
+    ...day,
+    ...(day.equipmentPresets?{equipmentPresets:[]}:{}),
+    ...(day.exerciseKeys?{exerciseKeys:[]}:{}),
+    ...override,
+    day: override.day || day.day,
+    weekday: override.weekday || day.weekday,
+    focus: isWeeklyOrderSource(override.source) ? override.focus : override.focus || day.focus,
+    protein: isWeeklyOrderSource(override.source)||override.source==='local_mcp' ? override.protein : override.protein || day.protein,
+    // A week permutation is the scheduled plan. Resetting one side as an
+    // individual adjustment would duplicate the opposite side of the swap.
+    isTemporary: !isWeeklyOrderSource(override.source),
+    baseItems: day.items || [],
+    baseFocus: day.focus || "",
+    temporaryMessage: isWeeklyOrderSource(override.source) ? "" : override.message || ""
+  };
+}
+
 function getPlanDays(){
   const template = getPlanTemplate();
   const overrides = getTempDailyPlanOverrides();
   return template.days.map((day, index) => {
     const override = overrides[String(index)];
-    if(!isActivePlanOverride(override)) return day;
-    return {
-      ...day,
-      ...(day.equipmentPresets?{equipmentPresets:[]}:{}),
-      ...(day.exerciseKeys?{exerciseKeys:[]}:{}),
-      ...override,
-      day: override.day || day.day,
-      weekday: override.weekday || day.weekday,
-      focus: isWeeklyOrderSource(override.source) ? override.focus : override.focus || day.focus,
-      protein: isWeeklyOrderSource(override.source) ? override.protein : override.protein || day.protein,
-      // A week permutation is the scheduled plan. Resetting one side as an
-      // individual adjustment would duplicate the opposite side of the swap.
-      isTemporary: !isWeeklyOrderSource(override.source),
-      baseItems: day.items || [],
-      baseFocus: day.focus || "",
-      temporaryMessage: isWeeklyOrderSource(override.source) ? "" : override.message || ""
-    };
+    return isActivePlanOverride(override)?applyPlanDayOverride(day,override):day;
   });
 }
 

@@ -277,8 +277,8 @@ window.createWorkoutUI = function(ui){
     if(contexts.size&&!updates.size)throw Error('计划已变化，请重新打开');
     return updates;
   }
-  function commitCard(state,logs,rows,consumedDrafts){
-    const {contexts,sources,date}=state;
+  function buildCardLog(state,rows,sessionId){
+    const {contexts,sources}=state;
     let nextLog;
     for(const [key,ctx] of contexts){
       const specs=ctx.specs.map((spec,j)=>{
@@ -290,9 +290,13 @@ window.createWorkoutUI = function(ui){
           verified:sets.map(row=>!row.base||row.edited)};
       });
       nextLog=C.recordPlanGroups(nextLog||ctx.log,ctx.p.itemId,specs,
-        {source:'quick_groups',sessionId:session?.date===date?session.id:''});
+        {source:'quick_groups',sessionId});
     }
-    logs[date]=nextLog;
+    return nextLog;
+  }
+  function commitCard(state,logs,rows,consumedDrafts){
+    const {date}=state;
+    logs[date]=buildCardLog(state,rows,session?.date===date?session.id:'');
     commitTrainingEntries(logs,{},{planDates:[date],consumedDrafts});
   }
   function checkCard(button){
@@ -812,6 +816,10 @@ window.createWorkoutUI = function(ui){
     if($('wo-wake-state'))$('wo-wake-state').textContent=!on?'已关闭':!navigator.wakeLock?.request?labels.unavailable:labels[wakeState];
     if($('wo-retry'))$('wo-retry').hidden=!(on&&['released','blocked'].includes(wakeState));
   }
+  function setWake(enabled){
+    localStorage.setItem(wakeKey,enabled?'1':'0');
+    syncWake();
+  }
   function settings(){
     panel('settings','训练设置',`<div class="wo-list"><div class="wo-item"><div>
       <strong>训练时保持屏幕常亮</strong><small id="wo-wake-state" role="status"></small></div>
@@ -930,7 +938,7 @@ window.createWorkoutUI = function(ui){
         b.setAttribute('aria-expanded',String(!log.hidden));break;
       }
       case 'workout-settings':settings();break;
-      case 'wo-wake':localStorage.setItem(wakeKey,preference()?'0':'1');syncWake();break;
+      case 'wo-wake':setWake(!preference());break;
       case 'wo-retry':syncWake(true);break;
       case 'wo-source':{
         if(!/^\d{4}-\d{2}-\d{2}$/.test(b.dataset.date))break;
@@ -946,6 +954,25 @@ window.createWorkoutUI = function(ui){
       default:inventoryClick(cmd,b);
     }
   }
-  return {stock,planCards,dayProgress,calendarProgress,prepareChecks,checkCard,openPlan,openPreset,openLibrary,editorPicker,personalRecord,input,step,saveQuickGroups,click,closing,
+  // Only the paired control page receives this adapter. The same snapshot,
+  // validity checks and write format are used by the ordinary counter.
+  const controls={
+    stock,prepareChecks,buildCardLog,extendRows,remaining,rest,stamp,displayGoal,setWake,
+    wake:()=>({enabled:preference(),supported:!!navigator.wakeLock?.request,state:wakeState}),
+    timerOwner:owner=>{ownTimer(owner);refreshEstimate();},
+    quickState(card,contexts){
+      const state=stateFor(card,contexts);
+      const q=makeQuick(state.sources[0].ctx.dayIndex,card,state);
+      const saved=drafts.read(q.id);
+      if(saved){
+        const match=matchDraft(saved,q);
+        q.version=saved.version;
+        if(!match)q.unmatched=true;
+        else Object.assign(q,{count:match.recover?Math.max(q.count,saved.count):saved.count,rows:match.rows});
+      }
+      return q;
+    }
+  };
+  return {controls,stock,planCards,dayProgress,calendarProgress,prepareChecks,checkCard,openPlan,openPreset,openLibrary,editorPicker,personalRecord,input,step,saveQuickGroups,click,closing,
     accountChanged,clearLocal,sessionChanged,refreshEstimate,persist,editing:()=>!!quick||!!view};
 };

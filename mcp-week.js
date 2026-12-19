@@ -27,32 +27,76 @@
     const dates=Array.from({length:7},(_,i)=>new Date(base+(i-offset)*86400000).toISOString().slice(0,10));
     return {today,start:dates[0],end:dates[6],dates};
   }
+  const equipment=g=>g?{kind:g.kind,kg:g.kg??null,count:g.count,source:g.source}:null;
+  function prescription(day,index,library,custom){
+    const plan=buildMcpPlanSnapshot(day,index,library,custom,true);
+    for(const [itemIndex,row] of plan.entries())for(const part of row.parts){
+      const preset=list(day.equipmentPresets).find(p=>p?.itemIndex===itemIndex&&p.partIndex===part.part&&p.exerciseKey===part.exerciseKey);
+      part.equipment=list(preset?.sets).slice(0,part.groups).map(equipment);
+    }
+    return plan;
+  }
+  // Retain pinned actions and per-set equipment on a move or a dose edit.
+  // Do not guess between repeated occurrences of the same movement.
+  function carryRows(source,patch,index,library,custom){
+    if(!source.exerciseKeys?.length&&!source.equipmentPresets?.length)return;
+    const before=prescription(source,index,library,custom);
+    const after=prescription(patch,index,library,custom);
+    const identity=r=>r.parts.map(p=>p.exerciseKey).join('\0');
+    const origins=after.map(({text})=>before.findIndex(r=>r.text===text));
+    const used=new Set(origins);
+    for(const [n,r] of after.entries()){
+      if(origins[n]>=0||!identity(r))continue;
+      const same=before.map((v,i)=>!used.has(i)&&identity(v)===identity(r)?i:-1).filter(i=>i>=0);
+      if(same.length===1&&after.filter((v,i)=>origins[i]<0&&identity(v)===identity(r)).length===1){
+        origins[n]=same[0];used.add(same[0]);
+      }
+    }
+    const keys=origins.map(i=>source.exerciseKeys?.[i]||'');
+    if(keys.some(Boolean))patch.exerciseKeys=keys;
+    const presets=prescription(patch,index,library,custom).flatMap((r,itemIndex)=>r.parts.flatMap(({exerciseKey,part,groups})=>{
+      const old=origins[itemIndex];
+      if(old<0)return [];
+      const p=list(source.equipmentPresets).find(v=>v?.itemIndex===old&&v.partIndex===part&&v.exerciseKey===exerciseKey);
+      const sets=list(p?.sets).slice(0,groups);
+      return sets.some(Boolean)?[{itemIndex,partIndex:part,exerciseKey,sets}]:[];
+    }));
+    if(presets.length)patch.equipmentPresets=presets;
+  }
   async function week(row,library,now=new Date()){
     const {today,start,end,dates}=calendar(now), f=row.form_json||{};
-    const logs=logsOf(row);
+    const logs=logsOf(row),actions=[...library,...list(f.__customExerciseLibrary)];
     const checks=planChecksForWeek(row.plan_checks_json??f.__planChecks??{},f.__planCheckMeta,{start,end},shanghaiDate);
     const template=normalizePlanTemplate(row.plan_template_json?.days||row.plan_template_json?.modules?row.plan_template_json:f.__planTemplate);
     const overrides=normalizeTempDailyPlanOverrides(f.__tempDailyPlanOverrides);
-    const bytes=new TextEncoder().encode(JSON.stringify([start,row.user_id,row.updated_at,f.__updatedAt,f.__syncRevision,f.__trainingSession?.status,template.days,overrides,checks,dates.map(d=>logs[d])]));
+    const bytes=new TextEncoder().encode(JSON.stringify([start,row.user_id,row.updated_at,f.__updatedAt,f.__syncRevision,f.__trainingSession?.status,f.__customExerciseLibrary,template.days,f.__tempDailyPlanOverrides,checks,dates.map(d=>logs[d])]));
     const revision=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
     if(template.days.length!==7||new Set(template.days.map(d=>d.weekday)).size!==7)throw Error('云端计划缺少日期或星期重复');
     const days=dates.map((date,i)=>{
       const index=template.days.findIndex(d=>d.weekday===i+1), base=template.days[index];
       const o=overrides[index],active=o&&!o.deletedAt&&o.weekStart===start;
-      const day=active?{...base,...o}:base;
+      const day=active?applyPlanDayOverride(base,o):base;
+      const plan=prescription(day,index,library,list(f.__customExerciseLibrary));
       const log=logs[date]||{};
-      const actual=TrainingCore.observations({[date]:log},library).map(r=>({
-        name:r.name,phase:r.phase,source:r.source,groups:r.source==='sets'?1:r.groups,
+      const actual=TrainingCore.observations({[date]:log},actions).map(r=>({
+        exerciseKey:r.exerciseKey,name:r.name,phase:r.phase,source:r.source,equipment:equipment(r.gear),
+        planOnly:!!r.planOnly,quantitySource:r.quantitySource??null,groups:r.source==='sets'?1:r.groups,
         reps:r.reps,seconds:r.seconds,kg:r.load,leftReps:r.leftReps,rightReps:r.rightReps,
         leftSeconds:r.leftSeconds,rightSeconds:r.rightSeconds
       }));
       const checked=day.items.filter((_,n)=>checks['d'+index+'_i'+n]);
       const reason=lockReason(date,today,f.__trainingSession,log,checks,index);
-      return {date,index,focus:day.focus,items:day.items,temporary:!!active,checked,actual,
+      return {date,index,templateId:day.moduleId||null,templateName:day.moduleName||null,note:day.protein,
+        focus:day.focus,items:day.items,plan,temporary:!!day.isTemporary,reordered:!!active&&isWeeklyOrderSource(o.source),checked,actual,
         completedItems:list(log.completedItems).filter(s=>typeof s==='string'),editable:!reason,lockReason:reason};
     });
+    const totals=TrainingCore.stats(Object.fromEntries(dates.map(d=>[d,logs[d]||{}])),actions);
+    const {groups,reps,seconds,volume,trainingDays,recoveryDays,conflicts}=totals;
+    const muscles=Object.entries(totals.muscles).filter(([,v])=>v.primary||v.secondary)
+      .map(([key,{primary,secondary}])=>({key,name:TrainingCore.REGIONS[key],primary,secondary}));
     return {start,end,today,revision,cloudUpdatedAt:f.__updatedAt||row.updated_at,days,
-      note:'actual 每行是一个有效组或一条历史汇总。空值未记录，checked 和 completedItems 不重复累加。此工具不包含健康数据。仅在用户明确需要且另行授权后可使用 training_health。'};
+      stats:{groups,reps,seconds,volume,trainingDays,recoveryDays,conflicts,muscles},
+      note:'actual 每行是一个有效组或一条历史汇总。planOnly 为按计划补齐的数量，空值未记录，checked 和 completedItems 不重复累加。此工具不包含健康数据。仅在用户明确需要且另行授权后可使用 training_health。'};
   }
   function change(row,w,args,now=new Date(),library=[]){
     const {date,revision,items,focus,preview}=args;
@@ -65,10 +109,12 @@
     const f=row.form_json, old=f.__tempDailyPlanOverrides||{},index=target.index;
     const template=normalizePlanTemplate(row.plan_template_json?.days||row.plan_template_json?.modules?row.plan_template_json:f.__planTemplate);
     const base=template.days[index],previous=old[index],stamp=now.toISOString();
-    const source=target.temporary?{...base,...previous}:base;
-    const patch={day:base.day,weekday:base.weekday,focus,items:[...items],protein:source.protein||'',
+    const source=target.temporary||target.reordered?applyPlanDayOverride(base,previous):base;
+    if(args.note!==undefined&&(typeof args.note!=='string'||args.note.length>4000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(args.note)))throw Error('请检查备注内容或长度');
+    const patch={day:base.day,weekday:base.weekday,focus,items:[...items],protein:args.note?.trim()??source.protein??'',
       moduleId:source.moduleId||'',moduleName:source.moduleName||'',moduleType:source.moduleType||'',
       source:'local_mcp',message:'本机 MCP 修改',weekStart:w.start,createdAt:target.temporary&&previous.createdAt||stamp,updatedAt:stamp};
+    carryRows(source,patch,index,library,list(f.__customExerciseLibrary));
     const updated={form_json:{...f,__updatedAt:stamp,__syncRevision:crypto.randomUUID(),__lastCloudSyncAt:stamp,__tempDailyPlanOverrides:{...old,[index]:patch}}};
     // The app reads dated snapshots before the weekly override. Replace the
     // prescription and its item IDs atomically, retaining notes and history.
@@ -85,7 +131,8 @@
       if('daily_logs_json' in row)updated.daily_logs_json=updated.form_json.__dailyLogs;
     }
     if('updated_at' in row)updated.updated_at=stamp;
-    return {updated,result:{date,preview,calendarUpdated:!!prior,before:{items:target.items,focus:target.focus},after:{items,focus}}};
+    return {updated,result:{date,preview,calendarUpdated:!!prior,before:{items:target.items,focus:target.focus,note:target.note},
+      after:{items,focus,note:patch.protein,plan:prescription(patch,index,library,list(f.__customExerciseLibrary))}}};
   }
   root.TrainingWeek={calendar,week,change};
 })(globalThis);

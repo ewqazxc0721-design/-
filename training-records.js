@@ -1613,6 +1613,18 @@ const TrainingRecords = (function(){
       }
       return result;
     }
+    // Run the same synchronous domain operation without flushing storage or
+    // dispatching effects. Callers can validate a proposed batch before commit.
+    function stage(command){
+      if(draft)throw Error("记录事务进行中，请稍后再试");
+      const batch={values:new Map(),effects:new Map()};
+      draft=batch;
+      try{
+        const result=command();
+        if(typeof result?.then==="function")throw new TypeError("预览不支持异步写入");
+        return {result,values:batch.values};
+      }finally{draft=null;}
+    }
     function capture(permit,command){
       return allowed(permit)?run(command):null;
     }
@@ -1624,7 +1636,7 @@ const TrainingRecords = (function(){
         }
       });
     }
-    return Object.freeze({begin,allowed,cancel,storage,run,capture,save,after,get busy(){return !!draft;}});
+    return Object.freeze({begin,allowed,cancel,storage,run,stage,capture,save,after,get busy(){return !!draft;}});
   }
   return Object.freeze({settings,legacyOff,create,createInterpreter,reconcileDeletions,repeat,receipt,reverse,getDefaultRecordProtocol,DEFAULT_RECORD_PROTOCOL_ID,RECORD_PROTOCOL_SUPPORTED_CANDIDATE_TYPES});
 })();

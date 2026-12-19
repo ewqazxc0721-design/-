@@ -20,9 +20,11 @@
 
 ## 本机 MCP
 
-[安装与配对指南](./training-mcp/README.md) · [本机连接与周计划](https://ewqazxc0721-design.github.io/-/mcp.html) · [逐组记录与倒计时](https://ewqazxc0721-design.github.io/-/?mcp=1)
+[安装与配对指南](./training-mcp/README.md) · [本机连接与周计划](https://ewqazxc0721-design.github.io/-/mcp.html) · [训练控制页](https://ewqazxc0721-design.github.io/-/?mcp=1)
 
-支持从 Codex 读取训练、调整本周尚未开始的计划、勾选动作、补记或纠正每组数据，以及控制网页倒计时。另行授权后，`training_health` 可只读获取本周体重和睡眠摘要。服务通过本机 stdio 运行。
+本机 MCP 2.0 提供 14 个工具。可以从 Codex 查询动作库和个人纪录，管理器材、单日模板与本周顺序，预览和采用整周计划，暂存逐组数据、直接打卡、控制倒计时并查看预计剩余时间。读取体重和睡眠仍需单独授权。
+
+更新网站后还需更新本机 `training-mcp` 并重新启动 MCP 会话。旧配对请在连接页点「授权已配对电脑使用新版训练功能」。新增写操作默认预览，整周计划还需核对预览后确认采用。
 
 ## 文件说明
 

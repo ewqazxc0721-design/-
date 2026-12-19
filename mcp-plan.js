@@ -1,6 +1,7 @@
 // Generated from training-app.js by .agents/scripts/generate-mcp-plan.js.
-globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom){
+globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom, describe){
     "use strict";
+    const window=globalThis;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
       "wide-pushup",
@@ -1116,6 +1117,50 @@ globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom){
       if(reps) return { targetAmount:Number(reps[1]), unit:reps[2] || "次", plannedRepsText:dose.plannedRepsText || `${reps[1]}${reps[2] || "次"}`, plannedDurationText:"" };
       return { targetAmount:1, unit:"项", plannedRepsText:dose.plannedRepsText || "", plannedDurationText:dose.plannedDurationText || "" };
     }
+    function getPlanGroupCount(part,text,dose=window.TrainingCore.planDose(part)){
+      const parsed=parsePlanItemTrainingDose(part);
+      return dose.groups||Number(parsed.plannedSets)||
+        (dose.amount||parsed.plannedDurationText||parsed.plannedRepsText?1:Number(parsePlanItemTrainingDose(text).plannedSets)||1);
+    }
+    function getPlanGroupSpecs(text,log,p,exerciseKey=p?.exerciseRef){
+      const C=window.TrainingCore;
+      // A plus block contains multiple exercises; "or" names an alternative, not extra work.
+      const alternatives=/或/.test(text),parts=C.planGroupParts(text),specs=[];
+      for(const part of parts){
+        // Match the specific movement before short aliases such as 臂屈伸 or 俯卧撑.
+        const original=alternatives?part.split('或')[0]:part;
+        const segment=original.replace(/双杠辅助臂屈伸/g,'双杠臂屈伸').replace(/折刀俯卧撑/g,'下犬式俯卧撑');
+        const matches=getExerciseLibrary().filter(a=>a.exerciseType!=='choice').flatMap(a=>[a.displayName,...C.list(a.aliases)].filter(Boolean).map(name=>({a,name}))).filter(x=>segment.includes(x.name)).sort((a,b)=>b.name.length-a.name.length);
+        const pinned=parts.length===1&&exerciseKey&&getExerciseLibrary().find(a=>a.exerciseKey===exerciseKey);
+        const action={...(pinned||matches[0]?.a||getExerciseActionForPlanItem(segment))},dose=C.planDose(part);
+        // An explicit plan unit takes priority over the library default for new records.
+        // Previously saved entries keep their original unit and side below.
+        if(dose.amount&&dose.unit!=='次')action.recordingMode='time';
+        else if(dose.amount&&/^\s*(?:次|个|下|reps?)/i.test(part.slice(dose.to)))action.recordingMode='reps';
+        if(/双哑铃|两只哑铃|双手各持(?:一只)?哑铃/.test(segment))action.equipmentCount=2;
+        if(/单只哑铃|单手持(?:一只)?哑铃/.test(segment))action.equipmentCount=1;
+        if(dose.perSide)action.laterality='unilateral';
+        const groups=getPlanGroupCount(part,text,dose);
+        // Keep an existing linked entry addressable when aliases evolve.
+        const prior=C.list(p?.simpleSetTargets)[specs.length];
+        const linked=prior&&C.list(log?.exerciseEntries).find(e=>e.planItemId===p.itemId&&e.exerciseKey===prior.exerciseKey&&C.activeSets(e).length);
+        if(linked&&linked.exerciseKey!==action.exerciseKey){
+          const originalAction=getExerciseLibrary().find(a=>a.exerciseKey===linked.exerciseKey);
+          if(originalAction)Object.assign(action,originalAction);
+          action.exerciseKey=linked.exerciseKey;
+          action.displayName=linked.displayNameSnapshot;
+        }
+        const occurrence=specs.filter(s=>s.action.exerciseKey===action.exerciseKey).length;
+        const entries=C.list(log?.exerciseEntries).filter(e=>p?.itemId&&e.planItemId===p.itemId&&e.exerciseKey===action.exerciseKey&&(e.occurrence||0)===occurrence);
+        const recorded=entries.reduce((n,e)=>n+C.projection(e).groups,0);
+        // Keep the measurement type of historical entries when the library changes.
+        if(entries[0]?.mode)action.recordingMode=entries[0].mode;
+        if(entries[0]?.laterality)action.laterality=entries[0].laterality;
+        const accepted=C.workSets(entries.filter(e=>e.reconciliationState==='accepted')).length;
+        specs.push({action,occurrence,plannedGroups:groups,count:recorded,recorded,accepted,dose,sets:C.workSets(entries)});
+      }
+      return {specs,alternatives};
+    }
     function makePlanProgressItemId(dayIndex, itemIndex, itemText, action){
       const exerciseKey = action?.exerciseKey || makeExerciseKey("item", getPlanItemExerciseName(itemText) || itemText);
       return `d${dayIndex}_i${itemIndex}_${exerciseKey}`;
@@ -1172,5 +1217,18 @@ globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom){
         planProgressItems.push(buildPlanProgressItem(dayIndex,i,text,[],{},null,day.exerciseKeys?.[i]));
       }
     });
-    return {dayType,planProgressItems};
+    if(!describe)return {dayType,planProgressItems};
+    const C=window.TrainingCore;
+    return day.items.map((text,index)=>{
+      const row='d'+dayIndex+'_i'+index;
+      const reminder=C.isRestInstruction({},text)||(dayType==='note_only'&&!isTrackablePlanProgressItemText(text));
+      const {specs}=reminder?{specs:[]}:getPlanGroupSpecs(text,{},null,day.exerciseKeys?.[index]);
+      return {row,text,parts:specs.map((spec,part)=>({
+        part,exerciseKey:spec.action.exerciseKey,name:spec.action.displayName,
+        mode:spec.action.recordingMode,side:spec.action.laterality,
+        groups:spec.plannedGroups,quantity:spec.dose.amount||null,unit:spec.dose.amount?spec.dose.unit:null,
+        perSide:!!spec.dose.perSide,
+        targets:Array.from({length:Math.min(200,spec.plannedGroups)},(_,i)=>C.prescribedValue(spec,i))
+      }))};
+    });
 };

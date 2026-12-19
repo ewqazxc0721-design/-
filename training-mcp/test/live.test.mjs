@@ -1,128 +1,8 @@
 import test from 'node:test';
-process.env.TZ = 'Asia/Shanghai';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import vm from 'node:vm';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-const project = new URL('../../', import.meta.url);
-const read = (p) => readFileSync(new URL(p, project), 'utf8');
-const fixture = new URL('.agents/tests/training-capture.test.js', project);
-function setup() {
-  const src = read('.agents/tests/training-capture.test.js');
-  const load = new Function(
-    'require',
-    '__dirname',
-    src.slice(0, src.indexOf('  vm.runInContext(readAppBeforeDom()')) +
-      '  return {context,boot:readAppBeforeDom()}; } return loadApp;',
-  )(createRequire(fixture), fileURLToPath(new URL('.', fixture)));
-  const names = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-  const template = {
-    days: names.map((day, i) => ({
-      day,
-      weekday: i + 1,
-      focus: '测试',
-      items: [
-        '俯卧撑 2组 x 10次',
-        '深蹲 3组',
-        '平板支撑 2组 x 30秒',
-        '俯卧撑 2组 + 深蹲 3组',
-        '双杠辅助臂屈伸3组 x 6-10次',
-        '折刀俯卧撑3组 x 8-12次',
-        '不进行俯卧撑、引体向上或力竭训练',
-      ],
-    })),
-  };
-  const { context: c, boot } = load({
-    now: new Date(2026, 11, 19, 12),
-    localStorageValues: { 'gain-plan-template': JSON.stringify(template) },
-  });
-  Object.assign(c, { TextEncoder, crypto, URL, URLSearchParams, setInterval: () => 1, clearInterval: () => {} });
-  c.window.crypto = crypto;
-  c.document.addEventListener ??= () => {};
-  c.window.addEventListener ??= () => {};
-  const run = (code) => vm.runInContext(code, c);
-  run(read('training-core.js'));
-  c.window.TrainingCore = c.TrainingCore;
-  run(boot);
-  c.library = JSON.parse(read('训练动作库/actions.json')).actions;
-  run(
-    'externalExerciseLibraryActions=library;library.forEach(a=>OFFICIAL_EXERCISE_LIBRARY_KEYS.add(a.exerciseKey));exerciseLibraryCache=null;',
-  );
-  run(
-    'renderPlan=renderHistory=updateSummary=renderTrainingCaptureCards=unlockTimerAudio=()=>{};stopHtmlAlarm=stopFallbackBeepLoop=()=>{};',
-  );
-  run(read('training-workout.js'));
-  c.window.TrainingWorkout = c.TrainingWorkout;
-  run(read('training-workout-ui.js'));
-  const ui = read('training-ui.js');
-  run(
-    ui.slice(0, ui.indexOf('  document.addEventListener(')) +
-      'window.TrainingLiveAdapter={planGroupContext,prepareEntry,editing:()=>false};})();',
-  );
-  run(read('mcp-live.js'));
-  let row = {
-    user_id: 'demo',
-    updated_at: '2026-11-01T12:00:00Z',
-    daily_logs_json: {},
-    plan_checks_json: {},
-    plan_template_json: template,
-    form_json: { __updatedAt: '2026-11-01T12:00:00Z', other: 'keep' },
-  };
-  let conflict = false;
-  const io = {
-    uid: 'demo',
-    read: async () => structuredClone(row),
-    canWrite: async () => true,
-    client: {
-      from(table) {
-        assert.equal(table, 'app_state');
-        let patch;
-        const conditions = {};
-        return {
-          update(v) {
-            patch = v;
-            return this;
-          },
-          eq(k, v) {
-            conditions[k] = v;
-            return this;
-          },
-          select() {
-            assert.equal(conditions['form_json->>__updatedAt'], row.form_json.__updatedAt);
-            assert.equal(conditions['form_json->>__syncRevision'], row.form_json.__syncRevision);
-            if (conflict) return { data: [] };
-            row = JSON.parse(JSON.stringify({ ...row, ...patch }));
-            const tick = c.Date.now() + 100;
-            c.Date = class extends Date {
-              constructor(...a) {
-                super(...(a.length ? a : [tick]));
-              }
-              static now() {
-                return tick;
-              }
-            };
-            return { data: [{ user_id: 'demo' }] };
-          },
-        };
-      },
-    },
-  };
-  const call = (action, args) => c.window.TrainingLive.run({ action, args }, io);
-  const day = (date = '2026-12-18', search) => call('day', { date, search });
-  const write = async (args, date = '2026-12-18') =>
-    call('record', { date, preview: false, revision: (await day(date)).revision, ...args });
-  return {
-    day,
-    write,
-    call,
-    run,
-    row: () => row,
-    race: () => {
-      conflict = true;
-    },
-  };
-}
+import { read, setup } from './fixture.mjs';
+
 test('real login snapshot -> plan edit -> app reload -> check new prescribed dose', async () => {
   const { run, row, day, write } = setup(),
     date = '2026-12-19',
@@ -165,7 +45,8 @@ test('check, uncheck, restore and preserve identities', async () => {
   const input = { operation: 'check', row: 'd4_i0' };
   const a = await write(input);
   assert.equal(a.entries[0].sets.length, 2);
-  assert.equal(a.entries[0].sets[0].reps, null);
+  assert.equal(a.entries[0].sets[0].reps, 10);
+  assert.equal(a.entries[0].sets[0].planOnly, true);
   assert.equal((await day()).plan[0].checked, true);
   await write({ ...input, operation: 'uncheck' });
   assert.equal((await day()).entries.length, 0);

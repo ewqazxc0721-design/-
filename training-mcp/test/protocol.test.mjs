@@ -1,0 +1,89 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Client} from '@modelcontextprotocol/sdk/client/index.js';
+import {InMemoryTransport} from '@modelcontextprotocol/sdk/inMemory.js';
+import {createTrainingServer, liveAction} from '../service.mjs';
+import {setup} from './fixture.mjs';
+
+async function connection(t) {
+  const home = setup({items:['哑铃平板卧推 3组 × 10次','平板支撑 2组 × 30秒'],planner:true,different:true});
+  const events = [];
+  let calls = 0;
+  const server = createTrainingServer(async (action, args) => {
+    events.push({action,args});
+    assert.ok(liveAction(action));
+    assert.equal(++calls,1);
+    try { return await home.call(action,args); }
+    finally { calls--; }
+  });
+  const [local, remote] = InMemoryTransport.createLinkedPair();
+  const client = new Client({name:'training-acceptance',version:'1.0.0'});
+  await Promise.all([server.connect(remote),client.connect(local)]);
+  t.after(async()=>{await client.close(); await server.close();});
+  async function request(name, args={}) {
+    const reply = await client.callTool({name:'training_'+name,arguments:args});
+    if (reply.isError) throw Error(reply.content[0].text);
+    return JSON.parse(reply.content[0].text);
+  }
+  return { client, events, home, request };
+}
+
+test('MCP SDK dispatches the public schemas and defaults without logging in or touching a real device', async t => {
+  const { client, request, events, home } = await connection(t);
+  const list = (await client.listTools()).tools;
+  assert.equal(list.length,14);
+  const readOnly = list.filter(e=>e.annotations.readOnlyHint).map(e=>e.name).sort();
+  assert.deepEqual(readOnly,['training_day','training_health','training_library','training_personal_records','training_week']);
+  for(const tool of list) {
+    const action = tool.name.slice('training_'.length);
+    assert.equal(liveAction(action),!['week','edit_day'].includes(action));
+    if (action==='planner') assert.ok(tool.inputSchema.properties.approval);
+    if (action==='templates') assert.equal(tool.inputSchema.properties.preview.default,true);
+  }
+  const [library, equipment, templates, schedule, workout] = await Promise.all(
+    ['library','equipment','templates','schedule','workout'].map(action=>request(action)));
+  assert.equal(equipment.inventory.length,0);
+  assert.ok(library.total>50);
+  assert.equal(templates.templates.length,7);
+  assert.equal(schedule.days.length,7);
+  assert.equal(workout.remainingGroups,5);
+  assert.equal(events.find(e=>e.action==='equipment').args.operation,'list');
+  const add={operation:'add',items:[{kind:'dumbbell',kg:10,count:2}]};
+  const preview=await request('equipment',add);
+  assert.equal(preview.preview,true);
+  assert.equal(home.row().form_json.__personalEquipment,undefined);
+  assert.ok((await request('equipment',{...add,revision:preview.revision,preview:false})).verified);
+  const {date}=workout;
+  const day=await request('day',{date});
+  const row=day.plan[0].row;
+  const draft=await request('draft',{date,row});
+  assert.equal(draft.available.choices[0].totalKg,20);
+  const update={operation:'increment',sets:[{group:1,reps:9,equipmentId:'dumbbell:10'}],revision:draft.revision,date,row};
+  assert.equal((await request('draft',update)).preview,true);
+  assert.equal((await request('draft',{date,row})).count,0);
+  assert.ok((await request('draft',{...update,preview:false})).localOnly);
+  const next=await request('day',{date});
+  const done=await request('record',{operation:'complete_day',date,revision:next.revision,preview:false});
+  assert.equal(done.remainingGroups,0);
+  assert.equal(done.stats.reps,29);
+  const pr=await request('personal_records',{exerciseKey:draft.exerciseKey});
+  assert.equal(pr.records[0].history[0].best,9);
+  const plan=await request('planner',{profile:{days:2}});
+  assert.equal(plan.days.length,7);
+  assert.ok(plan.approval);
+  assert.equal((await request('timer',{operation:'status'})).running,false);
+  assert.ok(!events.some(e=>e.action==='health'));
+});
+
+test('strict validation rejects unsupported fields before calling the paired page and the queue survives errors', async t => {
+  const {request,events}=await connection(t);
+  for (const [name,params] of [
+    ['library',{limit:0}],['equipment',{operation:'add',items:[{kind:'band',extra:'x'}]}],
+    ['draft',{date:'2026-12-19',row:'x'}],['templates',{rows:[{index:0,desc:'x'}]}],
+    ['planner',{profile:{apiKey:'not-allowed'}}],['health',{readAll:true}],
+    ['schedule',{dates:['2026-12-19','2026-12-40']}],['record',{operation:'check',date:'2026-12-19'}],
+  ]) await assert.rejects(request(name,params));
+  assert.equal(events.length,0);
+  await assert.rejects(request('equipment',{operation:'remove',items:[{kind:'band'}]}),/不在清单/);
+  assert.equal((await request('equipment')).inventory.length,0);
+});

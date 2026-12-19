@@ -235,8 +235,11 @@
     const source=C.planSourceText(log,p);
     if(!p||(p.snapshotItemText!==text&&source!==text))throw new Error('计划快照已变化，请重新打开训练计划');
     text=source;
-    const {specs,alternatives}=getPlanGroupSpecs(text,log,p,p.exerciseRef||day.exerciseKeys?.[itemIndex]);
-    if(day.equipmentPresets?.length){
+    // A historical snapshot must never inherit a different week's equipment
+    // or its exercise keys just because the weekday is the same.
+    const current=!snapshotDate||date===getDateForPlanDayInCurrentWeek(day.day,dayIndex)&&day.items?.[itemIndex]===text;
+    const {specs,alternatives}=getPlanGroupSpecs(text,log,p,p.exerciseRef||(current?day.exerciseKeys?.[itemIndex]:null));
+    if(current&&day.equipmentPresets?.length){
       const W=window.TrainingWorkout,inventory=workout.stock();
       specs.forEach((spec,partIndex)=>{
         const values=W.presetFor(day.equipmentPresets,itemIndex,partIndex,spec);
@@ -623,8 +626,9 @@
   document.addEventListener('keydown',event=>{const m=event.target.closest('[data-muscle]');if(m&&(event.key==='Enter'||event.key===' ')){event.preventDefault();selectMuscle(m);}});
   mount();
   if(typeof location!=='undefined' && location.search && new URLSearchParams(location.search).get('mcp')==='1' && window.top===window.self){
-    window.TrainingLiveAdapter={planGroupContext,prepareEntry,editing:()=>!!editor||workout.editing()};
-    loadExternalScript('./mcp-live.js?v=6').then(()=>loadExternalScript('./mcp-page.js?v=4'))
+    window.TrainingLiveAdapter={planGroupContext,prepareEntry,workout:workout.controls,editing:()=>!!editor||workout.editing()};
+    loadExternalScript('./mcp-workout.js?v=1').then(()=>loadExternalScript('./mcp-live.js?v=7'))
+      .then(()=>loadExternalScript('./mcp-page.js?v=5'))
       .catch(()=>{document.title='MCP 加载失败 · 一周训练记录'});
   }
 })();

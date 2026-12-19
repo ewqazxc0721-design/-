@@ -16,20 +16,23 @@ button{font:inherit;font-weight:600;background:#13695e;color:white;border:0;bord
 <section>
 <h2 id="status" role="status">正在检查登录状态…</h2>
 <p id="summary"></p>
+<p>连接后，本机助手可读取本周训练、修改未开始的单日计划、记录训练和控制计时器。登录凭据留在网页中。</p>
+<p>新版授权还包含动作库、我的器材、逐组草稿、个人纪录、训练会话与常亮设置，以及长期模板、当周调序和整周计划的预览与采用。体重和睡眠需要单独授权。</p>
+<button id="upgrade" hidden>授权已配对电脑使用新版训练功能</button>
 <div id="pair" hidden>
-<p>核对本机终端显示的设备指纹后再授权。配对后，本机助手可读取和编辑指定日的训练记录、控制计时器，也可修改本周尚未开始的训练计划。读取体重和睡眠需要另外授权。登录凭据留在网页中。</p>
+<p>请确认下方指纹与这台电脑的终端一致后再授权。</p>
 <code id="fp"></code><br>
 <button id="allow">授权这台电脑</button>
 </div>
 <button id="off" hidden>断开并取消配对</button>
 </section>
-<small>周训练记录和计划调整使用此页。记录动作或控制计时器时，请打开上方训练控制页并保持前台。关闭对应页面即暂停连接。请先同步有改动的设备。</small>
+<small>本周训练和单日调整使用本页。其他工具使用上方训练控制页，操作时请保持前台。关闭对应页面即暂停连接。请先同步有改动的设备。</small>
 <small>如需让本机助手读取本周体重和睡眠，请在训练控制页的「工具 → 苹果健康」中开启「本机 MCP 读取本周体重和睡眠」。授权仅在当前登录的控制页有效，刷新后需要重新开启。</small>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="training-plan-view.js?v=20261219-coach-planner"></script>
-<script src="training-core.js?v=20261219-cloud-consistency"></script>
-<script src="mcp-plan.js?v=3"></script>
-<script src="mcp-week.js?v=5"></script>
-<script src="mcp-page.js?v=4"></script>
+<script src="training-plan-view.js?v=20261220-mcp2"></script>
+<script src="training-core.js?v=20261220-workout4"></script>
+<script src="mcp-plan.js?v=4"></script>
+<script src="mcp-week.js?v=6"></script>
+<script src="mcp-page.js?v=5"></script>
 </html>

@@ -123,8 +123,7 @@ window.createCoachPlanner=function(context){
       throw Error("计划、动作库或训练进度已经变化。请返回修改需求，重新生成预览。");
     return current;
   }
-  function apply(){
-    const current=guard(),{profile,pool,plan}=draft;
+  function storePlan(current,{profile,pool,plan}){
     if(P.week.some((_,i)=>window.PlanEditor?.hasDraft(i)))
       throw Error("训练计划管理中还有未保存的修改。请先保存或放弃这些修改，再采用新计划。");
     const template=P.buildTemplate(profile,pool,plan);
@@ -150,6 +149,23 @@ window.createCoachPlanner=function(context){
       if(saved.days.length!==7||saved.days.some((d,i)=>!matchesWeeklyModule(d,template.modules[i])))
         throw Error("写入后核对计划失败，原计划未更改。");
     });
+  }
+  // No live model call and no private profile lookup. Both Codex and the
+  // interactive planner validate and store a reviewed plan the same way.
+  function prepareProgram(input,days){
+    if(input.gear?.some(name=>!P.gear.includes(name)))throw Error("请使用训练计划支持的器材名称");
+    if(input.days!=null&&input.weekdays&&input.weekdays.length!==input.days)throw Error("训练天数与指定星期不符");
+    const profile=P.normalize(input),pool=poolFor(profile);
+    const plan=days?P.validate(profile,pool,{days}):P.localPlan(profile,pool);
+    const current=snapshot();
+    if(!current.untouched&&!current.week?.slots.every((s,i)=>s.index===i))
+      throw Error('请先在训练计划管理中核对周一至周日');
+    const template=P.buildTemplate(profile,pool,plan);
+    return {days:plan.days,titles:template.modules.map(m=>({name:m.name,items:m.items})),
+      locked:current.locked.map(s=>s.index+1),store:()=>storePlan(current,{profile,pool,plan})};
+  }
+  function apply(){
+    storePlan(guard(),draft);
     dismiss();clearPreview();reset();
     closeAiCoachPanel();
     switchTab("plan");renderPlan();renderHistory();updateSummary();
@@ -355,5 +371,5 @@ window.createCoachPlanner=function(context){
     $(id)?.addEventListener("click",()=>openAiCoachPanel(false,{planner:true}));
   }
   $("coachWelcomeSkip")?.addEventListener("click",dismiss);
-  return {ready,refreshWelcome,accountChanged,welcoming:()=>!!welcome&&!welcome.hidden,fromChat,render,leave};
+  return {ready,refreshWelcome,accountChanged,prepareProgram,welcoming:()=>!!welcome&&!welcome.hidden,fromChat,render,leave};
 };

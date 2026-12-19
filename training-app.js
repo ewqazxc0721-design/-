@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.20-template-notes";
+    const APP_VERSION = "v2026.12.20-mcp2";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -8210,6 +8210,27 @@
       return { status:"continued", session };
     }
 
+    function newTrainingSession(dayIndex){
+      const day = getPlanDays()[dayIndex];
+      if(!day) return null;
+      const card = getActiveCharacterCard();
+      return {
+        id:`session_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        status:"active",
+        workout:true,
+        dayIndex,
+        dayName:day.day || `第${dayIndex + 1}天`,
+        date:getDateForPlanDayInCurrentWeek(day.day, dayIndex),
+        focus:day.focus || "",
+        items:normalizePlanItemsList(day.items || []),
+        characterCardId:card?.id || "",
+        characterCardName:card?.name || "",
+        events:[],
+        startedAt:new Date().toISOString(),
+        updatedAt:new Date().toISOString()
+      };
+    }
+
     function startTrainingSession(dayIndex = activePlanDay){
       if(!trainingRecords.busy)return trainingRecords.run(()=>startTrainingSession(dayIndex));
       const existing = getTrainingSession();
@@ -8225,24 +8246,8 @@
         openAiCoachPanel(false, { focusChat:true });
         return existing;
       }
-      const day = getPlanDays()[dayIndex];
-      if(!day) return null;
-      const card = getActiveCharacterCard();
-      const session = {
-        id:`session_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-        status:"active",
-        workout:true,
-        dayIndex,
-        dayName:day.day || `第${dayIndex + 1}天`,
-        date:getDateForPlanDayInCurrentWeek(day.day, dayIndex),
-        focus:day.focus || "",
-        items:normalizePlanItemsList(day.items || []),
-        characterCardId:card?.id || "",
-        characterCardName:card?.name || "",
-        events:[],
-        startedAt:new Date().toISOString(),
-        updatedAt:new Date().toISOString()
-      };
+      const session=newTrainingSession(dayIndex);
+      if(!session)return null;
       setTrainingSession(session);
       pushTrainingCaptureCard({
         title:"训练会话已开始",
@@ -8291,7 +8296,7 @@
         writeTrainingCaptureIntent(summaryIntent, { createCard:false });
       }
       setTrainingSession(null);
-      pushTrainingCaptureCard({
+      if(!options.silent)pushTrainingCaptureCard({
         kind: save ? "success" : "warn",
         title: save ? "训练会话已保存" : "训练会话已放弃",
         message: save ? "本次训练会话已沉淀到当天自动捕捉记录。" : "会话草稿已放弃，不写入训练事实。",
@@ -11350,7 +11355,7 @@
     function verifyCloudTrainingWrite(row,saved){
       const columns=["user_id","daily_logs_json","plan_checks_json","plan_template_json","history_json"];
       const embedded=["__dailyLogs","__recordDeletions","__planChecks","__planCheckMeta","__planTemplate",
-        "__tempDailyPlanOverrides","__history","__trainingSession","__aiWeeklySummaries"];
+        "__tempDailyPlanOverrides","__history","__trainingSession","__aiWeeklySummaries","__personalEquipment"];
       const matches=(fields,sent,stored)=>fields.every(key=>!Object.hasOwn(sent,key)||sameCloudValue(sent[key],stored?.[key]));
       if(!matches(columns,row,saved)||!matches(embedded,row.form_json,saved?.form_json)){
         throw new Error("云端返回的训练数据与本次提交不一致，已保留本机修改，请核对后再同步");
@@ -11918,7 +11923,7 @@
       const normalized = normalizePlanTemplate(template);
       const previousDays=getPlanDays();
       const keys=[PLAN_TEMPLATE_KEY,TEMP_DAILY_PLAN_OVERRIDES_KEY,PLAN_CHECKS_KEY,PLAN_CHECK_META_KEY,DAILY_LOGS_KEY];
-      window.TrainingCore?.persistBackup(localStorage,keys,'gain-plan-editor-v1-backup');
+      window.TrainingCore?.persistBackup(trainingRecords.storage,keys,'gain-plan-editor-v1-backup');
       trainingRecords.run(()=>{
         trainingRecords.save({[PLAN_TEMPLATE_KEY]:normalized});
         // Single-day adjustments are independent of the reusable weekly template.
@@ -12115,7 +12120,7 @@
       });
       const writes={[PLAN_TEMPLATE_KEY]:template,[TEMP_DAILY_PLAN_OVERRIDES_KEY]:overrides};
       if(!detailsOnly)Object.assign(writes,{[PLAN_CHECKS_KEY]:checks,[PLAN_CHECK_META_KEY]:meta,[DAILY_LOGS_KEY]:logs});
-      window.TrainingCore.persistBackup(localStorage,Object.keys(writes),'gain-plan-editor-v1-backup');
+      window.TrainingCore.persistBackup(trainingRecords.storage,Object.keys(writes),'gain-plan-editor-v1-backup');
       trainingRecords.run(()=>{
         trainingRecords.save(writes);
         if(touched.length&&getAiWeeklySummaries()[weekStart]){
@@ -12299,7 +12304,7 @@
       const writes={ [TEMP_DAILY_PLAN_OVERRIDES_KEY]:overrides,[PLAN_CHECKS_KEY]:checks,[PLAN_CHECK_META_KEY]:meta,[DAILY_LOGS_KEY]:logs };
       if(scope==='template'||scope==='base')writes[PLAN_TEMPLATE_KEY]=template;
       if(window.TrainingCore){
-        window.TrainingCore.persistBackup(localStorage,[PLAN_TEMPLATE_KEY,TEMP_DAILY_PLAN_OVERRIDES_KEY,PLAN_CHECKS_KEY,PLAN_CHECK_META_KEY,DAILY_LOGS_KEY],'gain-plan-editor-v1-backup');
+        window.TrainingCore.persistBackup(trainingRecords.storage,[PLAN_TEMPLATE_KEY,TEMP_DAILY_PLAN_OVERRIDES_KEY,PLAN_CHECKS_KEY,PLAN_CHECK_META_KEY,DAILY_LOGS_KEY],'gain-plan-editor-v1-backup');
       }
       trainingRecords.save(writes);
       if(prior&&getAiWeeklySummaries()[weekStart]){

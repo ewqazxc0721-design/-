@@ -17,15 +17,16 @@ function fn(name){
 }
 const code = [
   '// Generated from training-app.js by .agents/scripts/generate-mcp-plan.js.',
-  'globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom){',
+  'globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom, describe){',
   '    "use strict";',
+  '    const window=globalThis;',
   section('const OFFICIAL_EXERCISE_LIBRARY_KEYS','const CUSTOM_EXERCISE_LIBRARY_KEY'),
   section('const EXERCISE_GUIDES','let externalExerciseLibraryActions'),
   section('const TRAINING_CAPTURE_ACTION_ALIASES','function normalizeTrainingSearchText'),
   section('function stableTextHash','function getCustomExerciseLibraryActions'),
   section('function getExerciseLibraryAliasPatches','function getExerciseMentionResolverSource'),
   ...['getExerciseActionForPlanItem','normalizeTrainingSearchText','formatPlannedRepsText',
-    'parsePlanItemTrainingDose','getPlanItemExerciseName','getPlanDayType','getPlanItemTargetDose',
+    'parsePlanItemTrainingDose','getPlanItemExerciseName','getPlanDayType','getPlanItemTargetDose','getPlanGroupCount','getPlanGroupSpecs',
     'makePlanProgressItemId','buildPlanProgressItem','isTrackablePlanProgressItemText'].map(fn),
   `    let exerciseLibraryCache;
     const externalExerciseLibraryActions=library;
@@ -37,7 +38,20 @@ const code = [
         planProgressItems.push(buildPlanProgressItem(dayIndex,i,text,[],{},null,day.exerciseKeys?.[i]));
       }
     });
-    return {dayType,planProgressItems};
+    if(!describe)return {dayType,planProgressItems};
+    const C=window.TrainingCore;
+    return day.items.map((text,index)=>{
+      const row='d'+dayIndex+'_i'+index;
+      const reminder=C.isRestInstruction({},text)||(dayType==='note_only'&&!isTrackablePlanProgressItemText(text));
+      const {specs}=reminder?{specs:[]}:getPlanGroupSpecs(text,{},null,day.exerciseKeys?.[index]);
+      return {row,text,parts:specs.map((spec,part)=>({
+        part,exerciseKey:spec.action.exerciseKey,name:spec.action.displayName,
+        mode:spec.action.recordingMode,side:spec.action.laterality,
+        groups:spec.plannedGroups,quantity:spec.dose.amount||null,unit:spec.dose.amount?spec.dose.unit:null,
+        perSide:!!spec.dose.perSide,
+        targets:Array.from({length:Math.min(200,spec.plannedGroups)},(_,i)=>C.prescribedValue(spec,i))
+      }))};
+    });
 };`, ''
 ].join('\n').replace(/[ \t]+$/gm,'');
 if(process.argv.includes('--check')){

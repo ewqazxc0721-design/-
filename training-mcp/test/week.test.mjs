@@ -171,7 +171,14 @@ test('training-only adapter writes a guarded patch, reads it back and rejects a 
     /本机/,
   );
   ctx.localStorage.getItem = () => null;
+  ctx.localStorage.length = 1;
+  ctx.localStorage.key = () => 'gain-quick-draft-v1:test:' + today + ':draft';
+  const pending = await run({ action: 'week' });
+  assert.match(pending.days[5].lockReason,/草稿/);
+  ctx.localStorage.key = () => 'gain-quick-draft-v1:other:' + today + ':draft';
   const w = await run({ action: 'week' });
+  assert.ok(w.days[5].editable);
+  ctx.localStorage.length = 0;
   const args = { date: today, revision: w.revision, focus: '测试', items: ['散步 20分钟'], preview: true };
   await run({ action: 'edit', args });
   assert.equal(writes, 0);
@@ -186,4 +193,93 @@ test('training-only adapter writes a guarded patch, reads it back and rejects a 
   assert.equal(row.daily_logs_json[today].note, '保留备注');
   assert.equal(row.form_json.__dailyLogs[today].planProgressItems[0].targetAmount, 20);
   await assert.rejects(run({ action: 'edit', args }), /版本已变化/);
+});
+
+test('week separates temporary edits from order swaps, carries gear by movement, and shows safe actuals', async () => {
+  const library = JSON.parse(readFileSync(join(base,'训练动作库/actions.json'),'utf8')).actions;
+  const row = sample();
+  const template = vm.runInContext('normalizePlanTemplate(null)',ctx);
+  row.plan_template_json = JSON.parse(JSON.stringify(template));
+  const target = row.plan_template_json.days[5];
+  const gear = {kind:'dumbbell',kg:8,count:2,source:'stock',hidden:'not-for-model'};
+  const key='opengym-0289', text='哑铃平板卧推 3组 × 12/10/8次';
+  const preset = {itemIndex:0,partIndex:0,exerciseKey:key,sets:[gear,gear,gear]};
+  row.form_json.__tempDailyPlanOverrides[5] = {
+    ...target,moduleId:'chest',moduleName:'胸部训练',focus:'胸',protein:'备注',
+    source:'week_order',weekStart:'2026-12-14',items:[text,'平板支撑 2组 × 30秒'],
+    exerciseKeys:[key,null],equipmentPresets:[preset]
+  };
+  row.daily_logs_json['2026-12-16']={exerciseEntries:[{
+    exerciseKey:key,displayNameSnapshot:'哑铃平板卧推',mode:'reps',
+    sets:[{id:'set',status:'completed',reps:12,source:'plan_check',quantitySource:'plan_confirmed',
+      externalLoadKg:16,equipmentSnapshot:gear}]
+  }]};
+  const w = await week(row,library,now);
+  const d=w.days[5];
+  assert.equal(d.templateName,'胸部训练');
+  assert.equal(d.temporary,false);
+  assert.equal(d.reordered,true);
+  assert.equal(d.note,'备注');
+  assert.equal(d.plan[0].parts[0].equipment[1].kg,8);
+  assert.equal(d.plan[0].parts[0].targets.join(','),'12,10,8');
+  assert.equal(w.days[2].actual[0].equipment.count,2);
+  assert.equal(w.days[2].actual[0].planOnly,true);
+  assert.equal(w.stats.volume,12*16);
+  assert.doesNotMatch(JSON.stringify(w),/not-for-model|hidden/);
+  assert.equal(w.revision,(await week(row,library,now)).revision);
+  const args = {date:d.date,revision:w.revision,focus:'推',items:['平板支撑 2组 × 30秒','哑铃平板卧推 2组 × 10次'],preview:true};
+  const {updated,result}=change(row,w,args,now,library);
+  const patch=updated.form_json.__tempDailyPlanOverrides[5];
+  assert.equal(patch.protein,'备注');
+  assert.equal(patch.moduleId,'chest');
+  assert.equal(patch.equipmentPresets[0].itemIndex,1);
+  assert.equal(patch.equipmentPresets[0].sets.length,2);
+  assert.equal(result.after.plan[1].parts[0].equipment[0].kg,8);
+  assert.doesNotMatch(JSON.stringify(result),/not-for-model|hidden/);
+  const changed = change(row,w,{...args,note:'',items:['标准深蹲 2组 × 10次']},now,library);
+  const again=await week({...row,...changed.updated},library,now);
+  assert.equal(again.days[5].note,'');
+  assert.equal(again.days[5].temporary,true);
+  assert.equal(again.days[5].plan[0].parts[0].equipment.length,0);
+  assert.equal(d.note,'备注');
+});
+
+test('the current weekly plan lists custom actions with stable revisions on undated legacy overrides', async () => {
+  const row=sample();
+  row.form_json.__customExerciseLibrary=[{
+    exerciseKey:'my-special',displayName:'专用训练动作',recordingMode:'reps',laterality:'bilateral',
+    exerciseType:'strength',primaryMuscles:['chest'],aliases:[]
+  }];
+  row.form_json.__tempDailyPlanOverrides[5]={items:['专用训练动作 2组 × 9次'],exerciseKeys:['my-special'],weekStart:'2026-12-14'};
+  const w=await week(row,[],now);
+  assert.equal(w.days[5].plan[0].parts[0].exerciseKey,'my-special');
+  assert.equal((await week(row,[],now)).revision,w.revision);
+});
+
+test('legacy pairing needs explicit extended rights and revocation is checked again on submit', async()=>{
+  const page=readFileSync(join(base,'mcp-page.js'),'utf8');
+  const code=page.slice(page.indexOf('  async function read()'),page.indexOf('  status(saved?'));
+  let version=1, paired=true, served=0;
+  const context=vm.createContext({
+    live:true,client:{},uid:'fixture',get:()=>({version}),authorised:async()=>paired,
+    fail:message=>{throw Error(message);},
+    window:{TrainingLive:{run:async(job,io)=>{
+      served++;
+      return {action:job.action,canWrite:io.canWrite};
+    }}}
+  });
+  const run=vm.runInContext('(()=>{'+code+';return run})()',context);
+  assert.equal((await run({action:'day'})).action,'day');
+  for(const action of ['equipment','templates','schedule','planner','workout','personal_records','library','draft']){
+    await assert.rejects(run({action}),/新版训练功能/);
+  }
+  await assert.rejects(run({action:'record',args:{operation:'complete_day'}}),/新版训练功能/);
+  assert.equal(served,1);
+  version=2;
+  const reply=await run({action:'templates',args:{operation:'update'}});
+  assert.equal(await reply.canWrite(),true);
+  version=1;
+  assert.equal(await reply.canWrite(),false);
+  paired=false;
+  await assert.rejects(run({action:'day'}),/配对/);
 });

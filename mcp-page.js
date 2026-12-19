@@ -28,8 +28,16 @@
     privateKey=keys.privateKey;pub=encode(new Uint8Array(await subtle.exportKey('raw',keys.publicKey)));
   }
   if(!live){
-  $('off').hidden=!saved;
-  $('off').onclick=()=>{stopped=true;localStorage.removeItem(bucket);location.reload()};
+    $('off').hidden=!saved;
+    $('off').onclick=()=>{stopped=true;localStorage.removeItem(bucket);location.reload()};
+    $('upgrade').hidden=!saved||saved.version===2;
+    $('upgrade').onclick=async()=>{
+      if(!saved||!await authorised(saved.device))return status('配对或登录状态已变化，请刷新');
+      saved={...saved,version:2};
+      localStorage.setItem(bucket,JSON.stringify(saved));
+      $('upgrade').hidden=true;
+      status('已授权新版训练功能');
+    };
   }
   const post=async data=>{
     const r=await fetch('http://127.0.0.1:18379/'+(live?'training-live-v1':'training-v2'),{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(data),cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(5000)});
@@ -44,24 +52,36 @@
   let library;
   async function run(job,device){
     if(!await authorised(device))fail('请重新配对或登录');
-    if(live)return window.TrainingLive.run(job,{client,uid,read,canWrite:()=>authorised(device)});
+    if(live){
+      const basic=['day','health','timer','record'].includes(job.action)&&
+        !['check','complete_day'].includes(job.args?.operation)&&!(job.action==='timer'&&job.args?.row);
+      const canWrite=async()=>await authorised(device)&&(basic||get()?.version===2);
+      if(!await canWrite())fail('请在本机 MCP 连接页授权已配对电脑使用新版训练功能');
+      return window.TrainingLive.run(job,{client,uid,read,canWrite});
+    }
     const row=await read();
     if(!library)library=(await (await fetch('训练动作库/actions.json')).json()).actions;
-    const actions=[...library,...(Array.isArray(row.form_json.__customExerciseLibrary)?row.form_json.__customExerciseLibrary:[])];
-    const w=await week(row,actions);
+    const custom=Array.isArray(row.form_json.__customExerciseLibrary)?row.form_json.__customExerciseLibrary:[];
+    const w=await week(row,library);
     if(!await authorised(device))fail('登录状态已变化');
     const meta=JSON.parse(localStorage.getItem('gain-local-state-meta')||'{}');
     // Calendar navigation and UI changes also advance the app-wide timestamp.
     // Compare the training content before recommending an upload.
     const newer=Date.parse(meta.updated_at)>Date.parse(w.cloudUpdatedAt);
-    const local=await week({form_json:{__tempDailyPlanOverrides:getTempDailyPlanOverrides(),__trainingSession:getTrainingSession()},
-      plan_template_json:getPlanTemplate(),daily_logs_json:getDailyLogs(),plan_checks_json:getPlanChecks()},actions);
+    const local=await week({form_json:{__tempDailyPlanOverrides:getTempDailyPlanOverrides(),__trainingSession:getTrainingSession(),
+      __customExerciseLibrary:custom,__planCheckMeta:safeJsonParse(localStorage.getItem(PLAN_CHECK_META_KEY),{})},
+      plan_template_json:getPlanTemplate(),daily_logs_json:getDailyLogs(),plan_checks_json:getPlanChecks()},library);
     w.localDifferences=w.days.filter((d,i)=>JSON.stringify(d)!==JSON.stringify(local.days[i])).map(d=>d.date);
     w.localNewer=newer&&w.localDifferences.length>0;
     const dirty=!!JSON.parse(localStorage.getItem('gain-cloud-marker-v2')||'{}').dirty;
+    const hasDraft=date=>{
+      const prefix='gain-quick-draft-v1:'+encodeURIComponent(uid)+':'+date+':';
+      for(let i=0;i<localStorage.length;i++)if(localStorage.key(i)?.startsWith(prefix))return true;
+      return false;
+    };
     for(const [i,d] of w.days.entries()){
       if(!d.editable)continue;
-      const reason=local.days[i].lockReason;
+      const reason=local.days[i].lockReason||(hasDraft(d.date)?'有未保存的逐组草稿':'');
       if(reason||((newer||dirty)&&w.localDifferences.includes(d.date))){
         d.editable=false;
         d.lockReason=reason?'本机'+reason:'本机该日有未同步变更，请先核对同步';
@@ -74,6 +94,7 @@
     const {updated,result}=change(row,w,job.args,new Date(),library);
     if(result.preview)return result;
     if(!row.form_json.__updatedAt||!Number.isFinite(Date.parse(w.cloudUpdatedAt))||Date.parse(w.cloudUpdatedAt)>=Date.now())fail('无法确认云端版本，请先同步');
+    if(!await authorised(device)||hasDraft(result.date))fail('授权或本机草稿已变化，请重新读取');
     let query=client.from('app_state').update(updated).eq('user_id',uid).eq('form_json->>__updatedAt',row.form_json.__updatedAt);
     if(row.updated_at)query=query.eq('updated_at',row.updated_at);
     if(row.form_json.__syncRevision)query=query.eq('form_json->>__syncRevision',row.form_json.__syncRevision);
@@ -83,7 +104,11 @@
     const again=await read();
     const day=w.days.find(d=>d.date===result.date);
     const actual=again.form_json.__tempDailyPlanOverrides?.[day.index];
-    if(again.form_json.__syncRevision!==updated.form_json.__syncRevision||actual?.updatedAt!==updated.form_json.__updatedAt||actual.focus!==result.after.focus||JSON.stringify(actual.items)!==JSON.stringify(result.after.items))fail('云端回读不匹配，请重新读取');
+    const expected=updated.form_json.__tempDailyPlanOverrides[day.index];
+    const ordered=value=>Array.isArray(value)?value.map(ordered):value&&typeof value==='object'?
+      Object.fromEntries(Object.keys(value).sort().map(k=>[k,ordered(value[k])])):value;
+    if(again.form_json.__syncRevision!==updated.form_json.__syncRevision||
+        JSON.stringify(ordered(actual))!==JSON.stringify(ordered(expected)))fail('云端回读不匹配，请重新读取');
     if(result.calendarUpdated){
       const expected=updated.form_json.__dailyLogs[result.date];
       for(const logs of [again.form_json.__dailyLogs,...('daily_logs_json' in updated?[again.daily_logs_json]:[])]){
@@ -116,7 +141,7 @@
       $('fp').textContent=hex(await subtle.digest('SHA-256',decode(device))).slice(0,16);
       status('请核对设备指纹');$('pair').hidden=false;
       await new Promise(resolve=>{$('allow').onclick=resolve});
-      saved={pub,device,privateKey:await subtle.exportKey('jwk',privateKey)};
+      saved={version:2,pub,device,privateKey:await subtle.exportKey('jwk',privateKey)};
       localStorage.setItem(bucket,JSON.stringify(saved));$('pair').hidden=true;$('off').hidden=false;
     }
     status('正在核对云端记录…');
