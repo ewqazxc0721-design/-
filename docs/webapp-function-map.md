@@ -2,7 +2,7 @@
 
 [计划](#plan) · [打卡与组数](#sets) · [动作库](#library) · [记录](#history) · [工具](#tools) · [AI 教练](#coach) · [苹果健康](#health) · [本机 MCP](#mcp) · [云同步与备份](#storage) · [回归检查](#checks)
 
-点击函数名或行号可跳到源码，悬停可看文件路径。定位基于 [`d030cb5`](https://github.com/ewqazxc0721-design/-/commit/d030cb55773203f4fcdf0874c1f9061de7085832)，对应 [**v2026.12.19-independent-checks**](../training-app.js#L1)。源码改动后可按函数名重新定位。
+点击函数名或行号可跳到源码，悬停可看文件路径。定位基于 [`a3fbb6a`](https://github.com/ewqazxc0721-design/-/commit/a3fbb6a34c1c6bc4fc71d21f04b099162c451973)，对应 [**v2026.12.19-set-sync**](../training-app.js#L1)。源码改动后可按函数名重新定位。
 
 | 想查的问题 | 先看这里 | 再看这里 |
 | --- | --- | --- |
@@ -34,19 +34,19 @@
 
 | 位置 | 源码入口 | 维护要点 |
 | --- | --- | --- |
-| 首屏与加载顺序 | [`index.html:16`](../index.html#L16)、[`startTrainingPlanPreview` L499](../training-plan-view.js#L499 "training-plan-view.js:499")、[`loadTrainingRuntime` L592](../training-plan-view.js#L592 "training-plan-view.js:592")、[`startTrainingApp` L15624](../training-app.js#L15624 "training-app.js:15624") | 先用本机数据绘制计划，再加载动作库、其余页面和交互。首屏代码由 [生成脚本](../.agents/scripts/generate-liquid-glass-functional.js#L58) 内嵌到两个 HTML 入口。 |
-| 底部导航 | [`index.html:619`](../index.html#L619)、[`switchTab` L14572](../training-app.js#L14572 "training-app.js:14572") | 计划 `plan`、动作库 `library`、记录 `history`、工具 `tools`。前两页在主 HTML，后两页由 [`training-feature-shell.js:16`](../training-feature-shell.js#L16) 和 [`training-feature-shell.js:88`](../training-feature-shell.js#L88) 挂载。查记录页时使用 `history`。 |
-| 液态滑动控件 | [`createLiquidDock` L11960](../training-app.js#L11960 "training-app.js:11960")、[`layoutNavigation` L12115](../training-app.js#L12115 "training-app.js:12115")、[`mount` L586](../training-ui.js#L586 "training-ui.js:586") | 底栏、星期条、肌肉分布、日志与统计、教练模式共用拖动和选择逻辑。检查按下、横拖、松手、取消、纵向滚动和键盘操作。 |
-| 星期条 | [`dayWindowStart` L419](../training-plan-view.js#L419 "training-plan-view.js:419")、[`renderPlanTabs` L426](../training-plan-view.js#L426 "training-plan-view.js:426")、[`setActivePlanDay` L12143](../training-app.js#L12143 "training-app.js:12143")、[`index.html:593`](../index.html#L593) | 窄屏显示四天，从 600 CSS 像素起显示七天。边缘选中时显示相邻日期，手指平移可浏览整周。 |
-| 顶部安全区 | [`training-plan-view.js:500`](../training-plan-view.js#L500)、[`index.html:318`](../index.html#L318) | iPhone 主屏幕模式在系统安全区上再留 24px。四页均没有随滚动开启的顶部模糊层。卡片和导航自身的玻璃效果独立。 |
-| 按钮、图标与折叠 | [`training-plan.css:73`](../training-plan.css#L73)、[`training-app.css:10`](../training-app.css#L10)、[`renderStepIcon` L1](../training-feature-shell.js#L1 "training-feature-shell.js:1")、[`bindDefaultCollapsedCard` L10](../training-controls.js#L10 "training-controls.js:10")、[`bindDefaultCollapsedCards` L9083](../training-app.js#L9083 "training-app.js:9083") | 共用按钮外观与焦点样式。加减号共用居中 SVG。折叠状态由按钮和内容区共同维护。 |
-| PWA 安装与离线 | [应用清单](../manifest.webmanifest)、[`training-app.js:15676`](../training-app.js#L15676)、[`sw.js:1`](../sw.js#L1)、[`sw.js:65`](../sw.js#L65) | 核对资源版本、预缓存清单和请求分流。动作媒体缓存独立于应用缓存。快捷指令下载绕过旧缓存。 |
+| 首屏与加载顺序 | [`index.html:16`](../index.html#L16)、[`startTrainingPlanPreview` L503](../training-plan-view.js#L503 "training-plan-view.js:503")、[`loadTrainingRuntime` L596](../training-plan-view.js#L596 "training-plan-view.js:596")、[`startTrainingApp` L15652](../training-app.js#L15652 "training-app.js:15652") | 先用本机数据绘制计划，再加载动作库、其余页面和交互。首屏代码由 [生成脚本](../.agents/scripts/generate-liquid-glass-functional.js#L58) 内嵌到两个 HTML 入口。 |
+| 底部导航 | [`index.html:619`](../index.html#L619)、[`switchTab` L14600](../training-app.js#L14600 "training-app.js:14600") | 计划 `plan`、动作库 `library`、记录 `history`、工具 `tools`。前两页在主 HTML，后两页由 [`training-feature-shell.js:16`](../training-feature-shell.js#L16) 和 [`training-feature-shell.js:88`](../training-feature-shell.js#L88) 挂载。查记录页时使用 `history`。 |
+| 液态滑动控件 | [`createLiquidDock` L11984](../training-app.js#L11984 "training-app.js:11984")、[`layoutNavigation` L12139](../training-app.js#L12139 "training-app.js:12139")、[`mount` L591](../training-ui.js#L591 "training-ui.js:591") | 底栏、星期条、肌肉分布、日志与统计、教练模式共用拖动和选择逻辑。检查按下、横拖、松手、取消、纵向滚动和键盘操作。 |
+| 星期条 | [`dayWindowStart` L423](../training-plan-view.js#L423 "training-plan-view.js:423")、[`renderPlanTabs` L430](../training-plan-view.js#L430 "training-plan-view.js:430")、[`setActivePlanDay` L12167](../training-app.js#L12167 "training-app.js:12167")、[`index.html:593`](../index.html#L593) | 窄屏显示四天，从 600 CSS 像素起显示七天。边缘选中时显示相邻日期，手指平移可浏览整周。 |
+| 顶部安全区 | [`training-plan-view.js:504`](../training-plan-view.js#L504)、[`index.html:318`](../index.html#L318) | iPhone 主屏幕模式在系统安全区上再留 24px。四页均没有随滚动开启的顶部模糊层。卡片和导航自身的玻璃效果独立。 |
+| 按钮、图标与折叠 | [`training-plan.css:73`](../training-plan.css#L73)、[`training-app.css:10`](../training-app.css#L10)、[`renderStepIcon` L1](../training-feature-shell.js#L1 "training-feature-shell.js:1")、[`bindDefaultCollapsedCard` L10](../training-controls.js#L10 "training-controls.js:10")、[`bindDefaultCollapsedCards` L9090](../training-app.js#L9090 "training-app.js:9090") | 共用按钮外观与焦点样式。加减号共用居中 SVG。折叠状态由按钮和内容区共同维护。 |
+| PWA 安装与离线 | [应用清单](../manifest.webmanifest)、[`training-app.js:15704`](../training-app.js#L15704)、[`sw.js:1`](../sw.js#L1)、[`sw.js:65`](../sw.js#L65) | 核对资源版本、预缓存清单和请求分流。动作媒体缓存独立于应用缓存。快捷指令下载绕过旧缓存。 |
 
 <a name="plan"></a>
 
 ## 计划
 
-页面顺序为 [训练计划](../index.html#L655) → [肌肉分布](../index.html#L1298) → [本周训练顺序](../index.html#L1308) → [训练计划管理](../index.html#L1312) → [本周打卡管理](../index.html#L1346)。
+页面顺序为 [训练计划](../index.html#L655) → [肌肉分布](../index.html#L1302) → [本周训练顺序](../index.html#L1312) → [训练计划管理](../index.html#L1316) → [本周打卡管理](../index.html#L1350)。
 
 <a name="weekly-plan-json-snapshot"></a>
 
@@ -55,9 +55,9 @@
 | 层级 | 源码入口 | 决定什么 |
 | --- | --- | --- |
 | 内置模板 | [`training-plan-view.js:17`](../training-plan-view.js#L17) `DEFAULT_PLAN_TEMPLATE`、[`materializeModuleDays` L173](../training-plan-view.js#L173 "training-plan-view.js:173") | 七个模块的动作、组数、每组数量、训练重点和蛋白安排由 `modules` 定义，星期顺序由 `schedule.moduleOrder` 指定。 |
-| 已保存的长期模板 | [`getPlanTemplate` L210](../training-plan-view.js#L210 "training-plan-view.js:210")、[`normalizePlanTemplate` L183](../training-plan-view.js#L183 "training-plan-view.js:183")、[`setPlanTemplate` L11462](../training-app.js#L11462 "training-app.js:11462") | 优先读取 `gain-plan-template`，没有可用模板时回到内置值。已有账号可能有自己的模板。[每周训练 JSON](../每周训练json/) 是可导入资料。 |
+| 已保存的长期模板 | [`getPlanTemplate` L210](../training-plan-view.js#L210 "training-plan-view.js:210")、[`normalizePlanTemplate` L183](../training-plan-view.js#L183 "training-plan-view.js:183")、[`setPlanTemplate` L11469](../training-app.js#L11469 "training-app.js:11469") | 优先读取 `gain-plan-template`，没有可用模板时回到内置值。已有账号可能有自己的模板。[每周训练 JSON](../每周训练json/) 是可导入资料。 |
 | 当周安排 | [`getCurrentWeekRange` L384](../training-plan-view.js#L384 "training-plan-view.js:384")、[`isActivePlanOverride` L254](../training-plan-view.js#L254 "training-plan-view.js:254")、[`getPlanDays` L294](../training-plan-view.js#L294 "training-plan-view.js:294") | 以周一为起点，在长期模板上叠加当周有效的网页编辑、教练调整和换序。查看当前计划从这里开始。 |
-| 当天日志快照 | [`getDateForPlanDayInCurrentWeek` L13879](../training-app.js#L13879 "training-app.js:13879")、[`buildPlanProgressItemsForDate` L5170](../training-app.js#L5170 "training-app.js:5170")、[`buildDailyLogShell` L5216](../training-app.js#L5216 "training-app.js:5216") | 按实际日期保存当天项目和进度。历史日期以对应日志为准，调整模板时保留已经做过的训练。 |
+| 当天日志快照 | [`getDateForPlanDayInCurrentWeek` L13903](../training-app.js#L13903 "training-app.js:13903")、[`buildPlanProgressItemsForDate` L5177](../training-app.js#L5177 "training-app.js:5177")、[`buildDailyLogShell` L5223](../training-app.js#L5223 "training-app.js:5223") | 按实际日期保存当天项目和进度。历史日期以对应日志为准，调整模板时保留已经做过的训练。 |
 
 按 [默认顺序](../training-plan-view.js#L130) 查看七天的动作和训练量。
 
@@ -71,10 +71,10 @@
 
 | 操作 | 源码入口 | 行为 |
 | --- | --- | --- |
-| 展开下拉框 | [`renderWeeklySchedule` L349](../plan-editor-ui.js#L349 "plan-editor-ui.js:349")、[`getWeeklyTrainingModules` L11404](../training-app.js#L11404 "training-app.js:11404")、[`weeklyModuleChoices` L11415](../training-app.js#L11415 "training-app.js:11415") | 从本周生效的每一天建立选项，包含已保存的单日调整。同名模块通过星期位置区分，不追加备选模块。 |
-| 下拉互换 | [`changeScheduledTrainingModule` L11444](../training-app.js#L11444 "training-app.js:11444") | 校验来源星期与模块标识，在同一份周计划里互换两天。可用“完全休息”和“胸部主练 + 三头”验证两边都保留。 |
-| 拖动排序 | [`bindOrder` L299](../plan-editor-ui.js#L299 "plan-editor-ui.js:299")、[`moveWeekDay` L344](../plan-editor-ui.js#L344 "plan-editor-ui.js:344")、[`applyWeeklyDayOrder` L11421](../training-app.js#L11421 "training-app.js:11421")、[`applyWeeklyDayContents` L11427](../training-app.js#L11427 "training-app.js:11427") | 右侧手柄支持拖动和键盘。松手后一次写入受影响的日期，实练留在原日期。下拉互换与拖动共用保存逻辑。 |
-| 跨周与前台恢复 | [`watchPlanWeek` L15685](../training-app.js#L15685 "training-app.js:15685")、[`planChecksForWeek` L321](../training-plan-view.js#L321 "training-plan-view.js:321") | 到下周一或恢复前台时检查周界。过期换序失效，按保存的长期模板显示。仅从当前视图过滤带旧日期的勾选，保留无日期的旧数据和历史日志。 |
+| 展开下拉框 | [`renderWeeklySchedule` L349](../plan-editor-ui.js#L349 "plan-editor-ui.js:349")、[`getWeeklyTrainingModules` L11411](../training-app.js#L11411 "training-app.js:11411")、[`weeklyModuleChoices` L11422](../training-app.js#L11422 "training-app.js:11422") | 从本周生效的每一天建立选项，包含已保存的单日调整。同名模块通过星期位置区分，不追加备选模块。 |
+| 下拉互换 | [`changeScheduledTrainingModule` L11451](../training-app.js#L11451 "training-app.js:11451") | 校验来源星期与模块标识，在同一份周计划里互换两天。可用“完全休息”和“胸部主练 + 三头”验证两边都保留。 |
+| 拖动排序 | [`bindOrder` L299](../plan-editor-ui.js#L299 "plan-editor-ui.js:299")、[`moveWeekDay` L344](../plan-editor-ui.js#L344 "plan-editor-ui.js:344")、[`applyWeeklyDayOrder` L11428](../training-app.js#L11428 "training-app.js:11428")、[`applyWeeklyDayContents` L11434](../training-app.js#L11434 "training-app.js:11434") | 右侧手柄支持拖动和键盘。松手后一次写入受影响的日期，实练留在原日期。下拉互换与拖动共用保存逻辑。 |
+| 跨周与前台恢复 | [`watchPlanWeek` L15713](../training-app.js#L15713 "training-app.js:15713")、[`planChecksForWeek` L321](../training-plan-view.js#L321 "training-plan-view.js:321") | 到下周一或恢复前台时检查周界。过期换序失效，按保存的长期模板显示。仅从当前视图过滤带旧日期的勾选，保留无日期的旧数据和历史日志。 |
 
 <a name="visual-plan-editor-persistence"></a>
 
@@ -83,9 +83,9 @@
 | 操作 | 源码入口 | 行为 |
 | --- | --- | --- |
 | 选择星期、添加动作 | [`load` L48](../plan-editor-ui.js#L48 "plan-editor-ui.js:48")、[`renderLibrary` L175](../plan-editor-ui.js#L175 "plan-editor-ui.js:175")、[`moveItem` L133](../plan-editor-ui.js#L133 "plan-editor-ui.js:133")、[`showDelete` L152](../plan-editor-ui.js#L152 "plan-editor-ui.js:152") | 每天有独立草稿。可按肌肉筛选、拖动动作、左滑后点删除。日内排序要保存后才生效。样式见 [plan-editor.css](../plan-editor.css)。 |
-| 编辑组数和每组数量 | [`doseControls` L12](../plan-editor-ui.js#L12 "plan-editor-ui.js:12")、[`editDose` L35](../plan-editor-ui.js#L35 "plan-editor-ui.js:35")、[`planDose` L255](../training-core.js#L255 "training-core.js:255")、[`renderPlanDay` L436](../training-plan-view.js#L436 "training-plan-view.js:436") | 区分组、轮、次、每侧和时长。计划行突出目标，实做明细在记录页查看。 |
-| 保存与修改范围 | [`save` L184](../plan-editor-ui.js#L184 "plan-editor-ui.js:184")、[`persistVisualPlanDay` L11514](../training-app.js#L11514 "training-app.js:11514") | `week` 只改本周当天，`template` 同时更新长期模板。按原行、动作身份和目标重新匹配打卡，调整目标后重新判断完成状态。 |
-| 导入、导出与恢复 | [`parseTrainingPlanImport` L11486](../training-app.js#L11486 "training-app.js:11486")、[`buildWeeklyPlanExport` L12870](../training-app.js#L12870 "training-app.js:12870")、[`resetPlanTemplate` L12852](../training-app.js#L12852 "training-app.js:12852") | 导入先校验 1–7 天、星期和动作，保留有效单日调整。导出按本周实际排期收集模块。恢复默认会确认并清除现有打卡和临时安排。 |
+| 编辑组数和每组数量 | [`doseControls` L12](../plan-editor-ui.js#L12 "plan-editor-ui.js:12")、[`editDose` L35](../plan-editor-ui.js#L35 "plan-editor-ui.js:35")、[`planDose` L295](../training-core.js#L295 "training-core.js:295")、[`renderPlanDay` L440](../training-plan-view.js#L440 "training-plan-view.js:440") | 区分组、轮、次、每侧和时长。计划行突出目标，实做明细在记录页查看。 |
+| 保存与修改范围 | [`save` L184](../plan-editor-ui.js#L184 "plan-editor-ui.js:184")、[`persistVisualPlanDay` L11521](../training-app.js#L11521 "training-app.js:11521")、[`getPlanGroupCount` L5111](../training-app.js#L5111 "training-app.js:5111") | `week` 只改本周当天，`template` 同时更新长期模板。按原行、动作身份和目标重新匹配打卡，调整目标后重新判断完成状态。 |
+| 导入、导出与恢复 | [`parseTrainingPlanImport` L11493](../training-app.js#L11493 "training-app.js:11493")、[`buildWeeklyPlanExport` L12894](../training-app.js#L12894 "training-app.js:12894")、[`resetPlanTemplate` L12876](../training-app.js#L12876 "training-app.js:12876") | 导入先校验 1–7 天、星期和动作，保留有效单日调整。导出按本周实际排期收集模块。恢复默认会确认并清除现有打卡和临时安排。 |
 
 <a name="sets"></a>
 
@@ -97,21 +97,22 @@
 
 | 操作 | 源码入口 | 应核对的行为 |
 | --- | --- | --- |
-| 计划行和进度标签 | [`renderPlanProgressChip` L363](../training-plan-view.js#L363 "training-plan-view.js:363")、[`renderPlanDay` L436](../training-plan-view.js#L436 "training-plan-view.js:436")、[`training-plan.css:7`](../training-plan.css#L7) | 勾选按钮固定在同一条右边线上，进度标签独立靠右。行内保留目标与进度，完整逐组数值见当天日志。 |
+| 计划行和进度标签 | [`renderPlanProgressChip` L363](../training-plan-view.js#L363 "training-plan-view.js:363")、[`renderPlanDay` L440](../training-plan-view.js#L440 "training-plan-view.js:440")、[`training-plan.css:7`](../training-plan.css#L7) | 勾选按钮固定在同一条右边线上，进度标签独立靠右。行内保留目标与进度，完整逐组数值见当天日志。 |
 | 打开记录组数 | [`planGroupContext` L221](../training-ui.js#L221 "training-ui.js:221")、[`openPlan` L326](../training-ui.js#L326 "training-ui.js:326")、[`quickCounter` L296](../training-ui.js#L296 "training-ui.js:296")、[`quickSet` L275](../training-ui.js#L275 "training-ui.js:275") | 绑定所点的计划行、星期和日期。组合动作各有计数器，同名动作按出现顺序区分。按“或”列出的备选默认记第一项。 |
 | 计数和保存 | [`stepGroups` L311](../training-ui.js#L311 "training-ui.js:311")、[`saveQuickGroups` L347](../training-ui.js#L347 "training-ui.js:347")、[`returnTimer` L268](../training-ui.js#L268 "training-ui.js:268") | 仅点加号使最后一个未达标动作达到目标时自动保存并关闭。手输、减组或额外加组可手动保存。保存前复查计划与记录版本，关闭时归还工具页倒计时器。 |
-| 勾选、取消、一键完成 | [`togglePlanCheck` L12659](../training-app.js#L12659 "training-app.js:12659")、[`completeDay` L12682](../training-app.js#L12682 "training-app.js:12682") → [`savePlanChecks` L368](../training-ui.js#L368 "training-ui.js:368")、[`completeQuickDay` L393](../training-ui.js#L393 "training-ui.js:393") | 按选中星期对应的日期写入。勾选补齐缺组，取消撤回关联组。纯提醒只记完成状态。 |
-| 记录每组数值 | [`prescribedValue` L294](../training-core.js#L294 "training-core.js:294")、[`setQuantity` L310](../training-core.js#L310 "training-core.js:310")、[`recordPlanGroups` L326](../training-core.js#L326 "training-core.js:326") | 区分次数、秒数和左右侧。勾选只给新补的组填入可确定的目标，保留已有测量值。区间目标或未填的数量可只记组数。减少组数保留删除标记，再次勾选复用组 ID。 |
-| 休息日提醒 | [`isRestInstruction` L453](../training-core.js#L453 "training-core.js:453")、[`syncReminderProgress` L457](../training-core.js#L457 "training-core.js:457")、[`projectWeek` L465](../training-core.js#L465 "training-core.js:465") | 纯提醒按当天的完成清单保留勾选。旧日志中的提醒进度随勾选更新，勾选其他项目时不会被清除。 |
-| 保存后的联动 | [`rebuildSetProgress` L417](../training-core.js#L417 "training-core.js:417")、[`projectWeek` L465](../training-core.js#L465 "training-core.js:465")、[`commitTrainingEntries` L5030](../training-app.js#L5030 "training-app.js:5030") | 从有效组重算项目进度，在同次提交中保存日志、勾选和元数据，随后更新摘要、各视图及同步队列。 |
-| 清空本周打卡 | [`resetPlanChecks` L12701](../training-app.js#L12701 "training-app.js:12701")、[`clearQuickGroups` L398](../training-core.js#L398 "training-core.js:398") | 撤回本周计划打卡和快捷组数，保留其他周、独立补记、备注及身体数据。 |
+| 勾选、取消、一键完成 | [`togglePlanCheck` L12683](../training-app.js#L12683 "training-app.js:12683")、[`completeDay` L12706](../training-app.js#L12706 "training-app.js:12706") → [`savePlanChecks` L368](../training-ui.js#L368 "training-ui.js:368")、[`completeQuickDay` L393](../training-ui.js#L393 "training-ui.js:393") | 按选中星期对应的日期写入。勾选补齐缺组，取消撤回关联组。纯提醒只记完成状态。 |
+| 记录每组数值 | [`prescribedValue` L334](../training-core.js#L334 "training-core.js:334")、[`setQuantity` L350](../training-core.js#L350 "training-core.js:350")、[`recordPlanGroups` L366](../training-core.js#L366 "training-core.js:366") | 区分次数、秒数和左右侧。勾选只给新补的组填入可确定的目标，保留已有测量值。区间目标或未填的数量可只记组数。减少组数保留删除标记，再次勾选复用组 ID。 |
+| 休息日提醒 | [`isRestInstruction` L506](../training-core.js#L506 "training-core.js:506")、[`syncReminderProgress` L510](../training-core.js#L510 "training-core.js:510")、[`projectWeek` L518](../training-core.js#L518 "training-core.js:518") | 纯提醒按当天的完成清单保留勾选。旧日志中的提醒进度随勾选更新，勾选其他项目时不会被清除。 |
+| 同名动作换位 | [`getDailyLogs` L407](../training-plan-view.js#L407 "training-plan-view.js:407")、[`normalizePlanLog` L81](../training-core.js#L81 "training-core.js:81")、[`availableEntryId` L76](../training-core.js#L76 "training-core.js:76") | 旧组跟随原动作。新动作占用旧位置时分配独立编号。读取和合并时分开旧日志中编号重复且仍可区分的记录。 |
+| 保存后的联动 | [`rebuildSetProgress` L470](../training-core.js#L470 "training-core.js:470")、[`projectWeek` L518](../training-core.js#L518 "training-core.js:518")、[`commitTrainingEntries` L5031](../training-app.js#L5031 "training-app.js:5031") | 从有效组重算项目进度，在同次提交中保存日志、勾选和元数据，随后更新摘要、各视图及同步队列。 |
+| 清空本周打卡 | [`resetPlanChecks` L12725](../training-app.js#L12725 "training-app.js:12725")、[`clearQuickGroups` L451](../training-core.js#L451 "training-core.js:451") | 撤回本周计划打卡和快捷组数，保留其他周、独立补记、备注及身体数据。 |
 
 <a name="active-training-session"></a>
 
 ### 训练会话
 
-- [`startTrainingSession` L7847](../training-app.js#L7847 "training-app.js:7847") 与 [`continueTrainingSession` L7837](../training-app.js#L7837 "training-app.js:7837") 保存或恢复所选训练日、角色和事件草稿。已有未结束的会话时先处理原会话。
-- [`finishTrainingSession` L7892](../training-app.js#L7892 "training-app.js:7892") 和 [`finishWithSets` L509](../training-ui.js#L509 "training-ui.js:509") 处理结束保存或放弃。保存时核对会话日期、挂接计划项和超出目标的部分，放弃时不提交草稿。
+- [`startTrainingSession` L7854](../training-app.js#L7854 "training-app.js:7854") 与 [`continueTrainingSession` L7844](../training-app.js#L7844 "training-app.js:7844") 保存或恢复所选训练日、角色和事件草稿。已有未结束的会话时先处理原会话。
+- [`finishTrainingSession` L7899](../training-app.js#L7899 "training-app.js:7899") 和 [`finishWithSets` L514](../training-ui.js#L514 "training-ui.js:514") 处理结束保存或放弃。保存时核对会话日期、挂接计划项和超出目标的部分，放弃时不提交草稿。
 
 <a name="training-details-muscle-statistics"></a>
 
@@ -120,9 +121,9 @@
 | 位置 | 源码入口 | 计算方式 |
 | --- | --- | --- |
 | 计划设计 / 实际完成 | [`renderPlanMap` L167](../training-ui.js#L167 "training-ui.js:167")、[`bodySVG` L97](../training-ui.js#L97 "training-ui.js:97")、[`mapHTML` L132](../training-ui.js#L132 "training-ui.js:132") | 设计图按选中日的计划动作标出肌群，实际图按同日已存日志计算。前后视图只绘制涉及的肌群。刷新图形时保留切换按钮。 |
-| 有效训练量 | [`observations` L104](../training-core.js#L104 "training-core.js:104")、[`stats` L181](../training-core.js#L181 "training-core.js:181")、[`mergeSets` L46](../training-core.js#L46 "training-core.js:46") | 合并逐组和旧记录，避免重复计数。力量训练排除热身、恢复活动、已删除组和待解冲突。没有实做数量时不把计划目标当成测量值。 |
+| 有效训练量 | [`observations` L144](../training-core.js#L144 "training-core.js:144")、[`stats` L221](../training-core.js#L221 "training-core.js:221")、[`mergeSets` L46](../training-core.js#L46 "training-core.js:46") | 合并逐组和旧记录，避免重复计数。力量训练排除热身、恢复活动、已删除组和待解冲突。没有实做数量时不把计划目标当成测量值。 |
 | 记录 → 训练统计 | [`training-feature-shell.js:67`](../training-feature-shell.js#L67)、[`renderStats` L187](../training-ui.js#L187 "training-ui.js:187")、[`calendarHTML` L196](../training-ui.js#L196 "training-ui.js:196")、[`trendHTML` L205](../training-ui.js#L205 "training-ui.js:205") | 按本周、上周、本月、近 30 天或自定义范围显示训练天数、正式组、总次数、计时秒数、日历、肌肉分布和动作进步。布局见 [training-enhancements.css](../training-enhancements.css)。 |
-| 从统计日历补记或修正 | [`showDay` L529](../training-ui.js#L529 "training-ui.js:529")、[`openEditor` L424](../training-ui.js#L424 "training-ui.js:424")、[`saveEntries` L498](../training-ui.js#L498 "training-ui.js:498")、[`validateSet` L17](../training-core.js#L17 "training-core.js:17") | 查看各组、补动作、恢复草稿或处理同步冲突。记录页已取消独立逐组卡片，仍可从对应日期编辑。 |
+| 从统计日历补记或修正 | [`showDay` L534](../training-ui.js#L534 "training-ui.js:534")、[`openEditor` L424](../training-ui.js#L424 "training-ui.js:424")、[`prepareEntry` L460](../training-ui.js#L460 "training-ui.js:460")、[`planSourceText` L422](../training-core.js#L422 "training-core.js:422")、[`saveEntries` L503](../training-ui.js#L503 "training-ui.js:503")、[`validateSet` L17](../training-core.js#L17 "training-core.js:17") | 补记、修正或处理同步冲突。保存修改前需完成或删除待记录组。组合动作分别核对目标，确认后仍能从计划页修改或取消。 |
 
 <a name="library"></a>
 
@@ -134,10 +135,10 @@
 
 | 位置 | 源码入口 | 维护要点 |
 | --- | --- | --- |
-| 独立动作库页面 | [`index.html:1351`](../index.html#L1351)、[`renderExerciseLibrary` L1460](../training-app.js#L1460 "training-app.js:1460")、[`bindExerciseLibraryControls` L1483](../training-app.js#L1483 "training-app.js:1483")、[`filterLibrary` L573](../training-ui.js#L573 "training-ui.js:573") | 按名称、肌群、器材和类型筛选。列表间距与完整行显示见 [`training-app.css:180`](../training-app.css#L180)。 |
+| 独立动作库页面 | [`index.html:1355`](../index.html#L1355)、[`renderExerciseLibrary` L1460](../training-app.js#L1460 "training-app.js:1460")、[`bindExerciseLibraryControls` L1483](../training-app.js#L1483 "training-app.js:1483")、[`filterLibrary` L578](../training-ui.js#L578 "training-ui.js:578") | 按名称、肌群、器材和类型筛选。列表间距与完整行显示见 [`training-app.css:180`](../training-app.css#L180)。 |
 | 动作目录 | [actions.json](../训练动作库/actions.json)、[`loadExerciseLibraryFromFiles` L1376](../training-app.js#L1376 "training-app.js:1376")、[`getDefaultExerciseLibrary` L1123](../training-app.js#L1123 "training-app.js:1123")、[`getExerciseLibrary` L1192](../training-app.js#L1192 "training-app.js:1192") | 合并内置动作、图解、别名、文件目录和自定义动作。[上游文本资料](../训练动作库/upstream-opengym.json) 与媒体分开维护。 |
 | 动作身份 | [`resolveExerciseMention` L1298](../training-app.js#L1298 "training-app.js:1298")、[`getExerciseActionForPlanItem` L1365](../training-app.js#L1365 "training-app.js:1365")、[`exerciseCatalog` L79](../coach-engine.js#L79 "coach-engine.js:79") | 计划、聊天和教练改计划共用完整动作库。检查别名、相似动作、组合动作的 `exerciseKey`，避免为单个例子单写判断。 |
-| 图解页面 | [`openExerciseLibraryGuideModal` L1450](../training-app.js#L1450 "training-app.js:1450")、[`renderPlanGuideModal` L11745](../training-app.js#L11745 "training-app.js:11745")、[`renderGuideMediaCard` L11697](../training-app.js#L11697 "training-app.js:11697") | 动作库和训练计划都能打开图解。关闭后保留原来的筛选和滚动位置。 |
+| 图解页面 | [`openExerciseLibraryGuideModal` L1450](../training-app.js#L1450 "training-app.js:1450")、[`renderPlanGuideModal` L11769](../training-app.js#L11769 "training-app.js:11769")、[`renderGuideMediaCard` L11721](../training-app.js#L11721 "training-app.js:11721") | 动作库和训练计划都能打开图解。关闭后保留原来的筛选和滚动位置。 |
 
 <a name="exercise-media-performance-review"></a>
 
@@ -158,9 +159,9 @@
 | 位置 | 源码入口 | 显示与写入 |
 | --- | --- | --- |
 | 训练日志 / 训练统计 | [`selectHistoryView` L32](../training-ui.js#L32 "training-ui.js:32")、[`training-feature-shell.js:17`](../training-feature-shell.js#L17) | 切换时保留日历所选日期和统计范围。日志页依次显示近三个月趋势、训练日历、本周反馈、已保存的周记录。 |
-| 训练日历 → 某天 | [`renderCalendar` L13951](../training-app.js#L13951 "training-app.js:13951")、[`renderCalendarDetail` L14074](../training-app.js#L14074 "training-app.js:14074")、[`renderCalendarPlanProgressList` L14044](../training-app.js#L14044 "training-app.js:14044")、[`planGroups` L375](../training-core.js#L375 "training-core.js:375") | 日历格打开当天计划进度、组合动作的实际组数和日志。本周没有存档的日期可预览计划。删除当天日志走 [`removeDailyRecord` L14229](../training-app.js#L14229 "training-app.js:14229")。 |
-| 三种记录弹窗 | [`training-feature-shell.js:359`](../training-feature-shell.js#L359)、[`training-feature-shell.js:463`](../training-feature-shell.js#L463)、[`training-feature-shell.js:471`](../training-feature-shell.js#L471)、[`openRecordDialog` L14377](../training-app.js#L14377 "training-app.js:14377")、[`bindHistoryModalControls` L15485](../training-app.js#L15485 "training-app.js:15485") | 分别为周反馈、日历详情和已保存周记录详情。共用弹窗标题和关闭行为，样式见 [`training-app.css:1628`](../training-app.css#L1628)。 |
-| 近三个月趋势 | [`buildTrendAnalysisContext` L3540](../training-app.js#L3540 "training-app.js:3540")、[`generateTrendAnalysis` L12598](../training-app.js#L12598 "training-app.js:12598") | “AI 分析最近记录”整合日历记录、已保存周反馈和当前表单。教练面板内的本地分析见下方 AI 章节。 |
+| 训练日历 → 某天 | [`renderCalendar` L13975](../training-app.js#L13975 "training-app.js:13975")、[`renderCalendarDetail` L14102](../training-app.js#L14102 "training-app.js:14102")、[`getCalendarPlanProgressItems` L14030](../training-app.js#L14030 "training-app.js:14030")、[`renderCalendarPlanProgressList` L14072](../training-app.js#L14072 "training-app.js:14072")、[`planGroups` L428](../training-core.js#L428 "training-core.js:428") | 日历格打开当天计划进度、组合动作的实际组数和日志。休息日提醒单独显示，不计入正式组。本周没有存档的日期可预览计划。删除当天日志走 [`removeDailyRecord` L14257](../training-app.js#L14257 "training-app.js:14257")。 |
+| 三种记录弹窗 | [`training-feature-shell.js:359`](../training-feature-shell.js#L359)、[`training-feature-shell.js:463`](../training-feature-shell.js#L463)、[`training-feature-shell.js:471`](../training-feature-shell.js#L471)、[`openRecordDialog` L14405](../training-app.js#L14405 "training-app.js:14405")、[`bindHistoryModalControls` L15513](../training-app.js#L15513 "training-app.js:15513") | 分别为周反馈、日历详情和已保存周记录详情。共用弹窗标题和关闭行为，样式见 [`training-app.css:1628`](../training-app.css#L1628)。 |
+| 近三个月趋势 | [`buildTrendAnalysisContext` L3541](../training-app.js#L3541 "training-app.js:3541")、[`generateTrendAnalysis` L12622](../training-app.js#L12622 "training-app.js:12622") | “AI 分析最近记录”整合日历记录、已保存周反馈和当前表单。教练面板内的本地分析见下方 AI 章节。 |
 
 <a name="weekly-record-history-and-summary"></a>
 
@@ -168,12 +169,12 @@
 
 | 字段或操作 | 源码入口 | 来源和规则 |
 | --- | --- | --- |
-| 体重和睡眠 | [`weeklyFeedback` L172](../apple-health.js#L172 "apple-health.js:172")、[`refreshWeeklyFeedback` L12962](../training-app.js#L12962 "training-app.js:12962")、[`importAutoSleepCsv` L10418](../training-app.js#L10418 "training-app.js:10418") | 周一至今天的体重按称重日填写。睡眠按醒来日计算平均时长和最晚入睡时间。页面直接读取苹果健康同步结果，也可导入 AutoSleep CSV。 |
-| 训练完成天数、俯卧撑最高一组、引体最高一组、本周引体总量 | [`weeklyFeedbackMetrics` L224](../training-core.js#L224 "training-core.js:224") | 从本周截至今天的有效训练日志统计。天数按力量训练日计算，单组最高值取已知次数，缺少有效数量时留空。 |
-| 手动调整 | [`markFeedbackEdit` L12954](../training-app.js#L12954 "training-app.js:12954")、[`restoreWeeklyAutomatic` L13000](../training-app.js#L13000 "training-app.js:13000") | 浅蓝色为自动值。手填和历史快照受保护，恢复自动填写后重新取数，保留饮食、状态和备注。 |
-| 保存、折叠和查看详情 | [`saveWeek` L14274](../training-app.js#L14274 "training-app.js:14274")、[`renderHistory` L14454](../training-app.js#L14454 "training-app.js:14454")、[`openHistoryRecordModal` L14393](../training-app.js#L14393 "training-app.js:14393") | 周反馈按保存时的数值形成快照。列表默认折叠，点详情弹出独立卡片，可复制 JSON。 |
-| 载入与删除 | [`loadHistoryEntryToCurrentForm` L14422](../training-app.js#L14422 "training-app.js:14422")、[`backupCurrentDraft` L14319](../training-app.js#L14319 "training-app.js:14319")、[`restoreDraftBackup` L14338](../training-app.js#L14338 "training-app.js:14338")、[`deleteActiveHistoryEntry` L14445](../training-app.js#L14445 "training-app.js:14445") | 载入历史前备份当前草稿。删除周记录和删除单日日志是两个入口。 |
-| 反馈与下周计划 | [`generateAiWeeklyAnalysis` L12407](../training-app.js#L12407 "training-app.js:12407")、[`generateAiNextWeekPlan` L12436](../training-app.js#L12436 "training-app.js:12436")、[`adoptAiPlan` L12464](../training-app.js#L12464 "training-app.js:12464") | 可保存教练反馈、预览和采用下周计划。采用会更新长期模板。旧的一句话填写、AI 周总结草稿卡片已移除，[`generateAiWeeklySummaryDraft` L5759](../training-app.js#L5759 "training-app.js:5759") 仍维护内部摘要。 |
+| 体重和睡眠 | [`weeklyFeedback` L172](../apple-health.js#L172 "apple-health.js:172")、[`refreshWeeklyFeedback` L12986](../training-app.js#L12986 "training-app.js:12986")、[`importAutoSleepCsv` L10425](../training-app.js#L10425 "training-app.js:10425") | 周一至今天的体重按称重日填写。睡眠按醒来日计算平均时长和最晚入睡时间。页面直接读取苹果健康同步结果，也可导入 AutoSleep CSV。 |
+| 训练完成天数、俯卧撑最高一组、引体最高一组、本周引体总量 | [`weeklyFeedbackMetrics` L264](../training-core.js#L264 "training-core.js:264") | 从本周截至今天的有效训练日志统计。天数按力量训练日计算，单组最高值取已知次数，缺少有效数量时留空。 |
+| 手动调整 | [`markFeedbackEdit` L12978](../training-app.js#L12978 "training-app.js:12978")、[`restoreWeeklyAutomatic` L13024](../training-app.js#L13024 "training-app.js:13024") | 浅蓝色为自动值。手填和历史快照受保护，恢复自动填写后重新取数，保留饮食、状态和备注。 |
+| 保存、折叠和查看详情 | [`saveWeek` L14302](../training-app.js#L14302 "training-app.js:14302")、[`renderHistory` L14482](../training-app.js#L14482 "training-app.js:14482")、[`openHistoryRecordModal` L14421](../training-app.js#L14421 "training-app.js:14421") | 周反馈按保存时的数值形成快照。列表默认折叠，点详情弹出独立卡片，可复制 JSON。 |
+| 载入与删除 | [`loadHistoryEntryToCurrentForm` L14450](../training-app.js#L14450 "training-app.js:14450")、[`backupCurrentDraft` L14347](../training-app.js#L14347 "training-app.js:14347")、[`restoreDraftBackup` L14366](../training-app.js#L14366 "training-app.js:14366")、[`deleteActiveHistoryEntry` L14473](../training-app.js#L14473 "training-app.js:14473") | 载入历史前备份当前草稿。删除周记录和删除单日日志是两个入口。 |
+| 反馈与下周计划 | [`generateAiWeeklyAnalysis` L12431](../training-app.js#L12431 "training-app.js:12431")、[`generateAiNextWeekPlan` L12460](../training-app.js#L12460 "training-app.js:12460")、[`adoptAiPlan` L12488](../training-app.js#L12488 "training-app.js:12488") | 可保存教练反馈、预览和采用下周计划。采用会更新长期模板。旧的一句话填写、AI 周总结草稿卡片已移除，[`generateAiWeeklySummaryDraft` L5766](../training-app.js#L5766 "training-app.js:5766") 仍维护内部摘要。 |
 
 <a name="tools"></a>
 
@@ -185,10 +186,10 @@
 
 | 位置 | 源码入口 | 维护要点 |
 | --- | --- | --- |
-| 独立计数器 | [`training-feature-shell.js:90`](../training-feature-shell.js#L90)、[`stepCounter` L14668](../training-app.js#L14668 "training-app.js:14668")、[`counterAdd` L14672](../training-app.js#L14672 "training-app.js:14672")、[`counterReset` L14677](../training-app.js#L14677 "training-app.js:14677") | 工具页保存独立计数值。计划弹窗复用步进逻辑，每个动作的完成组数单独保存。 |
-| 倒计时与提醒 | [`initPortableTools` L15229](../training-app.js#L15229 "training-app.js:15229")、[`timerStart` L15129](../training-app.js#L15129 "training-app.js:15129")、[`timerPause` L15155](../training-app.js#L15155 "training-app.js:15155")、[`timerReset` L15167](../training-app.js#L15167 "training-app.js:15167")、[`adjustTimerBySeconds` L15182](../training-app.js#L15182 "training-app.js:15182") | 预设、输入、长按加减和计划弹窗共用计时状态。[`handleTimerWakeCheck` L15101](../training-app.js#L15101 "training-app.js:15101") 在回到前台时核对结束时间，[`finishTimerAndAlarm` L15053](../training-app.js#L15053 "training-app.js:15053") 处理到点和铃声。 |
-| 网页背景和教练头像 | [`handleBackgroundUpload` L10519](../training-app.js#L10519 "training-app.js:10519")、[`handleAiPetIconUpload` L10629](../training-app.js#L10629 "training-app.js:10629")、[`updateAiPetVisibility` L9091](../training-app.js#L9091 "training-app.js:9091") | 背景、头像与显示设置分别保存。检查重载、恢复默认、横竖屏及底部安全区。 |
-| 训练反馈和提醒 | [`handleAiExerciseCompleted` L12347](../training-app.js#L12347 "training-app.js:12347")、[`handleAiMilestone` L12370](../training-app.js#L12370 "training-app.js:12370")、[`handleAiDayComplete` L12392](../training-app.js#L12392 "training-app.js:12392")、[`maybeTriggerLateNightSleepReminder` L3860](../training-app.js#L3860 "training-app.js:3860")、[`remind` L362](../coach-panel.js#L362 "coach-panel.js:362") | 区分动作反馈、进度里程碑、完成反馈、深夜提醒和教练定期提醒。检查重复触发、安静模式和页面可见性。 |
+| 独立计数器 | [`training-feature-shell.js:90`](../training-feature-shell.js#L90)、[`stepCounter` L14696](../training-app.js#L14696 "training-app.js:14696")、[`counterAdd` L14700](../training-app.js#L14700 "training-app.js:14700")、[`counterReset` L14705](../training-app.js#L14705 "training-app.js:14705") | 工具页保存独立计数值。计划弹窗复用步进逻辑，每个动作的完成组数单独保存。 |
+| 倒计时与提醒 | [`initPortableTools` L15257](../training-app.js#L15257 "training-app.js:15257")、[`timerStart` L15157](../training-app.js#L15157 "training-app.js:15157")、[`timerPause` L15183](../training-app.js#L15183 "training-app.js:15183")、[`timerReset` L15195](../training-app.js#L15195 "training-app.js:15195")、[`adjustTimerBySeconds` L15210](../training-app.js#L15210 "training-app.js:15210") | 预设、输入、长按加减和计划弹窗共用计时状态。[`handleTimerWakeCheck` L15129](../training-app.js#L15129 "training-app.js:15129") 在回到前台时核对结束时间，[`finishTimerAndAlarm` L15081](../training-app.js#L15081 "training-app.js:15081") 处理到点和铃声。 |
+| 网页背景和教练头像 | [`handleBackgroundUpload` L10526](../training-app.js#L10526 "training-app.js:10526")、[`handleAiPetIconUpload` L10636](../training-app.js#L10636 "training-app.js:10636")、[`updateAiPetVisibility` L9098](../training-app.js#L9098 "training-app.js:9098") | 背景、头像与显示设置分别保存。检查重载、恢复默认、横竖屏及底部安全区。 |
+| 训练反馈和提醒 | [`handleAiExerciseCompleted` L12371](../training-app.js#L12371 "training-app.js:12371")、[`handleAiMilestone` L12394](../training-app.js#L12394 "training-app.js:12394")、[`handleAiDayComplete` L12416](../training-app.js#L12416 "training-app.js:12416")、[`maybeTriggerLateNightSleepReminder` L3861](../training-app.js#L3861 "training-app.js:3861")、[`remind` L362](../coach-panel.js#L362 "coach-panel.js:362") | 区分动作反馈、进度里程碑、完成反馈、深夜提醒和教练定期提醒。检查重复触发、安静模式和页面可见性。 |
 
 工具页还提供 [AI 教练设置](#coach)、[云同步与数据管理](#storage) 和 [苹果健康](#health)。
 
@@ -202,12 +203,12 @@
 
 | 入口 | 源码位置 | 负责的功能 |
 | --- | --- | --- |
-| 教练头像与面板 | [`training-feature-shell.js:312`](../training-feature-shell.js#L312)、[`training-feature-shell.js:326`](../training-feature-shell.js#L326)、[`openAiCoachPanel` L15296](../training-app.js#L15296 "training-app.js:15296")、[`show` L143](../coach-panel.js#L143 "coach-panel.js:143") | 打开聊天、分析、记忆三种模式，显示当日进度、快捷操作与消息。 |
-| 设置、连接测试与发送 | [`getDefaultAiSettings` L2900](../training-app.js#L2900 "training-app.js:2900")、[`saveAiSettings` L2966](../training-app.js#L2966 "training-app.js:2966")、[`testAiConnection` L15349](../training-app.js#L15349 "training-app.js:15349")、[`sendCharacterChat` L8892](../training-app.js#L8892 "training-app.js:8892") | 默认模型为 `deepseek-flash`，可手选 `deepseek-v4-pro`。测试会先保存表单设置，再请求连接。排查“测试成功但聊天失败”时还要看实际聊天路径。 |
-| 请求及费用 | [`callCharacterChat` L8203](../training-app.js#L8203 "training-app.js:8203")、[`callAiCoach` L9723](../training-app.js#L9723 "training-app.js:9723")、[`request` L76](../coach-runtime.js#L76 "coach-runtime.js:76")、[`policy` L508](../coach-engine.js#L508 "coach-engine.js:508")、[`cost` L515](../coach-engine.js#L515 "coach-engine.js:515") | 分别检查聊天和教练任务的直连或代理配置、模型路由和本地费用估算。 |
-| 角色与记忆 | [`importCharacterCard` L8045](../training-app.js#L8045 "training-app.js:8045")、[`bindCharacterCardControls` L15418](../training-app.js#L15418 "training-app.js:15418")、[`memories` L97](../coach-panel.js#L97 "coach-panel.js:97")、[`saveMemory` L16](../coach-runtime.js#L16 "coach-runtime.js:16")、[`facts` L22](../coach-runtime.js#L22 "coach-runtime.js:22") | 每个角色在本机最多保留 50 条记忆，构建教练上下文时取最近 12 条。记忆、聊天历史和训练日志各自存储。 |
+| 教练头像与面板 | [`training-feature-shell.js:312`](../training-feature-shell.js#L312)、[`training-feature-shell.js:326`](../training-feature-shell.js#L326)、[`openAiCoachPanel` L15324](../training-app.js#L15324 "training-app.js:15324")、[`show` L143](../coach-panel.js#L143 "coach-panel.js:143") | 打开聊天、分析、记忆三种模式，显示当日进度、快捷操作与消息。 |
+| 设置、连接测试与发送 | [`getDefaultAiSettings` L2901](../training-app.js#L2901 "training-app.js:2901")、[`saveAiSettings` L2967](../training-app.js#L2967 "training-app.js:2967")、[`testAiConnection` L15377](../training-app.js#L15377 "training-app.js:15377")、[`sendCharacterChat` L8899](../training-app.js#L8899 "training-app.js:8899") | 默认模型为 `deepseek-flash`，可手选 `deepseek-v4-pro`。测试会先保存表单设置，再请求连接。排查“测试成功但聊天失败”时还要看实际聊天路径。 |
+| 请求及费用 | [`callCharacterChat` L8210](../training-app.js#L8210 "training-app.js:8210")、[`callAiCoach` L9730](../training-app.js#L9730 "training-app.js:9730")、[`request` L76](../coach-runtime.js#L76 "coach-runtime.js:76")、[`policy` L508](../coach-engine.js#L508 "coach-engine.js:508")、[`cost` L515](../coach-engine.js#L515 "coach-engine.js:515") | 分别检查聊天和教练任务的直连或代理配置、模型路由和本地费用估算。 |
+| 角色与记忆 | [`importCharacterCard` L8052](../training-app.js#L8052 "training-app.js:8052")、[`bindCharacterCardControls` L15446](../training-app.js#L15446 "training-app.js:15446")、[`memories` L97](../coach-panel.js#L97 "coach-panel.js:97")、[`saveMemory` L16](../coach-runtime.js#L16 "coach-runtime.js:16")、[`facts` L22](../coach-runtime.js#L22 "coach-runtime.js:22") | 每个角色在本机最多保留 50 条记忆，构建教练上下文时取最近 12 条。记忆、聊天历史和训练日志各自存储。 |
 | 本周复盘与本地分析 | [`analytics` L69](../coach-panel.js#L69 "coach-panel.js:69")、[`exerciseDetails` L294](../coach-engine.js#L294 "coach-engine.js:294")、[`analyses` L324](../coach-engine.js#L324 "coach-engine.js:324")、[`query` L376](../coach-engine.js#L376 "coach-engine.js:376") | 从有效日志比较各周、动作表现和肌群。区分目标组数、已做组数和已知的每组次数。缺失的次数不可从完成勾选反推。 |
-| 聊天消息分流 | [`performCharacterChat` L8941](../training-app.js#L8941 "training-app.js:8941")、[`route` L162](../coach-runtime.js#L162 "coach-runtime.js:162") | 先识别排周、计划编辑和训练会话，再处理待确认记录、本地查询或模型请求。排查“追加动作”时先区分修改计划和补记已经做完的动作。 |
+| 聊天消息分流 | [`performCharacterChat` L8948](../training-app.js#L8948 "training-app.js:8948")、[`route` L162](../coach-runtime.js#L162 "coach-runtime.js:162") | 先识别排周、计划编辑和训练会话，再处理待确认记录、本地查询或模型请求。排查“追加动作”时先区分修改计划和补记已经做完的动作。 |
 | 直接改当天计划 | [`planCommand` L108](../coach-engine.js#L108 "coach-engine.js:108")、[`editPlan` L292](../coach-runtime.js#L292 "coach-runtime.js:292")、[`writeDay` L270](../coach-runtime.js#L270 "coach-runtime.js:270") | 使用完整动作库匹配，歧义时让用户选择。直接命令只写本周指定日，保护未保存的编辑和进行中的训练，保留已完成记录。 |
 | 单日调整预览 | [`adjust` L297](../coach-panel.js#L297 "coach-panel.js:297")、[`applyPreview` L347](../coach-panel.js#L347 "coach-panel.js:347") | 确认时检查计划和训练进度是否变化。可选择只改本周当天，或同时修改长期模板。 |
 | 重排本周 | [`weekRequest` L424](../coach-engine.js#L424 "coach-engine.js:424")、[`checkWeekOrder` L463](../coach-engine.js#L463 "coach-engine.js:463")、[`adjustWeek` L191](../coach-panel.js#L191 "coach-panel.js:191")、[`applyWeekPreview` L274](../coach-panel.js#L274 "coach-panel.js:274") | 支持互换、明确顺序和建议排期，本地建议见 [`localWeekOrder` L487](../coach-engine.js#L487 "coach-engine.js:487")。只对现有日期做排列，固定已开始的训练日。点“应用到本周”时重新校验，保留长期模板。 |
@@ -218,35 +219,35 @@
 
 ### 训练自动记录和写入授权
 
-1. [`saveAiSettings` L2966](../training-app.js#L2966 "training-app.js:2966") 和 [`capture` L1614](../training-records.js#L1614 "training-records.js:1614") 共同控制聊天写入。每轮先取得许可，提交时重新核对。中途关闭“训练自动记录”会使在途许可失效，手动打卡和历史编辑仍可用。
+1. [`saveAiSettings` L2967](../training-app.js#L2967 "training-app.js:2967") 和 [`capture` L1614](../training-records.js#L1614 "training-records.js:1614") 共同控制聊天写入。每轮先取得许可，提交时重新核对。中途关闭“训练自动记录”会使在途许可失效，手动打卡和历史编辑仍可用。
 2. 简单报组和逐组列表先看 [`parse` L167](../coach-engine.js#L167 "coach-engine.js:167") 与 [`transact` L223](../coach-engine.js#L223 "coach-engine.js:223")。只有组数时保留稳定的组 ID 和未知数量，后续可在原组补充实做次数。
-3. 复杂消息经 [`buildCompactRecordProtocolRequest` L4128](../training-app.js#L4128 "training-app.js:4128")、[`adaptAiRecordEnvelope` L812](../training-records.js#L812 "training-records.js:812") 和 [`decideRecordProtocolCandidate` L990](../training-records.js#L990 "training-records.js:990") 检查 `record_candidates`、证据、日期和单位。新记录使用 [`recordExtractionRules` L2820](../training-app.js#L2820 "training-app.js:2820") 的内置规则。旧自定义协议用于备份兼容。
-4. [`applyRecordProtocol` L1443](../training-records.js#L1443 "training-records.js:1443")、[`recordChatTurn` L8909](../training-app.js#L8909 "training-app.js:8909") 和 [`run` L1599](../training-records.js#L1599 "training-records.js:1599") 负责应用决策及提交。[`projectWrittenTrainingFacts` L8718](../training-app.js#L8718 "training-app.js:8718") 只将已写入的训练事实用于更新计划。存储失败时回滚，渲染和同步安排在提交后。核实结果看回执和目标日期日志。
+3. 复杂消息经 [`buildCompactRecordProtocolRequest` L4129](../training-app.js#L4129 "training-app.js:4129")、[`adaptAiRecordEnvelope` L812](../training-records.js#L812 "training-records.js:812") 和 [`decideRecordProtocolCandidate` L990](../training-records.js#L990 "training-records.js:990") 检查 `record_candidates`、证据、日期和单位。新记录使用 [`recordExtractionRules` L2821](../training-app.js#L2821 "training-app.js:2821") 的内置规则。旧自定义协议用于备份兼容。
+4. [`applyRecordProtocol` L1443](../training-records.js#L1443 "training-records.js:1443")、[`recordChatTurn` L8916](../training-app.js#L8916 "training-app.js:8916") 和 [`run` L1599](../training-records.js#L1599 "training-records.js:1599") 负责应用决策及提交。[`projectWrittenTrainingFacts` L8725](../training-app.js#L8725 "training-app.js:8725") 只将已写入的训练事实用于更新计划。存储失败时回滚，渲染和同步安排在提交后。核实结果看回执和目标日期日志。
 
 <a name="plan-reconciliation"></a>
 
 ### 计划对账
 
-[`reconcileTrainingFactWithPlan` L6080](../training-app.js#L6080 "training-app.js:6080") 将训练事实与目标日期快照匹配。缺数量或目标不一致时可进入待确认状态，超出计划的量可拆为额外训练。[`applyPlanProgressDecisionToLog` L6195](../training-app.js#L6195 "training-app.js:6195") 更新对应进度，[`handlePendingPlanReconciliationChatReply` L6314](../training-app.js#L6314 "training-app.js:6314") 处理确认或拒绝。参见 [计划对账规则](plan-reconciliation.md) 和 [候选记录设计](adr/0001-use-candidate-based-ai-record-protocol.md)。
+[`reconcileTrainingFactWithPlan` L6087](../training-app.js#L6087 "training-app.js:6087") 将训练事实与目标日期快照匹配。缺数量或目标不一致时可进入待确认状态，超出计划的量可拆为额外训练。[`applyPlanProgressDecisionToLog` L6202](../training-app.js#L6202 "training-app.js:6202") 更新对应进度，[`handlePendingPlanReconciliationChatReply` L6321](../training-app.js#L6321 "training-app.js:6321") 处理确认或拒绝。参见 [计划对账规则](plan-reconciliation.md) 和 [候选记录设计](adr/0001-use-candidate-based-ai-record-protocol.md)。
 
 <a name="deterministic-local-fallback"></a>
 
 ### 本地解析与故障处理
 
-[`resolveChatRecording` L8862](../training-app.js#L8862 "training-app.js:8862")、[`buildRecordProtocolLocalFallbackEnvelope` L8490](../training-app.js#L8490 "training-app.js:8490") 与 [`runRecordProtocolEngineForCharacterChat` L8739](../training-app.js#L8739 "training-app.js:8739") 处理空回复、格式错误或无效内容。可确定的事实仍需核对日期并进入对账。提交失败后避免通过第二条路径重复写入。调试见 [`training-feature-shell.js:205`](../training-feature-shell.js#L205)、[记录协议](ai-record-protocol-v1.md) 和 [`runRecordProtocolLiveScenarioTests` L182](../training-diagnostics.js#L182 "training-diagnostics.js:182")。
+[`resolveChatRecording` L8869](../training-app.js#L8869 "training-app.js:8869")、[`buildRecordProtocolLocalFallbackEnvelope` L8497](../training-app.js#L8497 "training-app.js:8497") 与 [`runRecordProtocolEngineForCharacterChat` L8746](../training-app.js#L8746 "training-app.js:8746") 处理空回复、格式错误或无效内容。可确定的事实仍需核对日期并进入对账。提交失败后避免通过第二条路径重复写入。调试见 [`training-feature-shell.js:205`](../training-feature-shell.js#L205)、[记录协议](ai-record-protocol-v1.md) 和 [`runRecordProtocolLiveScenarioTests` L182](../training-diagnostics.js#L182 "training-diagnostics.js:182")。
 
 <a name="correction-and-dose-revision"></a>
 
 ### 纠错、改量和改日期
 
-[`correction` L153](../coach-runtime.js#L153 "coach-runtime.js:153") 与 [`applyRecordProtocolConfirmedCorrections` L1297](../training-records.js#L1297 "training-records.js:1297") 定位原记录。跨日移动要确认，校正时检查动作、组 ID 和修订版本。[`applyDailySnapshotDoseRevision` L6257](../training-app.js#L6257 "training-app.js:6257") 在确认后修改目标日快照，保留长期模板。最近逐组记录的纠错引用超过 30 分钟失效。
+[`correction` L153](../coach-runtime.js#L153 "coach-runtime.js:153") 与 [`applyRecordProtocolConfirmedCorrections` L1297](../training-records.js#L1297 "training-records.js:1297") 定位原记录。跨日移动要确认，校正时检查动作、组 ID 和修订版本。[`applyDailySnapshotDoseRevision` L6264](../training-app.js#L6264 "training-app.js:6264") 在确认后修改目标日快照，保留长期模板。最近逐组记录的纠错引用超过 30 分钟失效。
 
 <a name="capture-notifications-and-undo"></a>
 
 ### 回执、提示与撤销
 
-- [`receipt` L1512](../training-records.js#L1512 "training-records.js:1512")、[`undoChatTurn` L8922](../training-app.js#L8922 "training-app.js:8922")、[`reverse` L1533](../training-records.js#L1533 "training-records.js:1533") 负责聊天回执与撤销，复查关联组、计划进度和额外训练。
-- [`renderTrainingCaptureCards` L4986](../training-app.js#L4986 "training-app.js:4986")、[`scheduleTrainingCaptureToastExpiry` L4938](../training-app.js#L4938 "training-app.js:4938")、[`undoTrainingCaptureRecord` L7642](../training-app.js#L7642 "training-app.js:7642") 负责浮动提示、过期和撤回。提示消失不代表日志已删除。
+- [`receipt` L1512](../training-records.js#L1512 "training-records.js:1512")、[`undoChatTurn` L8929](../training-app.js#L8929 "training-app.js:8929")、[`reverse` L1533](../training-records.js#L1533 "training-records.js:1533") 负责聊天回执与撤销，复查关联组、计划进度和额外训练。
+- [`renderTrainingCaptureCards` L4987](../training-app.js#L4987 "training-app.js:4987")、[`scheduleTrainingCaptureToastExpiry` L4939](../training-app.js#L4939 "training-app.js:4939")、[`undoTrainingCaptureRecord` L7649](../training-app.js#L7649 "training-app.js:7649") 负责浮动提示、过期和撤回。提示消失不代表日志已删除。
 
 <a name="health"></a>
 
@@ -262,7 +263,7 @@
 | 快捷指令生成 | [`build-health-shortcut.py:91`](../.agents/scripts/build-health-shortcut.py#L91)、[`build-health-shortcut.py:137`](../.agents/scripts/build-health-shortcut.py#L137)、[`build-health-shortcut.py:203`](../.agents/scripts/build-health-shortcut.py#L203)、[`build-health-shortcut.py:241`](../.agents/scripts/build-health-shortcut.py#L241)、[`build-health-shortcut.py:265`](../.agents/scripts/build-health-shortcut.py#L265) | 查询样本并上传，最近 30 天内最新体重按称重日期补传，睡眠和训练按区间处理。生成脚本产出未签名源文件，发布时需同步检查已签名文件与 ZIP 内容。 |
 | Supabase 接收 | [`supabase-health.sql:7`](../supabase-health.sql#L7)、[`supabase-health.sql:48`](../supabase-health.sql#L48)、[`supabase-health.sql:56`](../supabase-health.sql#L56)、[`supabase-health.sql:141`](../supabase-health.sql#L141) | 设备令牌与日指标分开存储。公开 RPC 为 `health_pair`、`health_ingest`。服务端校验令牌、合并睡眠区间，按用户和日期更新。 |
 | 日历与周反馈 | [`supabase-health.sql:15`](../supabase-health.sql#L15)、[`load` L99](../apple-health.js#L99 "apple-health.js:99")、[`month` L164](../apple-health.js#L164 "apple-health.js:164")、[`showDay` L46](../apple-health.js#L46 "apple-health.js:46")、[`weeklyFeedback` L172](../apple-health.js#L172 "apple-health.js:172") | 只读本人 `health_daily`。原始行保存在网页内存，日历展示对应日期，周反馈保存选定的汇总值。此链路不依赖 MCP。 |
-| AI 教练授权 | [`forCoach` L199](../apple-health.js#L199 "apple-health.js:199")、[`request` L76](../coach-runtime.js#L76 "coach-runtime.js:76")、[`feedbackForCoach` L12908](../training-app.js#L12908 "training-app.js:12908") | 按账号独立开关。获准的任务可读取近 7 日健康数据，趋势分析另附近 90 天均值和有效天数。 |
+| AI 教练授权 | [`forCoach` L199](../apple-health.js#L199 "apple-health.js:199")、[`request` L76](../coach-runtime.js#L76 "coach-runtime.js:76")、[`feedbackForCoach` L12932](../training-app.js#L12932 "training-app.js:12932") | 按账号独立开关。获准的任务可读取近 7 日健康数据，趋势分析另附近 90 天均值和有效天数。 |
 | 本机 MCP 授权 | [`apple-health.js:20`](../apple-health.js#L20)、[`forLocalMcp` L191](../apple-health.js#L191 "apple-health.js:191")、[`mcp-live.js:235`](../mcp-live.js#L235) | 需在控制页另外临时授权，只读本周体重和睡眠摘要。与 AI 教练开关分开。 |
 
 <a name="mcp"></a>
@@ -271,7 +272,7 @@
 
 [安装、配对和参数](../training-mcp/README.md) · [本机连接页](https://ewqazxc0721-design.github.io/-/mcp.html) · [训练控制页](https://ewqazxc0721-design.github.io/-/?mcp=1)
 
-[`server.mjs:224`](../training-mcp/server.mjs#L224) 注册六个工具。[`call` L43](../training-mcp/server.mjs#L43 "training-mcp/server.mjs:43") 与 [`poll` L100](../mcp-page.js#L100 "mcp-page.js:100") 处理本机请求和配对页面轮询。普通训练页不接收控制指令，[`training-ui.js:671`](../training-ui.js#L671) 按需加载控制页脚本。操作时保持相应页面在前台。
+[`server.mjs:224`](../training-mcp/server.mjs#L224) 注册六个工具。[`call` L43](../training-mcp/server.mjs#L43 "training-mcp/server.mjs:43") 与 [`poll` L100](../mcp-page.js#L100 "mcp-page.js:100") 处理本机请求和配对页面轮询。普通训练页不接收控制指令，[`training-ui.js:681`](../training-ui.js#L681) 按需加载控制页脚本。操作时保持相应页面在前台。
 
 | 工具 | 所需页面 | 源码入口与用途 |
 | --- | --- | --- |
@@ -295,11 +296,11 @@
 | 操作 | 源码入口 | 注意事项 |
 | --- | --- | --- |
 | 读取和写入本机数据 | [`createDomainPersistenceAdapter` L1667](../training-app.js#L1667 "training-app.js:1667")、[`createAppState` L2004](../training-app.js#L2004 "training-app.js:2004")、[`readStorageState` L2023](../training-app.js#L2023 "training-app.js:2023")、[`run` L1599](../training-records.js#L1599 "training-records.js:1599") | 用现有存储接口处理快照、批量写入和失败回滚，提交后再刷新页面或排队同步。 |
-| 登录和自动同步 | [`training-feature-shell.js:214`](../training-feature-shell.js#L214)、[`signInWithGitHub` L11310](../training-app.js#L11310 "training-app.js:11310")、[`scheduleCloudCheck` L10756](../training-app.js#L10756 "training-app.js:10756")、[`resolveAutoSyncState` L11154](../training-app.js#L11154 "training-app.js:11154") | 开启自动同步后，启动、登录、回前台与恢复联网会请求云端读取。手动同步走相同检查。训练存档表见 [`supabase-cloud-sync.sql:4`](../supabase-cloud-sync.sql#L4)，访问策略见 [`supabase-cloud-sync.sql:26`](../supabase-cloud-sync.sql#L26)。 |
-| 三方合并 | [`prepareCloudExchange` L11042](../training-app.js#L11042 "training-app.js:11042")、[`rebaseCloudEdits` L2554](../training-app.js#L2554 "training-app.js:2554")、[`mergeDailyPlanOverrides` L11503](../training-app.js#L11503 "training-app.js:11503")、[`mergeEntries` L74](../training-core.js#L74 "training-core.js:74") | 比较上次共同快照、本机和云端修改。[`mergeCloudDailyLog` L2381](../training-app.js#L2381 "training-app.js:2381") 对同一版计划逐行合并进度，保留各自的勾选及主动取消的提醒。单日调整按日期合并，实练按组版本合并。删除标记由 [`reconcileDeletions` L1476](../training-records.js#L1476 "training-records.js:1476") 处理，避免旧设备恢复已删数据。 |
-| 条件写入 | [`cloudRevision` L2596](../training-app.js#L2596 "training-app.js:2596")、[`createSupabaseCloudAdapter` L10974](../training-app.js#L10974 "training-app.js:10974")、[`syncCloudAccount` L11065](../training-app.js#L11065 "training-app.js:11065") | 通过时间戳与 `form_json.__syncRevision` 核对修订。条件更新须匹配一行并取得新版本，竞争时最多尝试三次。账号不符或无法解决的冲突会暂停同步。 |
-| 从云端恢复 | [`restoreFromCloud` L11197](../training-app.js#L11197 "training-app.js:11197")、[`cloudJournal` L2610](../training-app.js#L2610 "training-app.js:2610")、[`showCloudBackup` L11143](../training-app.js#L11143 "training-app.js:11143") | 明确确认后覆盖本机修改。IndexedDB 的 `gain-cloud-sync` 保存同步基线及首次迁移前的备份，[`checkpointContent` L2548](../training-app.js#L2548 "training-app.js:2548") 移除 API Key。 |
-| 导出、导入与清空 | [`training-feature-shell.js:295`](../training-feature-shell.js#L295)、[`exportData` L14610](../training-app.js#L14610 "training-app.js:14610")、[`importData` L14621](../training-app.js#L14621 "training-app.js:14621")、[`resetAll` L14645](../training-app.js#L14645 "training-app.js:14645") | 完整 JSON 备份与计划模板导出分开。[`getAiSettingsForBackup` L2959](../training-app.js#L2959 "training-app.js:2959") 受同步 Key 开关影响，导出文件可能含密钥。清空本机记录会关闭自动同步，保留云端存档。 |
+| 登录和自动同步 | [`training-feature-shell.js:214`](../training-feature-shell.js#L214)、[`signInWithGitHub` L11317](../training-app.js#L11317 "training-app.js:11317")、[`scheduleCloudCheck` L10763](../training-app.js#L10763 "training-app.js:10763")、[`resolveAutoSyncState` L11161](../training-app.js#L11161 "training-app.js:11161") | 开启自动同步后，启动、登录、回前台与恢复联网会请求云端读取。手动同步走相同检查。训练存档表见 [`supabase-cloud-sync.sql:4`](../supabase-cloud-sync.sql#L4)，访问策略见 [`supabase-cloud-sync.sql:26`](../supabase-cloud-sync.sql#L26)。 |
+| 三方合并 | [`prepareCloudExchange` L11049](../training-app.js#L11049 "training-app.js:11049")、[`rebaseCloudEdits` L2555](../training-app.js#L2555 "training-app.js:2555")、[`mergeDailyPlanOverrides` L11510](../training-app.js#L11510 "training-app.js:11510")、[`mergeEntries` L114](../training-core.js#L114 "training-core.js:114") | 比较上次共同快照、本机和云端修改。[`mergeCloudDailyLog` L2381](../training-app.js#L2381 "training-app.js:2381") 对同一版计划逐行合并进度，保留各自的勾选及主动取消的提醒。单日调整按日期合并，实练按组版本合并。删除标记由 [`reconcileDeletions` L1476](../training-records.js#L1476 "training-records.js:1476") 处理，避免旧设备恢复已删数据。 |
+| 条件写入 | [`cloudRevision` L2597](../training-app.js#L2597 "training-app.js:2597")、[`createSupabaseCloudAdapter` L10981](../training-app.js#L10981 "training-app.js:10981")、[`syncCloudAccount` L11072](../training-app.js#L11072 "training-app.js:11072") | 通过时间戳与 `form_json.__syncRevision` 核对修订。条件更新须匹配一行并取得新版本，竞争时最多尝试三次。账号不符或无法解决的冲突会暂停同步。 |
+| 从云端恢复 | [`restoreFromCloud` L11204](../training-app.js#L11204 "training-app.js:11204")、[`cloudJournal` L2611](../training-app.js#L2611 "training-app.js:2611")、[`showCloudBackup` L11150](../training-app.js#L11150 "training-app.js:11150") | 明确确认后覆盖本机修改。IndexedDB 的 `gain-cloud-sync` 保存同步基线及首次迁移前的备份，[`checkpointContent` L2549](../training-app.js#L2549 "training-app.js:2549") 移除 API Key。 |
+| 导出、导入与清空 | [`training-feature-shell.js:295`](../training-feature-shell.js#L295)、[`exportData` L14638](../training-app.js#L14638 "training-app.js:14638")、[`importData` L14649](../training-app.js#L14649 "training-app.js:14649")、[`resetAll` L14673](../training-app.js#L14673 "training-app.js:14673") | 完整 JSON 备份与计划模板导出分开。[`getAiSettingsForBackup` L2960](../training-app.js#L2960 "training-app.js:2960") 受同步 Key 开关影响，导出文件可能含密钥。清空本机记录会关闭自动同步，保留云端存档。 |
 
 ### 常用存储键
 
