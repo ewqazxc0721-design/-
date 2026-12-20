@@ -311,6 +311,8 @@
 
 ## 本机 MCP
 
+同步预演从 [previewExchange](../training-inspection-worker.js) 调用实际同步使用的 `prepareCloudExchange`，在快照副本上比较计划日期与逐组测量。教练反馈合并规则见 [mergeCoachFeedback 与 sharedPetPreferences](../training-app.js)，旧模板的只读匹配见 [visibleTemplateBinding](../training-plan-view.js)，提醒打卡与有效训练组的划分见 [trainingSets](../training-core.js)。
+
 [只读诊断页](https://ewqazxc0721-design.github.io/-/mcp.html?readonly=1)仅使用已配对的账号。[检查参数和返回字段](../training-mcp/inspect.mjs)负责限制请求，网页端[读取存档和同步基线](../training-inspection.js)，[在独立线程内核对](../training-inspection-worker.js)。`training_sync_status` 复用 [diagnoseCloudMerge](../training-app.js) 的合并检查，`training_integrity` 使用 [mcp-inspect.js](../mcp-inspect.js) 分别解析两端的模板、日程与训练日志。云同步设置内的「查看同步冲突详情」使用同一个诊断入口。
 
 [安装、配对和参数](../training-mcp/README.md) · [本机连接页](https://ewqazxc0721-design.github.io/-/mcp.html) · [训练控制页](https://ewqazxc0721-design.github.io/-/?mcp=1)

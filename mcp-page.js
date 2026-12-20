@@ -87,7 +87,7 @@
     }
     const row=await read();
     if(!library)library=(await (await fetch('训练动作库/actions.json')).json()).actions;
-    const custom=Array.isArray(row.form_json.__customExerciseLibrary)?row.form_json.__customExerciseLibrary:[];
+    const custom=safeJsonParse(localStorage.getItem('gain-exercise-library-custom'),[]);
     const w=await week(row,library);
     if(!await authorised(device))fail('登录状态已变化');
     const meta=JSON.parse(localStorage.getItem('gain-local-state-meta')||'{}');

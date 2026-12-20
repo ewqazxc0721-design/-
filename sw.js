@@ -1,10 +1,10 @@
-const CACHE_NAME = "gain-tracker-pwa-v97-sync-inspect";
+const CACHE_NAME = "gain-tracker-pwa-v98-sync-coach";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CORE_ASSETS = [
   "./index.html",
   "./apple-health.html",
   "./apple-health.html?v=9",
-  "./training-plan.css?v=5",
+  "./training-plan.css?v=6",
   "./training-enhancements.css?v=11",
   "./exercise-media.css?v=5",
   "./plan-editor.css?v=12",
@@ -13,22 +13,22 @@ const CORE_ASSETS = [
   "./training-controls.js?v=1",
   "./training-feature-shell.js?v=26",
   "./training-workout.js?v=4",
-  "./training-app.js?v=62",
-  "./training-inspection.js?v=2",
+  "./training-app.js?v=63",
+  "./training-inspection.js?v=3",
   "./coach-engine.js?v=9",
   "./apple-health.js?v=10",
-  "./coach-runtime.js?v=12",
+  "./coach-runtime.js?v=13",
   "./coach-planner.js?v=2",
   "./coach-planner-ui.js?v=5",
   "./coach-panel.js?v=8",
-  "./training-core.js?v=20261220-workout4",
+  "./training-core.js?v=20261220-sync",
   "./training-records.js?v=3",
-  "./training-workout-ui.js?v=10",
-  "./training-ui.js?v=32",
+  "./training-workout-ui.js?v=11",
+  "./training-ui.js?v=33",
   "./exercise-media.js?v=5",
   "./训练动作库/media-manifest.json?v=20261219-ai2",
   "./training-template-io.js?v=1",
-  "./plan-editor-ui.js?v=16",
+  "./plan-editor-ui.js?v=17",
   "./训练动作库/muscle-regions.json",
   "./训练动作库/actions.json",
   "./manifest.webmanifest",
@@ -91,8 +91,8 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Leave downloads to the browser. A failed navigation must never save the app shell.
-  if (/\/TrainingHealth\.(?:shortcut|zip)$/.test(url.pathname)) return;
+  // An offline MCP connection must never fall back to the auto-syncing app.
+  if (/\/(?:TrainingHealth\.(?:shortcut|zip)|mcp\.html)$/.test(url.pathname)) return;
 
   if(url.pathname.includes('/gifs/')){
     event.respondWith((async () => {

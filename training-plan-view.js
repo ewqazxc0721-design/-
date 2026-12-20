@@ -299,6 +299,26 @@ function isWeeklyOrderSource(source){
   return source==="week_order" || source==="coach_week_order";
 }
 
+// A legacy one-day override may have lost its source id. Resolve its display
+// reference only when exactly one saved prescription matches. Editing and
+// reordering still use the original slot and the explicitly saved reference.
+function visibleTemplateBinding(day,defaultId,modules){
+  const ref=day.baseItems?day.moduleId:defaultId;
+  if(ref)return modules.has(ref)?{id:ref,kind:day.baseItems?'explicit':'default'}:{id:null,kind:'missing'};
+  if(!day.baseItems||!day.items?.length)return {id:null,kind:'independent'};
+  const clean=v=>String(v??'').trim();
+  const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'
+    ?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
+  const matches=[...modules.values()].filter(m=>{
+    if(clean(m.focus)!==clean(day.focus)||m.items?.length!==day.items.length)return false;
+    if(!day.items.every((text,j)=>clean(m.items[j])===clean(text)&&
+      (!day.exerciseKeys?.[j]||!m.exerciseKeys?.[j]||day.exerciseKeys[j]===m.exerciseKeys[j])))return false;
+    return JSON.stringify(stable(day.equipmentPresets||[]))===JSON.stringify(stable(m.equipmentPresets||[]));
+  });
+  return matches.length===1?{id:matches[0].id,kind:'matched'}:
+    {id:null,kind:matches.length?'ambiguous':'independent'};
+}
+
 function applyPlanDayOverride(day,override){
   return {
     ...day,
@@ -465,15 +485,16 @@ function renderPlanDay(d, dayIndex, model){
     const index = card ? ` data-workout-card="${itemIndex}"` : "";
     const hit = guideQuery && doesGuideMatchQuery(item, guideQuery);
     const guideActive = guideItem && item === guideItem && d.day === guideDay;
+    const reminder=card?.items?.length===0;
     const progress = progressItems.find(entry => entry?.planCheckKey === key)
       || progressItems.find(entry => entry?.snapshotItemText === item);
-    const chip = done ? "" : renderPlanProgressChip(card && !card.simple ? {targetAmount:card.goal,completedAmount:card.actual,unit:"组"} : progress);
+    const chip = done||reminder ? "" : renderPlanProgressChip(card && !card.simple ? {targetAmount:card.goal,completedAmount:card.actual,unit:"组"} : progress);
     const target = escapeHtml(item).replace(/(\d+\s*(?:组|轮)\s*(?:[,，]?\s*目标|[xX×*])?\s*(?:每侧|每组|每边)?\s*\d+(?:\.\d+)?(?:\s*[-–—~～至/]\s*\d+)*(?:次|个|下|秒|分钟)?)/g,'<strong>$1</strong>');
     return `
-      <div class="day-row guide-clickable ${done ? "done" : ""} ${hit ? "search-hit" : ""} ${guideActive ? "guide-active" : ""}" data-guide-open="${dayIndex}" data-guide-item="${escapeHtml(item)}" data-guide-day="${escapeHtml(d.day)}">
+      <div class="day-row ${reminder?'day-reminder':'guide-clickable'} ${done ? "done" : ""} ${hit ? "search-hit" : ""} ${guideActive ? "guide-active" : ""}" ${reminder?'':`data-guide-open="${dayIndex}"`} data-guide-item="${escapeHtml(item)}" data-guide-day="${escapeHtml(d.day)}">
         <div class="day-item${chip ? ' has-progress' : ''}">${target}</div>
         ${chip}
-        <button class="btn-outline te-record-open" type="button" data-te="open-plan" data-day="${dayIndex}" data-text="${escapeHtml(item)}" data-item="${key}"${index}>记录组数</button>
+        ${reminder?'':`<button class="btn-outline te-record-open" type="button" data-te="open-plan" data-day="${dayIndex}" data-text="${escapeHtml(item)}" data-item="${key}"${index}>记录组数</button>`}
         ${card?.detail || ""}
         <button class="check-btn ${done ? "done" : ""}" data-check="${key}"${index} aria-label="${done ? '取消打卡' : '完成打卡'}" aria-pressed="${done}">${done ? "✓" : ""}</button>
       </div>

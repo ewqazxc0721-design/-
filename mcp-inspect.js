@@ -4,7 +4,7 @@
   'use strict';
   const C=window.TrainingCore,W=window.TrainingWorkout;
   const list=C.list;
-  const reminder=text=>C.isRestInstruction({},text)||/^(?:记录|保证|拍照|拍同角度|睡眠|喝水|多睡|多吃)/.test(String(text||'').trim());
+  const reminder=C.isReminderText;
   const gear=g=>g?{kind:g.kind,kg:g.kg??null,count:g.count,source:g.source}:null;
   const dose=spec=>({
     exerciseKey:spec.action.exerciseKey,name:spec.action.displayName,mode:spec.action.recordingMode,side:spec.action.laterality,
@@ -14,9 +14,9 @@
   });
   const activeEntries=log=>list(log?.exerciseEntries).filter(e=>e&&!e.deletedAt&&!e.deleted&&!e.revoked&&C.activeSets(e).length);
   const planOnly=set=>set.source==='plan_check'&&set.quantitySource!=='entered'&&!set.confirmedByUser;
-  const entriesFor=log=>activeEntries(log).map(e=>({
+  const entriesFor=log=>activeEntries(log).filter(e=>C.trainingSets(e,log).length).map(e=>({
     name:e.displayNameSnapshot,exerciseKey:e.exerciseKey,row:e.planCheckKey||null,state:e.reconciliationState,
-    mode:e.mode,side:e.laterality,sets:C.activeSets(e).map(set=>({
+    mode:e.mode,side:e.laterality,sets:C.trainingSets(e,log).map(set=>({
       setId:set.id,phase:set.phase,reps:set.reps,seconds:set.durationSeconds,kg:set.externalLoadKg,
       gear:gear(set.equipmentSnapshot),quantitySource:set.quantitySource??null,planOnly:planOnly(set),
       left:set.leftReps??set.leftSeconds,right:set.rightReps??set.rightSeconds
@@ -46,18 +46,18 @@
     const library=getExerciseLibrary();
     return {...range,dates,template,visible,...catalog,logs,checks,library,stock:W.normalizeStock(s.personalEquipment)};
   }
-  // A temporary sorting slot is not evidence that a particular template was
-  // used. Only an explicit reference can link a one-day override to a template.
+  // The read-only match is never an edit target or a sortable slot.
   function assignment(ctx,i,scope='week'){
     const {template,visible,order,modules,dates}=ctx,day=visible[i];
     const selected=scope==='week'?day:template.days[i];
     const valid=id=>id&&modules.has(id)&&(!Array.isArray(template.libraryIds)||template.libraryIds.includes(id))?id:null;
     const defaultId=valid(order[i]);
-    const weekId=day.baseItems?valid(day.moduleId):defaultId;
+    const binding=ctx.bindings[i],weekId=binding.id;
     const templateId=scope==='week'?weekId:defaultId;
     const displayName=modules.get(templateId)?.name||selected.moduleName||selected.focus||selected.day;
     return {date:dates[i],index:i,weekday:selected.weekday,day:selected.day,slotId:'day:'+i,
-      templateId,defaultId,weekId,name:displayName,displayName,templateName:modules.get(templateId)?.name||null,
+      templateId,defaultId,weekId,binding:scope==='week'?binding.kind:'default',
+      name:displayName,displayName,templateName:modules.get(templateId)?.name||selected.moduleName||null,
       temporary:!!selected.isTemporary||!!selected.customized||!templateId,
       reordered:isWeeklyOrderSource(selected.source),pinned:!!selected.pinned};
   }
@@ -153,27 +153,39 @@
       const flag=(code,info={})=>issues.push({code,date,...info});
       if(!slot.defaultId||order&&!catalogIds.has(order[i]))flag('invalid_default_template',{templateId:order?.[i]||template.days[i].moduleId||null});
       if(order?.[i]&&template.days[i].moduleId&&order[i]!==template.days[i].moduleId)flag('default_binding_mismatch');
-      if(d.baseItems&&!slot.templateId)flag(d.moduleId?'missing_template':'independent_adjustment',{slotId:slot.slotId,templateId:d.moduleId||null});
+      if(d.baseItems&&!slot.templateId)flag(d.moduleId?'missing_template':slot.binding==='ambiguous'?'ambiguous_template':'independent_adjustment',{slotId:slot.slotId,templateId:d.moduleId||null});
       const {plan,checked,progress:cards}=progress(d,i,log,ctx.checks);
       const expected=new Map();
       plan.forEach(({row,text,reminder:hint},j)=>{
         const ref=d.exerciseKeys?.[j];
-        if(ref&&!known.has(ref))flag('unknown_exercise',{row,exerciseKey:ref});
+        // Draft movements do not require a custom library entry. Only accept
+        // the exact derived key for the saved text, never an arbitrary id.
+        if(ref&&!known.has(ref)&&ref!==makeExerciseKey('custom',getPlanItemExerciseName(text)||text)){
+          flag('unknown_exercise',{row,exerciseKey:ref});
+        }
         if(!hint)expected.set(row,getPlanGroupSpecs(text,{},null,ref).specs.map(v=>v.action));
       });
       const rows=list(log.planProgressItems);
       if(log.allItems?.length&&(log.allItems.length!==d.items.length||log.allItems.some((text,j)=>
         text!==d.items[j]&&C.planSourceText(log,rows.find(p=>p.planCheckKey==='d'+i+'_i'+j))!==d.items[j])))flag('dated_plan_differs');
-      let unlinkedSets=0;
+      let unlinkedSets=0,historicalSets=0,ignoredReminderSets=0;
       for(const e of activeEntries(log)){
         const p=e.planItemId&&rows.find(p=>p.itemId===e.planItemId);
-        const row=p?.planCheckKey||e.planCheckKey||null,sets=C.activeSets(e);
+        const row=p?.planCheckKey||e.planCheckKey||null,sets=C.trainingSets(e,log);
+        ignoredReminderSets+=C.activeSets(e).length-sets.length;
+        if(!sets.length)continue;
         const info={row,exerciseKey:e.exerciseKey,name:e.displayNameSnapshot,sets:sets.length};
         if(e.reconciliationState==='needs_confirmation')flag('needs_confirmation',info);
         const detached=(!p||e.reconciliationState==='unlinked')&&(e.planItemId||e.previousPlanItemId||row||e.planText);
         if(detached){
-          unlinkedSets+=sets.length;
-          flag('unlinked_entry',info);
+          // Retain the old day's evidence when an edited row no longer exists.
+          // A positional key on its own cannot identify which exercise it was.
+          const prior=e.previousPlanItemId&&list(log.planRevisions).some(rev=>list(rev.planProgressItems).some(old=>
+            old.itemId===e.previousPlanItemId&&(!e.planText||e.planText===old.snapshotItemText)&&
+            (old.exerciseKey===e.exerciseKey||list(old.simpleSetTargets).some(t=>t.exerciseKey===e.exerciseKey))));
+          if(prior)historicalSets+=sets.length;
+          else unlinkedSets+=sets.length;
+          flag(prior?'historical_entry':'unlinked_entry',info);
         }
         if(reminder(e.planText||p?.snapshotItemText||e.displayNameSnapshot)){
           const countedGroups=C.stats({[date]:{dayType:log.dayType,exerciseEntries:[e]}},library).groups;
@@ -189,7 +201,7 @@
       const {groups,reps,seconds,detail,legacy,conflicts}=totals({[date]:log},library);
       if(conflicts)flag('set_conflicts',{sets:conflicts});
       return {...slot,rawRows:cards.rawRows,checked:checked.length,total:cards.total,completed:cards.completed,
-        groups,reps,seconds,detail,legacy,unlinkedSets};
+        groups,reps,seconds,detail,legacy,unlinkedSets,historicalSets,ignoredReminderSets};
     });
     return {start:ctx.start,end:ctx.end,templateCount:ctx.modules.size,days,issues,stats:totals(logs,library)};
   }

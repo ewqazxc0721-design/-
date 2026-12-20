@@ -256,6 +256,24 @@ test('the current weekly plan lists custom actions with stable revisions on unda
   assert.equal((await week(row,[],now)).revision,w.revision);
 });
 
+test('legacy week comparisons use the custom exercise catalogue from each side independently',async()=>{
+  const src=readFileSync(join(base,'mcp-page.js'),'utf8');
+  const code=src.slice(src.indexOf('  async function read()'),src.indexOf('  status(saved?'));
+  const raw=sample(),custom=[{exerciseKey:'local-only'}];
+  raw.form_json.__customExerciseLibrary=[{exerciseKey:'cloud-only'}];
+  const calls=[];
+  const c=vm.createContext({
+    live:false,readOnly:true,uid:'test',authorised:async()=>true,$:()=>({}),PLAN_CHECK_META_KEY:'meta',
+    client:{from:()=>({select(){return this},eq(){return this},limit:()=>({data:[raw]})})},
+    localStorage:{getItem:key=>key==='gain-exercise-library-custom'?JSON.stringify(custom):null},
+    getTempDailyPlanOverrides:()=>({}),getTrainingSession:()=>null,getPlanTemplate:()=>({}),getDailyLogs:()=>({}),getPlanChecks:()=>({}),
+    safeJsonParse:(s,defaultValue)=>s?JSON.parse(s):defaultValue,fetch:async()=>({json:()=>({actions:[]})}),
+    week:s=>{calls.push(s.form_json.__customExerciseLibrary[0].exerciseKey);return {days:[]}}
+  });
+  const run=vm.runInContext('(()=>{'+code+';return run})()',c);
+  await run({action:'week'});
+  assert.deepEqual(calls,['cloud-only','local-only']);
+});
 test('legacy pairing needs explicit extended rights and revocation is checked again on submit', async()=>{
   const page=readFileSync(join(base,'mcp-page.js'),'utf8');
   const code=page.slice(page.indexOf('  async function read()'),page.indexOf('  status(saved?'));

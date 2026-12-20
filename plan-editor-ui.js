@@ -629,12 +629,12 @@
     loadSchedule(scope,true);
   },{allowVerticalScroll:true});
   function loadSchedule(scope,animate=false){
-    const {modules,weekSlots:week,order}=trainingTemplateCatalog(),days=getPlanDays();
+    const {modules,weekSlots:week,order,bindings}=trainingTemplateCatalog(),days=getPlanDays();
     const initial=scope==='week'?week:order;
     const labels=moduleLabels(modules);
     if(scope==='week')week.forEach((id,i)=>{
       const day=days[i];
-      if(!labels.has(id))labels.set(id,(day.moduleName||day.focus||day.day)+'（本周调整）');
+      if(!labels.has(id))labels.set(id,(labels.get(bindings[i].id)||day.moduleName||day.focus||day.day)+'（本周调整）');
     });
     schedule={scope,initial,ids:initial.slice(),labels,days,signature:trainingScheduleSignature()};
     for(const tab of $('pe-week-nav').querySelectorAll('.view-tab')){

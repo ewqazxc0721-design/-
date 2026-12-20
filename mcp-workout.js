@@ -324,14 +324,14 @@
   }
   function scheduleView(scope='week'){
     if(!['week','default'].includes(scope))fail('请选择本周或默认排期');
-    const dates=recordWeekDates(),{week,order,modules}=trainingTemplateCatalog();
+    const dates=recordWeekDates(),{bindings,order,modules}=trainingTemplateCatalog();
     const days=scope==='week'?getPlanDays():getPlanTemplate().days;
     return {scope,start:getCurrentWeekRange().start,days:days.map((d,i)=>{
-      const weekId=modules.has(week[i])?week[i]:null;
+      const weekId=bindings[i].id;
       const templateId=scope==='week'?weekId:order[i];
       const displayName=modules.get(templateId)?.name||d.moduleName||d.focus||d.day;
       return {date:dates[i],day:d.day,weekday:d.weekday,templateId,weekId,defaultId:order[i],
-        slotId:'day:'+i,name:displayName,displayName,focus:d.focus,note:d.protein,items:d.items,
+        slotId:'day:'+i,binding:scope==='week'?bindings[i].kind:'default',name:displayName,displayName,focus:d.focus,note:d.protein,items:d.items,
         temporary:!!d.isTemporary||!!d.customized||!modules.has(templateId)};
     })};
   }
@@ -369,10 +369,10 @@
       options:equipmentFor(r.action,inventory)};
   }
   function templateView(id,includeRows=true){
-    const {modules,order,week}=trainingTemplateCatalog(),dates=recordWeekDates(),days=getPlanTemplate().days;
+    const {modules,order,bindings}=trainingTemplateCatalog(),dates=recordWeekDates(),days=getPlanTemplate().days;
     const summary=m=>({id:m.id,name:m.name,type:m.type,focus:m.focus,note:m.protein,
       weekdays:order.flatMap((key,i)=>key===m.id?[days[i].weekday]:[]),
-      dates:week.flatMap((key,i)=>key===m.id?[dates[i]]:[]),items:m.items.length});
+      dates:bindings.flatMap((b,i)=>b.id===m.id?[dates[i]]:[]),items:m.items.length});
     if(!id)return {templates:[...modules.values()].map(summary)};
     const m=modules.get(id);
     if(!m)fail('找不到训练模板，请先读取列表中的 id');

@@ -855,6 +855,12 @@ window.createWorkoutUI = function(ui){
       const row=(title,detail)=>'<div class="wo-item"><div><strong>'+esc(title)+'</strong><small>'+esc(detail)+'</small></div></div>';
       host.innerHTML=row(headline,'仅检查，不执行上传或恢复')+
         report.conflicts.map(c=>row(label(c.path),c.path+' · '+c.reason)).join('')+
+        (report.resolved?.some(k=>k.startsWith('aiLastFeedback'))?row('教练反馈可合并','按生成时间显示最新一条，两端的反馈都保留在历史里。'):'')+
+        (report.resolved?.includes('aiPetState.lastBubbleAt')?row('教练气泡','显示时间只保存在各自设备上。'):'')+
+        (report.preview?.localPlanChanges.length?row('同步后本机会变化的计划',report.preview.localPlanChanges.join('、')):'')+
+        (report.preview?.cloudPlanChanges.length?row('同步后云端会变化的计划',report.preview.cloudPlanChanges.join('、')):'')+
+        (report.preview&&(!report.preview.localSetsPreserved||!report.preview.cloudSetsPreserved)?
+          row('有训练组会变化','请先核对两端修改或删除的训练组。'):'')+
         (report.weekDates.length?row('本周计划或日志有差异的日期',report.weekDates.join('、')):'')+
         (!report.complete?row('检查未完成','请保留两端存档，避免覆盖未核对的数据。'):'');
     }catch(e){

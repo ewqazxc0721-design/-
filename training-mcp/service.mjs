@@ -88,7 +88,7 @@ const edit = z
 
 // Keep validation, serialization and the queue identical for stdio and tests.
 export function createTrainingServer(call) {
-  const server = new McpServer({ name: 'training-local', version: '2.1.0' });
+  const server = new McpServer({ name: 'training-local', version: '2.2.0' });
   let tail = Promise.resolve();
   const run = (name, args) => {
     if (args.source !== undefined) {
@@ -103,11 +103,11 @@ export function createTrainingServer(call) {
     );
   };
   const liveHint = '在内置浏览器打开已配对训练页 ' + main + ' 并保持前台。';
-  const readHint = '在内置浏览器保持已配对的本机连接页 ' + link + ' 在前台。';
+  const readHint = '在内置浏览器保持已配对的只读诊断页 ' + link + '?readonly=1 在前台。';
   const sourceHint = '仅核对数据时请传 source=compare 分别查看本机和云端，或 local、cloud 单独读取。' +
     readHint + '诊断结果不用于写入。省略 source 时沿用原接口。';
   for (const [action, description] of [
-    ['sync_status', '只读检查同步状态、共同版本和冲突字段路径。缺少共同版本时不能认定冲突。不会触发同步、恢复或修复。'],
+    ['sync_status', '只读检查同步状态、共同版本、冲突字段及内存预演。resolved 只表示可自动处理，preview 是同步前的预测。缺少共同版本时不能认定冲突。不会触发同步、恢复或修复。'],
     ['integrity', '只读核对本周模板关联、未关联训练组、提醒误计和统计差异。列出待核对项，不改训练数据。'],
   ]) {
     server.registerTool('training_' + action, {

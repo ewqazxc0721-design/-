@@ -55,7 +55,7 @@
     ]);
     requireState(raw?.user_id===uid&&Array.isArray(library)&&library.length,'无法验证当前账号或训练动作库。');
     requireState(first===localStorage.getItem(markerKey)&&await authorised(),changed);
-    const worker=new Worker('./training-inspection-worker.js?v=2');
+    const worker=new Worker('./training-inspection-worker.js?v=3');
     let timer;
     try{
       const value=await new Promise((resolve,reject)=>{

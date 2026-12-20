@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.20-sync-inspect.2";
+    const APP_VERSION = "v2026.12.20-sync-coach";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -95,6 +95,7 @@
     const AI_LAST_FEEDBACK_KEY = "gain-ai-last-feedback";
     const AI_FEEDBACK_HISTORY_KEY = "gain-ai-feedback-history";
     const AI_PET_STATE_KEY = "gain-ai-pet-state";
+    const AI_BUBBLE_AT_KEY = "gain-ai-bubble-last-at-v1";
     const AI_PET_ICON_KEY = "gain-ai-pet-icon";
     const AI_MILESTONE_KEY = "gain-ai-milestones";
     const AI_SETTINGS_COLLAPSED_KEY = "gain-ai-settings-collapsed";
@@ -1107,6 +1108,7 @@
         pullup:["引体","正手引体"],
         "eccentric-pullup":["引体离心"],
         "standard-pushup":["标准俯卧撑","徒手俯卧撑"],
+        "pike-pushup":["折刀俯卧撑"],
         "close-grip-pushup":["窄距"],
         "lat-pulldown-band":["弹力带高位下拉","阻力带高位下拉"],
         "band-row":["弹力带划船","阻力带划船","弹力绳坐姿划船"],
@@ -2022,7 +2024,7 @@
         aiFeedbackHistory: asArray(source.aiFeedbackHistory, defaults.aiFeedbackHistory).slice(0, 50),
         aiLastFeedback: source.aiLastFeedback && typeof source.aiLastFeedback === "object" ? source.aiLastFeedback : defaults.aiLastFeedback,
         aiWeeklySummaries: asPlainObject(source.aiWeeklySummaries, defaults.aiWeeklySummaries),
-        aiPetState: source.aiPetState && typeof source.aiPetState === "object" ? source.aiPetState : defaults.aiPetState,
+        aiPetState: sharedPetPreferences(source.aiPetState),
         aiPetIcon: normalizeAppStateString(source.aiPetIcon, defaults.aiPetIcon),
         aiMilestones: asPlainObject(source.aiMilestones, defaults.aiMilestones),
         characterCards: normalizeCharacterCardList(source.characterCards || defaults.characterCards),
@@ -2581,7 +2583,7 @@
         planChecks: mergeCloudTruthMap(preferred.planChecks,secondary.planChecks),
         planCheckMeta: {...secondary.planCheckMeta,...preferred.planCheckMeta},
         aiWeeklySummaries: { ...asPlainObject(secondary.aiWeeklySummaries, {}), ...asPlainObject(preferred.aiWeeklySummaries, {}) },
-        aiFeedbackHistory: mergeCloudUniqueArray(preferred.aiFeedbackHistory, secondary.aiFeedbackHistory),
+        ...mergeCoachFeedback(null,local,remote),
         characterChatHistory: mergeCloudUniqueArray(preferred.characterChatHistory, secondary.characterChatHistory).slice(-40),
         trainingSession: window.TrainingCore && preferred.trainingSession?.id && preferred.trainingSession.id === secondary.trainingSession?.id
           ? {...preferred.trainingSession, setEntries:window.TrainingCore.mergeEntries(preferred.trainingSession.setEntries, secondary.trainingSession.setEntries)}
@@ -2636,6 +2638,44 @@
     function mergeCloudList(local,remote,base){
       const byId = rows => Object.fromEntries(asArray(rows).map((row,i)=>[getCloudMergeIdentity(row,i),row]));
       return Object.values(mergeCloudMap(byId(base),byId(remote),byId(local),"同一条记录"));
+    }
+
+    // Legacy backups and checkpoints can still contain the device's throttle.
+    function sharedPetPreferences(value){
+      if(!value||typeof value!=="object"||Array.isArray(value))return null;
+      const {lastBubbleAt,...preferences}=value;
+      return Object.keys(preferences).length?preferences:null;
+    }
+
+    function mergeCoachFeedback(base,left,right){
+      // Feedback is immutable. JSONB may reorder keys inside the same reply.
+      const canonical=value=>Array.isArray(value)?value.map(canonical):
+        value&&typeof value==="object"?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
+      const identity=item=>JSON.stringify(canonical(item));
+      const stamp=item=>parseTimeMs(item?.createdAt)||parseTimeMs(item?.updatedAt);
+      const byTime=(a,b)=>{
+        const delta=stamp(b)-stamp(a);
+        if(delta)return delta;
+        const x=identity(a),y=identity(b);
+        return x===y?0:x<y?-1:1;
+      };
+      const lastA=left.aiLastFeedback,lastB=right.aiLastFeedback;
+      const contenders=[lastA,lastB].filter(Boolean).sort(byTime);
+      const concurrent=!sameCloudValue(lastA,lastB)&&(!base||
+        !sameCloudValue(lastA,base.aiLastFeedback)&&!sameCloudValue(lastB,base.aiLastFeedback));
+      const aiLastFeedback=concurrent?contenders[0]||null:
+        base&&sameCloudValue(lastA,base.aiLastFeedback)?lastB:lastA;
+      const before=new Set(asArray(base?.aiFeedbackHistory).map(identity));
+      const history=state=>new Map(asArray(state.aiFeedbackHistory).filter(Boolean).map(item=>[identity(item),item]));
+      const first=history(left),second=history(right),items=new Map([...first,...second]);
+      // Respect explicit removals and keep both new replies, even if a legacy
+      // browser saved only the latest pointer. Apply the history cap last.
+      for(const id of before)if(!first.has(id)||!second.has(id))items.delete(id);
+      if(concurrent)for(const item of contenders){
+        const id=identity(item);
+        if(!before.has(id))items.set(id,item);
+      }
+      return {aiLastFeedback,aiFeedbackHistory:[...items.values()].sort(byTime).slice(0,50)};
     }
 
     function mergeCheckMetadata(a,b){
@@ -2707,6 +2747,7 @@
     function cloudContent(snapshot){
       const data = Object.fromEntries(cloudFields.map(key=>[key,snapshot[key]]));
       data.aiSettings = getAiSettingsForBackup(snapshot.aiSettings);
+      data.aiPetState = sharedPetPreferences(snapshot.aiPetState);
       return data;
     }
 
@@ -2842,12 +2883,13 @@
     // Only expose schema names, date and slot keys. A map key may otherwise be
     // a serialized chat message or a free-form identifier imported from JSON.
     function diagnoseCloudMerge(base,local,remote){
-      const conflicts=[],seen=new Set();
+      const conflicts=[],resolved=[],seen=new Set();
       let truncated=false;
       const date=/^\d{4}-\d{2}-\d{2}$/;
       const allowed={
         form:key=>formKeys.includes(key),
         personalEquipment:key=>Object.hasOwn(window.TrainingWorkout?.normalizeStock({[key]:1})||{},key),
+        aiPetState:key=>["visible","muted","collapsed","position"].includes(key),
         aiMilestones:key=>/^\d{4}-\d{2}-\d{2}:day-[0-6]:(50|80|100)$/.test(key),
         planChecks:key=>/^d[0-6]_i\d{1,5}$/.test(key),
         planCheckMeta:key=>/^d[0-6]_i\d{1,5}$/.test(key),
@@ -2855,7 +2897,6 @@
         week:key=>date.test(key),dailyLogs:key=>date.test(key),aiWeeklySummaries:key=>date.test(key)
       };
       const leaves={
-        aiPetState:["visible","muted","collapsed","position","lastBubbleAt"],
         aiSettings:Object.keys(getDefaultAiSettings()).filter(k=>k!=="apiKey"),
         aiLastFeedback:["title","message","type","priority","createdAt","updatedAt","meta"],
         trainingSession:["id","date","status","startedAt","updatedAt","workout","setEntries"],
@@ -2880,25 +2921,30 @@
           return !sameCloudValue(a,b)&&!sameCloudValue(prev,a)&&!sameCloudValue(prev,b);
         });
         const contested=contestedKeys(leaves[field]||[],base[field],local[field],remote[field]);
-        if(!contested.length)add(field,reason);
+        const record=field==="aiLastFeedback"?path=>resolved.push(path):path=>add(path,reason);
+        if(!contested.length)record(field);
         for(const key of contested){
           if(field==="aiLastFeedback"&&key==="meta"){
             // Report only known names, never a message, exercise or an arbitrary metadata key.
             const details=contestedKeys(["task","date","currentTime","threshold","day","exercise","milestone","source","weekLabel","characterCard"],
               base[field]?.meta,local[field]?.meta,remote[field]?.meta);
             if(details.length){
-              for(const part of details)add("aiLastFeedback.meta."+part,reason);
+              for(const part of details)record("aiLastFeedback.meta."+part);
               continue;
             }
           }
-          add(field+"."+key,reason);
+          record(field+"."+key);
         }
       }
       // Alignment rekeys rows in memory. Never hand it the user's snapshots
       // or return a partial merge that could be mistaken for a sync candidate.
       const copy=typeof structuredClone==="function"?value=>structuredClone(value):cloneAppStateValue;
+      if(!sameCloudValue(local.aiLastFeedback,remote.aiLastFeedback)&&
+        !sameCloudValue(base.aiLastFeedback,local.aiLastFeedback)&&!sameCloudValue(base.aiLastFeedback,remote.aiLastFeedback)){
+        report("aiLastFeedback");
+      }
       mergeCloudEdits(copy(base),copy(local),copy(remote),report);
-      return {conflicts,truncated};
+      return {conflicts,truncated,resolved};
     }
 
     function rebaseCloudEdits(base,local,remote){
@@ -2926,7 +2972,8 @@
       base=alignCloudPlanDays(ancestor,left,right,dates,realigned,report);
       const result = {...local};
       const maps = ["form","planChecks","aiMilestones","personalEquipment"];
-      const lists = ["history","aiFeedbackHistory","characterChatHistory","customExerciseLibrary","exerciseTemplateDrafts"];
+      const lists = ["history","characterChatHistory","customExerciseLibrary","exerciseTemplateDrafts"];
+      const feedback=mergeCoachFeedback(base,left,right);
       for(const key of cloudFields){
         const inspect=report&&((entry,reason,component)=>report(key,entry,reason,component));
         const map=(field,combine)=>mergeCloudMap(base[key],left[key],right[key],field,combine,inspect);
@@ -2957,6 +3004,11 @@
           },{inspect});
         }else if(maps.includes(key)){
           result[key] = map("同一项数据");
+        }else if(key==="aiLastFeedback"||key==="aiFeedbackHistory"){
+          result[key]=feedback[key];
+        }else if(key==="aiPetState"){
+          const prefs=state=>sharedPetPreferences(state.aiPetState)||{};
+          result[key]=sharedPetPreferences(mergeCloudMap(prefs(base),prefs(left),prefs(right),"同一项教练显示设置",null,inspect));
         }else if(key==="aiSettings"){
           // A private key is local only and is never stored in the checkpoint.
           const settings = mergeCloudChange(base[key],{...left[key],apiKey:""},{...right[key],apiKey:""},"AI 设置",null,{inspect});
@@ -4236,12 +4288,8 @@
       const message = cleanAiDisplayText(feedback.message || feedback.coach_message || feedback.recovery || "已经超过 1 点半了，该睡觉了。训练和增肌都要靠恢复，手机放下，明天再练。");
       feedback.message = message;
       showCoachBubble(message, feedback.priority || "high", feedback.durationMs || 7000);
-      saveAiFeedback(feedback, {
-        task:"late_night_sleep_reminder",
-        date:payload.date,
-        currentTime:payload.currentTime,
-        threshold:payload.threshold
-      });
+      // This local notification must not replace a workout reply, append a
+      // chat message or schedule an upload just by opening the page.
       return feedback;
     }
 
@@ -5559,14 +5607,18 @@
 
     function buildPlanProgressItem(dayIndex, itemIndex, itemText, previousItems = [], checks = getPlanChecks(),mappedItem=null,exerciseRef=null){
       const selected=exerciseRef&&getExerciseLibrary().find(a=>a.exerciseKey===exerciseRef);
-      const action=selected||getExerciseActionForPlanItem(itemText);
+      const checkKey = `d${dayIndex}_i${itemIndex}`;
+      // A new alias can improve future prescriptions. Reopening an unchanged
+      // dated row must not give its already-linked measurements a new id.
+      const saved=!selected&&!mappedItem&&previousItems.find(p=>p?.planCheckKey===checkKey&&
+        p.snapshotItemText===itemText&&p.exerciseKey&&p.itemId===checkKey+'_'+p.exerciseKey);
+      const action=selected||(saved&&getExerciseLibrary().find(a=>a.exerciseKey===saved.exerciseKey))||getExerciseActionForPlanItem(itemText);
       const dose = getPlanItemTargetDose(itemText);
       const itemId = makePlanProgressItemId(dayIndex, itemIndex, itemText, action);
       const previous = mappedItem || previousItems.find((item) => item?.itemId === itemId)
         || previousItems.find((item) => item?.exerciseKey === action.exerciseKey && item?.snapshotDisplayName === action.displayName
           && (item.sourcePlanItemIndex===itemIndex||item.sourcePlanItemIndex==null))
         || null;
-      const checkKey = `d${dayIndex}_i${itemIndex}`;
       const checked = !!checks[checkKey];
       const completedAmount = previous?.setRecordManaged || previous?.recordRevision ? Number(previous.completedAmount || 0) : checked
         ? dose.targetAmount
@@ -5594,6 +5646,7 @@
 
     function isTrackablePlanProgressItemText(itemText){
       const text = String(itemText || "").trim();
+      if(window.TrainingCore?.isReminderText(text))return false;
       if(!text || !/\d/.test(text)) return false;
       if(/^(?:\[[^\]]*\]\s*)?(?:记录|拍照|拍同角度|体重|睡眠|多吃|多睡|喝水|热量|蛋白)/.test(text)) return false;
       const name = getPlanItemExerciseName(text).replace(/^(?:可选|选做|轻度|轻)\s*[:：]?\s*/, "").trim();
@@ -9516,13 +9569,17 @@
         muted:false,
         collapsed:false,
         position:"right-bottom",
-        lastBubbleAt:0,
-        ...safeJsonParse(localStorage.getItem(AI_PET_STATE_KEY) || "{}", {})
+        ...sharedPetPreferences(safeJsonParse(localStorage.getItem(AI_PET_STATE_KEY) || "{}", {})),
+        lastBubbleAt:Number(localStorage.getItem(AI_BUBBLE_AT_KEY))||0
       };
     }
 
     function setAiPetState(petState){
-      localStorage.setItem(AI_PET_STATE_KEY, JSON.stringify({ ...getAiPetState(), ...(petState || {}) }));
+      if(Number.isFinite(petState?.lastBubbleAt)){
+        localStorage.setItem(AI_BUBBLE_AT_KEY,String(petState.lastBubbleAt));
+      }
+      const patch=sharedPetPreferences(petState);
+      if(patch)localStorage.setItem(AI_PET_STATE_KEY,JSON.stringify({...sharedPetPreferences(getAiPetState()),...patch}));
     }
 
     function bindDefaultCollapsedCards(){
@@ -12103,7 +12160,10 @@
       // Repeated uses of one template can have different one-day prescriptions.
       // Keep their sortable identities distinct from their library references.
       const weekSlots=visible.map((d,i)=>d.isTemporary||d.customized?'day:'+i:week[i]);
-      return {modules,order,week,weekSlots};
+      const available=Array.isArray(template.libraryIds)
+        ?new Map(template.libraryIds.filter(id=>modules.has(id)).map(id=>[id,modules.get(id)])):modules;
+      const bindings=visible.map((day,i)=>visibleTemplateBinding(day,order[i],available));
+      return {modules,order,week,weekSlots,bindings};
     }
 
     // Legacy grouped prescriptions are presented as one card per movement.
@@ -12116,7 +12176,7 @@
         return (parts.length>1?parts:[line]).map((part,partIndex)=>{
           const note=parts.length>1&&partIndex===parts.length-1?line.match(/[;；][\s\S]*/)?.[0]||'':'';
           const text=part+note,spec=specs[partIndex];
-          const reminder=!spec||C.isRestInstruction({},text)||/^(?:保证|记录|拍照|睡眠|喝水)/.test(text);
+          const reminder=!spec||C.isReminderText(text);
           const action=reminder?null:spec.action;
           const exerciseKey=action?.exerciseKey||'';
           const saved=C.list(day.equipmentPresets).find(p=>p?.itemIndex===origin&&p.partIndex===partIndex&&p.exerciseKey===exerciseKey);
@@ -14166,13 +14226,14 @@
 
         if(action.type === "applyTemporaryAdjustment"){
           const dayIndex = Number(action.dayIndex);
-          const baseDay = normalizeDays({ planTemplate:next.planTemplate, tempDailyPlanOverrides:{} })[dayIndex];
+          const baseDay = normalizeDays(next)[dayIndex];
           const adjustedItems = normalizeItems(action.adjustedItems);
           if(!baseDay || !adjustedItems.length){
             return { state:next, changedFields:[], result:{ status:"ignored", reason:!baseDay ? "missing_day" : "empty_items" } };
           }
           next.tempDailyPlanOverrides[String(dayIndex)] = {
             day: baseDay.day,
+            moduleId:baseDay.moduleId||"",moduleName:baseDay.moduleName||"",moduleType:baseDay.moduleType||"",
             weekday: action.weekday || baseDay.weekday || "",
             focus: action.focus || baseDay.focus || "",
             items: adjustedItems,

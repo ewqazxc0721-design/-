@@ -17,6 +17,11 @@ function fn(name){
 }
 const code = [
   '// Generated from training-app.js by .agents/scripts/generate-mcp-plan.js.',
+  'globalThis.buildMcpTemplateCatalog = function(template, visible){',
+  '    "use strict";',
+  ...['getPlanItemExerciseName','getPlanDayType','matchesWeeklyModule','trainingTemplateCatalog'].map(fn),
+  '    return trainingTemplateCatalog(template,visible);',
+  '};',
   'globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom, describe){',
   '    "use strict";',
   '    const window=globalThis;',

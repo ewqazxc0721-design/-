@@ -172,7 +172,7 @@
     else{
       const noteOnly=getPlanDayType(day)==='note_only';
       const entries=C.list(day?.items)
-        .filter(text=>!/^\s*(?:记录|热身[：:])/.test(text) && (!noteOnly || isTrackablePlanProgressItemText(text)))
+        .filter(text=>!C.isReminderText(text)&&!/^\s*热身[：:]/.test(text) && (!noteOnly || isTrackablePlanProgressItemText(text)))
         .flatMap(text=>String(text).split(/[+＋]/).filter(Boolean))
         .map((part,i)=>{
           const action=getExerciseActionForPlanItem(part.split('或')[0]);
@@ -652,7 +652,7 @@
   mount();
   if(typeof location!=='undefined' && location.search && new URLSearchParams(location.search).get('mcp')==='1' && window.top===window.self){
     window.TrainingLiveAdapter={planGroupContext,prepareEntry,workout:workout.controls,editing:()=>!!editor||workout.editing()};
-    loadExternalScript('./mcp-workout.js?v=3').then(()=>loadExternalScript('./mcp-live.js?v=8'))
+    loadExternalScript('./mcp-workout.js?v=4').then(()=>loadExternalScript('./mcp-live.js?v=9'))
       .then(()=>loadExternalScript('./mcp-page.js?v=6'))
       .catch(()=>{document.title='MCP 加载失败 · 一周训练记录'});
   }

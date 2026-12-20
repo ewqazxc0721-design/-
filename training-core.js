@@ -169,6 +169,26 @@
     return Array.from(map.values());
   }
   function activeSets(e){return list(e.sets).filter(s=>s.status==='completed'&&!s.deletedAt&&!s.deleted&&!s.revoked&&!s.conflictVersions);}
+  function isReminderText(text){
+    return /^(?:\[[^\]]*\]\s*)?(?:不进行|不做|避免|禁止|暂停训练|记录|保证|拍照|拍同角度|睡眠|喝水|多睡|多吃|体重记录|热量记录|蛋白安排)/.test(String(text||'').trim());
+  }
+  // A reminder check in a legacy log can look like a completed work set,
+  // including after the plan has changed. Use its original text, never the
+  // movement that now occupies the same row. Keep measurements intact.
+  function trainingSets(entry,log){
+    const sets=activeSets(entry);
+    if(!sets.length)return sets;
+    const text=entry.planText||(entry.planItemId&&list(log?.planProgressItems).find(p=>p.itemId===entry.planItemId)?.snapshotItemText)||entry.displayNameSnapshot;
+    if(!isReminderText(text))return sets;
+    return sets.filter(set=>{
+      if(set.confirmedByUser||set.quantitySource==='entered'||set.equipmentSnapshot||set.externalLoadKg!=null)return true;
+      const source=set.source||entry.source;
+      const measured=[set.reps,set.durationSeconds,set.leftReps,set.rightReps,set.leftSeconds,set.rightSeconds].some(v=>Number(v)>0);
+      if(source==='plan_check')return measured&&set.quantitySource!=='plan_confirmed';
+      // Early versions did not set source on automatic count-only rows.
+      return !!source||!set.countOnly||!(entry.planItemId||entry.previousPlanItemId)||measured;
+    });
+  }
   function migrateLogs(logs){
     const out=copy(logs||{});for(const log of Object.values(out)){log.schemaVersion=Math.max(3,Number(log.schemaVersion)||0);log.exerciseEntries=list(log.exerciseEntries);}return out;
   }
@@ -200,7 +220,7 @@
         // A logged set keeps its original training/recovery classification after a plan swap.
         const context=!e.planItemId&&e.previousPlanItemId?{dayType:e.previousDayType}:log;
         const phase=e.planItemId||e.planText?planPhase(context,e.planText,e.phase):e.phase;
-        for(const s of activeSets(e))out.push({id:s.id,date,entryId:e.id,exerciseKey:e.exerciseKey,name:e.displayNameSnapshot||action.displayName||e.exerciseKey,phase:phase&&phase!=='work'?phase:s.phase||'work',mode:e.mode||'reps',reps:number(s.reps),seconds:number(s.durationSeconds),load:number(s.externalLoadKg),leftReps:s.leftReps,rightReps:s.rightReps,leftSeconds:s.leftSeconds,rightSeconds:s.rightSeconds,quantitySource:s.quantitySource,source:'sets',action,sessionId:e.sessionId||e.id,sessionKey:s.trainingSessionId||e.sessionId,gear:s.equipmentSnapshot,planOnly:s.source==='plan_check'&&s.quantitySource!=='entered'&&!s.confirmedByUser});
+        for(const s of trainingSets(e,log))out.push({id:s.id,date,entryId:e.id,exerciseKey:e.exerciseKey,name:e.displayNameSnapshot||action.displayName||e.exerciseKey,phase:phase&&phase!=='work'?phase:s.phase||'work',mode:e.mode||'reps',reps:number(s.reps),seconds:number(s.durationSeconds),load:number(s.externalLoadKg),leftReps:s.leftReps,rightReps:s.rightReps,leftSeconds:s.leftSeconds,rightSeconds:s.rightSeconds,quantitySource:s.quantitySource,source:'sets',action,sessionId:e.sessionId||e.id,sessionKey:s.trainingSessionId||e.sessionId,gear:s.equipmentSnapshot,planOnly:s.source==='plan_check'&&s.quantitySource!=='entered'&&!s.confirmedByUser});
       }
       // Only user-stated aggregate values, not the prescribed dose from check marks.
       for(const r of list(log.aiCaptureRecords)){
@@ -251,7 +271,7 @@
         if(p.revoked||p.deletedAt||p.deleted||covered.has(p.itemId)||precisePlans.has(p.itemId)||!(Number(p.completedAmount)>0))continue;
         const action=lib.get(p.exerciseKey)||{};
         // Old check marks may be derived from a plan, not a user stated actual dose.
-        if(p.setRecordManaged&&!(Number(p.setRecordBaseAmount)>0))continue;
+        if(isReminderText(p.snapshotItemText)||p.setRecordManaged&&!(Number(p.setRecordBaseAmount)>0))continue;
         out.push({id:'legacy:'+date+':'+p.itemId,date,exerciseKey:p.exerciseKey,name:p.snapshotDisplayName||action.displayName||p.exerciseKey,phase:planPhase(log,p.snapshotItemText,p.phase),mode:action.recordingMode||'reps',groups:null,reps:null,seconds:null,source:'legacy-completion',action});
       }
       for(const e of list(log.extraTrainingEvents)){
@@ -432,6 +452,7 @@
   function recordPlanGroups(input,itemId,specs,{complete=false,now=new Date().toISOString(),source='quick_groups',sessionId=''}={}){
     const log=copy(normalizePlanLog(input)),p=list(log.planProgressItems).find(p=>p.itemId===itemId);
     if(!p)throw new Error('找不到该动作的计划记录，请重新打开计划');
+    if(isRestInstruction(log,p.snapshotItemText,p))throw Error('提醒只需勾选，无需记录组数');
     if(!list(specs).length)throw new Error('该计划没有可记录的动作');
     log.exerciseEntries=list(log.exerciseEntries);log.schemaVersion=Math.max(3,Number(log.schemaVersion)||0);
     p.simpleSetTargets=planSetTargets(specs);
@@ -554,6 +575,7 @@
   function rebuildSetProgress(log){
     for(const p of list(log.planProgressItems)){
       if(!p.setRecordManaged)continue;
+      if(isRestInstruction(log,p.snapshotItemText,p))continue;
       const entries=list(log.exerciseEntries).filter(e=>e.planItemId===p.itemId&&e.reconciliationState==='accepted');
       let amount=Number(p.setRecordBaseAmount)||0;
       for(const e of entries){const x=projection(e);amount+=p.unit==='组'?x.groups:p.unit==='秒'?x.seconds:p.unit==='分钟'?x.seconds/60:x.reps;}
@@ -567,7 +589,7 @@
     }
     // Completion is a view of the same facts. Match by plan row, because
     // identical exercise text can legitimately occur more than once.
-    const rows=list(log.planProgressItems),managed=rows.filter(p=>p.setRecordManaged||p.recordRevision);
+    const rows=list(log.planProgressItems),managed=rows.filter(p=>(p.setRecordManaged||p.recordRevision)&&!isRestInstruction(log,p.snapshotItemText,p));
     if(managed.length){
       const old=list(log.completedItems);
       const byIndex=new Map(managed.map(p=>[p.sourcePlanItemIndex,p]));
@@ -588,8 +610,7 @@
   // Some older snapshots gave a "do not train" reminder its own progress row.
   // It follows the manual check, unless real sets are still linked to the row.
   function isRestInstruction(log,text,p){
-    return /^(不进行|不做|避免|禁止|暂停训练)/.test(String(text||'').trim()) &&
-      (!p?.itemId||!list(log.exerciseEntries).some(e=>e.planItemId===p.itemId&&activeSets(e).length));
+    return isReminderText(text)&&(!p?.itemId||!list(log.exerciseEntries).some(e=>e.planItemId===p.itemId&&trainingSets(e,log).length));
   }
   function syncReminderProgress(log){
     for(const p of list(log.planProgressItems)){
@@ -636,5 +657,5 @@
     storage.setItem(backupKey,JSON.stringify(data));
     if(!storage.getItem(backupKey))throw new Error('备份未能保存');return true;
   }
-  return {REGIONS,list,copy,uid,number,dayKey,range,validateSet,editSet,mergeSets,mergeEntries,normalizePlanLog,alignPlanEntryIds,activeSets,migrateLogs,observations,stats,weeklyFeedbackMetrics,projection,planGroupParts,planDose,planSourceText,setPlanField,prescribedValue,workSets,setFields,planGroups,groupDetail,planSetTargets,recordPlanGroups,clearQuickGroups,rebuildSetProgress,isRestInstruction,syncReminderProgress,projectWeek,persistBackup};
+  return {REGIONS,list,copy,uid,number,dayKey,range,validateSet,editSet,mergeSets,mergeEntries,normalizePlanLog,alignPlanEntryIds,activeSets,trainingSets,isReminderText,migrateLogs,observations,stats,weeklyFeedbackMetrics,projection,planGroupParts,planDose,planSourceText,setPlanField,prescribedValue,workSets,setFields,planGroups,groupDetail,planSetTargets,recordPlanGroups,clearQuickGroups,rebuildSetProgress,isRestInstruction,syncReminderProgress,projectWeek,persistBackup};
 });

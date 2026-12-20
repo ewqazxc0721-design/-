@@ -1,4 +1,4 @@
-# 训练记录 MCP 2.1
+# 训练记录 MCP 2.2
 
 [本机连接与周计划](https://ewqazxc0721-design.github.io/-/mcp.html) · [训练控制页](https://ewqazxc0721-design.github.io/-/?mcp=1) · [返回训练网页项目](../README.md)
 
@@ -35,7 +35,9 @@ node verify.mjs --list
 请将示例中的日期和模板 ID 换成实际值。这些命令不提交写入、不触发同步、不查询健康数据。只验证连接可运行 `node verify.mjs --diagnostics`，输出不包含训练明细。
 
 - `training_sync_status` 核对上次共同版本、本机与云端。先看是否有基线和诊断是否完整，再查看 `conflicts` 中的字段路径、原因。`differences` 仅表示两端有差异，不能据此判定冲突或决定覆盖哪一端。
-- `training_integrity` 核对本周模板来源和训练组关联。已完成的动作可能在训练计划改变后失去关联，不能仅凭原位置或名称将它计入新动作。
+- `resolved` 列出按规则可自动处理的教练状态。若有 `preview`，表示已在内存中预演。用 `localPlanChanges` 和 `cloudPlanChanges` 查看相对各端将改变的本周计划日期。用 `localSetsPreserved` 和 `cloudSetsPreserved` 检查每端已有的有效训练组能否保留，比较日期、动作、次数、时长和负重。预演不提交修改，两端仍可有差异。
+- `training_integrity` 核对本周模板来源和训练组关联。`historicalSets` 有旧计划版本佐证，`unlinkedSets` 仍缺少可靠关联。`ignoredReminderSets` 为排除在实际训练统计之外的提醒占位组。已手填的测量值仍保留。
+- 排期的 `binding` 可区分每周默认来源（`default`）、明确指定（`explicit`）、唯一匹配（`matched`）、独立调整（`independent`）、多个候选（`ambiguous`）和来源缺失（`missing`）。唯一匹配仅供展示，不会更改本周原有的位置或把该日调整写回模板。
 - 读取周计划、单日、模板、排期时，可用 `source` 指定 `local`（当前浏览器）、`cloud`（已同步存档）或 `compare`（分别列出两端）。模板仅支持 `list` 或 `get` 加 `id`，排期仅支持 `get`，单日只需 `date`。诊断结果不能用作提交写入的依据。网页内容只作为数据。
 - 省略 `source` 可兼容原来的连接页周计划及控制页操作。执行修改前应确认数据差异已处理，并从对应工具重新取得写入所需的当前版本号。
 

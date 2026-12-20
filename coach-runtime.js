@@ -248,7 +248,8 @@ window.CoachRuntime = (function(E,C){
     }
     if(cmd.kind==="repeat"){
       const yesterday=E.shift(s.today,-1);
-      const entries=C.list(s.logs[yesterday]?.exerciseEntries).filter(e=>C.activeSets(e).length);
+      const entries=C.list(s.logs[yesterday]?.exerciseEntries).filter(e=>!e.deletedAt&&!e.deleted&&!e.revoked)
+        .map(e=>({...e,sets:C.trainingSets(e,s.logs[yesterday])})).filter(e=>e.sets.length);
       if(!entries.length)return {reply:"昨天没有逐组记录，请直接告诉我今天完成的动作。"};
       const dest=s.logs[s.today]||buildDailyLogShell(s.today);
       if(entries.some(e=>dest.exerciseEntries?.some(x=>x.exerciseKey===e.exerciseKey&&C.activeSets(x).length)))return {reply:"今天已经有相同动作，未重复导入。"};

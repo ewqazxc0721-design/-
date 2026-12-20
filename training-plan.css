@@ -9,6 +9,8 @@
 #planContainer .day-item strong{font-weight:650;font-variant-numeric:tabular-nums}
 #planContainer .day-row>.te-record-open{grid-column:1;grid-row:2;justify-self:start;max-width:none;min-height:44px;padding:8px 12px;margin:0;white-space:nowrap;font-size:12px}
 #planContainer .day-row>.check-btn{grid-column:2;grid-row:2;justify-self:end;flex-shrink:0;margin:0;width:44px;height:44px}
+#planContainer .day-row.day-reminder>.day-item{grid-column:1;grid-row:1}
+#planContainer .day-row.day-reminder>.check-btn{grid-row:1}
 #planContainer .day-item.has-progress{grid-column:1;grid-row:1}
 #planContainer .day-row>.plan-progress-chip{grid-column:2;grid-row:1;place-self:end end;width:max-content;max-width:96px;overflow-wrap:anywhere;text-align:center;font-variant-numeric:tabular-nums}
 @media(max-width:600px){

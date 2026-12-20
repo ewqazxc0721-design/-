@@ -72,10 +72,15 @@
     const bytes=new TextEncoder().encode(JSON.stringify([start,row.user_id,row.updated_at,f.__updatedAt,f.__syncRevision,f.__trainingSession?.status,f.__customExerciseLibrary,template.days,f.__tempDailyPlanOverrides,checks,dates.map(d=>logs[d])]));
     const revision=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
     if(template.days.length!==7||new Set(template.days.map(d=>d.weekday)).size!==7)throw Error('云端计划缺少日期或星期重复');
+    const visible=template.days.map((d,i)=>{
+      const o=overrides[i];
+      return o&&!o.deletedAt&&o.weekStart===start?applyPlanDayOverride(d,o):d;
+    });
+    const {modules,bindings}=buildMcpTemplateCatalog(template,visible);
     const days=dates.map((date,i)=>{
       const index=template.days.findIndex(d=>d.weekday===i+1), base=template.days[index];
       const o=overrides[index],active=o&&!o.deletedAt&&o.weekStart===start;
-      const day=active?applyPlanDayOverride(base,o):base;
+      const day=visible[index];
       const plan=prescription(day,index,library,list(f.__customExerciseLibrary));
       const log=logs[date]||{};
       const actual=TrainingCore.observations({[date]:log},actions).map(r=>({
@@ -86,7 +91,8 @@
       }));
       const checked=day.items.filter((_,n)=>checks['d'+index+'_i'+n]);
       const reason=lockReason(date,today,f.__trainingSession,log,checks,index);
-      return {date,index,templateId:day.moduleId||null,templateName:day.moduleName||null,note:day.protein,
+      const binding=bindings[index];
+      return {date,index,templateId:binding.id,binding:binding.kind,templateName:modules.get(binding.id)?.name||day.moduleName||null,note:day.protein,
         focus:day.focus,items:day.items,plan,temporary:!!day.isTemporary,reordered:!!active&&isWeeklyOrderSource(o.source),checked,actual,
         completedItems:list(log.completedItems).filter(s=>typeof s==='string'),editable:!reason,lockReason:reason};
     });
@@ -109,7 +115,7 @@
     const f=row.form_json, old=f.__tempDailyPlanOverrides||{},index=target.index;
     const template=normalizePlanTemplate(row.plan_template_json?.days||row.plan_template_json?.modules?row.plan_template_json:f.__planTemplate);
     const base=template.days[index],previous=old[index],stamp=now.toISOString();
-    const source=target.temporary||target.reordered?applyPlanDayOverride(base,previous):base;
+    const source=target.temporary||target.reordered?applyPlanDayOverride(base,normalizeTempDailyPlanOverrides(old)[index]):base;
     if(args.note!==undefined&&(typeof args.note!=='string'||args.note.length>4000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(args.note)))throw Error('请检查备注内容或长度');
     const patch={day:base.day,weekday:base.weekday,focus,items:[...items],protein:args.note?.trim()??source.protein??'',
       moduleId:source.moduleId||'',moduleName:source.moduleName||'',moduleType:source.moduleType||'',

@@ -70,7 +70,7 @@
       })};
     });
     const entries=log.exerciseEntries.map(e=>({name:e.displayNameSnapshot,exerciseKey:e.exerciseKey,row:e.planCheckKey||null,
-      state:e.reconciliationState,mode:e.mode,side:e.laterality,sets:C.activeSets(e).map(set=>({
+      state:e.reconciliationState,mode:e.mode,side:e.laterality,sets:C.trainingSets(e,log).map(set=>({
         setId:set.id,phase:set.phase,reps:set.reps,seconds:set.durationSeconds,kg:set.externalLoadKg,
         gear:M.gearView(set.equipmentSnapshot),quantitySource:set.quantitySource||null,
         planOnly:set.source==='plan_check'&&set.quantitySource!=='entered'&&!set.confirmedByUser,
@@ -80,7 +80,9 @@
     const totals=C.stats({[date]:log},getExerciseLibrary());
     const muscles=Object.entries(totals.muscles).filter(([,v])=>v.primary||v.secondary)
       .map(([key,{primary,secondary}])=>({key,name:C.REGIONS[key],primary,secondary}));
-    return {date,templateId:day?.moduleId||null,templateName:day?.moduleName||null,note:day?.protein??null,
+    const catalog=day&&trainingTemplateCatalog(),binding=catalog?.bindings[index];
+    return {date,templateId:binding?.id||null,binding:binding?.kind||null,
+      templateName:catalog?.modules.get(binding?.id)?.name||day?.moduleName||null,note:day?.protein??null,
       focus:day?.focus??log.focus??'',plan,entries,matches,localDiffers:s.mismatch,draftOpen:s.busy,
       ...M.estimates(s,{exclude:s.consumed.map(d=>d.id)}),
       stats:{groups:totals.groups,reps:totals.reps,seconds:totals.seconds,volume:totals.volume,muscles}};

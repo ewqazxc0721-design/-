@@ -1,4 +1,81 @@
 // Generated from training-app.js by .agents/scripts/generate-mcp-plan.js.
+globalThis.buildMcpTemplateCatalog = function(template, visible){
+    "use strict";
+    function getPlanItemExerciseName(itemText){
+      // Bracketed progression labels can contain numbers unrelated to the dose.
+      const text = String(itemText || "").trim().replace(/^\[[^\]]*\]\s*/, "")
+        .replace(/^(?:可选|选做|热身|放松)\s*[:：]\s*/, "")
+        .replace(/^如果[^：]+：[^，]+，只/, "");
+      const doseIndex = text.search(/\s*\d+(?:[.\d–—-]*)\s*(?:组|轮|秒|分钟|次|个|下|min|reps?)/i);
+      return (doseIndex >= 0 ? text.slice(0, doseIndex) : text).replace(/[：:\s]+$/, "");
+    }
+    function getPlanDayType(day = {}){
+      const text = `${day.day || ""} ${day.focus || ""}`.trim();
+      return /恢复|休息/.test(text) ? "note_only" : "training";
+    }
+    function matchesWeeklyModule(day,module){
+      return module.focus===day.focus && module.protein===day.protein && JSON.stringify(module.items)===JSON.stringify(day.items) &&
+        JSON.stringify(module.equipmentPresets||[])===JSON.stringify(day.equipmentPresets||[]);
+    }
+    function trainingTemplateCatalog(template=getPlanTemplate(),visible=getPlanDays()){
+      const library=new Map([...(DEFAULT_PLAN_TEMPLATE.modules||[]),...(template.modules||[])].map(m=>[m.id,m]));
+      const modules=new Map(),order=[];
+      template.days.forEach((day,i)=>{
+        const assigned=day.moduleId||template.schedule?.moduleOrder?.[i]||
+          (template.libraryIds?.includes('template-'+(i+1))?'template-'+(i+1):null);
+        const matching=[...library.values()].find(m=>matchesWeeklyModule(day,m)&&
+          (!template.libraryIds||template.libraryIds.includes(m.id)));
+        const original=library.get(assigned);
+        const source=original&&template.libraryIds?.includes(assigned)?original:
+          matching&&(!original||!matchesWeeklyModule(day,original))?matching:original;
+        let id=String(source?.id||assigned||`template-${i+1}`);
+        // Some old JSON plans reused an id for different days. Keep these
+        // variants independent, but share a genuinely repeated module.
+        if(modules.has(id)&&!matchesWeeklyModule(day,modules.get(id))){
+          id=matching?.id&&!modules.has(matching.id)?matching.id:id+'-'+(i+1);
+          while(modules.has(id))id+='-edit';
+        }
+        if(!modules.has(id)){
+          const label=day.focus||getPlanItemExerciseName(day.items[0]||'');
+          const name=String(source?.name||day.moduleName||String(label||'').replace(/^周[一二三四五六日天](?:\s*[·：:]\s*|$)/,'')).trim()||'训练模板 '+(i+1);
+          modules.set(id,{id,name,type:day.moduleType||source?.type||(getPlanDayType(day)==='note_only'?'rest':'training'),
+            focus:day.focus,items:day.items.slice(),protein:day.protein,
+            exerciseKeys:Array.isArray(day.exerciseKeys)?day.exerciseKeys.slice():[],
+            equipmentPresets:Array.isArray(day.equipmentPresets)?day.equipmentPresets:[]});
+        }
+        order.push(id);
+      });
+      if(Array.isArray(template.libraryIds)){
+        const defaults=new Map(modules);
+        modules.clear();
+        for(const id of template.libraryIds){
+          const source=defaults.get(id)||library.get(id);
+          if(!source||!Array.isArray(source.items))continue;
+          modules.set(id,{id,name:source.name,type:source.type,focus:source.focus||'',items:source.items.slice(),protein:source.protein||'',
+            exerciseKeys:source.exerciseKeys?.slice()||[],equipmentPresets:source.equipmentPresets||[]});
+        }
+        for(const [id,m] of defaults)if(!modules.has(id))modules.set(id,m);
+      }
+      const week=visible.map((day,i)=>{
+        if(!day.baseItems)return order[i];
+        const ref=String(day.moduleId||'');
+        const matches=[...modules.values()].filter(m=>matchesWeeklyModule(day,m));
+        if(day.isTemporary||day.customized)return modules.has(ref)?ref:'day:'+i;
+        if(modules.has(ref)&&matches.some(m=>m.id===ref))return ref;
+        if(matches.length===1)return matches[0].id;
+        if(modules.has(ref))return ref;
+        return 'day:'+i;
+      });
+      // Repeated uses of one template can have different one-day prescriptions.
+      // Keep their sortable identities distinct from their library references.
+      const weekSlots=visible.map((d,i)=>d.isTemporary||d.customized?'day:'+i:week[i]);
+      const available=Array.isArray(template.libraryIds)
+        ?new Map(template.libraryIds.filter(id=>modules.has(id)).map(id=>[id,modules.get(id)])):modules;
+      const bindings=visible.map((day,i)=>visibleTemplateBinding(day,order[i],available));
+      return {modules,order,week,weekSlots,bindings};
+    }
+    return trainingTemplateCatalog(template,visible);
+};
 globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom, describe){
     "use strict";
     const window=globalThis;
@@ -916,6 +993,7 @@ globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom, descr
         pullup:["引体","正手引体"],
         "eccentric-pullup":["引体离心"],
         "standard-pushup":["标准俯卧撑","徒手俯卧撑"],
+        "pike-pushup":["折刀俯卧撑"],
         "close-grip-pushup":["窄距"],
         "lat-pulldown-band":["弹力带高位下拉","阻力带高位下拉"],
         "band-row":["弹力带划船","阻力带划船","弹力绳坐姿划船"],
@@ -1167,14 +1245,18 @@ globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom, descr
     }
     function buildPlanProgressItem(dayIndex, itemIndex, itemText, previousItems = [], checks = getPlanChecks(),mappedItem=null,exerciseRef=null){
       const selected=exerciseRef&&getExerciseLibrary().find(a=>a.exerciseKey===exerciseRef);
-      const action=selected||getExerciseActionForPlanItem(itemText);
+      const checkKey = `d${dayIndex}_i${itemIndex}`;
+      // A new alias can improve future prescriptions. Reopening an unchanged
+      // dated row must not give its already-linked measurements a new id.
+      const saved=!selected&&!mappedItem&&previousItems.find(p=>p?.planCheckKey===checkKey&&
+        p.snapshotItemText===itemText&&p.exerciseKey&&p.itemId===checkKey+'_'+p.exerciseKey);
+      const action=selected||(saved&&getExerciseLibrary().find(a=>a.exerciseKey===saved.exerciseKey))||getExerciseActionForPlanItem(itemText);
       const dose = getPlanItemTargetDose(itemText);
       const itemId = makePlanProgressItemId(dayIndex, itemIndex, itemText, action);
       const previous = mappedItem || previousItems.find((item) => item?.itemId === itemId)
         || previousItems.find((item) => item?.exerciseKey === action.exerciseKey && item?.snapshotDisplayName === action.displayName
           && (item.sourcePlanItemIndex===itemIndex||item.sourcePlanItemIndex==null))
         || null;
-      const checkKey = `d${dayIndex}_i${itemIndex}`;
       const checked = !!checks[checkKey];
       const completedAmount = previous?.setRecordManaged || previous?.recordRevision ? Number(previous.completedAmount || 0) : checked
         ? dose.targetAmount
@@ -1201,6 +1283,7 @@ globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom, descr
     }
     function isTrackablePlanProgressItemText(itemText){
       const text = String(itemText || "").trim();
+      if(window.TrainingCore?.isReminderText(text))return false;
       if(!text || !/\d/.test(text)) return false;
       if(/^(?:\[[^\]]*\]\s*)?(?:记录|拍照|拍同角度|体重|睡眠|多吃|多睡|喝水|热量|蛋白)/.test(text)) return false;
       const name = getPlanItemExerciseName(text).replace(/^(?:可选|选做|轻度|轻)\s*[:：]?\s*/, "").trim();

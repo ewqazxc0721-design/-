@@ -344,7 +344,7 @@ test("offline page fallback never supplies HTML for Apple Health downloads", asy
     return result;
   }
   assert.equal(await navigate(""), "<html>");
-  for (const file of ["TrainingHealth.shortcut", "TrainingHealth.zip?v=1"]) {
+  for (const file of ["TrainingHealth.shortcut", "TrainingHealth.zip?v=1", "mcp.html", "mcp.html?readonly=1"]) {
     assert.equal(await navigate(file), undefined);
   }
 });

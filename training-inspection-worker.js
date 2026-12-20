@@ -2,10 +2,10 @@
 'use strict';
 const memory = new Map();
 const localStorage = Object.freeze({getItem:key=>memory.get(key)??null});
-importScripts('./training-plan-view.js?v=20261220-inspect');
+importScripts('./training-plan-view.js?v=20261220-sync');
 self.window=self;
-importScripts('./training-core.js?v=20261220-workout4','./training-workout.js?v=4',
-  './training-records.js?v=3','./training-app.js?v=62','./mcp-inspect.js?v=1');
+importScripts('./training-core.js?v=20261220-sync','./training-workout.js?v=4',
+  './training-records.js?v=3','./training-app.js?v=63','./mcp-inspect.js?v=2');
 
 const fields=createAppStateSchema();
 const keys=[...cloudFields,'lastCloudSyncAt','localStateMeta'].map(name=>fields[name].key);
@@ -22,7 +22,42 @@ function selectSide(s){
   exerciseLibraryCache=null;
 }
 
-function statusReport(local,remote,row,marker,base,automatic){
+// Rehearse the production merge on private copies. Neither the candidate nor
+// the per-set keys leave the worker. Compare measurements independent of row
+// ids because a reordering can legitimately change their slot and entry id.
+function previewExchange(local,remote,row,marker,base){
+  const [left,right,ancestor]=structuredClone([local,remote,base]);
+  const exchange=prepareCloudExchange(left,{snapshot:right,remote:row,missing:false},{
+    marker,checkpoint:marker.version?{version:marker.version,base:ancestor}:null,firstBase:ancestor});
+  const next=exchange.snapshot||(exchange.action==='idle'?local:remote);
+  const changes=state=>recordWeekDates().filter((date,i)=>{
+    const prescription=s=>{
+      const d=snapshotPlanDay(s,i);
+      return [d?.moduleId,d?.focus,d?.items,d?.exerciseKeys,d?.equipmentPresets,d?.protein];
+    };
+    return !sameCloudValue(prescription(state),prescription(next));
+  });
+  const measurements=state=>{
+    const counts=new Map();
+    for(const [date,log] of Object.entries(state.dailyLogs||{})){
+      for(const e of TrainingCore.list(log?.exerciseEntries)){
+        if(!e||e.deletedAt||e.deleted||e.revoked)continue;
+        for(const s of TrainingCore.trainingSets(e,log)){
+          const key=JSON.stringify([date,e.exerciseKey,s.reps,s.durationSeconds,s.leftReps,s.rightReps,
+            s.leftSeconds,s.rightSeconds,s.externalLoadKg,s.equipmentSnapshot?.kind,s.equipmentSnapshot?.kg,s.equipmentSnapshot?.count]);
+          counts.set(key,(counts.get(key)||0)+1);
+        }
+      }
+    }
+    return counts;
+  };
+  const planned=measurements(next);
+  const preserved=state=>[...measurements(state)].every(([key,n])=>planned.get(key)>=n);
+  return {action:exchange.action,localPlanChanges:changes(local),cloudPlanChanges:changes(remote),
+    localSetsPreserved:preserved(local),cloudSetsPreserved:preserved(remote)};
+}
+
+function statusReport(local,remote,row,marker,base,automatic,legacyPet){
   const sameVersion=marker.version===cloudRevision(row);
   const a=checkpointContent(local),b=checkpointContent(remote);
   const differences=cloudFields.filter(k=>!sameCloudValue(a[k],b[k]));
@@ -37,7 +72,9 @@ function statusReport(local,remote,row,marker,base,automatic){
   if(direction==='idle'||direction==='restore')return {...report,status:direction};
   // Use the actual merge rules without calling a push, restore or sync handler.
   const diagnosis=diagnoseCloudMerge(base,local,remote);
-  return {...report,status:diagnosis.conflicts.length?'conflict':direction,
+  if(legacyPet?.lastBubbleAt!==row.ai_pet_state_json?.lastBubbleAt)diagnosis.resolved.push('aiPetState.lastBubbleAt');
+  const preview=diagnosis.conflicts.length?undefined:previewExchange(local,remote,row,marker,base);
+  return {...report,status:preview?.action||'conflict',resolved:diagnosis.resolved,preview,
     conflicts:diagnosis.conflicts,complete:!diagnosis.truncated};
 }
 
@@ -53,7 +90,7 @@ function inspect({values,marker,automatic,base,raw,library,action,args}){
   if(action==='sync_status'){
     // The production sync resolves dated progress and week flags before merging.
     const remote=readCloudAdapterSnapshot(createSupabaseCloudAdapter(),row);
-    return statusReport(local,remote,row,marker,base,automatic);
+    return statusReport(local,remote,row,marker,base,automatic,safeJsonParse(values[fields.aiPetState.key],{}));
   }
   const source=action==='integrity'?'compare':args.source;
   const out={source};

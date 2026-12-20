@@ -99,6 +99,25 @@ test('specific aliases and rest reminders never fabricate the wrong exercise', a
   assert.equal(reminder().completedAmount, 0);
   assert.equal((await day()).plan[0].checked, true);
 });
+test('complete-day and uncheck leave reminder rows out of sets and preserve the other exercise identities',async()=>{
+  const {write,row,run}=setup({items:['记录肩部感受','俯卧撑 2组 x 10次','折刀俯卧撑3组 x 15次']});
+  const done=await write({operation:'complete_day'});
+  const log=()=>row().daily_logs_json['2026-12-18'];
+  assert.deepEqual(Array.from(done.plan,p=>p.checked),[true,true,true]);
+  assert.deepEqual(log().exerciseEntries.map(e=>[e.exerciseKey,e.planItemId,e.sets.length]),[
+    ['standard-pushup','d4_i1_standard-pushup',2],['pike-pushup','d4_i2_pike-pushup',3]
+  ]);
+  const original=structuredClone(log().exerciseEntries);
+  const cleared=await write({operation:'uncheck',row:'d4_i0'});
+  assert.deepEqual(Array.from(cleared.plan,p=>p.checked),[false,true,true]);
+  assert.deepEqual(log().exerciseEntries,original);
+  assert.equal(run('TrainingCore.stats(getDailyLogs(),getExerciseLibrary()).groups'),5);
+  const old={...log().planProgressItems[2],itemId:'d4_i2_standard-pushup',exerciseKey:'standard-pushup'};
+  const build=run('buildPlanProgressItem');
+  assert.equal(build(4,2,old.snapshotItemText,[old],{}).itemId,old.itemId);
+  assert.equal(build(4,2,old.snapshotItemText,[],{}).exerciseKey,'pike-pushup');
+  assert.equal(build(4,2,old.snapshotItemText,[old],{},null,'pike-pushup').exerciseKey,'pike-pushup');
+});
 test('quantities, corrections, deletion and stale revisions', async () => {
   const { write, day } = setup(),
     revision = (await day()).revision;

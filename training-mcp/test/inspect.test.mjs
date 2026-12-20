@@ -46,6 +46,79 @@ test('inspection keeps temporary positions separate from confirmed template refe
   assert.throws(()=>view(snapshot,{tool:'templates',operation:'delete',id:'t1'}),/只读/);
 });
 
+test('legacy overrides resolve a unique exact template for display without changing editable slots or stored data',()=>{
+  const {snapshot,view,integrity,run}=inspect();
+  const t=snapshot.planTemplate;
+  const override=(i)=>({weekStart,focus:t.days[i].focus,items:t.days[i].items.slice(),source:'ai_daily_adjust'});
+  t.days[4].exerciseKeys=['bodyweight-squat'];
+  t.days[4].equipmentPresets=[{itemIndex:0,partIndex:0,exerciseKey:'bodyweight-squat',sets:[{count:1,kg:5}]}];
+  snapshot.tempDailyPlanOverrides={1:override(1),2:{...override(2),items:['深蹲 2组 × 11次']},
+    3:{...override(3),moduleId:'gone'},4:{...override(4),exerciseKeys:['bodyweight-squat'],
+      equipmentPresets:[{sets:[{kg:5,count:1}],exerciseKey:'bodyweight-squat',partIndex:0,itemIndex:0}]},
+    5:{...override(4),exerciseKeys:['other']},6:override(4)};
+  const before=JSON.stringify(snapshot);
+  const days=view(snapshot,{tool:'schedule',scope:'week'}).days;
+  assert.equal(days[1].templateId,'t1');
+  assert.equal(days[1].binding,'matched');
+  assert.equal(days[1].temporary,true);
+  assert.equal(days[2].templateId,null);
+  assert.equal(days[3].templateId,null);
+  assert.equal(days[3].binding,'missing');
+  assert.equal(days[4].templateId,'t4');
+  assert.equal(days[5].templateId,null);
+  assert.equal(days[6].templateId,null);
+  assert.equal(view(snapshot,{tool:'day',date:days[1].date}).templateId,'t1');
+  assert.equal(view(snapshot,{tool:'week'}).days[4].templateId,'t4');
+  assert.deepEqual(plain(view(snapshot,{tool:'templates',operation:'list'}).templates[1].dates),[days[1].date]);
+  assert.ok(!integrity(snapshot).issues.some(i=>[days[1].date,days[4].date].includes(i.date)));
+  assert.equal(JSON.stringify(snapshot),before);
+  run(`localStorage.setItem(PLAN_TEMPLATE_KEY,${JSON.stringify(JSON.stringify(t))});localStorage.setItem(TEMP_DAILY_PLAN_OVERRIDES_KEY,${JSON.stringify(JSON.stringify(snapshot.tempDailyPlanOverrides))});`);
+  assert.equal(run('trainingTemplateCatalog().weekSlots[1]'),'day:1');
+  assert.equal(run('trainingTemplateCatalog().bindings[1].id'),'t1');
+  assert.equal(run('getPlanDays()[1].moduleId'),'');
+  const repeat={...t.modules[1],id:'another',name:'同一内容'};
+  t.modules.push(repeat);t.libraryIds.push(repeat.id);
+  const ambiguous=view(snapshot,{tool:'schedule',scope:'week'}).days[1];
+  assert.equal(ambiguous.templateId,null);
+  assert.equal(ambiguous.binding,'ambiguous');
+  assert.ok(integrity(snapshot).issues.some(i=>i.code==='ambiguous_template'&&i.date===days[1].date));
+});
+
+test('history links require revision evidence, preserve the original measurements and exclude automatic reminders',()=>{
+  const {snapshot,view,integrity}=inspect();
+  const row='d5_i0',text='侧平举 1组 × 15次';
+  snapshot.dailyLogs[date]={planRevisions:[{planProgressItems:[
+    {itemId:'old',planCheckKey:row,snapshotItemText:text,exerciseKey:'lateral-raise'}]}],
+    exerciseEntries:[{id:'old-entry',planText:text,previousPlanItemId:'old',exerciseKey:'lateral-raise',planCheckKey:row,
+      reconciliationState:'unlinked',sets:[{id:'old-set',status:'completed',reps:15}]},
+      {id:'other',exerciseKey:'standard-pushup',previousPlanItemId:'old',planCheckKey:row,reconciliationState:'unlinked',
+        sets:[{id:'extra-set',status:'completed',reps:7}]},
+      {id:'note',planText:'记录肩关节是否疼痛',exerciseKey:'custom_note',previousPlanItemId:'old',planCheckKey:row,
+        sets:[{id:'auto',source:'plan_check',status:'completed',countOnly:true}]}]};
+  const {days,issues,stats}=integrity(freeze(snapshot));
+  assert.equal(days[5].historicalSets,1);
+  assert.equal(days[5].unlinkedSets,1);
+  assert.equal(days[5].ignoredReminderSets,1);
+  assert.deepEqual(plain(issues.map(i=>i.code)),['historical_entry','unlinked_entry']);
+  assert.equal(stats.groups,2);
+  assert.equal(stats.reps,22);
+  assert.equal(days[5].completed,0);
+  const day=view(snapshot,{tool:'day',date});
+  assert.equal(day.entries.length,2);
+  assert.equal(day.actual.length,2);
+  assert.equal(day.plan[0].parts[0].recorded,0);
+});
+
+test('inline exercise keys must be derived from the actual row before they are treated as valid',()=>{
+  const {snapshot,integrity,run}=inspect();
+  const item='测试自建动作 3组 × 9次';
+  snapshot.planTemplate.days[0].items=[item,'另一个测试动作 2组 × 6次'];
+  const valid=run("makeExerciseKey('custom',getPlanItemExerciseName('"+item+"'))");
+  snapshot.planTemplate.days[0].exerciseKeys=[valid,valid];
+  const issues=integrity(snapshot).issues.filter(i=>i.code==='unknown_exercise');
+  assert.deepEqual(plain(issues.map(i=>i.row)),['d0_i1']);
+});
+
 test('inspection uses the requested side for schedules, templates, dated logs and equipment',()=>{
   const {run,snapshot,view}=inspect();
   const remote=structuredClone(snapshot);
@@ -99,13 +172,14 @@ test('integrity identifies detached entries, reminders with work sets and change
   };
   freeze(snapshot);
   const result=integrity(snapshot);
-  assert.equal(result.days[5].unlinkedSets,2);
-  assert.equal(result.stats.detail,4);
-  assert.equal(result.stats.groups,4);
+  assert.equal(result.days[5].unlinkedSets,1);
+  assert.equal(result.days[5].ignoredReminderSets,1);
+  assert.equal(result.stats.detail,3);
+  assert.equal(result.stats.groups,3);
   assert.equal(result.stats.reps,38);
-  assert.deepEqual(plain(result.issues.map(i=>i.code)),['exercise_key_mismatch','unlinked_entry','unlinked_entry','reminder_with_sets']);
+  assert.deepEqual(plain(result.issues.map(i=>i.code)),['exercise_key_mismatch','unlinked_entry']);
   assert.deepEqual(plain(result.issues[0].expected),['pike-pushup']);
-  assert.equal(result.issues.find(i=>i.code==='reminder_with_sets').countedGroups,1);
+  assert.ok(!result.issues.some(i=>i.code==='reminder_with_sets'));
   assert.ok(!result.issues.some(i=>i.exerciseKey==='pullup'));
 });
 

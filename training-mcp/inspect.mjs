@@ -30,6 +30,13 @@ const syncStatus = z.strictObject({
   baseline: z.string().optional(),
   sameVersion: z.boolean().nullable().optional(),
   differences: z.array(z.string()).optional(),
+  resolved: z.array(z.string().regex(/^(?:aiPetState\.lastBubbleAt|aiLastFeedback(?:\.(?:title|message|type|priority|createdAt|updatedAt|meta(?:\.(?:task|date|currentTime|threshold|day|exercise|milestone|source|weekLabel|characterCard))?))?)$/)).optional(),
+  preview: z.strictObject({
+    action: z.enum(['merge','upload','restore','idle']),
+    localPlanChanges: z.array(z.iso.date()).max(7),
+    cloudPlanChanges: z.array(z.iso.date()).max(7),
+    localSetsPreserved: z.boolean(), cloudSetsPreserved: z.boolean(),
+  }).optional(),
   conflicts: z.array(z.strictObject({ path: z.string(), reason: z.string() })),
   weekDates: z.array(z.iso.date()).max(7).optional(),
   complete: z.boolean().optional(),
