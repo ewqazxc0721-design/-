@@ -481,7 +481,7 @@
     },
     {
       "id": "visual-plan-editor-persistence",
-      "name": "独立训练模板、动作库弹窗、逐组器材、导入与本周顺序持久化",
+      "name": "独立模板库、按模板交换文件、本周与每周默认排期",
       "status": "covered",
       "changeRisk": "顺序变更可能造成打卡错位，模板更新或云同步可能覆盖单日调整及实际训练事实。",
       "coverage": [
@@ -526,12 +526,29 @@
             "template rename follows the swapped module and preserves the original calendar, sets, and note after reload",
             "template rename does not reformat an existing compound or remove a day-specific adjustment",
             "template rename allows matching titles without merging ids or changing a second prescription",
-            "template rename and a peer checking the same movement converge without rewriting the workout"
+            "template rename and a peer checking the same movement converge without rewriting the workout",
+            "standalone templates survive reload, a default change, a weekly replacement and the calendar boundary",
+            "deleting a scheduled template needs a replacement and retains completed sets at their actual date",
+            "separate legacy days with identical contents stay independent through creation and swapping",
+            "swapping a customized occurrence of a repeated template retains the adjustment after editing its source",
+            "the library and a new recurring assignment synchronize without touching the current week"
+          ]
+        },
+        {
+          "testFile": ".agents/tests/template-io.test.js",
+          "tests": [
+            "file round trip keeps ordered prescriptions and detached gear snapshots only",
+            "preview and subset selection skip duplicates, retain same-name variants and recognize kept copies",
+            "overwrite uses only the local name match and can never overwrite the same target twice",
+            "legacy days, plan wrappers and unscheduled modules contribute no IDs, dates, order or logs",
+            "bad files, outdated previews and invalid selections do not partially import",
+            "real batch persistence gives fresh IDs without scheduling additions or importing unrelated data",
+            "a failed batch of additions and scheduled replacements rolls back the entire import"
           ]
         }
       ],
       "manualChecks": [
-        "核对模板与星期独立、添加和替换共用筛选、逐组器材与数量同排，切换草稿、放弃修改、拖动和左滑删除。用实际 JSON 文件验证导入，换序后保存模板并核对原日期日志。"
+        "在模板目录新建、编辑、取消、删除替换和选择导入导出。确认本周及每周默认单独保存，换序后核对原日期实练记录。"
       ]
     },
     {
@@ -598,15 +615,15 @@
             "media rendering stages the poster without eagerly fetching animations",
             "reduced motion and data saving require deliberate animation playback",
             "the entire library uses individually identified AI animations with smaller delivery formats",
-              "each generated sequence maps to the recorded keyframes, playback durations and source files",
+            "each generated sequence maps to the recorded keyframes, playback durations and source files",
             "every production path and derivative matches a signed-off sample or the explicit batch release review",
             "alternate views load one selected image and exclude pending candidates",
             "AVIF playback requires an actual second frame and releases the decoder",
             "delivery sources prefer AVIF when available, then WebP, then the compressed GIF",
-              "entering the library warms only the manifest once and data saver skips prefetch",
-              "an unavailable preload retries the manifest on the first real card",
+            "entering the library warms only the manifest once and data saver skips prefetch",
+            "an unavailable preload retries the manifest on the first real card",
             "a missing manifest cannot make an animated GIF play as a reduced-motion poster",
-              "a missing poster never leaves a broken image after pausing or retrying",
+            "a missing poster never leaves a broken image after pausing or retrying",
             "animation failures try each available format once, then allow manual retry",
             "a stale asynchronous codec check cannot restart a removed exercise",
             "cached animations are reused without a background network request",

@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.20-mcp2";
+    const APP_VERSION = "v2026.12.20-template-library";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -2715,7 +2715,7 @@
     function snapshotPlanDay(snapshot,index){
       const day=snapshot.planTemplate?.days?.[index],patch=snapshot.tempDailyPlanOverrides?.[index];
       if(!day||!isActivePlanOverride(patch))return day;
-      return {...day,...patch,day:patch.day||day.day,focus:patch.focus||day.focus};
+      return applyPlanDayOverride(day,patch);
     }
 
     // Stored checkboxes and generated summaries can lag behind actual sets in
@@ -9437,33 +9437,8 @@
       localStorage.setItem(AI_PET_STATE_KEY, JSON.stringify({ ...getAiPetState(), ...(petState || {}) }));
     }
 
-    let aiSettingsCollapsed = true;
-
-    function isAiSettingsCollapsed(){
-      return aiSettingsCollapsed;
-    }
-
-    function setAiSettingsCollapsed(collapsed){
-      aiSettingsCollapsed = !!collapsed;
-      updateAiSettingsCollapseUi();
-    }
-
-    function updateAiSettingsCollapseUi(){
-      const body = $("aiSettingsBody");
-      const btn = $("aiSettingsCollapseBtn");
-      const collapsed = isAiSettingsCollapsed();
-      if(body) body.classList.toggle("collapsed", collapsed);
-      if(btn){
-        btn.textContent = collapsed ? "展开" : "收起";
-        btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
-      }
-    }
-
     function bindDefaultCollapsedCards(){
       bindDefaultCollapsedCard("weeklyHistoryCollapseBtn", "weeklyHistoryBody");
-      bindDefaultCollapsedCard("planTemplateCollapseBtn", "planTemplateBody", () => window.PlanEditor?.refresh());
-      bindDefaultCollapsedCard("cloudSyncCollapseBtn", "cloudSyncBody");
-      bindDefaultCollapsedCard("healthCollapseBtn", "healthBody", () => window.AppleHealth?.refresh(true));
       bindDefaultCollapsedCard("healthManualBtn", "healthManualBody");
     }
 
@@ -9523,7 +9498,6 @@
 
     function updateAiSettingsUi(){
       const settings = getAiSettings();
-      updateAiSettingsCollapseUi();
       setSettingsToggle("aiEnabledBtn", "AI 教练", settings.enabled);
       setSettingsToggle("aiPetEnabledBtn", "桌宠反馈", settings.deskPetEnabled);
       setSettingsToggle("aiBubbleEnabledBtn", "聊天气泡", settings.bubbleEnabled);
@@ -11886,7 +11860,7 @@
 
     function applyWeeklyDayContents(contents,{source="week_order"}={},before=getPlanDays()){
       if(contents.length!==before.length)throw new Error('星期数量不匹配');
-      const contentKey=day=>JSON.stringify([day.focus,day.items,day.moduleId,day.moduleName,day.moduleType,day.protein,day.equipmentPresets||[],day.exerciseKeys||[]]);
+      const contentKey=day=>JSON.stringify([day.focus,day.items,day.moduleId,day.moduleName,day.moduleType,day.protein,day.equipmentPresets||[],day.exerciseKeys||[],!!(day.isTemporary||day.customized)]);
       const changed=contents.map((day,i)=>i).filter(i=>contentKey(before[i])!==contentKey(contents[i]));
       if(!changed.length)return before;
       // Commit all affected dates together. The reusable template is independent of this week.
@@ -11919,8 +11893,31 @@
       return applyWeeklyDayContents(next,{},days);
     }
 
-    function setPlanTemplate(template, clearChecks = false){
+    // A coached week may carry reusable ids such as personal-day-1. That is
+    // not permission to overwrite a different template or a pinned workout.
+    function includeExistingTrainingLibrary(next){
+      const previous=getPlanTemplate(),{modules}=trainingTemplateCatalog();
+      if(!previous.libraryIds&&sameCloudValue(previous.days,normalizePlanTemplate(DEFAULT_PLAN_TEMPLATE).days))return;
+      const incoming=trainingTemplateCatalog(next,next.days);
+      const reserved=new Set([...modules.keys(),...incoming.modules.keys(),...(previous.modules||[]).map(m=>m.id)]);
+      const mapped=new Map(),claimed=new Set();
+      for(const m of incoming.modules.values()){
+        const old=modules.get(m.id);
+        const identical=other=>m.name===other.name&&matchesWeeklyModule(m,other)&&sameCloudValue(m.exerciseKeys,other.exerciseKeys);
+        const reuse=old&&(identical(old)?old:[...modules.values()].find(other=>
+          !claimed.has(other.id)&&!incoming.modules.has(other.id)&&identical(other)));
+        const id=reuse?.id||(old?newTrainingTemplateId(reserved):m.id);
+        reserved.add(id);
+        mapped.set(m.id,id);
+        claimed.add(id);
+        if(!reuse)modules.set(id,{...m,id});
+      }
+      writeTrainingLibrary(next,modules,incoming.order.map(id=>mapped.get(id)));
+    }
+
+    function setPlanTemplate(template, clearChecks = false, {keepLibrary=false} = {}){
       const normalized = normalizePlanTemplate(template);
+      if(keepLibrary)includeExistingTrainingLibrary(normalized);
       const previousDays=getPlanDays();
       const keys=[PLAN_TEMPLATE_KEY,TEMP_DAILY_PLAN_OVERRIDES_KEY,PLAN_CHECKS_KEY,PLAN_CHECK_META_KEY,DAILY_LOGS_KEY];
       window.TrainingCore?.persistBackup(trainingRecords.storage,keys,'gain-plan-editor-v1-backup');
@@ -11972,10 +11969,13 @@
       const library=new Map([...(DEFAULT_PLAN_TEMPLATE.modules||[]),...(template.modules||[])].map(m=>[m.id,m]));
       const modules=new Map(),order=[];
       template.days.forEach((day,i)=>{
-        const assigned=day.moduleId||template.schedule?.moduleOrder?.[i];
-        const matching=[...library.values()].find(m=>matchesWeeklyModule(day,m));
+        const assigned=day.moduleId||template.schedule?.moduleOrder?.[i]||
+          (template.libraryIds?.includes('template-'+(i+1))?'template-'+(i+1):null);
+        const matching=[...library.values()].find(m=>matchesWeeklyModule(day,m)&&
+          (!template.libraryIds||template.libraryIds.includes(m.id)));
         const original=library.get(assigned);
-        const source=matching&&(!original||!matchesWeeklyModule(day,original))?matching:original;
+        const source=original&&template.libraryIds?.includes(assigned)?original:
+          matching&&(!original||!matchesWeeklyModule(day,original))?matching:original;
         let id=String(source?.id||assigned||`template-${i+1}`);
         // Some old JSON plans reused an id for different days. Keep these
         // variants independent, but share a genuinely repeated module.
@@ -11993,15 +11993,31 @@
         }
         order.push(id);
       });
+      if(Array.isArray(template.libraryIds)){
+        const defaults=new Map(modules);
+        modules.clear();
+        for(const id of template.libraryIds){
+          const source=defaults.get(id)||library.get(id);
+          if(!source||!Array.isArray(source.items))continue;
+          modules.set(id,{id,name:source.name,type:source.type,focus:source.focus||'',items:source.items.slice(),protein:source.protein||'',
+            exerciseKeys:source.exerciseKeys?.slice()||[],equipmentPresets:source.equipmentPresets||[]});
+        }
+        for(const [id,m] of defaults)if(!modules.has(id))modules.set(id,m);
+      }
       const week=visible.map((day,i)=>{
         if(!day.baseItems)return order[i];
         const ref=String(day.moduleId||'');
         const matches=[...modules.values()].filter(m=>matchesWeeklyModule(day,m));
-        if(matches.length===1&&!matches.some(m=>m.id===ref))return matches[0].id;
+        if(day.isTemporary||day.customized)return modules.has(ref)?ref:'day:'+i;
+        if(modules.has(ref)&&matches.some(m=>m.id===ref))return ref;
+        if(matches.length===1)return matches[0].id;
         if(modules.has(ref))return ref;
-        return ref?null:order[i];
+        return 'day:'+i;
       });
-      return {modules,order,week};
+      // Repeated uses of one template can have different one-day prescriptions.
+      // Keep their sortable identities distinct from their library references.
+      const weekSlots=visible.map((d,i)=>d.isTemporary||d.customized?'day:'+i:week[i]);
+      return {modules,order,week,weekSlots};
     }
 
     // Legacy grouped prescriptions are presented as one card per movement.
@@ -12051,10 +12067,165 @@
       });
     }
 
-    function saveTrainingTemplate(id,edit,expected){
-      const template=getPlanTemplate(),visible=getPlanDays(),overrides=getTempDailyPlanOverrides();
-      const {modules,order,week}=trainingTemplateCatalog(template,visible),before=modules.get(id);
-      if(!before||trainingTemplateSignature(before)!==expected)throw Error('此模板已在其他页面更新，请先核对修改');
+    // Only modules explicitly saved in the library or assigned to a default day
+    // are selectable. Old backups can contain unrelated built-in alternatives.
+    function writeTrainingLibrary(template,modules,order,removedId=null){
+      const library=new Map((template.modules||[]).map(m=>[m.id,m]));
+      if(removedId!=null)library.delete(removedId);
+      for(const m of modules.values()){
+        const {exerciseKeys,equipmentPresets,...meta}=library.get(m.id)||{};
+        library.set(m.id,{...meta,id:m.id,name:m.name,type:m.type,...modulePrescription(m)});
+      }
+      template.modules=[...library.values()];
+      template.libraryIds=[...modules.keys()];
+      if(order){
+        template.days=template.days.map((day,i)=>assignTrainingTemplate(day,modules.get(order[i])));
+        template.schedule={...template.schedule,moduleOrder:order.slice(),updatedAt:new Date().toISOString()};
+      }
+      return template;
+    }
+
+    function trainingScheduleSignature(){
+      const {modules,order,week}=trainingTemplateCatalog();
+      return JSON.stringify([getCurrentWeekRange().start,order,week,
+        [...modules.values()].map(trainingTemplateSignature),
+        getPlanDays().map(d=>[d.day,d.weekday,d.moduleId,d.focus,d.items,d.protein,d.exerciseKeys,d.equipmentPresets,d.source,d.updatedAt])]);
+    }
+
+    function saveTrainingSchedule(scope,ids,expectedSignature){
+      if(!['week','default'].includes(scope))throw Error('请选择本周安排或每周默认');
+      if(expectedSignature!==trainingScheduleSignature())throw Error('训练安排已变化，请重新打开后再保存');
+      const template=getPlanTemplate(),visible=getPlanDays();
+      const {modules,order,weekSlots:week}=trainingTemplateCatalog(template,visible);
+      const prior=scope==='week'?week:order;
+      const temporary=new Set(week.filter(id=>!modules.has(id)));
+      if(!Array.isArray(ids)||ids.length!==prior.length||
+         Array.from(ids).some(id=>!modules.has(id)&&(scope!=='week'||!temporary.delete(id))))throw Error('训练安排中有不可用的模板');
+      if(prior.every((id,i)=>id===ids[i]))return visible;
+      if(scope==='week'){
+        // Reserve stationary occurrences first. Each snapshot, including a
+        // one-day adjustment, can only move to one destination.
+        const used=new Set(week.map((id,i)=>ids[i]===id?i:-1));
+        const contents=ids.map((id,i)=>{
+          if(week[i]===id)return visible[i];
+          const from=week.findIndex((old,j)=>old===id&&!used.has(j));
+          if(from<0)return assignTrainingTemplate({},modules.get(id));
+          used.add(from);
+          if(!modules.has(id))return visible[from];
+          return assignTrainingTemplate(visible[from],modules.get(id));
+        });
+        return applyWeeklyDayContents(contents,{},visible);
+      }
+      const overrides=pinCurrentTrainingDays(visible,order,ids,modules);
+      writeTrainingLibrary(template,modules,ids);
+      saveTrainingLibraryChanges({[PLAN_TEMPLATE_KEY]:template,[TEMP_DAILY_PLAN_OVERRIDES_KEY]:overrides},'保存每周默认顺序');
+      return getPlanDays();
+    }
+
+    function pinCurrentTrainingDays(visible,order,ids,modules){
+      const overrides=getTempDailyPlanOverrides();
+      const now=new Date().toISOString(),weekStart=getCurrentWeekRange().start;
+      // Pin affected slots without rewriting today's measurements. Date-bound
+      // overrides expire naturally at the next weekly boundary.
+      ids.forEach((id,i)=>{
+        if(id===order[i])return;
+        const original=visible[i],override=overrides[i];
+        if(isActivePlanOverride(override)){
+          overrides[i]={...override,focus:original.focus,protein:original.protein,pinned:true,updatedAt:now};
+        }else{
+          overrides[i]={...assignTrainingTemplate({day:original.day,weekday:original.weekday},modules.get(order[i])),
+            source:'week_order',weekStart,createdAt:now,updatedAt:now};
+        }
+      });
+      return overrides;
+    }
+
+    function saveTrainingLibraryChanges(writes,reason){
+      trainingRecords.run(()=>{
+        window.TrainingCore.persistBackup(trainingRecords.storage,Object.keys(writes),'gain-plan-editor-v1-backup');
+        trainingRecords.save(writes);
+        trainingRecords.after('reload',()=>appState.load());
+        queueAutoSync(reason);
+      });
+    }
+
+    function newTrainingTemplateId(reserved){
+      for(let tries=0;tries<12;tries++){
+        const id=crypto.randomUUID();
+        if(!reserved.has(id))return id;
+      }
+      throw Error('无法分配唯一的模板编号，请重试');
+    }
+
+    function createTrainingTemplate(edit){
+      const module=buildEditedTrainingTemplate({name:'',focus:'',protein:'',items:[],type:'training'},edit);
+      module.type=module.items.length&&getPlanDayType(module)!=='note_only'?'training':'rest';
+      return storeTrainingTemplateBatch([module])[0];
+    }
+
+    function deleteTrainingTemplate(id,replacementId,expectedSignature){
+      const template=getPlanTemplate(),visible=getPlanDays();
+      const {modules,order,week}=trainingTemplateCatalog(template,visible);
+      const module=modules.get(id);
+      if(!module||trainingTemplateSignature(module)!==expectedSignature)throw Error('此模板已更新，请重新核对后再删除');
+      const used=order.includes(id)||week.includes(id);
+      if(used&&(replacementId===id||!modules.has(replacementId)))throw Error('此模板仍在使用，请选择替换模板');
+      const replacement=modules.get(replacementId);
+      modules.delete(id);
+      trainingRecords.run(()=>{
+        if(week.includes(id)){
+          applyWeeklyDayContents(visible.map((day,i)=>week[i]===id?assignTrainingTemplate({},replacement):day),{},visible);
+        }
+        const next=order.includes(id)?order.map(ref=>ref===id?replacementId:ref):null;
+        const writes={[PLAN_TEMPLATE_KEY]:template};
+        if(next){
+          const current=getPlanDays();
+          // Existing overrides, including days unrelated to the replacement,
+          // must not inherit a different focus or remark after deletion.
+          writes[TEMP_DAILY_PLAN_OVERRIDES_KEY]=pinCurrentTrainingDays(current,order,next,modules);
+        }
+        writeTrainingLibrary(template,modules,next,id);
+        saveTrainingLibraryChanges(writes,'删除训练模板');
+      });
+    }
+
+    // Appending a template must not schedule it. A confirmed replacement uses
+    // the same measurement reconciliation as a manual edit, in one transaction.
+    function storeTrainingTemplateBatch(changes){
+      if(!Array.isArray(changes))throw Error('请选择训练模板');
+      if(!changes.length)return [];
+      return trainingRecords.run(()=>{
+        const original=getPlanTemplate(),library=trainingTemplateCatalog().modules;
+        const reserved=new Set([...library.keys(),...(original.modules||[]).map(m=>m.id)]);
+        const additions=[],updated=new Set(),ids=[];
+        for(const change of changes){
+          const {id,name,focus,protein,type,items,exerciseKeys=[],equipmentPresets=[]}=change;
+          if(!name?.trim()||!Array.isArray(items)||items.some(text=>!text?.trim()))throw Error('请填写模板名称和有效的训练动作');
+          if(id!=null&&(!library.has(id)||updated.has(id)))throw Error('待更新的模板已变化，请重新选择');
+          const localId=id??newTrainingTemplateId(reserved);
+          const next={id:localId,name:name.trim(),focus:focus||'',protein:protein||'',
+            type:type||'training',items:items.slice(),exerciseKeys,equipmentPresets};
+          ids.push(localId);
+          reserved.add(localId);
+          if(id==null)additions.push(next);
+          else{
+            updated.add(id);
+            const before=library.get(id);
+            const rows=trainingTemplateRows(next).map(row=>({...row,origin:undefined}));
+            saveTrainingTemplate(id,{name,focus:next.focus,protein:next.protein,rows},trainingTemplateSignature(before),next);
+          }
+        }
+        if(additions.length){
+          const template=getPlanTemplate(),{modules}=trainingTemplateCatalog();
+          for(const m of additions)modules.set(m.id,m);
+          writeTrainingLibrary(template,modules);
+          saveTrainingLibraryChanges({[PLAN_TEMPLATE_KEY]:template},'添加训练模板');
+        }
+        return ids;
+      });
+    }
+
+    function buildEditedTrainingTemplate(before,edit){
       const name=String(edit.name??before.name).trim();
       if(!name)throw Error('请填写模板名称');
       const rows=edit.rows;
@@ -12064,29 +12235,34 @@
       // Renaming or editing a note must not split an old compound, rebind
       // measurements, clear equipment, or replace a one-day adjustment.
       const rowData=rows=>rows.map(r=>[r.origin,r.partIndex,r.exerciseKey,r.text,r.sets]);
-      const detailsOnly=(name!==before.name||next.protein!==before.protein)&&next.focus===before.focus&&
-        sameCloudValue(rowData(rows),rowData(trainingTemplateRows(before)));
-      if(!detailsOnly){
+      if(!sameCloudValue(rowData(rows),rowData(trainingTemplateRows(before)))){
         next.items=rows.map(row=>row.text.trim());
         next.exerciseKeys=rows.map(row=>row.exerciseKey||null);
         next.equipmentPresets=[];
         rows.forEach((row,itemIndex)=>{
           if(!row.exerciseKey||!row.sets?.some(Boolean))return;
           const spec=getPlanGroupSpecs(next.items[itemIndex],{},null,row.exerciseKey).specs[0];
-          const sets=row.sets.slice(0,spec.plannedGroups);
+          const sets=row.sets.slice(0,spec?.plannedGroups||0);
           if(sets.some(Boolean))next.equipmentPresets.push({itemIndex,partIndex:0,exerciseKey:row.exerciseKey,sets});
         });
       }
+      if(!next.items.length)next.type='rest';
+      else if(before.type==='rest'&&getPlanDayType(next)!=='note_only')next.type='training';
+      return next;
+    }
+
+    function saveTrainingTemplate(id,edit,expected,imported=null){
+      const template=getPlanTemplate(),visible=getPlanDays(),overrides=getTempDailyPlanOverrides();
+      const {modules,order,week}=trainingTemplateCatalog(template,visible),before=modules.get(id);
+      if(!before||trainingTemplateSignature(before)!==expected)throw Error('此模板已在其他页面更新，请先核对修改');
+      const rows=edit.rows,next=imported||buildEditedTrainingTemplate(before,edit);
+      const {name}=next;
+      const detailsOnly=next.focus===before.focus&&sameCloudValue(next.items,before.items)&&
+        sameCloudValue(next.exerciseKeys||[],before.exerciseKeys||[])&&sameCloudValue(next.equipmentPresets||[],before.equipmentPresets||[]);
       const now=new Date().toISOString(),weekStart=getCurrentWeekRange().start;
       modules.set(id,next);
-      const library=new Map((template.modules||[]).map(m=>[m.id,m]));
-      for(const m of modules.values()){
-        const {exerciseKeys,equipmentPresets,...meta}=library.get(m.id)||{};
-        library.set(m.id,{...meta,id:m.id,name:m.name,type:m.type,...modulePrescription(m)});
-      }
-      template.modules=[...library.values()];
-      template.schedule={...template.schedule,moduleOrder:order,updatedAt:now};
-      template.days=template.days.map((day,i)=>assignTrainingTemplate(day,modules.get(order[i])));
+      writeTrainingLibrary(template,modules,order.includes(id)?order:null);
+      if(!week.includes(id))return saveTrainingLibraryChanges({[PLAN_TEMPLATE_KEY]:template},'保存训练模板');
       const checks=getPlanChecks(),meta=getPlanCheckMeta(),logs=getDailyLogs();
       const touched=[];
       // Update only actual occurrences of this module this week. In particular
@@ -12094,7 +12270,7 @@
       week.forEach((moduleId,i)=>{
         if(moduleId!==id)return;
         const override=overrides[i];
-        if(detailsOnly){
+        if(detailsOnly||visible[i].isTemporary||visible[i].customized){
           if(isActivePlanOverride(override)){
             const patch={...override,moduleId:id,moduleName:name,updatedAt:now};
             if(next.protein!==before.protein&&(!override.protein||override.protein===before.protein))patch.protein=next.protein;
@@ -12295,6 +12471,7 @@
         }
       }
       if(scope!=='base')overrides[String(dayIndex)]={...clean,source:moving?scope:'visual_plan_editor',message:moving?'本周顺序调整':'网页内编辑',createdAt:overrides[String(dayIndex)]?.createdAt||now,updatedAt:now,weekStart,
+        ...(moving&&(day.isTemporary||day.customized)?{customized:true}:{}),
         // Until the first log exists, keep the row mapping on the weekly edit.
         ...(!prior?{previousItems:original.items,rowOrigins:origins}:{})};
       if(prior){
@@ -13172,15 +13349,15 @@
         alert("当前没有可采用的 AI 计划");
         return;
       }
-      const ok = confirm("采用 AI 计划会覆盖当前训练模板，并清空旧打卡。确定继续吗？");
+      const ok = confirm("采用 AI 计划会更新每周默认安排，已保存的训练记录会保留。确定继续吗？");
       if(!ok) return;
-      setPlanTemplate(plan, true);
+      setPlanTemplate(plan, true, {keepLibrary:true});
       activePlanDay = 0;
       localStorage.setItem(ACTIVE_PLAN_DAY_KEY, "0");
       renderPlan();
       updateSummary();
       $("aiNextPlanCard").style.display = "none";
-      alert("已采用 AI 下周计划，并清空旧打卡。");
+      alert("已采用 AI 计划。");
       syncToCloud(false).catch(() => {});
     }
 
@@ -13542,31 +13719,6 @@
         schedule:{...template.schedule,weekStart:range.start,moduleOrder:days.map(d=>d.moduleId),updatedAt:new Date().toISOString()}};
     }
 
-    function exportPlanTemplate(){
-      downloadJson("训练计划模板.json",buildWeeklyPlanExport());
-    }
-
-    function importPlanTemplate(file){
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        try{
-          const payload = parseTrainingPlanImport(e.target.result);
-          setPlanTemplate(payload, true);
-          if(payload.meta?.weekLabel)ensureWeekLabelAfterPlanImport(payload);
-          activePlanDay = 0;
-          localStorage.setItem(ACTIVE_PLAN_DAY_KEY, "0");
-          renderPlan();
-          updateSummary();
-          alert("训练计划模板导入成功");
-          syncToCloud(false).catch(() => {});
-        }catch(err){
-          alert("导入失败：" + (err.message || "文件格式不对"));
-        }
-      };
-      reader.onerror = () => alert("导入失败：无法读取文件，请重新选择。");
-      reader.readAsText(file);
-    }
-
     // Automatic values are a live view, never a draft. Saved weeks are fixed snapshots.
     function feedbackForCoach(entry){
       if(!Array.isArray(entry?.healthFields)||window.AppleHealth?.canShareWithCoach?.())return entry;
@@ -13765,8 +13917,8 @@
             ...source,
             day: source.day || base.day || `第${index + 1}天`,
             weekday: source.weekday || base.weekday || "",
-            focus: isWeeklyOrderSource(source.source) ? source.focus : source.focus || base.focus || "",
-            protein: isWeeklyOrderSource(source.source) ? source.protein : source.protein || base.protein || "",
+            focus: source.pinned||isWeeklyOrderSource(source.source) ? source.focus : source.focus || base.focus || "",
+            protein: source.pinned||isWeeklyOrderSource(source.source) ? source.protein : source.protein || base.protein || "",
             items,
             isTemporary: !!override && !isWeeklyOrderSource(override.source),
             baseItems: normalizeItems(base.items),
@@ -15343,7 +15495,7 @@
     function parseRecordBackup(text){
       const data=JSON.parse(String(text).replace(/^\uFEFF/,""));
       if(!asPlainObject(data,null)||!asPlainObject(data.form,null)||!Array.isArray(data.history)){
-        if(Array.isArray(data?.days)||Array.isArray(data?.modules)||Array.isArray(data?.plan?.days)){
+        if(Array.isArray(data?.templates)||Array.isArray(data?.days)||Array.isArray(data?.modules)||Array.isArray(data?.plan?.days)){
           throw new Error("这是训练计划模板，请在「计划 → 训练计划管理」中导入。");
         }
         throw new Error("请选择通过「导出所有记录」或云同步备份按钮保存的 JSON 文件。");
@@ -16116,7 +16268,6 @@
       if($("aiBubbleEnabledBtn")) $("aiBubbleEnabledBtn").onclick = () => toggle("bubbleEnabled");
       if($("aiQuietModeBtn")) $("aiQuietModeBtn").onclick = () => toggle("quietMode");
       if($("aiAutoTrainingCaptureBtn")) $("aiAutoTrainingCaptureBtn").onclick = () => toggle("autoTrainingCapture");
-      if($("aiSettingsCollapseBtn")) $("aiSettingsCollapseBtn").onclick = () => setAiSettingsCollapsed(!isAiSettingsCollapsed());
       if($("aiSyncKeyBtn")) $("aiSyncKeyBtn").onclick = () => toggle("syncApiKeyToCloud");
       if($("aiSaveSettingsBtn")) $("aiSaveSettingsBtn").onclick = () => saveAiSettings(collectAiSettingsFromUi(), { bubble:true });
       if($("aiTestBtn")) $("aiTestBtn").onclick = () => testAiConnection().catch((err) => {
@@ -16293,14 +16444,6 @@
     $("resetPlanCheckBtn").onclick = resetPlanChecks;
     $("weeklyResetBtn").onclick = resetPlanChecks;
     $("resetAllBtn").onclick = resetAll;
-
-    $("exportPlanTemplateBtn").onclick = exportPlanTemplate;
-    $("importPlanTemplateBtn").onclick = () => $("planTemplateFile").click();
-    $("planTemplateFile").addEventListener("change", (e) => {
-      const file = e.target.files[0];
-      if(file) importPlanTemplate(file);
-      e.target.value = "";
-    });
 
     $("stopAlarmBtn").onclick = stopAlarmLoop;
 

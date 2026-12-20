@@ -12,6 +12,7 @@
   const cloudKey="sb-"+new URL(SUPABASE_URL).hostname.split(".")[0]+"-auth-token";
   const consentKey=id=>"apple-health-coach-v1:"+id;
   const allowed=id=>!!id && localStorage.getItem(consentKey(id))==="1";
+  const signInHint="请先在「工具 → 云同步 → 设置」中使用 GitHub 登录。";
   const message=t=>{el("healthStatus").textContent=t};
   const rows=new Map();
   let owner=null, revision=0, lastRead=0, pending=null, busy=false, token="", paired=false;
@@ -91,7 +92,7 @@
     if(owner===id)return;
     mcpOwner=null;owner=id;updateMcpGrant();revision++;rows.clear();lastRead=0;pending=null;token="";paired=false;
     status();paint();
-    message(id?"正在读取苹果健康…":"请先在上方「云同步」中使用 GitHub 登录。");
+    message(id?"正在读取苹果健康…":signInHint);
     if(id)setTimeout(()=>refresh(),0);
   }
   const dateKey=d=>formatDateKey(d);
@@ -99,14 +100,14 @@
   async function load(force){
     try{
       if(!sb&&!localStorage.getItem(cloudKey)&&!force){
-        message("请先在上方「云同步」中使用 GitHub 登录。");return;
+        message(signInHint);return;
       }
       const client=await getSupabaseClient();
       const session=await client.auth.getSession();
       if(session.error)throw session.error;
       const id=session.data?.session?.user?.id;
       authChanged(id);
-      if(!id){message("请先在上方「云同步」中使用 GitHub 登录。");return}
+      if(!id){message(signInHint);return}
       const epoch=revision;
       const since=visibleMonth && visibleMonth<back(366)?visibleMonth:back(366);
       const [pair,records]=await Promise.all([
@@ -133,6 +134,7 @@
       message(latest?"最近上传 "+new Date(latest).toLocaleString("zh-CN")+" · 已载入 "+rows.size+" 天":paired?"等待首次上传。请在 iPhone 上运行快捷指令。":"生成上传令牌后，在 iPhone 上设置快捷指令。");
     }catch(error){
       lastRead=0;status();
+      if(!sb&&!localStorage.getItem(cloudKey)){message(signInHint);return;}
       message(["PGRST202","PGRST205","42P01","42883"].includes(error?.code)?
         "云端尚未启用苹果健康。请先在 Supabase 运行 supabase-health.sql，再刷新。":
         "读取失败，请检查登录和网络后刷新。"+(rows.size?"当前显示上次同步的数据。":""));
@@ -239,7 +241,7 @@
   el("healthToken").onclick=()=>{if(token)copyText(token,"上传令牌已复制，请仅粘贴到快捷指令的 x-health-token 请求头。")};
   el("healthHide").onclick=()=>{token="";status(!!owner)};
   const watch=()=>document.visibilityState==="visible"&&(el("history").classList.contains("active")||
-    (el("tools").classList.contains("active")&&!el("healthBody").classList.contains("collapsed")));
+    (el("tools").classList.contains("active")&&!el("healthBody").hidden));
   document.addEventListener("visibilitychange",()=>{if(watch())refresh(true)});
   window.addEventListener("pagehide",()=>{token="";mcpOwner=null;updateMcpGrant();status(!!owner)});
   window.addEventListener("pageshow",e=>{if(e.persisted)refresh(true)});

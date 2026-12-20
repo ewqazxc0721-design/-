@@ -26,16 +26,34 @@ async function verify(browser){
       localStorage.setItem("coach-prefs-v1",JSON.stringify({auto:true,limit:3}));
     }
   });
+  const openSettings=async()=>{
+    await page.locator('[data-tab="tools"]').tap();
+    const entry=page.locator('#aiSettingsCollapseBtn[aria-haspopup="dialog"][aria-controls="te-overlay"]');
+    assert.equal(await entry.textContent(),"设置");
+    assert.equal(await entry.getAttribute("aria-expanded"),null);
+    await entry.click();
+    await page.waitForSelector("#te-overlay .te-sheet-body #aiSettingsBody");
+    assert.equal(await page.innerText("#te-overlay .te-sheet-head h2"),"AI 教练设置");
+  };
+  const closeSettings=async()=>{
+    await page.click('#te-overlay [data-te="close"]');
+    await page.waitForSelector("#te-overlay",{state:"hidden"});
+    await page.waitForSelector("#tools .card #aiSettingsBody[hidden]",{state:"attached"});
+  };
   await page.goto("http://127.0.0.1:8765/");
   await page.waitForSelector(".tabs.ready");
-  await page.locator('[data-tab="tools"]').tap();
-  await page.locator("#aiSettingsCollapseBtn").click();
+  await openSettings();
   assert.equal(await page.locator("#aiModel").inputValue(),"deepseek-flash");
   assert.deepEqual(await page.evaluate(()=>[CoachRuntime.prefs().auto,CoachRuntime.prefs().limit]),[false,3]);
   await page.locator("#aiApiKey").fill(key);
   await page.locator("#aiTestBtn").click();
   await page.waitForFunction(()=>document.getElementById("aiSettingsStatus").textContent.includes("连接成功"));
   assert.deepEqual(authorized,[true]);
+  await page.click("#aiToggleKeyBtn");
+  assert.equal(await page.getAttribute("#aiApiKey","type"),"text");
+  await closeSettings();
+  assert.equal(await page.getAttribute("#aiApiKey","type"),"password");
+  assert.equal(await page.textContent("#aiToggleKeyBtn"),"显示");
   const chat=async text=>{
     await page.locator("#aiCoachAvatar").click();
     await page.locator("#characterChatInput").fill(text);
@@ -58,13 +76,13 @@ async function verify(browser){
   await chat("再说一句问候");
   assert.deepEqual(authorized,[true,true,true,true]);
   assert.deepEqual(models,Array(4).fill("deepseek-flash"));
-  await page.locator('[data-tab="tools"]').tap();
-  await page.locator("#aiSettingsCollapseBtn").click();
+  await openSettings();
   await page.locator("#aiModel").selectOption("deepseek-v4-pro");
   assert.equal(await page.evaluate(()=>getAiSettings().model),"deepseek-v4-pro");
   await page.locator("#aiModel").selectOption("deepseek-flash");
   await page.locator("#aiClearKeyBtn").click();
   assert.equal(await page.evaluate(()=>!!getAiSettings().apiKey),false);
+  await closeSettings();
 }
 
 (async()=>{

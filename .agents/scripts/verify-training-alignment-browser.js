@@ -72,25 +72,38 @@ async function verify(browser,width){
     assert.ok(offsets.length>=4&&Math.max(...offsets)<0.1,"step icon offsets "+offsets);
     await click(".wo-head [data-te=close]");
     await click("#planTemplateCollapseBtn");
-    await page.locator('#planModuleSelect').selectOption('pullup_back');
+    await click('[data-edit-template="pullup_back"]');
     await check(".pe-row",".pe-edit",".pe-grip");
     await check(".pe-dose",".pe-reps input",".pe-gear");
     await check(".pe-row",".pe-sets span",".pe-reps span");
     await check(".pe-row",".pe-sets input",".pe-reps input");
+    await click("#pe-back");
+    await click("#pe-close");
     await openTab("tools");
-    await check("#tools .collapsible-card-head","h2","button");
-    await click("#aiSettingsCollapseBtn");
-    await page.waitForSelector("#aiAutoTrainingCaptureBtn");
-    await check("#tools .ai-settings-head","h2","button");
-    assert.equal(await page.locator("#recordProtocolDebugBtn").isVisible(),false);
-    await click("#recordAdvanced summary");
-    for(const id of ["aiAutoTrainingCaptureBtn","recordProtocolDebugBtn"]){
-      const [w,row,overflow]=await page.locator("#"+id).evaluate(el=>[el.offsetWidth,el.parentElement.clientWidth,el.scrollWidth-el.clientWidth]);
-      assert.ok(w>=row-2&&overflow<=1,id+" width "+width+" "+[w,row,overflow]);
+    await check("#tools > .card > .collapsible-card-head","h2","button");
+    for(const name of ["aiSettings","cloudSync","health"]){
+      const entry=page.locator("#tools .collapsible-card-head #"+name+"CollapseBtn");
+      assert.equal(await entry.innerText(),"设置");
+      assert.equal(await entry.getAttribute("aria-haspopup"),"dialog");
+      assert.equal(await entry.getAttribute("aria-controls"),"te-overlay");
+      assert.equal(await entry.getAttribute("aria-expanded"),null);
+      await entry.click();
+      await page.waitForSelector("#te-overlay .te-sheet-body #"+name+"Body");
+      await check("#te-overlay .te-sheet-head","h2",'[data-te="close"]');
+      if(name==="aiSettings"){
+        assert.equal(await page.locator("#recordProtocolDebugBtn").isVisible(),false);
+        await click("#recordAdvanced summary");
+        for(const id of ["aiAutoTrainingCaptureBtn","recordProtocolDebugBtn"]){
+          const [w,row,overflow]=await page.locator("#"+id).evaluate(el=>[el.offsetWidth,el.parentElement.clientWidth,el.scrollWidth-el.clientWidth]);
+          assert.ok(w>=row-2&&overflow<=1,id+" width "+width+" "+[w,row,overflow]);
+        }
+        await click("#aiAutoTrainingCaptureBtn");
+        assert.equal(await page.evaluate(()=>getAiSettings().autoTrainingCapture),false);
+      }
+      await click('#te-overlay [data-te="close"]');
+      await page.waitForSelector("#tools .card #"+name+"Body[hidden]",{state:"attached"});
+      assert.equal(await entry.evaluate(el=>el===document.activeElement),true);
     }
-    await click("#aiAutoTrainingCaptureBtn");
-    assert.equal(await page.evaluate(()=>getAiSettings().autoTrainingCapture),false);
-    await click("#aiSettingsCollapseBtn");
     const openDate=async()=>{
       await openTab("history");
       await click('#historyNav [data-value="stats"]');

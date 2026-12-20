@@ -8,7 +8,21 @@ return await (async()=>{
   const cmd=(name,attrs='')=>click(`[data-te="${name}"]${attrs}`);
   const send=(s,v,event='input')=>{const e=$(s);e.value=String(v);e.dispatchEvent(new Event(event,{bubbles:true}));};
   const key=(i,key)=>$(`[data-item-drag="${i}"]`).dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
-  const pick=id=>send('#planModuleSelect',id,'change'),value=s=>$(s).value;
+  const value=s=>$(s).value,pane=()=>$('#pe-overlay').hidden?'':$('#pe-overlay').dataset.pane;
+  const pick=id=>{
+    if(!pane())click(manager);
+    if(pane()==='editor')click('#pe-back');
+    if(pane()!=='catalog')throw Error('Expected template catalog before selecting '+id);
+    click(`[data-edit-template="${id}"]`);
+  };
+  const upload=async payload=>{
+    const file=new File([JSON.stringify(payload)],'training.json',{type:'application/json'}),dt=new DataTransfer();
+    dt.items.add(file);
+    $('#planTemplateFile').files=dt.files;
+    $('#planTemplateFile').dispatchEvent(new Event('change',{bubbles:true}));
+    for(let i=0;i<100&&pane()!=='transfer';i++)await new Promise(resolve=>setTimeout(resolve,10));
+    if(pane()!=='transfer')throw Error('No import preview '+$('#pe-status').textContent);
+  };
   const gear=i=>`#pe-rows [data-row="${i}"] .pe-gear`,reps=i=>`#pe-rows [data-reps="${i}"]`,sets=i=>`#pe-rows [data-sets="${i}"]`;
   const title=i=>$(`#pe-rows [data-edit="${i}"] span`)?.textContent;
   const choose=(i,id)=>{cmd('wo-preset-pick',`[data-index="${i}"]`);cmd('wo-use',`[data-choice="${id}"]`);};
@@ -21,7 +35,7 @@ return await (async()=>{
   savePersonalEquipment({'dumbbell:10':2,'dumbbell:8':2,'dumbbell:6':2,'pull-up-bar':1});
   const schedule='#weeklyScheduleCollapseBtn',manager='#planTemplateCollapseBtn';
   const matched=()=>['width','height','right'].every(key=>near(rect(schedule)[key],rect(manager)[key]));
-  check('both collapsed controls have one size and right inset',matched());
+  check('both manager controls have one size and right inset',matched()&&[schedule,manager].every(s=>$(s).textContent==='管理')&&$('#planTemplateCreateBtn').textContent==='新建');
   const headGeometry=selector=>{
     const b=rect(selector),head=$(selector).parentElement.querySelector('h2').getBoundingClientRect();
     return {x:b.left,right:b.right,w:b.width,h:b.height,aligned:near(b.top+b.height/2,head.top+head.height/2)};
@@ -33,12 +47,47 @@ return await (async()=>{
   };
   switchTab('tools',false);
   const panelButtons=['[data-te="workout-settings"]','#aiSettingsCollapseBtn','#cloudSyncCollapseBtn','#healthCollapseBtn'];
-  check('settings and the three expand buttons match the plan card edges and centered text',panelButtons.every(equivalent),panelButtons.map(headGeometry));
-  for(const s of panelButtons.slice(1)){
-    click(s);
-    check('expanded '+s+' keeps dimensions and alignment',$(s).textContent==='收起'&&equivalent(s));
-    click(s);
+  check('settings launchers match the plan card edges and centered text',
+    panelButtons.every(s=>equivalent(s)&&$(s).textContent==='设置'&&$(s).getAttribute('aria-haspopup')==='dialog'),panelButtons.map(headGeometry));
+  const bodies=['','#aiSettingsBody','#cloudSyncBody','#healthBody'];
+  const toolSheet=$('#te-overlay'),exitSheet=()=>click('#te-overlay [data-te="close"]');
+  const scrollBox=toolSheet.querySelector('.te-sheet-body'),inputsBefore=$('#aiModel');
+  const beforeHeight=$('#tools').offsetHeight;
+  for(const [i,selector] of panelButtons.entries()){
+    const opener=$(selector),card=opener.closest('.card'),form=i?$(bodies[i]):null;
+    click(selector);
+    check('shared settings dialog opens for '+selector,!toolSheet.hidden&&
+      toolSheet.querySelector('[role="dialog"]').getAttribute('aria-label')===card.querySelector('h2').textContent&&
+      scrollBox.scrollTop===0&&(!form||scrollBox.contains(form)&&!form.hidden));
+    check('settings never resize tools '+selector,near($('#tools').offsetHeight,beforeHeight)&&equivalent(selector));
+    const over=Array.from(scrollBox.querySelectorAll('button,input,a,select')).filter(e=>e.offsetWidth&&
+      (e.getBoundingClientRect().right>scrollBox.getBoundingClientRect().right+1||e.matches('.btn,.btn-outline,.btn-danger')&&e.offsetHeight<43));
+    check('settings body fits '+selector,scrollBox.scrollWidth<=scrollBox.clientWidth+1&&!over.length,
+      [scrollBox.clientWidth,scrollBox.scrollWidth,over.map(el=>el.id)]);
+    if(i===1){
+      send('#aiModel','deepseek-v4-pro','change');
+      click('#aiToggleKeyBtn');
+      check('AI fields retain existing events',$('#aiApiKey').type==='text'&&getAiSettings().model==='deepseek-v4-pro');
+      document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+    }else exitSheet();
+    check('content returns home '+selector,toolSheet.hidden&&(!form||card.contains(form)&&form.hidden&&document.activeElement===opener));
   }
+  click('#aiSettingsCollapseBtn');
+  check('reopening preserves model and masks the key',inputsBefore===$('#aiModel')&&value('#aiModel')==='deepseek-v4-pro'&&$('#aiApiKey').type==='password');
+  send('#aiModel','deepseek-flash','change');
+  exitSheet();
+  click('#cloudSyncCollapseBtn');
+  check('sync and restore remain available in the same form',scrollBox.contains($('#cloudRestoreBtn'))&&scrollBox.contains($('#cloudLegacyBackupBtn')));
+  exitSheet();
+  click('#healthCollapseBtn');
+  check('health setup links and permissions live in the dialog',scrollBox.contains($('#healthPair'))&&scrollBox.contains($('#healthAI'))&&
+    scrollBox.querySelector('a[download="TrainingHealth.zip"]')&&scrollBox.querySelector('a[href*="apple-health.html"]'));
+  exitSheet();
+  switchTab('plan',false);click(manager);click('#coachPlanStart');
+  click('[data-planner="settings"]');
+  check('coach setup opens the live AI sheet directly',!toolSheet.hidden&&scrollBox.contains(inputsBefore)&&
+    $('#tools').classList.contains('active')&&$('#aiCoachPanelModal').style.display==='none'&&$('#pe-overlay').hidden);
+  exitSheet();
   switchTab('library',false);
   const gearButton='#personalEquipmentCard [data-te="my-equipment"]';
   check('personal equipment has its own card directly below the library',!!$('#library>.card + #personalEquipmentCard')&&
@@ -47,22 +96,42 @@ return await (async()=>{
   click(gearButton);
   check('new management button opens the existing inventory',$('#te-overlay').dataset.workout==='inventory'&&$('#te-overlay h2').textContent==='我的器材');
   cmd('close');switchTab('plan',false);
-  click(manager);click(schedule);
-  check('expanded controls are aligned',matched());
-  const labels=all('#planModuleSelect option').map(o=>o.textContent);
+  const originalOrder=trainingTemplateCatalog().order,originalWeek=trainingTemplateCatalog().week;
+  click(schedule);
+  check('schedule opens on its own with seven fixed rows and no exchange controls',pane()==='week'&&all('[data-week-module]').length===7&&
+    $('#pe-week-nav').classList.contains('ready')&&$('#exportPlanTemplateBtn').hidden&&$('#importPlanTemplateBtn').hidden);
+  send('[data-week-module="5"]','pullup_back','change');
+  check('selecting an assigned template swaps a draft only',value('[data-week-module="1"]')===originalWeek[5]&&value('[data-week-module="5"]')==='pullup_back'&&trainingTemplateCatalog().week.join()===originalWeek.join());
+  click('#pe-cancel-week');
+  check('discarding a schedule leaves both assignments untouched',!pane()&&trainingTemplateCatalog().week.join()===originalWeek.join()&&trainingTemplateCatalog().order.join()===originalOrder.join());
+  click(schedule);send('[data-week-module="5"]','pullup_back','change');click('#pe-save-week');
+  check('a weekly swap leaves the recurring order intact',!pane()&&getPlanDays()[5].moduleId==='pullup_back'&&getPlanDays()[1].moduleId===originalWeek[5]&&trainingTemplateCatalog().order.join()===originalOrder.join());
+  const afterSwap=trainingTemplateCatalog().week.join();
+  click(schedule);click('[data-scope="default"]');
+  $('[data-week-drag="0"]').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
+  check('default order keyboard move is staged',value('[data-week-module="1"]')===originalOrder[0]&&trainingTemplateCatalog().order.join()===originalOrder.join());
+  click('#pe-save-week');
+  check('default order changes keep this week unchanged',trainingTemplateCatalog().order[1]===originalOrder[0]&&trainingTemplateCatalog().week.join()===afterSwap);
+  click(schedule);click('[data-scope="default"]');send('[data-week-module="0"]',originalOrder[0],'change');click('#pe-save-week');
+  check('default order can be restored independently',trainingTemplateCatalog().order.join()===originalOrder.join()&&trainingTemplateCatalog().week.join()===afterSwap);
+  click(manager);
+  check('template directory has distinct edit and delete buttons with no weekday selector',pane()==='catalog'&&!$('#planModuleSelect')&&all('[data-edit-template]').length===7&&all('[data-delete-template]').length===7&&matched());
+  const labels=all('#pe-templates strong').map(o=>o.textContent);
   check('seven module labels without dates or weekdays',labels.length===7&&new Set(labels).size===7&&labels.includes('练背')&&labels.every(l=>!/^周[一二三四五六日天]/.test(l)),labels);
   check('no old scope, status or restore controls',!$('#planTemplateBody').textContent.match(/恢复默认|已载入当前|恢复所选|放弃未保存|选择要编辑的星期|当前编辑|保存范围/));
   pick('pullup_back');
   check('choosing a module does not change the homepage day',activePlanDay===0&&title(0)==='肩胛引体'&&!$('#pe-rows textarea'),[activePlanDay,title(0)]);
   const templateTitle='#planModuleNameEdit',note='#planProteinEdit';
-  check('the existing plan note is available without migration',value(note)===getPlanDays()[1].protein&&
+  check('the existing plan note is available without migration',value(note)===getPlanTemplate().days[1].protein&&
     $('label[for="planProteinEdit"]').textContent==='备注'&&!$('#planTemplateBody').textContent.includes('蛋白安排'));
   send(templateTitle,'    ');click('#savePlanDayBtn');
-  check('a whitespace-only template name cannot be saved',!$(templateTitle).validity.valid&&getPlanDays()[1].moduleName==='练背');
-  send(templateTitle,'背部草稿');send(note,'第一条备注');pick('chest_strength');pick('pullup_back');
-  check('name and note drafts survive switching',value(templateTitle)==='背部草稿'&&value(note)==='第一条备注');
+  check('a whitespace-only template name cannot be saved',!$(templateTitle).validity.valid&&getPlanTemplate().days[1].moduleName==='练背');
+  send(templateTitle,'背部草稿');send(note,'第一条备注');window.confirm=()=>false;click('#pe-back');window.confirm=()=>true;
+  check('canceling back keeps pending edits in the child card',pane()==='editor'&&value(templateTitle)==='背部草稿'&&value(note)==='第一条备注');
   click('#pe-discard');
-  check('discard resets the name and note but not the schedule',value(templateTitle)==='练背'&&value(note)===getPlanDays()[1].protein);
+  check('explicit discard returns to the directory',pane()==='catalog'&&!PlanEditor.hasAnyDraft());
+  pick('pullup_back');
+  check('discard resets name and note but not the schedule',value(templateTitle)==='练背'&&value(note)===getPlanTemplate().days[1].protein&&trainingTemplateCatalog().week.join()===afterSwap);
   check('every movement has a pencil and separate handle',all('#pe-rows .pe-row').every(r=>r.querySelector('.pe-edit svg')&&r.querySelector('.pe-grip svg')));
   const layout=()=>all('#pe-rows .pe-dose').every(r=>{
     const [a,b,c]=Array.from(r.querySelectorAll('input,button'),e=>e.getBoundingClientRect());
@@ -75,13 +144,9 @@ return await (async()=>{
   const beforeLogs=JSON.stringify(getDailyLogs());
   const original=getPlanTemplate(),oldOrder=original.schedule.moduleOrder.join(),initial=all('#pe-rows .pe-row').length;
   send('#planFocusEdit','练背草稿');send(sets(0),3);send(reps(0),'12/10/8');
-  pick('chest_strength');send('#planFocusEdit','练胸草稿');pick('pullup_back');
-  check('unsaved text and values stay with the module',value('#planFocusEdit')==='练背草稿'&&value(reps(0))==='12/10/8');
-  send('[data-week-module="5"]','1','change');
-  check('changing this week leaves editor selection and recurring order intact',value('#planModuleSelect')==='pullup_back'&&value(reps(0))==='12/10/8'&&getPlanDays()[5].moduleId==='pullup_back'&&getPlanTemplate().schedule.moduleOrder.join()===oldOrder);
-  pick('chest_strength');click('#pe-discard');
-  check('discard just one unsaved template',value('#planFocusEdit')===original.days[3].focus);
-  pick('pullup_back');check('other module draft survives discard',value('#planFocusEdit')==='练背草稿'&&value(sets(0))==='3');
+  renderPlan();
+  check('redrawing the page preserves the unsaved editor and its assignments',value('#planFocusEdit')==='练背草稿'&&value(reps(0))==='12/10/8'&&getPlanDays()[5].moduleId==='pullup_back'&&getPlanTemplate().schedule.moduleOrder.join()===oldOrder);
+  check('unsaved template is marked for its current and default days',PlanEditor.hasDraft(1)&&PlanEditor.hasDraft(5)&&!PlanEditor.hasDraft(3));
   click('#pe-add');
   check('add modal lists the whole catalog',all('#pe-results button').length===actions.length&&$('#te-overlay').dataset.workout==='plan-library');
   check('existing movements are marked as unavailable',$(result(lookup('肩胛引体'))).disabled);
@@ -121,8 +186,10 @@ return await (async()=>{
   check('save keeps library identifiers and per-side doses',day.exerciseKeys[initial]===side.exerciseKey&&day.items[initial].includes('每侧8–10次')&&day.items[0].includes('12/10/8次'),day.items);
   check('unused templates and other days remain unchanged',getPlanTemplate().days[3].focus===original.days[3].focus&&getPlanTemplate().schedule.moduleOrder.join()===oldOrder);
   check('saving a plan never creates a training log',JSON.stringify(getDailyLogs())===beforeLogs&&!Object.keys(getPlanChecks()).length);
-  const roundtrip=parseTrainingPlanImport(JSON.stringify(buildWeeklyPlanExport()));
-  check('visible week JSON round-trips movement references',roundtrip.days[5].exerciseKeys?.[initial]===side.exerciseKey&&roundtrip.days[5].items[0]===day.items[0]);
+  const roundtrip=buildTrainingTemplateExport(['pullup_back']).templates[0];
+  check('template-only JSON round-trips movement references',roundtrip.exerciseKeys?.[initial]===side.exerciseKey&&roundtrip.items[0]===day.items[0]);
+  check('saving returns to directory and clears editor draft',pane()==='catalog'&&!PlanEditor.hasAnyDraft());
+  pick('pullup_back');
   check('no horizontal overflow',document.documentElement.scrollWidth<=innerWidth+1&&$('#planTemplateBody').scrollWidth<=$('#planTemplateBody').clientWidth+1);
   // Save every built-in prescription, including all old warm-ups, the two
   // distinct rest modules and the per-side timed core work.
@@ -135,9 +202,10 @@ return await (async()=>{
     click('#savePlanDayBtn');
     const saved=getPlanTemplate().days[index];
     check(id+' preserves labels, instructions, per-side doses, category and notes on save',
-      JSON.stringify(saved.items)===JSON.stringify(expected)&&saved.focus===source.focus&&saved.protein===source.protein&&
+      JSON.stringify(trainingTemplateRows(saved).map(r=>r.text.trim()))===JSON.stringify(expected)&&saved.focus===source.focus&&saved.protein===source.protein&&
       !$('#pe-status').classList.contains('pe-error'),[expected,saved.items,$('#pe-status').textContent]);
-    check(id+' keeps its assignment and is stable on reopening the editor',saved.moduleId===id&&value('#planModuleSelect')===id&&
+    pick(id);
+    check(id+' keeps its assignment and is stable on reopening the editor',saved.moduleId===id&&value(templateTitle)===trainingTemplateCatalog().modules.get(id).name&&
       JSON.stringify(trainingTemplateRows(saved).map(r=>r.text))===JSON.stringify(expected));
   }
   pick('shoulders_core');
@@ -147,32 +215,34 @@ return await (async()=>{
   pick('full_rest');pick('shoulders_core');
   check('equipment follows a saved movement through sort and reload',$(gear(shoulderIndex-1)).title.includes('10 / 8 / 6'));
   const snapshot=getPlanTemplate().days[4];
-  click(`[data-edit="${shoulderIndex-1}"]`);click(result(side));click('#pe-discard');
+  click(`[data-edit="${shoulderIndex-1}"]`);click(result(side));click('#pe-discard');pick('shoulders_core');
   check('discard restores all saved per-set weights',$(gear(shoulderIndex-1)).title.includes('10 / 8 / 6')&&JSON.stringify(getPlanTemplate().days[4])===JSON.stringify(snapshot));
   check('the split warm-up retains seconds and per-side quantities',snapshot.items[0].includes('1分钟')&&snapshot.items[1].includes('每侧12次'));
-  const weekCopy=parseTrainingPlanImport(JSON.stringify(buildWeeklyPlanExport()));
-  check('gear and action bindings survive an export round-trip',JSON.stringify(weekCopy.days[4].equipmentPresets)===JSON.stringify(snapshot.equipmentPresets)&&weekCopy.days[4].exerciseKeys.join()===snapshot.exerciseKeys.join());
-  pick('pullup_back');
+  const copy=previewTrainingTemplates(JSON.stringify(buildTrainingTemplateExport(['shoulders_core']))).items[0].module;
+  check('gear and action bindings survive an export round-trip',sameCloudValue(copy.equipmentPresets,snapshot.equipmentPresets)&&copy.exerciseKeys.join()===snapshot.exerciseKeys.join());
+  click('#pe-back');click('#pe-close');
   setActivePlanDay(5);
   click('[data-check="d5_i0"][data-workout-card="0"]');
   const date=getDateForPlanDayInCurrentWeek(getPlanDays()[5].day,5);
   const prior=getDailyLogs()[date].exerciseEntries[0];
   check('direct check uses the moved module and saved series',prior.sets.map(s=>s.reps).join()==='12,10,8'&&getPlanChecks().d5_i0);
-  click('[data-edit="0"]');click(result(timed));click('#savePlanDayBtn');
+  pick('pullup_back');click('[data-edit="0"]');click(result(timed));click('#savePlanDayBtn');
   const log=getDailyLogs()[date],entry=log.exerciseEntries.find(e=>e.id===prior.id);
   check('a replacement never inherits a previous check or rewrites history',!getPlanChecks().d5_i0&&entry.previousPlanItemId&&!entry.planItemId&&JSON.stringify(entry.sets)===JSON.stringify(prior.sets));
   check('old sets remain readable on their original date',renderEarlierPlanEntries(log).includes('肩胛引体')&&renderEarlierPlanEntries(log).includes('12 / 10 / 8次'));
   const name='背部 & 引体 <进阶>',comment='第 1 条备注\n<测试> & 节奏';
   const kept=JSON.stringify([getPlanDays()[5].items,getPlanChecks(),getDailyLogs()]);
-  send(templateTitle,'  '+name+'  ');send(note,comment);click('#savePlanDayBtn');
-  check('renaming a moved template changes both selectors without changing IDs',value('#planModuleSelect')==='pullup_back'&&
-    $('#planModuleSelect').selectedOptions[0].textContent===name&&$('[data-week-module="5"]').selectedOptions[0].textContent===name);
+  pick('pullup_back');send(templateTitle,'  '+name+'  ');send(note,comment);click('#savePlanDayBtn');
+  const listed=$('[data-edit-template="pullup_back"]').previousElementSibling.textContent;
+  click('#pe-close');click(schedule);
+  check('renaming a moved template changes the directory and schedule without changing IDs',listed===name&&value('[data-week-module="5"]')==='pullup_back'&&$('[data-week-module="5"]').selectedOptions[0].textContent===name);
+  click('#pe-close');
   check('name and note save independently of the training focus and previous measurements',
     getPlanDays()[5].focus==='练背草稿'&&kept===JSON.stringify([getPlanDays()[5].items,getPlanChecks(),getDailyLogs()]));
   check('homepage encodes user text and preserves line breaks',$('.day-panel.active h2').textContent.includes(name)&&
     $('.day-panel.active .plan-note b').textContent==='备注'&&$('.day-panel.active .plan-note').textContent.includes(comment)&&
     getComputedStyle($('.day-panel.active .plan-note')).whiteSpace==='pre-wrap');
-  send(note,'');click('#savePlanDayBtn');
+  pick('pullup_back');send(note,'');click('#savePlanDayBtn');
   check('empty note hides the block and survives clearing',!$('.day-panel.active .plan-note')&&getPlanTemplate().days[1].protein==='');
   pick('chest_strength');pick('pullup_back');
   check('name remains exact after switching away and back',value(templateTitle)===name&&value(note)==='');
@@ -189,8 +259,52 @@ return await (async()=>{
   const equalNames=getPlanTemplate();
   for(const m of equalNames.modules)if(['legs_core','chest_strength'].includes(m.id))m.name='自定义训练';
   setPlanTemplate(equalNames);renderPlan();
-  const choices=all('#planModuleSelect option').filter(el=>el.textContent.startsWith('自定义训练'));
+  click(schedule);
+  const choices=all('[data-week-module="0"] option').filter(el=>el.textContent.startsWith('自定义训练'));
   check('two identically named independent modules stay distinguishable without weekday prefixes',
     choices.length===2&&choices[0].textContent!==choices[1].textContent&&choices[0].value!==choices[1].value);
+  click('#pe-close');
+  const plans=()=>JSON.stringify([trainingTemplateCatalog().week,trainingTemplateCatalog().order]);
+  const before=plans(),priorSets=JSON.stringify(getDailyLogs()[date].exerciseEntries.find(e=>e.id===prior.id).sets);
+  click('#planTemplateCreateBtn');
+  check('new opens the shared blank editor directly',pane()==='editor'&&!value(templateTitle)&&!value(note)&&!title(0)&&$('#pe-back').hidden);
+  send(templateTitle,'独立模板');click('#pe-add');click(result(chest));send(reps(0),'10');click('#savePlanDayBtn');
+  const created=Array.from(trainingTemplateCatalog().modules.values()).find(m=>m.name==='独立模板');
+  check('creation returns home without assigning a day',!!created&&!pane()&&plans()===before&&created.items[0].includes('10次'));
+  click(manager);click('#exportPlanTemplateBtn');
+  check('a user can pick individual templates',pane()==='transfer'&&$('#pe-transfer').disabled&&all('#pe-transfer-list input').length===8);
+  click('#pe-select-all');check('select all enables export',all('#pe-transfer-list input:checked').length===8);
+  click('#pe-select-all');
+  all('#pe-transfer-list input').at(-1).click();
+  let exported;
+  const originalDownload=downloadJson;
+  try{downloadJson=(_,file)=>{exported=file;};click('#pe-transfer');}finally{downloadJson=originalDownload;}
+  check('export never includes foreign IDs or the schedule',exported?.templates?.length===1&&exported.templates[0].name===created.name&&!('id' in exported.templates[0])&&
+    !['days','schedule','week','moduleOrder','logs'].some(k=>k in exported)&&pane()==='catalog');
+  const conflict={...exported.templates[0],id:'pullup_back',focus:'文件中的同名模板'};
+  const foreign={...exported.templates[0],id:created.id,name:'文件中的独立模板'};
+  await upload({...exported,templates:[exported.templates[0],conflict,foreign],schedule:{moduleOrder:[]},days:[]});
+  check('preview protects duplicates and defers conflicts to an explicit choice',all('#pe-transfer-list input:disabled').length===1&&
+    all('#pe-transfer-list input:checked').length===2&&value('#pe-policy')==='keep'&&trainingTemplateCatalog().modules.size===8);
+  click('#pe-transfer');
+  const imported=Array.from(trainingTemplateCatalog().modules.values());
+  const copyItem=imported.find(m=>m.focus===conflict.focus),foreignItem=imported.find(m=>m.name===foreign.name);
+  check('keep-both allocates local IDs even if incoming IDs collide',copyItem&&foreignItem&&copyItem.name!==created.name&&
+    copyItem.id!=='pullup_back'&&foreignItem.id!==created.id&&trainingTemplateCatalog().modules.get(created.id).name===created.name&&plans()===before);
+  await upload({...exported,templates:[conflict,foreign]});
+  check('importing the same templates twice skips existing copies',all('#pe-transfer-list input:disabled').length===2&&$('#pe-transfer').disabled);
+  click('#pe-back');
+  click(`[data-delete-template="${copyItem.id}"]`);check('unassigned templates do not require replacements',!$('#pe-replacement'));
+  click('#pe-delete');check('unassigned removal keeps schedule and records',!trainingTemplateCatalog().modules.has(copyItem.id)&&plans()===before);
+  click('#pe-close');click(schedule);
+  const oldSlot=value('[data-week-module="0"]');
+  send('[data-week-module="0"]',created.id,'change');click('#pe-save-week');
+  check('new template can replace one date',trainingTemplateCatalog().week[0]===created.id&&trainingTemplateCatalog().order[0]===oldSlot);
+  click(manager);click(`[data-delete-template="${created.id}"]`);
+  check('a scheduled template cannot be removed without a replacement',!!$('#pe-replacement')&&$('#pe-delete').disabled);
+  send('#pe-replacement',oldSlot,'change');click('#pe-delete');
+  check('replacement restores the assignment and preserves completed sets',!trainingTemplateCatalog().modules.has(created.id)&&plans()===before&&
+    JSON.stringify(getDailyLogs()[date].exerciseEntries.find(e=>e.id===prior.id).sets)===priorSets);
+  click('#pe-close');
   return JSON.stringify(results);
 })();

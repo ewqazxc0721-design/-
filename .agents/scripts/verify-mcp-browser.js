@@ -50,11 +50,11 @@ return await (async()=>{
   const actions=(await request('library',{search:'卧推'})).actions;
   check('all paired dumbbells available',actions.find(a=>a.exerciseKey===key).recording.choices.length===3);
   const id=(await request('templates',{operation:'list'})).templates[index].id;
-  if($('#planTemplateBody').classList.contains('collapsed'))$('#planTemplateCollapseBtn').click();
-  window.PlanEditor.refresh(id);
+  window.PlanEditor.editTemplate(id);
   await save('templates',{operation:'update',id,name:'自定义推日',note:'动作备注',rows:[
     {index:0,exerciseKey:key,quantity:'12/10/8',equipment:[10,8,6].map(n=>({equipmentId:'dumbbell:'+n}))},{index:1}]});
   check('open template editor refreshed',$('#planModuleNameEdit').value==='自定义推日'&&$('#planProteinEdit').value==='动作备注');
+  $('#pe-back').click();$('#pe-close').click();
   const next=await day();
   check('template, note and per-set goals',next.note==='动作备注'&&next.templateName==='自定义推日'&&next.plan[0].parts[0].targets.join()==='12,10,8');
   check('template refresh visible on page',document.body.textContent.includes('自定义推日')&&document.body.textContent.includes('动作备注'));

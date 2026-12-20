@@ -66,40 +66,59 @@ async function verify(browser){
   const logs=()=>page.evaluate(()=>JSON.stringify(getDailyLogs()));
   const before=await logs();
   const tab=name=>page.click('.tab[data-tab="'+name+'"]');
+  const openSettings=async name=>{
+    const entry=page.locator("#"+name+"CollapseBtn");
+    assert.equal(await entry.innerText(),"设置");
+    assert.equal(await entry.getAttribute("aria-haspopup"),"dialog");
+    assert.equal(await entry.getAttribute("aria-controls"),"te-overlay");
+    assert.equal(await entry.getAttribute("aria-expanded"),null);
+    const title=await page.innerText(".collapsible-card-head:has(#"+name+"CollapseBtn) h2");
+    await entry.click();
+    await page.waitForSelector("#te-overlay .te-sheet-body #"+name+"Body:not([hidden])");
+    assert.equal(await page.innerText("#te-overlay .te-sheet-head h2"),title);
+  };
+  const closeSettings=async name=>{
+    await page.click('#te-overlay [data-te="close"]');
+    await page.waitForSelector("#te-overlay",{state:"hidden"});
+    await page.waitForSelector("#tools .card #"+name+"Body[hidden]",{state:"attached"});
+  };
   await tab("tools");
   const appearance=selector=>page.locator(selector).evaluate(async el=>{
     await Promise.allSettled(el.getAnimations().map(a=>a.finished));
     const s=getComputedStyle(el);
     return ["fontFamily","fontSize","fontWeight","lineHeight","color","backgroundColor","borderRadius","boxShadow","padding","minHeight"].map(k=>s[k]);
   });
-  const healthToggle=page.locator("#healthAI");
-  const verifyToggle=async active=>{
-    assert.equal(await healthToggle.getAttribute("aria-pressed"),String(active));
-    assert.match(await healthToggle.textContent(),active?/开启$/:/关闭$/);
-    assert.deepEqual(await appearance("#healthAI"),await appearance(active?"#cloudLoginBtn":"#cloudLogoutBtn"));
-  };
   assert.equal(await page.locator("#healthBody").isVisible(),false);
   assert.deepEqual(await appearance("#healthSettings h2"),await appearance(".collapsible-card-head:has(#cloudSyncCollapseBtn) h2"));
   assert.deepEqual(await appearance("#healthCollapseBtn"),await appearance("#cloudSyncCollapseBtn"));
-  await page.click("#healthCollapseBtn");
-  assert.equal(await page.locator("#healthCollapseBtn").getAttribute("aria-expanded"),"true");
-  await page.waitForSelector("#healthPair:enabled");
-  await verifyToggle(false);
-  const primary=await appearance("#cloudLoginBtn"),secondary=await appearance("#cloudLogoutBtn");
-  assert.deepEqual(await appearance("#healthBody a.btn[download]"),primary);
-  assert.deepEqual(await appearance("#healthBody a.btn-outline[download]"),secondary);
-  assert.deepEqual(await appearance("#healthBody a[target]"),secondary);
-  await page.click("#cloudSyncCollapseBtn");
   const geometry=selector=>page.locator(selector).evaluate(el=>{
     const {x,width,height}=el.getBoundingClientRect();
     return [x,width,height,getComputedStyle(el.parentElement).marginTop];
   });
-  assert.deepEqual(await geometry("#healthBody a.btn[download]"),await geometry("#cloudLoginBtn"));
-  assert.deepEqual(await geometry("#healthPull"),await geometry("#cloudRestoreBtn"));
-  await page.click("#cloudSyncCollapseBtn");
-  await page.click("#healthCollapseBtn");
+  // Compare visible controls above the breakpoint for compact button padding.
+  const standardViewport={width:430,height:844};
+  await page.setViewportSize(standardViewport);
+  await openSettings("cloudSync");
+  const primary=await appearance("#cloudLoginBtn"),secondary=await appearance("#cloudLogoutBtn");
+  const loginBox=await geometry("#cloudLoginBtn"),restoreBox=await geometry("#cloudRestoreBtn");
+  await closeSettings("cloudSync");
+  const healthToggle=page.locator("#healthAI");
+  const verifyToggle=async active=>{
+    assert.equal(await healthToggle.getAttribute("aria-pressed"),String(active));
+    assert.match(await healthToggle.textContent(),active?/开启$/:/关闭$/);
+    assert.deepEqual(await appearance("#healthAI"),active?primary:secondary);
+  };
+  await openSettings("health");
+  await page.waitForSelector("#healthPair:enabled");
+  await verifyToggle(false);
+  assert.deepEqual(await appearance("#healthBody a.btn[download]"),primary);
+  assert.deepEqual(await appearance("#healthBody a.btn-outline[download]"),secondary);
+  assert.deepEqual(await appearance("#healthBody a[target]"),secondary);
+  assert.deepEqual(await geometry("#healthBody a.btn[download]"),loginBox);
+  assert.deepEqual(await geometry("#healthPull"),restoreBox);
+  await closeSettings("health");
   assert.equal(await page.locator("#healthBody").isVisible(),false);
-  await page.click("#healthCollapseBtn");
+  await openSettings("health");
   await page.click("#healthPair");
   await page.click("#healthConfig");
   const copiedToken=await page.evaluate(()=>window.copied);
@@ -107,16 +126,17 @@ async function verify(browser){
   assert.equal(await page.textContent("#healthConfig"),"复制上传令牌");
   await checkDownloads(page);
   await page.click("#healthManualBtn");
+  assert.equal(await page.getAttribute("#healthManualBtn","aria-expanded"),"true");
   for(const width of [320,375,390,430,768]){
     await page.setViewportSize({width,height:844});
-    const layout=await page.locator("#healthSettings").evaluate(card=>{
+    const layout=await page.locator("#te-overlay .te-sheet-body #healthBody").evaluate(card=>{
       const controls=[...card.querySelectorAll("button,a")].filter(b=>b.offsetWidth);
       return controls.filter(b=>b.scrollWidth>b.clientWidth+1||b.offsetHeight<44||
         b.getBoundingClientRect().right>card.getBoundingClientRect().right).map(b=>b.textContent);
     });
     assert.deepEqual(layout,[],String(width));
   }
-  await page.setViewportSize({width:390,height:844});
+  await page.setViewportSize(standardViewport);
   for(const [btn,re] of [["Url",/^https:\/\/bzzbdchqrvwdaenydoqm\.supabase\.co\/rest\/v1\/rpc\/health_ingest$/],["Api",/^sb_publishable_/],["Token",/^[0-9a-f]{64}$/]]){
     await page.click("#health"+btn);
     assert.match(await page.evaluate(()=>window.copied),re);
@@ -126,6 +146,7 @@ async function verify(browser){
   await page.click("#healthHide");
   assert.equal(await page.locator("#healthConfig").isVisible(),false);
   assert.match(await page.innerText("#healthLatestWeight"),/55\.28 kg.*2026-12-15/);
+  await closeSettings("health");
   await tab("history");
   await page.click("#openWeeklyFeedbackBtn");
   assert.match(await page.innerText("#recordHealthWeight"),/本周 1 天体重/);
@@ -165,7 +186,9 @@ async function verify(browser){
     return requests.at(-1);
   };
   assert.doesNotMatch(await ask(),/8756/);
-  await tab("tools");await healthToggle.click();
+  await tab("tools");
+  await openSettings("health");
+  await healthToggle.click();
   await verifyToggle(true);
   const context=await ask();
   assert.match(context,/训练时长/);
@@ -173,6 +196,7 @@ async function verify(browser){
   assert.match(context,/55\.28/);
   assert.match(context,/8756/);assert.doesNotMatch(context,/54\.2|account-a/);
   assert.ok(!context.includes(copiedToken));
+  await closeSettings("health");
   await page.click("#aiCoachAvatar");
   await page.fill("#characterChatInput","请结合我最近一周的睡眠和训练分析恢复情况");
   await page.click("#sendCharacterChatBtn");
@@ -183,6 +207,7 @@ async function verify(browser){
   const trend=await page.evaluate(()=>AppleHealth.forCoach("trend_analysis"));
   assert.equal(trend.mean90Days["体重/kg"].days,2);
   assert.doesNotMatch(JSON.stringify(trend),/锻炼时间|exercise_min|体脂|body_fat_pct|18\.37/);
+  await openSettings("health");
   await healthToggle.click();
   await verifyToggle(false);
   assert.doesNotMatch(await ask(),/8756/);
@@ -190,7 +215,9 @@ async function verify(browser){
   await page.waitForSelector("#healthKeys",{state:"hidden"});
   await healthToggle.click();
   await page.evaluate(()=>{window.uid="account-b";window.authCb("SIGNED_IN",{user:{id:window.uid}})});
+  if(!await page.isVisible("#te-overlay"))await openSettings("health");
   await verifyToggle(false);
+  await closeSettings("health");
   assert.equal(await page.locator(".has-health").count(),0);
   assert.equal(await page.textContent("#recordHealthWeight"),"");
   assert.equal(await page.textContent("#healthLatestWeight"),"");

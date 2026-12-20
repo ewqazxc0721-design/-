@@ -1,8 +1,60 @@
-/* Shared glass surfaces and press behavior come from training-plan.css. */
+/* The plan sheets sit below #te-overlay so nested exercise and equipment pickers
+   keep their own navigation, focus and scroll position. */
+#planTemplateCard h2{margin-right:auto}
+#pe-overlay{
+  z-index:10008;align-items:center;box-sizing:border-box;
+  padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))
+}
+#pe-overlay [hidden]{display:none!important}
+#pe-overlay .te-sheet{
+  width:min(100%,540px);max-height:min(92dvh,100%);background:rgba(247,249,252,.97);
+  border:1px solid #ffffffeb;border-radius:30px;box-shadow:0 20px 64px #11234230,0 1px 5px #1123420c
+}
+#pe-overlay .te-sheet-head{padding:16px 16px 0;border:0}
+#pe-overlay .te-sheet-body{padding:12px 14px 16px;overflow-anchor:none}
+#pe-overlay .te-sheet-foot{padding:4px 14px 14px;border:none;background:transparent;flex-wrap:nowrap;gap:10px}
+#pe-overlay .te-sheet-foot button{display:flex;align-items:center;justify-content:center;min-width:0;padding:12px 5px}
+#pe-overlay :is(input,select,textarea),.pe-filters :is(input,select){font-family:inherit}
+#pe-overlay :is(input,select,textarea):focus-visible{outline:2px solid #1678de;outline-offset:1px}
+#pe-title:focus{outline:none}
+#pe-week-nav{touch-action:pan-y;margin:13px 0 0}
+#pe-week-note,#pe-transfer-note{margin:0 3px}
+#pe-overlay #weeklyScheduleList{margin:10px 0 0}
+#pe-overlay .pe-week-row{background:rgba(255,255,255,.92)}
+#pe-overlay .wo-small{min-height:44px;margin:0}
+#pe-overlay #coachPlanStart{margin:14px 0 0}
+#pe-templates .wo-item{gap:8px;padding-block:10px}
+#pe-templates button{flex:none;width:66px;padding-inline:0}
+#pe-delete-detail{padding-inline:3px;font-size:15px;overflow-wrap:anywhere;line-height:1.6}
+#pe-delete-detail p:first-child{margin-top:5px}
+#pe-delete-detail .te-note{margin-bottom:0}
+.pe-transfer-head,#pe-policy-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pe-transfer-head{margin:10px 0 8px;font-size:14px;font-weight:600}
+#pe-policy-row{font-size:14px;font-weight:600;margin:0 2px 13px}
+#pe-policy{min-width:0;flex:1;text-overflow:ellipsis;padding:11px 8px;font-size:14px}
+#pe-transfer-list label{cursor:pointer}
+#pe-transfer-list input{appearance:auto;width:22px;height:22px;accent-color:var(--text);margin:0 4px 0 0;flex:none}
+#pe-transfer-list small{display:block;margin-top:3px}
+#pe-transfer-list input:disabled+div{color:var(--muted)}
+#planTemplateBody>.label:first-child{margin-top:3px}
 #visualPlanEditor{margin:6px 0 20px}
-#planTemplateBody :is(input,select,textarea),.pe-filters :is(input,select){font-family:inherit}
-#planTemplateBody .pe-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-#planTemplateBody .pe-actions button{min-width:0}
+#visualPlanEditor .pe-help{padding-left:0}
+#pe-overlay .pe-row{scroll-margin-block:10px;background:#fff}
+@media(max-width:365px){
+  #planTemplateCard>.collapsible-card-head{gap:8px}
+  #planTemplateCard h2{font-size:18px}
+  #plan #planTemplateCard>.collapsible-card-head>#planTemplateCreateBtn{width:58px;flex-basis:58px;min-width:58px}
+  #pe-overlay .te-sheet-body{padding-inline:10px}
+  #pe-templates button{width:55px}
+  #pe-policy{font-size:13px}
+}
+@media(max-height:540px){
+  #pe-overlay{padding-block:max(5px,env(safe-area-inset-top)) max(5px,env(safe-area-inset-bottom))}
+  #pe-overlay .te-sheet{max-height:100%}
+  #pe-overlay .te-sheet-head{padding-top:6px}
+  #pe-overlay .te-sheet-foot{padding-bottom:7px}
+  #pe-week-nav,.pe-transfer-head{margin-top:5px}
+}
 #pe-status:not([hidden]){
   position:fixed;z-index:12000;bottom:calc(98px + env(safe-area-inset-bottom,0px));left:50%;translate:-50% 0;
   background:var(--dark-glass-surface);color:white;box-shadow:var(--shadow);border:1px solid #ffffff80;

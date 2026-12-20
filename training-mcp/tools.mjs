@@ -67,16 +67,19 @@ export const extended = {
     }),
   },
   templates: {
-    description: '管理长期单日训练模板。list 查模板，get 按 id 读详情。update 只改给出的名称、训练重点、备注。要修改动作时传完整有序 rows，按原 index 保留、移动或换动作，省略的行将移除。可预设每组器材。更改影响该模板的本周排期与后续周。',
+    description: '管理独立训练模板库。list 查全部模板及使用日期，get 按 id 读详情。create 传 name 和可选 rows，保存后用返回的 id 排期。update 只改给出的字段。改动作时传完整有序 rows，按原 index 保留、移动或换动作，省略的行将移除。可预设每组器材。delete 删除模板，仍在使用时须传 replacementId 替换本周和默认排期中的所有引用。',
     schema: z.strictObject({
-      operation:z.enum(['list','get','update']).default('list'),id:key.optional(),name:title.optional(),
+      operation:z.enum(['list','get','create','update','delete']).default('list'),
+      id:key.optional(),replacementId:key.optional(),name:title.optional(),
       focus:z.string().max(512).optional(),note:note.optional(),rows:z.array(templateRow).max(100).optional(),...write,
     }),
   },
   schedule: {
-    description: '获取本周模板与实际日期。swap 传本周两个日期进行互换，reorder 按新顺序传全部原日期。只调整当周，实练记录留在原日期。',
+    description: 'get 读取排期。scope 为 week 只调整本周，default 只调整默认排期。assign 传 date 或 weekday 和模板库中的 templateId，同一模板可用多天。swap 传两个日期或星期互换，reorder 按目标顺序传入全部原日期或星期，分别用 dates 或 weekdays。日期限本周，星期一为 1，星期日为 7。实练记录留在原日期。',
     schema: z.strictObject({
-      operation:z.enum(['get','swap','reorder']).default('get'),dates:z.array(z.iso.date()).min(2).max(7).optional(),...write,
+      operation:z.enum(['get','assign','swap','reorder']).default('get'),scope:z.enum(['week','default']).default('week'),
+      date:z.iso.date().optional(),weekday:weekday.optional(),templateId:key.optional(),
+      dates:z.array(z.iso.date()).min(2).max(7).optional(),weekdays:z.array(weekday).min(2).max(7).optional(),...write,
     }),
   },
   workout: {

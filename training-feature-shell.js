@@ -130,17 +130,17 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
       <div class="card workout-settings-card">
         <div class="collapsible-card-head">
           <h2>训练设置</h2>
-          <button class="btn-outline" type="button" data-te="workout-settings">设置</button>
+          <button class="btn-outline" type="button" data-te="workout-settings" aria-haspopup="dialog" aria-controls="te-overlay" aria-label="训练设置">设置</button>
         </div>
       </div>
 
       <div class="card">
-        <div class="ai-settings-head">
+        <div class="collapsible-card-head">
           <h2>AI 教练设置</h2>
-          <button class="btn-outline ai-settings-collapse-btn" id="aiSettingsCollapseBtn" type="button" aria-expanded="false" aria-controls="aiSettingsBody">展开</button>
+          <button class="btn-outline" id="aiSettingsCollapseBtn" type="button" data-te="wo-tool-settings" aria-haspopup="dialog" aria-controls="te-overlay" aria-label="AI 教练设置">设置</button>
         </div>
-        <div id="aiSettingsBody" class="ai-settings-body collapsed">
-          <div class="tool-row" style="margin-top:12px;">
+        <div id="aiSettingsBody" class="tool-settings-body" hidden>
+          <div class="tool-row">
             <button class="btn-outline" id="aiEnabledBtn" type="button">AI 教练：关闭</button>
             <button class="btn-outline" id="aiPetEnabledBtn" type="button">桌宠反馈：关闭</button>
           </div>
@@ -153,31 +153,31 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
           </div>
           <div class="grid2">
             <div>
-              <label class="label">API 调用模式</label>
+              <label for="aiApiMode" class="label">API 调用模式</label>
               <select id="aiApiMode"><option value="direct">前端直连 DeepSeek</option><option value="proxy">代理接口</option></select>
             </div>
             <div>
-              <label class="label">模型名称</label>
+              <label for="aiModel" class="label">模型名称</label>
               <select id="aiModel"><option value="deepseek-flash">Flash 1214</option><option value="deepseek-v4-pro">V4 Pro</option></select>
             </div>
           </div>
-          <label class="label ai-direct-field">API Base URL</label>
+          <label for="aiApiBaseUrl" class="label ai-direct-field">API Base URL</label>
           <input class="ai-direct-field" id="aiApiBaseUrl" placeholder="https://api.deepseek.com" />
-          <label class="label ai-direct-field">API Key</label>
+          <label for="aiApiKey" class="label ai-direct-field">API Key</label>
           <div class="tool-row ai-direct-field">
             <input id="aiApiKey" type="password" placeholder="sk-..." />
             <button class="btn-outline" id="aiToggleKeyBtn" type="button">显示</button>
           </div>
           <button class="btn-outline full ai-direct-field" id="aiClearKeyBtn" type="button">清除 Key</button>
-          <label class="label ai-proxy-field">代理 URL</label>
+          <label for="aiProxyUrl" class="label ai-proxy-field">代理 URL</label>
           <input class="ai-proxy-field" id="aiProxyUrl" placeholder="https://your-domain.com/api/ai-coach" />
           <div class="grid2">
             <div>
-              <label class="label">反馈长度</label>
+              <label for="aiFeedbackLength" class="label">反馈长度</label>
               <select id="aiFeedbackLength"><option value="short">短反馈</option><option value="medium">中等反馈</option><option value="detailed">详细分析</option></select>
             </div>
             <div>
-              <label class="label">教练语气</label>
+              <label for="aiCoachTone" class="label">教练语气</label>
               <select id="aiCoachTone"><option value="direct_warm">直接但鼓励</option><option value="strict">严格教练</option><option value="gentle">温和陪练</option><option value="funny">轻松一点</option></select>
             </div>
           </div>
@@ -212,15 +212,15 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
             </div>
             <div id="recordProtocolDebugPanel" class="softbox" style="display:none;margin-top:12px;"></div>
           </details>
-          </div>
+        </div>
       </div>
 
       <div class="card">
         <div class="collapsible-card-head">
           <h2>云同步（Supabase）</h2>
-          <button class="btn-outline collapsible-toggle-btn" id="cloudSyncCollapseBtn" type="button" aria-expanded="false" aria-controls="cloudSyncBody">展开</button>
+          <button class="btn-outline" id="cloudSyncCollapseBtn" type="button" data-te="wo-tool-settings" aria-haspopup="dialog" aria-controls="te-overlay" aria-label="云同步（Supabase）">设置</button>
         </div>
-        <div id="cloudSyncBody" class="collapsible-card-body collapsed">
+        <div id="cloudSyncBody" class="tool-settings-body" hidden>
           <div class="tool-row">
             <button class="btn" id="cloudLoginBtn">使用 GitHub 登录</button>
             <button class="btn-outline" id="cloudLogoutBtn">退出登录</button>
@@ -244,12 +244,12 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
       <div class="card" id="healthSettings">
         <div class="collapsible-card-head">
           <h2>苹果健康</h2>
-          <button class="btn-outline collapsible-toggle-btn" id="healthCollapseBtn" type="button" aria-expanded="false" aria-controls="healthBody">展开</button>
+          <button class="btn-outline" id="healthCollapseBtn" type="button" data-te="wo-tool-settings" aria-haspopup="dialog" aria-controls="te-overlay" aria-label="苹果健康">设置</button>
         </div>
-        <div id="healthBody" class="collapsible-card-body collapsed">
+        <div id="healthBody" class="tool-settings-body" hidden>
           <div class="tool-row">
             <a class="btn" href="./TrainingHealth.zip?v=6" download="TrainingHealth.zip">下载 ZIP</a>
-            <a class="btn-outline" href="./apple-health.html?v=8" target="_blank" rel="noopener">设置教程</a>
+            <a class="btn-outline" href="./apple-health.html?v=9" target="_blank" rel="noopener">设置教程</a>
           </div>
           <div class="help">解压并打开 TrainingHealth.shortcut，粘贴 64 位上传令牌。首次解锁运行并授权后，可用「特定时间」自动同步，无需打开「健康」。</div>
           <a class="btn-outline full" href="./TrainingHealth.shortcut?v=6" download="TrainingHealth.shortcut">直接下载 .shortcut</a>
@@ -257,7 +257,7 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
             <button type="button" class="btn-outline" id="healthPair" disabled>生成上传令牌</button>
             <button type="button" class="btn-outline" id="healthPull">刷新数据</button>
           </div>
-          <div class="help" role="status"><span id="healthBadge"></span><span id="healthStatus">请先在上方「云同步」中登录。</span></div>
+          <div class="help" role="status"><span id="healthBadge"></span><span id="healthStatus">请先在「工具 → 云同步 → 设置」中登录。</span></div>
           <div class="help" id="healthLatestWeight" hidden></div>
           <div id="healthKeys" hidden>
             <button type="button" class="btn full" id="healthConfig" hidden>复制上传令牌</button>

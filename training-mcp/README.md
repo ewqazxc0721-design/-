@@ -56,8 +56,8 @@ codex mcp get training-local
 | `training_edit_day` | 本机连接页 | 仅修改本周今天或未来尚未开始的某一天，长期模板不变 |
 | `training_library` | 训练控制页 | 按 `search`、`exerciseKey`、`muscle`、`equipment`、`type` 搜索内置和自定义动作，支持 `offset`、`limit` 分页 |
 | `training_equipment` | 训练控制页 | `list` 查看可添加器材和已拥有规格，`add` 添加，`update` 改数量，`remove` 移除指定规格 |
-| `training_templates` | 训练控制页 | `list` 读模板，`get` 按 `id` 取详情，`update` 修改名称、重点、备注、动作顺序、组次和逐组器材预设 |
-| `training_schedule` | 训练控制页 | `get` 读排期，`swap` 互换两个日期，`reorder` 按新顺序提供本周全部原日期 |
+| `training_templates` | 训练控制页 | `list` 读模板库，`get` 取详情，`create` 新建，`update` 修改，`delete` 删除并按需替换排期中的引用 |
+| `training_schedule` | 训练控制页 | `get` 读本周或默认排期，`assign` 指定单日模板，`swap` 互换两天，`reorder` 重排所有天 |
 | `training_planner` | 训练控制页 | 生成整周方案，校验调整后的方案，确认采用为长期计划 |
 | `training_day` | 训练控制页 | 按 `date` 读当天计划、记录、草稿组数、肌肉统计、剩余时间和版本 |
 | `training_workout` | 训练控制页 | `status`、`start`、`finish`、`discard`、`keep_awake` 管理训练会话并查看估时 |
@@ -85,9 +85,13 @@ $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 '{"search":"卧推","equipment":"哑铃"}' | node use.mjs library
 '{"operation":"add","items":[{"kind":"dumbbell","kg":8,"count":2},{"kind":"fingerboard"}],"preview":true}' | node use.mjs equipment
 '{}' | node use.mjs templates
+'{"operation":"create","name":"卧推练习","rows":[{"exerciseKey":"opengym-0289","groups":3,"quantity":"8–12"}]}' | node use.mjs templates
 '{}' | node use.mjs schedule
+'{"scope":"default"}' | node use.mjs schedule
 ```
 
+- `create` 传 `name` 和可选的 `focus`、`note`、`rows`。预览的 `id` 为 `null`，保存后返回正式编号。新建模板不会改动排期。列表中 `dates` 表示本周使用日期，`weekdays` 表示默认排期使用的星期，两者都可以为空。
+- `delete` 传目标模板的 `id`。仍在使用时，须同时传另一个模板的 `replacementId`。预览会列出受影响的 `dates` 和 `weekdays`，提交会一次替换这些位置并删除原模板。
 - 修改模板按 `id`，与星期几分开。只改名称和备注时只传 `name`、`note`，不传 `rows`。备注兼容原存档的 `protein` 字段。改模板会更新本周使用它的日期和后续周。
 - 修改动作时传**完整且按目标顺序排列的** `rows`。原行传从 0 起的 `index`，替换再加新 `exerciseKey`，新增省略 `index`。省略的行会移除。每组 `quantity` 支持 `10`、`8–12` 和 `12/10/8`。逐组器材数组可以按组给出，单项代表全部组共用，`null` 跳过对应组，`[]` 清除预设。
 - 例如已有 10、8、6 kg 哑铃各一对时，一个动作行可以写成下方格式。示例仅为一行，提交完整 `rows` 时还要包含其他保留的行。
@@ -105,7 +109,12 @@ $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 }
 ```
 
-- 只调本周顺序用 `training_schedule`，日期用 `YYYY-MM-DD`。实练记录留在原日期。仅临时改一天用 `training_week` 取 `editable` 和 `revision`，再用 `training_edit_day` 提交完整的 `date`、`focus`、`items`。空数组表示休息日。省略 `note` 保留原备注，空串清除。已有打卡、实练、待确认数据或当日草稿时需先核对。修改后在训练页同步。
+### 本周和默认排期
+
+- `training_schedule` 的 `scope` 默认为 `week`，只改本周。选 `default` 只改以后每周的默认安排，保留本周内容。两种范围都返回 `templateId`（所选范围）、`weekId`（本周）、`defaultId`（每周默认）。实练记录留在原日期。
+- `assign` 传模板库中的 `templateId` 和一个 `weekday`（周一为 1，周日为 7）或 `date`（本周的 `YYYY-MM-DD`）。同一模板可以安排多天。`day:0` 等临时编号不能用来指派模板。
+- `swap` 用 `weekdays` 或 `dates` 指定两天。`reorder` 按目标顺序传全部原星期或日期，每天恰好一次。例如 `{"operation":"swap","scope":"default","weekdays":[1,3]}` 会预览互换每周一和周三的默认安排。
+- 仅临时改一天的内容用 `training_week` 取 `editable` 和 `revision`，再用 `training_edit_day` 提交完整的 `date`、`focus`、`items`。空数组表示休息日。省略 `note` 保留原备注，空串清除。已有打卡、实练、待确认数据或当日草稿时需先核对。修改后在训练页同步。
 
 ### 整周定制和修改
 

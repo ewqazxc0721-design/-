@@ -2,12 +2,13 @@
 
 [计划](#plan) · [器材与逐组设置](#workout-equipment-records) · [打卡与组数](#sets) · [动作库](#library) · [记录](#history) · [工具](#tools) · [AI 教练](#coach) · [苹果健康](#health) · [本机 MCP](#mcp) · [云同步与备份](#storage) · [回归检查](#checks)
 
-点击函数名或行号可跳到源码，悬停可看文件路径。以下定位对应版本 [**v2026.12.20-mcp2**](../training-app.js#L1)。源码改动后可按函数名重新定位。
+工具页设置卡片、本周训练顺序、训练计划管理及其联动对应 [**v2026.12.20-template-library**](../training-app.js#L1)。[验收步骤](plan-editor-validation.md) 可逐项核对。其他功能沿用原索引，若行号变化请按函数名定位。
 
 | 想查的问题 | 先看这里 | 再看这里 |
 | --- | --- | --- |
 | 第一次用，怎样生成或修改整周计划？ | [新用户引导和定制计划](#personal-plan) | [首次加载和云端核对](#static-app-shell-pwa) |
-| 为什么下周没有沿用这周的换序？ | [默认模板和本周覆盖](#weekly-plan-json-snapshot) | [下拉互换、拖动与跨周](#weekly-modules-and-bound-recording) |
+| 为什么下周没有沿用这周的换序？ | [本周安排与每周默认](#weekly-modules-and-bound-recording) | [默认模板与当周覆盖](#weekly-plan-json-snapshot) |
+| 如何新建、替换或分享一个独立模板？ | [训练模板库](#visual-plan-editor-persistence) | [导入预览和冲突处理](../training-template-io.js) |
 | 为什么打卡后日历、统计或肌肉图有差异？ | [组数与打卡写入](#simple-plan-set-records) | [日期和日志](#daily-log-v2-and-calendar) · [有效训练组](#training-details-muscle-statistics) |
 | 周反馈里的数字来自哪里？ | [训练日志与手动修改](#weekly-record-history-and-summary) | [健康同步及授权](#health) |
 | 教练说已记录，怎样确认是否写入？ | [聊天分流](#character-chat-and-ai-coach) | [记录授权与对账](#ai-record-protocol) · [回执和撤销](#capture-notifications-and-undo) |
@@ -22,7 +23,7 @@
 | 网页启动和共用控件 | [index.html](../index.html) · [training-plan-view.js](../training-plan-view.js) · [training-feature-shell.js](../training-feature-shell.js) · [training-controls.js](../training-controls.js) · [sw.js](../sw.js) |
 | 业务逻辑与数据 | [training-app.js](../training-app.js) 连接页面、计划和存储 · [training-core.js](../training-core.js) 计算组数和统计 · [training-records.js](../training-records.js) 处理写入、撤销和对账协议 |
 | 交互和样式 | [training-ui.js](../training-ui.js) · [training-plan.css](../training-plan.css) · [training-app.css](../training-app.css) · [training-enhancements.css](../training-enhancements.css) |
-| 计划编辑与媒体 | [plan-editor-ui.js](../plan-editor-ui.js) · [plan-editor.css](../plan-editor.css) · [exercise-media.js](../exercise-media.js) · [exercise-media.css](../exercise-media.css) |
+| 计划编辑与媒体 | [plan-editor-ui.js](../plan-editor-ui.js) · [plan-editor.css](../plan-editor.css) · [training-template-io.js](../training-template-io.js) · [exercise-media.js](../exercise-media.js) · [exercise-media.css](../exercise-media.css) |
 | AI 教练 | [coach-panel.js](../coach-panel.js) 管理面板 · [coach-runtime.js](../coach-runtime.js) 分派命令与网络请求 · [coach-engine.js](../coach-engine.js) 解析训练和计算分析结果 · [coach-planner.js](../coach-planner.js) 编排和校验个人计划 · [coach-planner-ui.js](../coach-planner-ui.js) 处理问卷、预览和确认保存 |
 | 苹果健康与云同步 | [apple-health.js](../apple-health.js) · [supabase-health.sql](../supabase-health.sql) · [supabase-cloud-sync.sql](../supabase-cloud-sync.sql) |
 | 本机 MCP | [server.mjs](../training-mcp/server.mjs) · [service.mjs](../training-mcp/service.mjs) · [tools.mjs](../training-mcp/tools.mjs) · [mcp.html](../mcp.html) · [mcp-page.js](../mcp-page.js) · [mcp-week.js](../mcp-week.js) · [mcp-live.js](../mcp-live.js) · [mcp-workout.js](../mcp-workout.js) |
@@ -38,7 +39,7 @@
 | 首屏与加载顺序 | [`index.html:16`](../index.html#L16)、[`startTrainingPlanPreview` L522](../training-plan-view.js#L522 "training-plan-view.js:522")、[`loadTrainingRuntime` L644](../training-plan-view.js#L644 "training-plan-view.js:644")、[`startTrainingApp` L16365](../training-app.js#L16365 "training-app.js:16365") | 先用本机数据绘制计划，再加载动作库、其余页面和交互。首屏代码由 [生成脚本](../.agents/scripts/generate-liquid-glass-functional.js#L58) 内嵌到两个 HTML 入口。 |
 | 首次加载动画 | [`index.html:653`](../index.html#L653)、[`index.html:497`](../index.html#L497)、[`startTrainingBoot` L617](../training-plan-view.js#L617 "training-plan-view.js:617")、[`scheduleCloudStartupCheck` L207](../training-app.js#L207 "training-app.js:207") | 首次启动显示读取状态。自动同步开启时等待云端核对。加载成功在本机记录 `gain-training-first-load-v1`，再次打开跳过动画。支持减少动态效果，加载失败或等待过久时解除遮罩。 |
 | 底部导航 | [`index.html:670`](../index.html#L670)、[`switchTab` L15294](../training-app.js#L15294 "training-app.js:15294") | 计划 `plan`、动作库 `library`、记录 `history`、工具 `tools`。前两页在主 HTML，后两页由 [`training-feature-shell.js:16`](../training-feature-shell.js#L16) 和 [`training-feature-shell.js:88`](../training-feature-shell.js#L88) 挂载。查记录页时使用 `history`。 |
-| 液态滑动控件 | [`createLiquidDock` L12674](../training-app.js#L12674 "training-app.js:12674")、[`layoutNavigation` L12829](../training-app.js#L12829 "training-app.js:12829")、[`mount` L520](../training-ui.js#L520 "training-ui.js:520") | 底栏、星期条、肌肉分布、日志与统计、教练模式共用拖动和选择逻辑。检查按下、横拖、松手、取消、纵向滚动和键盘操作。 |
+| 液态滑动控件 | [`createLiquidDock` L12876](../training-app.js#L12876 "training-app.js:12876")、[`layoutNavigation` L13031](../training-app.js#L13031 "training-app.js:13031")、[`mount` L520](../training-ui.js#L520 "training-ui.js:520") | 底栏、星期条、肌肉分布、日志与统计、训练顺序分段、教练模式共用拖动和选择逻辑。检查按下、横拖、松手、取消、纵向滚动和键盘操作。 |
 | 星期条 | [`dayWindowStart` L434](../training-plan-view.js#L434 "training-plan-view.js:434")、[`renderPlanTabs` L441](../training-plan-view.js#L441 "training-plan-view.js:441")、[`setActivePlanDay` L12857](../training-app.js#L12857 "training-app.js:12857")、[`index.html:631`](../index.html#L631) | 窄屏显示四天，从 600 CSS 像素起显示七天。边缘选中时显示相邻日期，手指平移可浏览整周。 |
 | 顶部安全区 | [`training-plan-view.js:525`](../training-plan-view.js#L525)、[`index.html:325`](../index.html#L325) | iPhone 主屏幕模式在系统安全区上再留 24px。四页均没有随滚动开启的顶部模糊层。卡片和导航自身的玻璃效果独立。 |
 | 按钮、图标与折叠 | [`training-plan.css:73`](../training-plan.css#L73)、[`training-app.css:10`](../training-app.css#L10)、[`renderStepIcon` L1](../training-feature-shell.js#L1 "training-feature-shell.js:1")、[`bindDefaultCollapsedCard` L10](../training-controls.js#L10 "training-controls.js:10")、[`bindDefaultCollapsedCards` L9462](../training-app.js#L9462 "training-app.js:9462") | 共用按钮外观与焦点样式。加减号共用居中 SVG。折叠状态由按钮和内容区共同维护。 |
@@ -48,7 +49,7 @@
 
 ## 计划
 
-页面顺序为 [训练计划](../index.html#L706) → [肌肉分布](../index.html#L1414) → [本周训练顺序](../index.html#L1424) → [训练计划管理](../index.html#L1428) → [本周打卡管理](../index.html#L1463)。
+页面顺序为 [训练计划](../index.html#L707) → [肌肉分布](../index.html#L1419) → [本周训练顺序](../index.html#L1427) → [训练计划管理](../index.html#L1434) → [本周打卡管理](../index.html#L1515)。两个「管理」和「新建」打开[弹出卡片](../index.html#L1442)，主页保持原有位置。
 
 <a name="weekly-plan-json-snapshot"></a>
 
@@ -57,9 +58,9 @@
 | 层级 | 源码入口 | 决定什么 |
 | --- | --- | --- |
 | 内置模板 | [`training-plan-view.js:17`](../training-plan-view.js#L17) `DEFAULT_PLAN_TEMPLATE`、[`materializeModuleDays` L173](../training-plan-view.js#L173 "training-plan-view.js:173") | 七个模块的动作、组数、每组数量、训练重点和备注由 `modules` 定义，星期顺序由 `schedule.moduleOrder` 指定。 |
-| 已保存的长期模板 | [`getPlanTemplate` L212](../training-plan-view.js#L212 "training-plan-view.js:212")、[`normalizePlanTemplate` L185](../training-plan-view.js#L185 "training-plan-view.js:185")、[`setPlanTemplate` L11922](../training-app.js#L11922 "training-app.js:11922") | 优先读取 `gain-plan-template`，没有可用模板时回到内置值。已有账号可能有自己的模板。[每周训练 JSON](../每周训练json/) 是可导入资料。 |
-| 当周安排 | [`getCurrentWeekRange` L395](../training-plan-view.js#L395 "training-plan-view.js:395")、[`isActivePlanOverride` L256](../training-plan-view.js#L256 "training-plan-view.js:256")、[`getPlanDays` L319](../training-plan-view.js#L319 "training-plan-view.js:319") | 以周一为起点，在长期模板上叠加当周有效的网页编辑、教练调整和换序。查看当前计划从这里开始。 |
-| 当天日志快照 | [`getDateForPlanDayInCurrentWeek` L14543](../training-app.js#L14543 "training-app.js:14543")、[`buildPlanProgressItemsForDate` L5529](../training-app.js#L5529 "training-app.js:5529")、[`buildDailyLogShell` L5576](../training-app.js#L5576 "training-app.js:5576") | 按实际日期保存当天项目和进度。历史日期以对应日志为准，调整模板时保留已经做过的训练。 |
+| 已保存的长期模板 | [`getPlanTemplate` L212](../training-plan-view.js#L212 "training-plan-view.js:212")、[`normalizePlanTemplate` L185](../training-plan-view.js#L185 "training-plan-view.js:185")、[`setPlanTemplate` L11943](../training-app.js#L11943 "training-app.js:11943") | `gain-plan-template` 保存模板库和每周默认顺序。`libraryIds` 标记用户可见的独立模板，含尚未安排的模板。首次使用从内置的七个模板开始。 |
+| 当周安排 | [`getCurrentWeekRange` L397](../training-plan-view.js#L397 "training-plan-view.js:397")、[`isActivePlanOverride` L256](../training-plan-view.js#L256 "training-plan-view.js:256")、[`getPlanDays` L321](../training-plan-view.js#L321 "training-plan-view.js:321") | 以周一为起点，在每周默认顺序上叠加当周有效的网页编辑、教练调整和换序。查看当前计划从这里开始。 |
+| 当天日志快照 | [`getDateForPlanDayInCurrentWeek` L14720](../training-app.js#L14720 "training-app.js:14720")、[`buildPlanProgressItemsForDate` L5529](../training-app.js#L5529 "training-app.js:5529")、[`buildDailyLogShell` L5576](../training-app.js#L5576 "training-app.js:5576") | 按实际日期保存当天项目和进度。历史日期以对应日志为准，调整模板时保留已经做过的训练。 |
 
 按 [默认顺序](../training-plan-view.js#L130) 查看七天的动作和训练量。
 
@@ -73,10 +74,10 @@
 
 | 操作 | 源码入口 | 行为 |
 | --- | --- | --- |
-| 展开下拉框 | [`renderWeeklySchedule` L440](../plan-editor-ui.js#L440 "plan-editor-ui.js:440")、[`getWeeklyTrainingModules` L11862](../training-app.js#L11862 "training-app.js:11862")、[`weeklyModuleChoices` L11875](../training-app.js#L11875 "training-app.js:11875") | 从本周生效的每一天建立选项，包含已保存的单日调整。同名模块通过星期位置区分，不追加备选模块。 |
-| 下拉互换 | [`changeScheduledTrainingModule` L11904](../training-app.js#L11904 "training-app.js:11904") | 校验来源星期与模块标识，在同一份周计划里互换两天。可用“完全休息”和“胸部主练 + 三头”验证两边都保留。 |
-| 拖动排序 | [`bindOrder` L390](../plan-editor-ui.js#L390 "plan-editor-ui.js:390")、[`moveWeekDay` L435](../plan-editor-ui.js#L435 "plan-editor-ui.js:435")、[`applyWeeklyDayOrder` L11881](../training-app.js#L11881 "training-app.js:11881")、[`applyWeeklyDayContents` L11887](../training-app.js#L11887 "training-app.js:11887") | 右侧手柄支持拖动和键盘。松手后一次写入受影响的日期，实练留在原日期。下拉互换与拖动共用保存逻辑。 |
-| 跨周与前台恢复 | [`watchPlanWeek` L16428](../training-app.js#L16428 "training-app.js:16428")、[`planChecksForWeek` L332](../training-plan-view.js#L332 "training-plan-view.js:332") | 到下周一或恢复前台时检查周界。过期换序失效，按保存的长期模板显示。仅从当前视图过滤带旧日期的勾选，保留无日期的旧数据和历史日志。 |
+| 管理与范围切换 | [`openSchedule` L620](../plan-editor-ui.js#L620 "plan-editor-ui.js:620")、[`loadSchedule` L631](../plan-editor-ui.js#L631 "plan-editor-ui.js:631")、[`createLiquidDock` L12876](../training-app.js#L12876 "training-app.js:12876") | 「管理」打开二级卡片。滑动切换「本周安排」「每周默认」，两个范围均无导入导出入口。切换前如有未保存修改，会先询问是否放弃。 |
+| 下拉互换与拖动 | [`renderWeeklySchedule` L656](../plan-editor-ui.js#L656 "plan-editor-ui.js:656")、[`bindOrder` L571](../plan-editor-ui.js#L571 "plan-editor-ui.js:571")、[`moveWeekDay` L650](../plan-editor-ui.js#L650 "plan-editor-ui.js:650") | 已安排模板与目标日互换，未安排模板替换该日。重复出现的模板按星期区分。手柄支持拖动与键盘移动，星期固定，调整先保存在卡片中。 |
+| 保存顺序 | [`saveSchedule` L686](../plan-editor-ui.js#L686 "plan-editor-ui.js:686")、[`trainingScheduleSignature` L12113](../training-app.js#L12113 "training-app.js:12113")、[`saveTrainingSchedule` L12120](../training-app.js#L12120 "training-app.js:12120")、[`pinCurrentTrainingDays` L12150](../training-app.js#L12150 "training-app.js:12150") | 点击「保存顺序」后统一校验并写入。本周调整可带单日改动一起移动，实际记录留在原日期。修改每周默认时保留本周内容，新默认从下周生效。 |
+| 跨周与前台恢复 | [`watchPlanWeek` L16597](../training-app.js#L16597 "training-app.js:16597")、[`planChecksForWeek` L334](../training-plan-view.js#L334 "training-plan-view.js:334") | 到下周一或恢复前台时检查周界。过期换序失效，按保存的长期模板显示。仅从当前视图过滤带旧日期的勾选，保留无日期的旧数据和历史日志。 |
 
 <a name="visual-plan-editor-persistence"></a>
 
@@ -84,13 +85,17 @@
 
 | 操作 | 源码入口 | 行为 |
 | --- | --- | --- |
-| 模板选择与草稿 | [`trainingTemplateCatalog` L11971](../training-app.js#L11971 "training-app.js:11971")、[`load` L42](../plan-editor-ui.js#L42 "plan-editor-ui.js:42")、[`accountChanged` L469](../plan-editor-ui.js#L469 "plan-editor-ui.js:469") | 模板可单独改名，列表只列长期排期正在使用的模板，按模板身份和登录账号分别暂存编辑。主页星期和本周换序独立。相同名称的不同模板用编号区分。 |
-| 从动作库添加或替换 | [`trainingTemplateRows` L12009](../training-app.js#L12009 "training-app.js:12009")、[`openLibrary` L217](../plan-editor-ui.js#L217 "plan-editor-ui.js:217")、[`renderLibrary` L236](../plan-editor-ui.js#L236 "plan-editor-ui.js:236") | 旧组合拆成独立动作卡。铅笔与「添加训练动作」共用弹窗，支持主要和辅助肌群、名称、别名及器材筛选。保留适用的数量及器材。 |
-| 排序与删除 | [`moveItem` L175](../plan-editor-ui.js#L175 "plan-editor-ui.js:175")、[`showDelete` L194](../plan-editor-ui.js#L194 "plan-editor-ui.js:194")、[`bindOrder` L390](../plan-editor-ui.js#L390 "plan-editor-ui.js:390") | 拖动手柄调整顺序。左滑显示删除，需要再点一次才从草稿移除。样式见 [plan-editor.css](../plan-editor.css)。 |
-| 编辑组数和每组数量 | [`doseControls` L66](../plan-editor-ui.js#L66 "plan-editor-ui.js:66")、[`editDose` L110](../plan-editor-ui.js#L110 "plan-editor-ui.js:110")、[`planDose` L342](../training-core.js#L342 "training-core.js:342")、[`renderPlanDay` L451](../training-plan-view.js#L451 "training-plan-view.js:451") | 区分组、轮、次、每侧和时长。计划行突出目标，实做明细在记录页查看。 |
-| 保存计划与放弃修改 | [`save` L274](../plan-editor-ui.js#L274 "plan-editor-ui.js:274")、[`saveTrainingTemplate` L12054](../training-app.js#L12054 "training-app.js:12054")、[`trainingTemplateSignature` L12026](../training-app.js#L12026 "training-app.js:12026") | 保存后更新长期模板及本周使用该模板的全部日期，顺序不变。仅修改名称和备注时，保留原有分组、当日单独调整及实练记录。备注兼容原来的 `protein` 字段。放弃修改只撤销当前模板草稿。内容已过期时阻止覆盖。 |
-| 组数与历史日志 | [`templateRowLinks` L12041](../training-app.js#L12041 "training-app.js:12041")、[`relinkPlanChecks` L2814](../training-app.js#L2814 "training-app.js:2814")、[`relinkPlanLog` L12161](../training-app.js#L12161 "training-app.js:12161")、[`alignCloudPlanDays` L2787](../training-app.js#L2787 "training-app.js:2787")、[`renderEarlierPlanEntries` L14758](../training-app.js#L14758 "training-app.js:14758") | 按原行、子动作与动作标识迁移记录。已替换的动作留在原日期，显示在「调整前的训练记录」。新动作单独打卡。 |
-| JSON 导入导出 | [`parseTrainingPlanImport` L11943](../training-app.js#L11943 "training-app.js:11943")、[`setPlanTemplate` L11922](../training-app.js#L11922 "training-app.js:11922")、[`buildWeeklyPlanExport` L13531](../training-app.js#L13531 "training-app.js:13531") | 导入校验 1–7 天的日期与动作，保留本周单日调整。导出当前生效的排期、动作标识和逐组器材。 |
+| 目录与新建 | [`openTemplates` L125](../plan-editor-ui.js#L125 "plan-editor-ui.js:125")、[`renderCatalog` L116](../plan-editor-ui.js#L116 "plan-editor-ui.js:116")、[`newTemplate` L130](../plan-editor-ui.js#L130 "plan-editor-ui.js:130")、[`trainingTemplateCatalog` L11993](../training-app.js#L11993 "training-app.js:11993") | 「管理」打开训练模板库，各行提供编辑和删除。同名模板用编号区分。「新建」直接进入空白编辑卡片，创建后可在训练顺序中选用。 |
+| 编辑与草稿 | [`editTemplate` L134](../plan-editor-ui.js#L134 "plan-editor-ui.js:134")、[`loadEditor` L141](../plan-editor-ui.js#L141 "plan-editor-ui.js:141")、[`refresh` L696](../plan-editor-ui.js#L696 "plan-editor-ui.js:696")、[`accountChanged` L712](../plan-editor-ui.js#L712 "plan-editor-ui.js:712") | 从目录打开三级卡片，和新建共用表单，省去再次选择。草稿按账号和模板区分。无草稿时跟随外部更新，模板已删则返回目录。有草稿时保留输入并在保存前检查冲突。 |
+| 从动作库添加或替换 | [`trainingTemplateRows` L12050](../training-app.js#L12050 "training-app.js:12050")、[`openLibrary` L304](../plan-editor-ui.js#L304 "plan-editor-ui.js:304")、[`renderLibrary` L323](../plan-editor-ui.js#L323 "plan-editor-ui.js:323") | 旧组合拆成独立动作卡。铅笔与「添加训练动作」共用弹窗，支持主要和辅助肌群、名称、别名及器材筛选。保留适用的数量及器材。 |
+| 排序与删除 | [`moveItem` L262](../plan-editor-ui.js#L262 "plan-editor-ui.js:262")、[`showDelete` L281](../plan-editor-ui.js#L281 "plan-editor-ui.js:281")、[`bindOrder` L571](../plan-editor-ui.js#L571 "plan-editor-ui.js:571") | 拖动手柄调整顺序。左滑显示删除，需要再点一次才从草稿移除。样式见 [plan-editor.css](../plan-editor.css)。 |
+| 编辑组数和每组数量 | [`doseControls` L153](../plan-editor-ui.js#L153 "plan-editor-ui.js:153")、[`editDose` L197](../plan-editor-ui.js#L197 "plan-editor-ui.js:197")、[`planDose` L342](../training-core.js#L342 "training-core.js:342")、[`renderPlanDay` L453](../training-plan-view.js#L453 "training-plan-view.js:453") | 区分组、轮、次、每侧和时长。计划行突出目标，实做明细在记录页查看。 |
+| 创建、保存与放弃 | [`save` L361](../plan-editor-ui.js#L361 "plan-editor-ui.js:361")、[`createTrainingTemplate` L12185](../training-app.js#L12185 "training-app.js:12185")、[`saveTrainingTemplate` L12279](../training-app.js#L12279 "training-app.js:12279")、[`trainingTemplateSignature` L12067](../training-app.js#L12067 "training-app.js:12067") | 新建只入库。保存既有模板更新引用它的安排，保留单日独立调整和历史实练。只改名称和备注保留原有分组，备注沿用 `protein`。放弃修改只撤销当前编辑。 |
+| 删除模板 | [`removeTemplate` L381](../plan-editor-ui.js#L381 "plan-editor-ui.js:381")、[`confirmDelete` L405](../plan-editor-ui.js#L405 "plan-editor-ui.js:405")、[`deleteTrainingTemplate` L12191](../training-app.js#L12191 "training-app.js:12191") | 列出本周和每周默认中正在使用该模板的日期。存在引用时须选另一个模板替代，确认后一起更新。未安排模板可直接确认删除。 |
+| 组数与历史日志 | [`templateRowLinks` L12082](../training-app.js#L12082 "training-app.js:12082")、[`relinkPlanChecks` L12345](../training-app.js#L12345 "training-app.js:12345")、[`relinkPlanLog` L12362](../training-app.js#L12362 "training-app.js:12362")、[`alignCloudPlanDays` L2787](../training-app.js#L2787 "training-app.js:2787")、[`renderEarlierPlanEntries` L14935](../training-app.js#L14935 "training-app.js:14935") | 按原行、子动作与动作标识迁移记录。已替换的动作留在原日期，显示在「调整前的训练记录」。新动作单独打卡。 |
+| 导出所选模板 | [`showTransfer` L416](../plan-editor-ui.js#L416 "plan-editor-ui.js:416")、[`buildTrainingTemplateExport` L59](../training-template-io.js#L59 "training-template-io.js:59")、[`exportTrainingTemplates` L70](../training-template-io.js#L70 "training-template-io.js:70") | 在模板库里勾选一个或多个模板。JSON 仅包含模板内容、动作标识及逐组器材等配置，省去本地模板 ID、星期顺序和实练记录。 |
+| 导入预览与冲突 | [`readTemplates` L74](../training-template-io.js#L74 "training-template-io.js:74")、[`previewTrainingTemplates` L117](../training-template-io.js#L117 "training-template-io.js:117")、[`submitTransfer` L452](../plan-editor-ui.js#L452 "plan-editor-ui.js:452")、[`importTrainingTemplates` L121](../training-template-io.js#L121 "training-template-io.js:121") | 新旧文件只读取模板内容，忽略外部 ID 和排期。相同副本跳过，同名异内容默认保留两份，也可跳过或确认覆盖。 |
+| 批量写入 | [`newTrainingTemplateId` L12177](../training-app.js#L12177 "training-app.js:12177")、[`storeTrainingTemplateBatch` L12219](../training-app.js#L12219 "training-app.js:12219") | 新增模板分配本地唯一 ID。确认覆盖使用匹配的本地模板 ID。提交前重新校验账号和目录，导入保持现有排期顺序。 |
 
 <a name="sets"></a>
 
@@ -106,7 +111,7 @@
 
 - 从训练动作列表下方的[「我的器材」卡片](../index.html#L1486)进入「管理 → 添加器材」。[卡片按钮样式](../training-plan.css#L299)统一了「管理」「设置」和「展开」「收起」的尺寸。双杠和指力板直接加入。哑铃等选好器材再添加规格，在清单里展开或收起。见 [`showInventory` L52](../training-workout-ui.js#L52 "training-workout-ui.js:52")、[`showCatalogue` L69](../training-workout-ui.js#L69 "training-workout-ui.js:69") 和 [`showSpecs` L81](../training-workout-ui.js#L81 "training-workout-ui.js:81")。
 - [`loadProfile` L51](../training-workout.js#L51 "training-workout.js:51") 和 [`available` L86](../training-workout.js#L86 "training-workout.js:86") 按动作、器材类型及件数匹配。无适用规格才显示手填。[`commitCard` L297](../training-workout-ui.js#L297 "training-workout-ui.js:297") 保存每组的器材、件数、每件重量和外加总重。移除器材不改变历史记录。器材按规格同步，正式组记录沿用原训练日志。
-- 在「训练计划管理 → 每组数量右侧的预设器材」，[`renderEquipment` L74](../plan-editor-ui.js#L74 "plan-editor-ui.js:74") 绑定当前动作与对应组数，[`openPreset` L610](../training-workout-ui.js#L610 "training-workout-ui.js:610") 复用训练时的器材选择器。[`planEquipmentForRows` L12235](../training-app.js#L12235 "training-app.js:12235") 按动作和原行对应关系保存 `equipmentPresets`，随模板保存并跟随动作排序。[`usablePresets` L119](../training-workout.js#L119 "training-workout.js:119") 检查个人库存，规格移除不影响历史记录。
+- 在「训练计划管理 → 新建或编辑 → 预设器材」，[`renderEquipment` L161](../plan-editor-ui.js#L161 "plan-editor-ui.js:161") 绑定当前动作与对应组数，[`openPreset` L610](../training-workout-ui.js#L610 "training-workout-ui.js:610") 复用训练时的器材选择器。[`planEquipmentForRows` L12436](../training-app.js#L12436 "training-app.js:12436") 按动作和原行对应关系保存 `equipmentPresets`，随模板保存并跟随动作排序。[`usablePresets` L119](../training-workout.js#L119 "training-workout.js:119") 检查个人库存，规格移除不影响历史记录。
 - [`prepareChecks` L254](../training-workout-ui.js#L254 "training-workout-ui.js:254") 处理单项勾选和整天完成。[`matchDraft` L352](../training-workout-ui.js#L352 "training-workout-ui.js:352") 校验日期、动作、侧别和已有组的修订信息。[`completedSpec` L230](../training-workout-ui.js#L230 "training-workout-ui.js:230") 保留手动输入，[`setEquipment` L413](../training-core.js#L413 "training-core.js:413") 对新组使用计划预设。[`commitTrainingEntries` L5331](../training-app.js#L5331 "training-app.js:5331") 在同一次本机写入中保存日志、更新勾选并清除本次合并的草稿，失败则回滚。
 - [`draftStore` L256](../training-workout.js#L256 "training-workout.js:256") 将未提交的进度按账号、日期和动作暂存到本机。[`currentDraft` L430](../training-workout-ui.js#L430 "training-workout-ui.js:430") 在暂存、手动保存和加号自动完成时检查草稿版本。[`refreshEstimate` L762](../training-workout-ui.js#L762 "training-workout-ui.js:762") 在计数器下显示本动作估时，开始训练后在计划页和教练进度显示整场估时。[`wakeManager` L232](../training-workout.js#L232 "training-workout.js:232") 处理常亮申请和释放，开关只放在「工具 → 训练设置」。
 - [`recordBook` L190](../training-workout.js#L190 "training-workout.js:190") 依动作、器材和计量方式统计，排除仅按计划勾选且未确认过的组。[`personalRecord` L901](../training-workout-ui.js#L901 "training-workout-ui.js:901") 显示个人纪录并链接对应日期。
@@ -214,7 +219,7 @@
 | 网页背景和教练头像 | [`handleBackgroundUpload` L10911](../training-app.js#L10911 "training-app.js:10911")、[`handleAiPetIconUpload` L11021](../training-app.js#L11021 "training-app.js:11021")、[`updateAiPetVisibility` L9470](../training-app.js#L9470 "training-app.js:9470") | 背景、头像与显示设置分别保存。检查重载、恢复默认、横竖屏及底部安全区。 |
 | 训练反馈和提醒 | [`handleAiExerciseCompleted` L13052](../training-app.js#L13052 "training-app.js:13052")、[`handleAiMilestone` L13075](../training-app.js#L13075 "training-app.js:13075")、[`handleAiDayComplete` L13097](../training-app.js#L13097 "training-app.js:13097")、[`maybeTriggerLateNightSleepReminder` L4160](../training-app.js#L4160 "training-app.js:4160")、[`remind` L367](../coach-panel.js#L367 "coach-panel.js:367") | 区分动作反馈、进度里程碑、完成反馈、深夜提醒和教练定期提醒。检查重复触发、安静模式和页面可见性。 |
 
-工具页还提供 [AI 教练设置](#coach)、[云同步与数据管理](#storage) 和 [苹果健康](#health)。
+「训练设置」、[AI 教练设置](#coach)、[云同步](#storage) 和 [苹果健康](#health) 共用右侧「设置」入口和二级卡片样式。[入口](../training-feature-shell.js#L130) 由 [toolSettings](../training-workout-ui.js#L824) 打开。[openSheet 和 returnSettings](../training-ui.js#L484) 移动及归还原表单，保留输入值与事件绑定。关闭时重新遮住密钥，健康设置打开时刷新。
 
 <a name="coach"></a>
 
@@ -229,11 +234,11 @@
 | 入口 | 源码位置 | 负责的功能 |
 | --- | --- | --- |
 | 首次提示 | [`index.html:709`](../index.html#L709)、[`fresh` L32](../coach-planner-ui.js#L32 "coach-planner-ui.js:32")、[`ready` L44](../coach-planner-ui.js#L44 "coach-planner-ui.js:44")、[`refreshWelcome` L40](../coach-planner-ui.js#L40 "coach-planner-ui.js:40")、[`hasTraining` L83](../coach-planner.js#L83 "coach-planner.js:83") | 启动时创建的空日志不算训练。启用自动同步后，完成版本核对再判定是否显示。可跳过提示，不影响以后定制。 |
-| 计划管理和聊天入口 | [`index.html:1432`](../index.html#L1432)、[`chooseAdjustment` L236](../coach-panel.js#L236 "coach-panel.js:236")、[`show` L147](../coach-panel.js#L147 "coach-panel.js:147")、[`fromChat` L67](../coach-planner-ui.js#L67 "coach-planner-ui.js:67")、[`fromChat` L46](../coach-planner.js#L46 "coach-planner.js:46") | 可从训练计划管理或聊天打开。识别到整周定制请求时预填表单，绕过普通聊天历史和自动记账。 |
+| 计划管理和聊天入口 | [`index.html:1470`](../index.html#L1470)、[`chooseAdjustment` L236](../coach-panel.js#L236 "coach-panel.js:236")、[`show` L147](../coach-panel.js#L147 "coach-panel.js:147")、[`fromChat` L67](../coach-planner-ui.js#L67 "coach-planner-ui.js:67")、[`fromChat` L46](../coach-planner.js#L46 "coach-planner.js:46") | 可从「训练计划管理 → 管理 → 找 AI 教练定制整周计划」或聊天打开。识别到整周定制请求时预填表单，绕过普通聊天历史和自动记账。 |
 | 身体资料和时间 | [`formHtml` L183](../coach-planner-ui.js#L183 "coach-planner-ui.js:183")、[`normalize` L24](../coach-planner.js#L24 "coach-planner.js:24")、[`schedule` L20](../coach-planner.js#L20 "coach-planner.js:20")、[`training-app.css:1595`](../training-app.css#L1595) | 年龄、身高、体重可留空。选择目标、重点部位、基础、时间和器材。修改每周天数会分配日期，可再点选训练日。 |
 | 生成和校验 | [`generate` L296](../coach-planner-ui.js#L296 "coach-planner-ui.js:296")、[`request` L241](../coach-planner.js#L241 "coach-planner.js:241")、[`catalog` L92](../coach-planner.js#L92 "coach-planner.js:92")、[`validate` L145](../coach-planner.js#L145 "coach-planner.js:145")、[`localPlan` L192](../coach-planner.js#L192 "coach-planner.js:192") | `personal_plan` 请求只使用确认的问卷、器材允许的动作和修改所需的草稿。模型只能选择动作键和剂量。当前动作库决定单位和单侧标记。无连接时可选本机方案。 |
 | 整周预览和修改 | [`previewHtml` L208](../coach-planner-ui.js#L208 "coach-planner-ui.js:208")、[`editorHtml` L235](../coach-planner-ui.js#L235 "coach-planner-ui.js:235")、[`saveDay` L289](../coach-planner-ui.js#L289 "coach-planner-ui.js:289")、[`loadSaved` L95](../coach-planner-ui.js#L95 "coach-planner-ui.js:95") | 训练日可改动作、组数和每组数量，也可让 AI 修改。重开时从当前模板读取真实计划。纯休息日保留日期，不增加打卡项目。 |
-| 应用为每周计划 | [`snapshot` L82](../coach-planner-ui.js#L82 "coach-planner-ui.js:82")、[`guard` L118](../coach-planner-ui.js#L118 "coach-planner-ui.js:118")、[`apply` L167](../coach-planner-ui.js#L167 "coach-planner-ui.js:167")、[`buildTemplate` L228](../coach-planner.js#L228 "coach-planner.js:228")、[`setPlanTemplate` L11922](../training-app.js#L11922 "training-app.js:11922") | 确认后写入七个模块，保留当周已开始、已记录或单独调整的日期。账号、周次、计划、进度或动作库变化时重新预览。未保存的手动草稿会阻止覆盖。模板中不写入年龄、身高、体重和补充要求。 |
+| 应用为每周计划 | [`guard` L118](../coach-planner-ui.js#L118 "coach-planner-ui.js:118")、[`storePlan` L126](../coach-planner-ui.js#L126 "coach-planner-ui.js:126")、[`includeExistingTrainingLibrary` L11923](../training-app.js#L11923 "training-app.js:11923")、[`setPlanTemplate` L11943](../training-app.js#L11943 "training-app.js:11943") | 确认后采用整周方案，保留用户已建模板和本周已开始、已记录或单独调整的日期。遇到不同内容的同 ID 模板会重新分配标识。账号、周次、计划、进度或动作库变化时重新预览，未保存的模板或排期会阻止采用。 |
 
 ### 聊天、分析、记忆和修改计划
 
@@ -320,12 +325,12 @@
 | `training_health` | 训练控制页 | [`run` L234](../mcp-live.js#L234 "mcp-live.js:234")、[`weeklyHealth` L31](../training-mcp/service.mjs#L31 "training-mcp/service.mjs:31") 返回已授权的本周每日体重、睡眠天数、平均睡眠和最晚入睡时间。 |
 | `training_library` | 训练控制页 | [`library` L44](../mcp-workout.js#L44 "mcp-workout.js:44") 通过动作键、名称、别名、肌群和器材查询内置或自定义动作。 |
 | `training_equipment` | 训练控制页 | [`inventoryView` L297](../mcp-workout.js#L297 "mcp-workout.js:297")、[`equipmentChange` L301](../mcp-workout.js#L301 "mcp-workout.js:301") 管理已拥有的器材、重量和数量，保留历史快照。 |
-| `training_templates` | 训练控制页 | [`templateView` L350](../mcp-workout.js#L350 "mcp-workout.js:350")、[`buildRows` L361](../mcp-workout.js#L361 "mcp-workout.js:361")、[`editTemplate` L417](../mcp-workout.js#L417 "mcp-workout.js:417") 复用 [`saveTrainingTemplate` L12054](../training-app.js#L12054 "training-app.js:12054") 保存名称、备注、动作排序、组次与逐组预设。 |
-| `training_schedule` | 训练控制页 | [`scheduleView` L324](../mcp-workout.js#L324 "mcp-workout.js:324")、[`reorder` L331](../mcp-workout.js#L331 "mcp-workout.js:331") 读取本周各模板所在日期，互换或重排，保留原日期的实练。 |
+| `training_templates` | 训练控制页 | [`templateView` L369](../mcp-workout.js#L369 "mcp-workout.js:369")、[`buildRows` L381](../mcp-workout.js#L381 "mcp-workout.js:381")、[`editTemplate` L437](../mcp-workout.js#L437 "mcp-workout.js:437") 提供 `list/get/create/update/delete`。可读取未排期模板，新增由本机分配 ID，删除仍有引用的模板需传 `replacementId`。 |
+| `training_schedule` | 训练控制页 | [`scheduleView` L325](../mcp-workout.js#L325 "mcp-workout.js:325")、[`editSchedule` L336](../mcp-workout.js#L336 "mcp-workout.js:336")、[`saveTrainingSchedule` L12120](../training-app.js#L12120 "training-app.js:12120") 按 `scope` 选择本周 `week` 或每周默认 `default`。支持 `get/assign/swap/reorder`，实际数据保留在原日期。 |
 | `training_workout` | 训练控制页 | [`workoutChange` L526](../mcp-workout.js#L526 "mcp-workout.js:526") 管理本机训练会话，[`estimates` L177](../mcp-workout.js#L177 "mcp-workout.js:177") 计算剩余时间，[`setWake` L819](../training-workout-ui.js#L819 "training-workout-ui.js:819") 设置常亮。 |
 | `training_draft` | 训练控制页 | [`draftChange` L227](../mcp-workout.js#L227 "mcp-workout.js:227")、[`localDraft` L251](../mcp-workout.js#L251 "mcp-workout.js:251") 处理暂存、取消、加减组与达标保存。 |
 | `training_personal_records` | 训练控制页 | [`personalRecords` L62](../mcp-workout.js#L62 "mcp-workout.js:62") 调用 [`recordBook` L190](../training-workout.js#L190 "training-workout.js:190") 汇总动作个人纪录，排除未确认的计划补齐组。 |
-| `training_planner` | 训练控制页 | [`prepareProgram` L155](../coach-planner-ui.js#L155 "coach-planner-ui.js:155")、[`storePlan` L126](../coach-planner-ui.js#L126 "coach-planner-ui.js:126") 生成或校验整周计划，确认采用时保留已开始或单独调整的日期。 |
+| `training_planner` | 训练控制页 | [`prepareProgram` L155](../coach-planner-ui.js#L155 "coach-planner-ui.js:155")、[`storePlan` L126](../coach-planner-ui.js#L126 "coach-planner-ui.js:126") 生成或校验整周计划，与网页 AI 教练共用写入流程，保留用户模板及已开始或单独调整的日期。 |
 
 原有 `training_edit_day` 和 `training_record` 分别用 `training_week` 和 `training_day` 的版本，试运行要显式传 `preview: true`。新增写操作默认预览，提交须带 `revision` 和 `preview: false`。采用整周计划还需匹配 `approval`。[`stage` L1618](../training-records.js#L1618 "training-records.js:1618") 暂存预览，[`recordDifferences` L101](../mcp-workout.js#L101 "mcp-workout.js:101") 检查本机和云端差异，[`commit` L128](../mcp-workout.js#L128 "mcp-workout.js:128") 执行条件写入和回读校验。冲突或超时先回读，避免重复提交。周计划快照 [mcp-plan.js](../mcp-plan.js#L2) 由 [生成脚本](../.agents/scripts/generate-mcp-plan.js#L18) 从主应用提取。
 
@@ -355,7 +360,7 @@
 
 | 数据 | 主要键或字段 |
 | --- | --- |
-| 计划和周内覆盖 | `gain-plan-template`、`gain-temp-daily-plan-overrides`、`active-plan-day`、`gain-plan-editor-v1-backup` |
+| 模板库、默认顺序和本周安排 | `gain-plan-template`、`gain-temp-daily-plan-overrides`、`active-plan-day`、`gain-plan-editor-v1-backup` |
 | 日志、勾选和删除 | `gain-daily-logs` 内的 `planProgressItems` 与 `exerciseEntries[].sets`、`gain-plan-checks`、`gain-plan-check-meta`、`gain-record-deletions-v1`。云端删除信息在 `form_json.__recordDeletions` |
 | 动作和会话 | `gain-exercise-library-custom`、`gain-exercise-template-drafts`、`gain-training-session`、`gain-training-v3-backup` |
 | 周表单和历史 | `gain-tracker-form`、`gain-tracker-history`、`gain-tracker-form-draft-backup`、`gain-ai-feedback-history`、`gain-ai-weekly-summaries` |
@@ -409,7 +414,7 @@ npm.cmd --prefix training-mcp test
 | [`local-persistence-and-cloud-sync`](#local-persistence-and-cloud-sync) | [coach-planner](../.agents/tests/coach-planner.test.js) · [training-capture](../.agents/tests/training-capture.test.js) · [ui-regression](../.agents/tests/ui-regression.test.js) |
 | [`timer-counter-background-and-pet`](#timer-counter-background-and-pet) | [ai-coach-context](../.agents/tests/ai-coach-context.test.js) |
 | [`training-details-muscle-statistics`](#training-details-muscle-statistics) | [training-enhancements](../.agents/tests/training-enhancements.test.js) |
-| [`visual-plan-editor-persistence`](#visual-plan-editor-persistence) | [mcp-week](../.agents/tests/mcp-week.test.js) · [plan-editor](../.agents/tests/plan-editor.test.js) · [独立模板](../.agents/tests/weekly-plan-ui.test.js) |
+| [`visual-plan-editor-persistence`](#visual-plan-editor-persistence) | [mcp-week](../.agents/tests/mcp-week.test.js) · [plan-editor](../.agents/tests/plan-editor.test.js) · [独立模板](../.agents/tests/weekly-plan-ui.test.js) · [模板文件](../.agents/tests/template-io.test.js) |
 | [`weekly-modules-and-bound-recording`](#weekly-modules-and-bound-recording) | [weekly-plan-ui](../.agents/tests/weekly-plan-ui.test.js) |
 | [`exercise-media-performance-review`](#exercise-media-performance-review) | [exercise-media](../.agents/tests/exercise-media.test.js) · [daily-log-v2-action-library](../.agents/tests/daily-log-v2-action-library.test.js) |
 | [`simple-plan-set-records`](#simple-plan-set-records) | [simple-set-records](../.agents/tests/simple-set-records.test.js) |

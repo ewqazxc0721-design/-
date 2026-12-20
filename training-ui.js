@@ -478,15 +478,39 @@
     const edit=visibleEntries(log).map(e=>`<button class="btn-outline full" data-te="edit-entry" data-date="${date}" data-id="${esc(e.id)}">编辑 ${esc(e.displayNameSnapshot)}${e.sets.some(s=>s.conflictVersions)?' · 同步冲突':e.reconciliationState==='needs_confirmation'?' · 计划待核对':''}</button>`).join('');
     openSheet(`<h2>${date} 训练记录</h2>`,(detail||'<div class="te-empty">当天没有已保存训练记录。</div>')+edit+resume,`<button class="btn-outline" data-te="close">关闭</button><button class="btn" data-te="day-add" data-date="${date}">补记动作</button>`);
   }
+  // Settings are live forms with file inputs, pending requests and bound events.
+  // Move the original node back before another sheet replaces the content.
+  let mountedSettings=null;
+  function returnSettings(){
+    if(!mountedSettings)return;
+    const {form,home}=mountedSettings;
+    mountedSettings=null;
+    if(form.contains(document.activeElement))document.activeElement.blur();
+    if(form.id==='aiSettingsBody'){
+      $('aiApiKey').type='password';
+      $('aiToggleKeyBtn').textContent='显示';
+    }
+    form.hidden=true;
+    home.append(form);
+  }
   function openSheet(head,body,foot){
     const overlay=$('te-overlay');if(!overlay)return;
     returnTimer();
+    returnSettings();
     delete overlay.dataset.workout;
     overlay.querySelector('.te-sheet').setAttribute('aria-label','训练记录');
     const wasOpen=!overlay.hidden;
     if(!wasOpen){previousFocus=document.activeElement;document.body.dataset.teOldOverflow=document.body.style.overflow;document.body.style.overflow='hidden';}
-    overlay.hidden=false;overlay.querySelector('.te-sheet-head').innerHTML=head;overlay.querySelector('.te-sheet-body').innerHTML=body;overlay.querySelector('.te-sheet-foot').innerHTML=foot;
-    overlay.querySelector('.te-sheet-body').scrollTop=0;
+    overlay.hidden=false;
+    overlay.querySelector('.te-sheet-head').innerHTML=head;
+    const content=overlay.querySelector('.te-sheet-body');
+    if(body?.nodeType===1){
+      mountedSettings={form:body,home:body.parentElement};
+      content.replaceChildren(body);
+      body.hidden=false;
+    }else content.innerHTML=body;
+    overlay.querySelector('.te-sheet-foot').innerHTML=foot;
+    content.scrollTop=0;
     if(!wasOpen)requestAnimationFrame(()=>{if(!overlay.hidden&&!overlay.contains(document.activeElement))overlay.querySelector('button,input,select')?.focus({preventScroll:true});});
   }
   function closeSheet(){
@@ -494,9 +518,10 @@
     if(editor?.saved&&editor.original!==JSON.stringify(editor.entry)&&!confirm('放弃尚未保存的逐组修改？'))return;
     if(editor&&!editor.saved){try{storeEditorDraft();}catch(e){notify(e.message);return;}}
     if(!workout.closing())return;
+    returnSettings();
     returnTimer();
     delete overlay.dataset.workout;
-    overlay.hidden=true;document.body.style.overflow=document.body.dataset.teOldOverflow||'';editor=null;previousFocus?.focus?.();
+    overlay.hidden=true;document.body.style.overflow=document.body.dataset.teOldOverflow||'';editor=null;previousFocus?.focus?.({preventScroll:true});
   }
   function showGuide(a){
     const box=$('planGuideModalContent');if(!box)return;
@@ -627,7 +652,7 @@
   mount();
   if(typeof location!=='undefined' && location.search && new URLSearchParams(location.search).get('mcp')==='1' && window.top===window.self){
     window.TrainingLiveAdapter={planGroupContext,prepareEntry,workout:workout.controls,editing:()=>!!editor||workout.editing()};
-    loadExternalScript('./mcp-workout.js?v=1').then(()=>loadExternalScript('./mcp-live.js?v=7'))
+    loadExternalScript('./mcp-workout.js?v=2').then(()=>loadExternalScript('./mcp-live.js?v=7'))
       .then(()=>loadExternalScript('./mcp-page.js?v=5'))
       .catch(()=>{document.title='MCP 加载失败 · 一周训练记录'});
   }

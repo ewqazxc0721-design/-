@@ -18,7 +18,7 @@
   #quickTimerSlot h2{font-size:14px}
   #quickTimerSlot input{width:40px}
 }
-.te button:where(:not(.view-tab)),.te input,.te select{font:inherit}.te button:where(:not(.view-tab)){touch-action:manipulation;cursor:pointer}.te button:where(:not(.view-tab)):focus-visible,.te input:focus-visible,.te select:focus-visible{outline:3px solid #20a27e;outline-offset:2px}
+.te :is(button:where(:not(.view-tab)),input,select):where(:not(.tool-settings-body *)){font:inherit}.te button:where(:not(.view-tab)){touch-action:manipulation;cursor:pointer}.te button:where(:not(.view-tab)):focus-visible,.te input:focus-visible,.te select:focus-visible{outline:3px solid #20a27e;outline-offset:2px}
 .te-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.te-head h2,.te h3{margin:0}.te-note{color:var(--muted);font-size:12px;line-height:1.7}.te-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.te-toolbar>*{min-width:0}.te-toolbar select,.te-toolbar input{width:auto;max-width:100%;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text)}
 .te-map-tools,.te-legend,.te-legend span{display:flex;align-items:center}
 .te-map-tools{justify-content:space-between;gap:10px;margin:12px 0}

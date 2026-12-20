@@ -1,4 +1,4 @@
-/* Visual plan editor; retains the JSON import/export boundary. */
+/* The library owns templates. Weekly arrangements edit references in a private draft. */
 (function(){
   'use strict';
   const $=id=>document.getElementById(id),esc=escapeHtml;
@@ -11,8 +11,15 @@
   const paths={edit:'M14.5 5.5l4 4 M4 20l4.8-1 11-11a2.82 2.82 0 0 0-4-4l-11 11L4 20Z',
     plus:'M12 5v14M5 12h14',next:'m9 5 7 7-7 7',check:'m4 12 5 5 11-11'};
   const icon=(key,size=18)=>`<svg width="${size}" height="${size}" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[key]}"/></svg>`;
-  const status=$('pe-status');
-  document.body.append(status);
+  const status=$('pe-status'),overlay=$('pe-overlay'),scroll=overlay.querySelector('.te-sheet-body');
+  const panels=overlay.querySelectorAll('[data-pe-pane]');
+  let pane='',opener=null,previousOverflow='',catalogScroll=0,catalogButton=null;
+  let schedule=null,removal=null,transfer=null,fileRequest=0;
+  document.body.append(overlay,status);
+  paths.close='M5 5l14 14M19 5 5 19';
+  paths.back='m15.5 5-7 7 7 7';
+  $('pe-close').innerHTML=icon('close',20);
+  $('pe-back').innerHTML=icon('back',20);
   function flash(message,error=false){
     clearTimeout(statusTimer);
     status.textContent=message;
@@ -27,6 +34,7 @@
     current.protein=$('planProteinEdit').value;
   }
   function dirty(){
+    if(!current)return;
     capture();
     $('planModuleNameEdit').setCustomValidity('');
     drafts.set(current.id,current);
@@ -39,28 +47,107 @@
     return {...row,original:row.text,dose,name,unit,category:category&&name!==row.text?category:'',
       groups:String(dose.groups??1),quantity:dose.amount,perSide:dose.perSide||(!dose.amount&&action?.laterality==='unilateral')};
   }
-  function load(id){
-    if(!$('weeklyScheduleBody')?.hidden)renderWeeklySchedule();
-    if($('planTemplateBody').classList.contains('collapsed'))return;
-    const {modules,week,order}=trainingTemplateCatalog();
-    const key=[id,current?.id,week[activePlanDay],order[0]].find(k=>modules.has(k));
-    if(!key)return;
-    const module=modules.get(key);
-    const selector=$('planModuleSelect');
-    const options=Array.from(modules.values()),counts=new Map();
-    selector.innerHTML=options.map(m=>{
-      const occurrence=(counts.get(m.name)||0)+1;
-      counts.set(m.name,occurrence);
-      const label=options.some(other=>other!==m&&other.name===m.name)?`${m.name}（${occurrence}）`:m.name;
-      return `<option value="${esc(m.id)}">${esc(label)}</option>`;
-    }).join('');
-    selector.value=key;
-    current=drafts.get(key)||{id:key,signature:trainingTemplateSignature(module),name:module.name,focus:module.focus,protein:module.protein,
-      rows:trainingTemplateRows(module).map(cardModel)};
+  function show(next,title,trigger){
+    if(!pane){
+      opener=trigger||document.activeElement;
+      previousOverflow=document.body.style.overflow;
+      document.body.style.overflow='hidden';
+    }else if(pane==='catalog'){
+      catalogScroll=scroll.scrollTop;
+      catalogButton=trigger;
+    }
+    fileRequest++;
+    status.hidden=true;
+    endGesture(false);
+    closeDelete();
+    pane=next;
+    overlay.dataset.pane=pane;
+    overlay.hidden=false;
+    for(const panel of panels)panel.hidden=panel.dataset.pePane!==pane;
+    const nested=['transfer','remove'].includes(pane)||(pane==='editor'&&!!current.id);
+    $('pe-back').hidden=!nested;
+    $('pe-close').hidden=nested;
+    $('pe-title').textContent=title;
+    scroll.scrollTop=0;
+    $('pe-title').focus({preventScroll:true});
+  }
+  function close(){
+    if(!pane)return;
+    fileRequest++;
+    endGesture(false);
+    closeDelete();
+    weekDock.cancel();
+    overlay.hidden=true;
+    document.body.style.overflow=previousOverflow;
+    pane='';
+    schedule=removal=transfer=current=null;
+    catalogButton=null;
+    opener?.focus?.({preventScroll:true});
+    opener=null;
+  }
+  function back(discard=false){
+    if(!discard&&((current&&drafts.has(current.id))||weekChanged())&&!confirm('放弃尚未保存的修改？'))return;
+    const toCatalog=!$('pe-back').hidden;
+    if(current)drafts.delete(current.id);
+    current=removal=transfer=null;
+    if(!toCatalog)return close();
+    const prior=catalogButton;
+    show('catalog','训练模板库');
+    renderCatalog();
+    scroll.scrollTop=catalogScroll;
+    const target=typeof prior==='string'
+      ?Array.from($('pe-templates').querySelectorAll('button')).find(b=>b.dataset.editTemplate===prior)
+      :prior;
+    if(target?.isConnected)target.focus({preventScroll:true});
+  }
+  function moduleLabels(modules){
+    // Old libraries can contain independent templates with identical display names.
+    const counts=new Map(),labels=new Map(),used=new Set();
+    for(const {name} of modules.values())counts.set(name,(counts.get(name)||0)+1);
+    for(const {id,name} of modules.values()){
+      let label=name,i=0;
+      if(counts.get(name)>1){
+        do{label=name+'（'+(++i)+'）';}while(used.has(label)||counts.has(label));
+      }
+      labels.set(id,label);used.add(label);
+    }
+    return labels;
+  }
+  function renderCatalog(){
+    const {modules}=trainingTemplateCatalog(),labels=moduleLabels(modules);
+    $('pe-templates').innerHTML=Array.from(modules.values(),m=>`<div class="wo-item">
+      <strong>${esc(labels.get(m.id))}</strong>
+      <button type="button" class="btn-outline wo-small" data-edit-template="${esc(m.id)}" aria-label="编辑 ${esc(labels.get(m.id))}">编辑</button>
+      <button type="button" class="btn-danger wo-small" data-delete-template="${esc(m.id)}" aria-label="删除 ${esc(labels.get(m.id))}">删除</button>
+    </div>`).join('')||'<p class="te-note">暂无模板，可返回计划页新建。</p>';
+    $('exportPlanTemplateBtn').disabled=!modules.size;
+  }
+  function openTemplates(){
+    if(pane)return;
+    show('catalog','训练模板库',$('planTemplateCollapseBtn'));
+    renderCatalog();
+  }
+  function newTemplate(){
+    if(pane)return;
+    loadEditor(null);
+  }
+  function editTemplate(id){
+    if(!pane)openTemplates();
+    if(pane!=='catalog')return;
+    const module=trainingTemplateCatalog().modules.get(id);
+    if(!module){renderCatalog();flash('此模板已删除',true);return;}
+    loadEditor(module);
+  }
+  function loadEditor(module,reloading=false){
+    const id=module?.id||'';
+    current=drafts.get(id)||(module?{id,signature:trainingTemplateSignature(module),name:module.name,focus:module.focus,protein:module.protein,
+      rows:trainingTemplateRows(module).map(cardModel)}:{id,name:'',focus:'',protein:'',rows:[]});
+    if(!reloading)show('editor',module?'编辑训练模板':'新建训练模板',module?id:$('planTemplateCreateBtn'));
+    $('savePlanDayBtn').textContent=module?'保存模板':'创建模板';
     $('planModuleNameEdit').value=current.name;
     $('planModuleNameEdit').setCustomValidity('');
-    $('planFocusEdit').value=current.focus;
-    $('planProteinEdit').value=current.protein;
+    $('planFocusEdit').value=current.focus||'';
+    $('planProteinEdit').value=current.protein||'';
     render();
   }
   function doseControls(row){
@@ -91,7 +178,7 @@
     button.setAttribute('aria-label',model.name+' 预设器材 '+summary);
     button.title=summary;
     button.onclick=()=>ui.planEquipment({action,values,onSave(sets){
-      const i=current.rows.indexOf(model);
+      const i=current?.rows.indexOf(model)??-1;
       if(i<0)throw Error('模板已变化，请重新打开器材设置');
       model.sets=sets;
       dirty();renderEquipment($('pe-rows').children[i],model);
@@ -280,17 +367,109 @@
     if(invalid){invalid.reportValidity();return;}
     try{
       const id=current.id;
-      saveTrainingTemplate(id,current,current.signature);
-      drafts.delete(id);renderPlan();updateSummary();
-      flash('计划已保存');
+      if(id)saveTrainingTemplate(id,current,current.signature);
+      else createTrainingTemplate(current);
+      back(true);
+      renderPlan();updateSummary();
+      flash(id?'模板已保存':'模板已创建，可在本周训练顺序中选用');
     }catch(error){flash('未保存，'+error.message,true);}
   }
   function commitWeeklyChange(action){
     action();renderPlan();updateSummary();
   }
-  function finishWeeklyChange(action){
-    try{commitWeeklyChange(action);}
-    catch(error){alert('本周编排未保存：'+error.message);renderWeeklySchedule();}
+  // Give explicit replacements for every current and default reference.
+  function removeTemplate(id){
+    const {modules,week,order}=trainingTemplateCatalog(),module=modules.get(id);
+    if(!module){renderCatalog();flash('此模板已删除',true);return;}
+    const days=getPlanDays();
+    const uses=(label,ids)=>{
+      const names=days.filter((_,i)=>ids[i]===id).map(d=>d.day);
+      return names.length?`<p><b>${label}</b>　${esc(names.join('、'))}</p>`:'';
+    };
+    const references=uses('本周安排',week)+uses('每周默认',order);
+    const labels=moduleLabels(modules);
+    const options=Array.from(modules.values()).filter(m=>m.id!==id)
+      .map(m=>`<option value="${esc(m.id)}">${esc(labels.get(m.id))}</option>`).join('');
+    removal={id,signature:trainingTemplateSignature(module),schedule:trainingScheduleSignature()};
+    show('remove','删除训练模板',id);
+    $('pe-delete-detail').innerHTML=`<p>确定删除「${esc(labels.get(id))}」吗？</p>
+      ${references?`<div class="wo-list">${references}</div>
+        ${options?`<label class="label" for="pe-replacement">选择替代模板</label>
+          <select id="pe-replacement" required><option value="">请选择</option>${options}</select>`
+          :'<p>请先新建一个模板，再替换上述安排。</p>'}`:''}
+      <p class="te-note">已完成的训练记录会保留在原日期。</p>`;
+    const select=$('pe-replacement');
+    $('pe-delete').disabled=!!references;
+    if(select)select.onchange=()=>{$('pe-delete').disabled=!select.value;};
+  }
+  function confirmDelete(){
+    if(!removal)return;
+    try{
+      const {id,signature,schedule}=removal;
+      if(schedule!==trainingScheduleSignature())throw Error('训练顺序已变化，请返回目录重新核对');
+      deleteTrainingTemplate(id,$('pe-replacement')?.value||'',signature);
+      drafts.delete(id);
+      back(true);
+      renderPlan();updateSummary();flash('模板已删除');
+    }catch(e){flash(e.message,true);}
+  }
+  function showTransfer(preview=null){
+    const modules=trainingTemplateCatalog().modules,labelsById=moduleLabels(modules);
+    const items=preview?.items||Array.from(modules.values(),module=>({module}));
+    const importing=!!preview;
+    transfer={items,preview};
+    show('transfer',importing?'导入训练模板':'导出训练模板',$(importing?'importPlanTemplateBtn':'exportPlanTemplateBtn'));
+    $('pe-transfer-note').textContent=importing?'仅导入模板，跳过相同内容。每周顺序保持不变。':'仅导出所选模板，不含每周顺序和训练记录。';
+    $('pe-transfer').textContent=importing?'导入所选模板':'导出所选模板';
+    $('pe-policy-row').hidden=!items.some(item=>item.status==='conflict');
+    $('pe-policy').value='keep';
+    const labels={new:'新增',duplicate:'已有相同内容',conflict:'同名，内容不同'};
+    $('pe-transfer-list').innerHTML=items.map(({module,status},i)=>`<label class="wo-item">
+      <input type="checkbox" value="${i}" ${status==='duplicate'?'disabled':importing?'checked':''}>
+      <div><strong>${esc(importing?module.name:labelsById.get(module.id))}</strong><small>${module.items.length?module.items.length+' 个项目':'休息'}${status?' · '+labels[status]:''}</small></div>
+    </label>`).join('');
+    updateSelection();
+  }
+  function updateSelection(){
+    const choices=Array.from($('pe-transfer-list').querySelectorAll('input:enabled'));
+    const indices=choices.filter(c=>c.checked).map(c=>Number(c.value));
+    $('pe-selected-count').textContent=`已选择 ${indices.length} / ${transfer.items.length} 个`;
+    $('pe-select-all').disabled=!choices.length;
+    $('pe-select-all').textContent=choices.length&&choices.length===indices.length?'取消全选':'全选';
+    $('pe-transfer').disabled=!indices.length;
+    return indices;
+  }
+  async function readTemplates(){
+    const file=$('planTemplateFile').files?.[0],request=++fileRequest;
+    $('planTemplateFile').value='';
+    if(!file||pane!=='catalog')return;
+    try{
+      const text=await file.text();
+      if(request!==fileRequest)return;
+      showTransfer(previewTrainingTemplates(text));
+    }catch(e){if(request===fileRequest)flash('无法导入，'+e.message,true);}
+  }
+  function submitTransfer(){
+    if(!transfer)return;
+    const {items,preview}=transfer,indices=updateSelection();
+    if(!indices.length)return;
+    try{
+      if(!preview){
+        exportTrainingTemplates(indices.map(i=>items[i].module.id));
+        back(true);
+        return;
+      }
+      const policy=$('pe-policy').value;
+      const overwrite=indices.filter(i=>items[i].status==='conflict');
+      if(policy==='overwrite'&&overwrite.length){
+        const names=overwrite.map(i=>items[i].module.name);
+        if(!confirm(`确认覆盖本地同名模板「${names.join('」「')}」？已使用这些模板的安排也会更新。`))return;
+      }
+      const {added,updated,skipped}=importTrainingTemplates(preview,indices,policy);
+      back(true);
+      renderPlan();updateSummary();
+      flash(`新增 ${added} 个，更新 ${updated} 个${skipped?'，跳过 '+skipped+' 个':''}`);
+    }catch(e){flash(e.message,true);}
   }
   const bars='<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7h18M3 12h18M3 17h18"/></svg>';
   function grip(attr,name){
@@ -304,14 +483,16 @@
     const rows=Array.from(p.list.children);
     p.parts=rows.map(row=>row.querySelector('.pe-week-content')||row);
     p.boxes=rows.map(row=>row.getBoundingClientRect());
-    p.scroll=window.scrollY;
-    p.bottom=Math.min(window.innerHeight,document.querySelector('.tabs').getBoundingClientRect().top);
+    p.scroll=scroll.scrollTop;
+    const bounds=scroll.getBoundingClientRect();
+    p.top=bounds.top;
+    p.bottom=bounds.bottom;
     p.list.classList.add('pe-sorting');
     p.parts[p.from].classList.add('pe-dragging');
   }
   function positionSort(p){
     const {from,boxes,parts}=p,src=boxes[from],last=boxes.length-1;
-    const dy=Math.max(boxes[0].top-src.top,Math.min(boxes[last].bottom-src.bottom,p.y-p.startY+window.scrollY-p.scroll));
+    const dy=Math.max(boxes[0].top-src.top,Math.min(boxes[last].bottom-src.bottom,p.y-p.startY+scroll.scrollTop-p.scroll));
     const edge=dy<0?src.top+dy:src.bottom+dy;
     let to=from;
     if(dy>0)while(to<last&&edge>=boxes[to+1].top+boxes[to+1].height/2)to++;
@@ -331,15 +512,15 @@
   function scrollSort(p){
     p.frame=0;
     if(gesture!==p)return;
-    const distance=p.y<65?p.y-65:Math.max(0,p.y-p.bottom+55);
+    const distance=p.y<p.top+55?p.y-p.top-55:Math.max(0,p.y-p.bottom+55);
     if(!distance)return;
-    // Keep scrolling until the edge row is clear of the fixed bottom bar.
-    const prev=window.scrollY,shift=p.scroll-prev;
-    const available=distance<0?8-p.boxes[0].top-shift:p.boxes.at(-1).bottom+shift-p.bottom+8;
+    // The sticky actions and title frame the scrollable sheet body.
+    const prev=scroll.scrollTop,shift=p.scroll-prev;
+    const available=distance<0?p.top+8-p.boxes[0].top-shift:p.boxes.at(-1).bottom+shift-p.bottom+8;
     if(available<1)return;
     const step=Math.min(available,16,Math.max(2,Math.abs(distance)*.24));
-    window.scrollBy({top:Math.sign(distance)*step,behavior:'instant'});
-    if(window.scrollY!==prev)positionSort(p);
+    scroll.scrollBy({top:Math.sign(distance)*step,behavior:'instant'});
+    if(scroll.scrollTop!==prev)positionSort(p);
   }
   function endGesture(commit){
     const p=gesture;if(!p)return;
@@ -410,7 +591,8 @@
       window.addEventListener('blur',()=>endGesture(false),options);
     });
     root.addEventListener('keydown',e=>{
-      if(e.key==='Escape'){
+      if(e.key==='Escape'&&(gesture||revealed)){
+        e.preventDefault();
         endGesture(false);
         revealed?.querySelector('.pe-grip').focus({preventScroll:true});
         closeDelete();return;
@@ -429,70 +611,166 @@
       e.preventDefault();
       if(to===from||!list.children[to])return;
       closeDelete();move(from,to);
-      list.children[to]?.querySelector('.pe-grip').focus({preventScroll:true});
+      list.children[to]?.querySelector('.pe-grip').focus();
     });
   }
+  function weekChanged(){
+    return schedule?.ids.some((id,i)=>id!==schedule.initial[i])||false;
+  }
+  function openSchedule(){
+    if(pane)return;
+    show('week','本周训练顺序',$('weeklyScheduleCollapseBtn'));
+    loadSchedule('week');
+  }
+  const weekDock=createLiquidDock($('pe-week-nav'),'.view-tab',button=>{
+    const scope=button.dataset.scope;
+    if(!schedule||schedule.scope===scope)return weekDock.sync({animate:true});
+    if(weekChanged()&&!confirm('切换后会放弃当前未保存的顺序，继续切换吗？'))return weekDock.sync({animate:true});
+    loadSchedule(scope,true);
+  },{allowVerticalScroll:true});
+  function loadSchedule(scope,animate=false){
+    const {modules,weekSlots:week,order}=trainingTemplateCatalog(),days=getPlanDays();
+    const initial=scope==='week'?week:order;
+    const labels=moduleLabels(modules);
+    if(scope==='week')week.forEach((id,i)=>{
+      const day=days[i];
+      if(!labels.has(id))labels.set(id,(day.moduleName||day.focus||day.day)+'（本周调整）');
+    });
+    schedule={scope,initial,ids:initial.slice(),labels,days,signature:trainingScheduleSignature()};
+    for(const tab of $('pe-week-nav').querySelectorAll('.view-tab')){
+      const active=tab.dataset.scope===scope;
+      tab.classList.toggle('active',active);
+      tab.setAttribute('aria-pressed',String(active));
+    }
+    $('pe-week-note').textContent=scope==='week'?'仅调整本周，已完成的训练留在原日期。':'从下周起生效，不改变本周安排。';
+    weekDock.sync({animate});
+    renderWeeklySchedule();
+    scroll.scrollTop=0;
+  }
   function moveWeekDay(from,to){
-    if(from===to||to<0||to>=getPlanDays().length)return;
-    const order=getPlanDays().map((_,i)=>i),[source]=order.splice(from,1);order.splice(to,0,source);
-    finishWeeklyChange(()=>applyWeeklyDayOrder(order));
+    if(from===to||to<0||to>=schedule.ids.length)return;
+    const [source]=schedule.ids.splice(from,1);
+    schedule.ids.splice(to,0,source);
+    renderWeeklySchedule();
   }
   function renderWeeklySchedule(){
-    const root=$('weeklyScheduleList');if(!root)return;
-    const days=getPlanDays(),{slots}=weeklyModuleChoices(days);
-    function optionsFor(index){
-      return slots.map(slot=>{
-        const repeated=slots.some(other=>other.index!==slot.index && other.label===slot.label);
-        const label=repeated ? `${slot.day} · ${slot.label}` : slot.label;
-        return `<option value="${slot.index}" ${index===slot.index?"selected":""}>${esc(label)}</option>`;
-      }).join("");
-    }
+    const root=$('weeklyScheduleList'),{scope,ids,labels,days}=schedule;
     if(gesture?.list===root)endGesture(false);
+    const options=[];
+    for(const [id,label] of labels){
+      const slots=[];
+      ids.forEach((assigned,i)=>{if(id===assigned)slots.push(i);});
+      if(!slots.length)slots.push(-1);
+      for(const slot of slots)options.push({id,slot,label:slots.length===1?label:`${label} · ${days[slot].day}`});
+    }
     root.innerHTML=days.map((d,i)=>`<div class="pe-week-row" data-week-index="${i}">
-      <div class="pe-week-day"><b>${esc(d.day)}</b><small>${esc(getDateForPlanDayInCurrentWeek(d.day,i).slice(5))}</small></div>
+      <div class="pe-week-day"><b>${esc(d.day)}</b>${scope==='week'?`<small>${esc(getDateForPlanDayInCurrentWeek(d.day,i).slice(5))}</small>`:''}</div>
       <div class="pe-week-content">
-        <select data-week-module="${i}" aria-label="${esc(d.day)}训练模块">
-          ${optionsFor(i)}
+        <select data-week-module="${i}" aria-label="${esc(d.day)}训练模板">
+          ${options.map(({id,slot,label})=>`<option value="${esc(id)}" ${i===slot?'selected':''}>${esc(label)}</option>`).join('')}
         </select>
         ${grip(`data-week-drag="${i}"`,d.day+'训练安排')}
       </div>
     </div>`).join('');
-    root.querySelectorAll('[data-week-module]').forEach(el=>el.onchange=()=>{
-      const slot=slots[el.value];
-      if(!slot)return renderWeeklySchedule();
-      finishWeeklyChange(()=>changeScheduledTrainingModule(Number(el.dataset.weekModule),slot.id,slot.index));
+    root.querySelectorAll('[data-week-module]').forEach((el,i)=>el.onchange=()=>{
+      const selected=options[el.selectedIndex];
+      if(!selected||selected.slot===i)return;
+      // Selecting a scheduled template swaps two dates. Unassigned templates replace just this date.
+      if(selected.slot>=0)ids[selected.slot]=ids[i];
+      ids[i]=selected.id;
+      renderWeeklySchedule();
+      root.children[i].querySelector('select').focus({preventScroll:true});
     });
+    $('pe-save-week').disabled=!weekChanged();
   }
-  bindOrder($('weeklyScheduleList'),moveWeekDay);
-  bindOrder($('visualPlanEditor'),moveItem);
-  $('weeklyScheduleCollapseBtn').onclick=()=>{const open=$('weeklyScheduleBody').hidden;$('weeklyScheduleBody').hidden=!open;$('weeklyScheduleCollapseBtn').setAttribute('aria-expanded',String(open));$('weeklyScheduleCollapseBtn').textContent=open?'收起':'展开';if(open)renderWeeklySchedule();};
+  function saveSchedule(){
+    if(!weekChanged())return;
+    const {scope,ids,signature}=schedule;
+    try{
+      saveTrainingSchedule(scope,ids,signature);
+      close();
+      renderPlan();updateSummary();
+      flash(scope==='week'?'本周顺序已保存':'默认顺序已保存，下周起生效');
+    }catch(e){flash('未保存，'+e.message,true);}
+  }
+  function refresh(){
+    if(pane==='catalog')renderCatalog();
+    if(pane==='week'&&!weekChanged()&&schedule.signature!==trainingScheduleSignature())loadSchedule(schedule.scope);
+    if(pane==='editor'&&current&&!drafts.has(current.id)){
+      if(current.id){
+        const module=trainingTemplateCatalog().modules.get(current.id);
+        if(!module){back(true);flash('此模板已删除',true);return;}
+        if(current.signature!==trainingTemplateSignature(module)){
+          loadEditor(module,true);
+          return;
+        }
+      }
+      const rows=$('pe-rows');
+      current.rows.forEach((row,i)=>renderEquipment(rows.children[i],row));
+    }
+  }
   function accountChanged(clear=false){
-    endGesture(false);
-    closeDelete();
+    close();
     if(clear)draftsByAccount.clear();
     drafts=draftsByAccount.get(cloudAccount)||new Map();
     draftsByAccount.set(cloudAccount,drafts);
-    current=null;
-    status.hidden=true;
-    $('planModuleSelect').replaceChildren();
-    $('visualPlanEditor').replaceChildren();
+    status.hidden=true;status.textContent='';
+    for(const id of ['pe-templates','pe-delete-detail','pe-transfer-list','visualPlanEditor','weeklyScheduleList'])$(id).replaceChildren();
     fields.forEach(id=>{$(id).value='';});
-    load();
   }
-  window.PlanEditor={save,refresh:load,accountChanged,
+  window.PlanEditor={save,refresh,accountChanged,openTemplates,openSchedule,newTemplate,editTemplate,
+    hasAnyDraft:()=>weekChanged()||drafts.size>0,
     hasDraft(index){
+      if(weekChanged())return true;
       if(!drafts.size)return false;
       const {week,order}=trainingTemplateCatalog();
       return drafts.has(week[index])||drafts.has(order[index]);
     },
     applyWeekOrder:order=>commitWeeklyChange(()=>applyWeeklyDayOrder(order,{source:"coach_week_order"}))
   };
+  bindOrder($('weeklyScheduleList'),moveWeekDay);
+  bindOrder($('visualPlanEditor'),moveItem);
   fields.forEach(id=>$(id).addEventListener('input',dirty));
-  $('planModuleSelect').onchange=e=>load(e.target.value);
-  $('savePlanDayBtn').onclick=save;
-  $('pe-discard').onclick=()=>{
-    if(!current)return;
-    drafts.delete(current.id);load(current.id);flash('已放弃本次修改');
+  $('weeklyScheduleCollapseBtn').onclick=openSchedule;
+  $('planTemplateCollapseBtn').onclick=openTemplates;
+  $('planTemplateCreateBtn').onclick=newTemplate;
+  $('pe-templates').onclick=e=>{
+    const button=e.target.closest('button');
+    if(button?.dataset.editTemplate)editTemplate(button.dataset.editTemplate);
+    if(button?.dataset.deleteTemplate)removeTemplate(button.dataset.deleteTemplate);
   };
-  window.addEventListener('beforeunload',e=>{if(Array.from(draftsByAccount.values()).some(d=>d.size)){e.preventDefault();e.returnValue='';}});
+  $('coachPlanStart').addEventListener('click',close,true);
+  $('pe-close').onclick=$('pe-back').onclick=()=>back();
+  $('pe-discard').onclick=$('pe-cancel-week').onclick=$('pe-cancel-delete').onclick=()=>back(true);
+  $('savePlanDayBtn').onclick=save;
+  $('pe-save-week').onclick=saveSchedule;
+  $('pe-delete').onclick=confirmDelete;
+  $('exportPlanTemplateBtn').onclick=()=>showTransfer();
+  $('importPlanTemplateBtn').onclick=()=>$('planTemplateFile').click();
+  $('planTemplateFile').onchange=readTemplates;
+  $('pe-transfer').onclick=submitTransfer;
+  $('pe-transfer-list').onchange=updateSelection;
+  $('pe-select-all').onclick=()=>{
+    const choices=Array.from($('pe-transfer-list').querySelectorAll('input:enabled'));
+    const select=choices.some(c=>!c.checked);
+    choices.forEach(c=>{c.checked=select;});
+    updateSelection();
+  };
+  // The existing action and equipment pickers run in their own higher sheet.
+  // Handle keyboard navigation only while this sheet owns focus.
+  overlay.addEventListener('keydown',e=>{
+    if(e.defaultPrevented||!$('te-overlay')?.hidden||$('timerDoneModal')?.style.display==='flex')return;
+    if(e.key==='Escape'){e.preventDefault();back();return;}
+    if(e.key!=='Tab')return;
+    const controls=Array.from(overlay.querySelectorAll('button,input,select,textarea')).filter(c=>!c.disabled&&c.getClientRects().length);
+    const first=controls[0],last=controls.at(-1);
+    if(e.shiftKey&&(e.target===first||e.target===$('pe-title'))){
+      e.preventDefault();last?.focus();
+    }else if(!e.shiftKey&&(e.target===last||e.target===$('pe-title'))){
+      e.preventDefault();first?.focus();
+    }
+  });
+  window.addEventListener('beforeunload',e=>{
+    if(weekChanged()||Array.from(draftsByAccount.values()).some(d=>d.size)){e.preventDefault();e.returnValue='';}
+  });
 })();

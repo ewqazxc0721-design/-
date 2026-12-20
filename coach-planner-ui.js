@@ -124,7 +124,7 @@ window.createCoachPlanner=function(context){
     return current;
   }
   function storePlan(current,{profile,pool,plan}){
-    if(P.week.some((_,i)=>window.PlanEditor?.hasDraft(i)))
+    if(window.PlanEditor?.hasAnyDraft?.()||P.week.some((_,i)=>window.PlanEditor?.hasDraft(i)))
       throw Error("训练计划管理中还有未保存的修改。请先保存或放弃这些修改，再采用新计划。");
     const template=P.buildTemplate(profile,pool,plan);
     // Assert that the logging editor can interpret every movement and dose.
@@ -144,7 +144,7 @@ window.createCoachPlanner=function(context){
         patches[index]={...day,source:"coach_week_order",weekStart:current.week.range.start,createdAt:now,updatedAt:now};
       }
       if(current.locked.length)trainingRecords.save({[TEMP_DAILY_PLAN_OVERRIDES_KEY]:patches});
-      setPlanTemplate(template,false);
+      setPlanTemplate(template,false,{keepLibrary:true});
       const saved=getPlanTemplate();
       if(saved.days.length!==7||saved.days.some((d,i)=>!matchesWeeklyModule(d,template.modules[i])))
         throw Error("写入后核对计划失败，原计划未更改。");
@@ -350,8 +350,8 @@ window.createCoachPlanner=function(context){
       case "discard":reset();break;
       case "apply":apply();return;
       case "settings":
-        closeAiCoachPanel();switchTab("tools");setAiSettingsCollapsed(false);
-        $("aiSettingsCollapseBtn")?.closest(".card")?.scrollIntoView({block:"start"});return;
+        closeAiCoachPanel();switchTab("tools");
+        $("aiSettingsCollapseBtn")?.click();return;
       case "back":show("chat");return;
       default:return;
     }

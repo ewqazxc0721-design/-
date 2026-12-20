@@ -12,27 +12,28 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="format-detection" content="telephone=no" />
 
-  <link rel="preload" href="./training-app.js?v=55" as="script" fetchpriority="low" />
+  <link rel="preload" href="./training-app.js?v=57" as="script" fetchpriority="low" />
   <script id="trainingRuntimeAssets" type="application/json">
     {
-      "styles": ["./training-enhancements.css?v=10","./exercise-media.css?v=5","./plan-editor.css?v=11","./training-app.css?v=19"],
+      "styles": ["./training-enhancements.css?v=11","./exercise-media.css?v=5","./plan-editor.css?v=12","./training-app.css?v=20"],
       "scripts": [
         "./training-controls.js?v=1",
-        "./training-feature-shell.js?v=24",
+        "./training-feature-shell.js?v=25",
         "./training-core.js?v=20261220-workout4",
         "./training-records.js?v=3",
         "./training-workout.js?v=4",
-        "./training-app.js?v=55",
-        "./training-workout-ui.js?v=8",
-        "./training-ui.js?v=29",
+        "./training-app.js?v=57",
+        "./training-workout-ui.js?v=9",
+        "./training-ui.js?v=31",
         "./coach-engine.js?v=9",
-        "./apple-health.js?v=9",
+        "./apple-health.js?v=10",
         "./coach-runtime.js?v=12",
         "./coach-planner.js?v=2",
-        "./coach-planner-ui.js?v=3",
+        "./coach-planner-ui.js?v=5",
         "./coach-panel.js?v=8",
         "./exercise-media.js?v=5",
-        "./plan-editor-ui.js?v=15"
+        "./training-template-io.js?v=1",
+        "./plan-editor-ui.js?v=16"
       ]
     }
   </script>
@@ -335,7 +336,7 @@ align-items:center;
 justify-content:space-between;
 gap:12px;
 }
-:is(#plan,#library,#tools) > .card > :is(.collapsible-card-head,.ai-settings-head) > .btn-outline{
+:is(#plan,#library,#tools) > .card > .collapsible-card-head > .btn-outline{
 display:inline-flex;
 align-items:center;
 justify-content:center;
@@ -350,22 +351,18 @@ font-size:15px;
 line-height:1;
 white-space:nowrap;
 }
-.ai-settings-head h2,
 .collapsible-card-head h2{
 margin:0;
 }
-.ai-settings-collapse-btn,
 .collapsible-toggle-btn{
 width:auto;
 min-width:74px;
 padding:9px 12px;
 white-space:nowrap;
 }
-.ai-settings-body,
 .collapsible-card-body{
 display:block;
 }
-.ai-settings-body.collapsed,
 .collapsible-card-body.collapsed{
 display:none;
 }
@@ -996,6 +993,8 @@ function normalizeTempDailyPlanOverrides(raw = {}){
       ...(Array.isArray(value.exerciseKeys)&&value.exerciseKeys.length===items.length?{exerciseKeys:value.exerciseKeys.slice()}:{}),
       ...(Array.isArray(value.equipmentPresets)?{equipmentPresets:value.equipmentPresets}:{}),
       protein: String(value.protein || "").trim(),
+      ...(value.pinned===true?{pinned:true}:{}),
+      ...(value.customized===true?{customized:true}:{}),
       source: String(value.source || "ai_daily_adjust"),
       message: String(value.message || "").trim(),
       createdAt: value.createdAt || new Date().toISOString(),
@@ -1025,8 +1024,8 @@ function applyPlanDayOverride(day,override){
     ...override,
     day: override.day || day.day,
     weekday: override.weekday || day.weekday,
-    focus: isWeeklyOrderSource(override.source) ? override.focus : override.focus || day.focus,
-    protein: isWeeklyOrderSource(override.source)||override.source==='local_mcp' ? override.protein : override.protein || day.protein,
+    focus: override.pinned||isWeeklyOrderSource(override.source) ? override.focus : override.focus || day.focus,
+    protein: override.pinned||isWeeklyOrderSource(override.source)||override.source==='local_mcp' ? override.protein : override.protein || day.protein,
     // A week permutation is the scheduled plan. Resetting one side as an
     // individual adjustment would duplicate the opposite side of the swap.
     isTemporary: !isWeeklyOrderSource(override.source),
@@ -1421,43 +1420,92 @@ if(typeof window === "object" && document.body?.dataset?.trainingStarting !== un
         <div id="planMapContent"></div>
       </div>
 
-      <div class="card" id="weeklyScheduleCard"><div class="collapsible-card-head"><h2>本周训练顺序</h2><button type="button" class="btn-outline collapsible-toggle-btn" id="weeklyScheduleCollapseBtn" aria-expanded="false" aria-controls="weeklyScheduleBody">展开</button></div><div id="weeklyScheduleBody" hidden><p class="help">选择另一天互换计划，或拖动排序。调整仅本周有效，下周一恢复每周模板。已完成的训练保留在原日期。</p><div id="weeklyScheduleList"></div></div></div>
+      <div class="card" id="weeklyScheduleCard">
+        <div class="collapsible-card-head">
+          <h2>本周训练顺序</h2>
+          <button type="button" class="btn-outline" id="weeklyScheduleCollapseBtn" aria-haspopup="dialog" aria-controls="pe-overlay">管理</button>
+        </div>
+      </div>
 
       <div class="card" id="planTemplateCard">
         <div class="collapsible-card-head">
           <h2>训练计划管理</h2>
-          <button class="btn-outline collapsible-toggle-btn" id="planTemplateCollapseBtn" type="button" aria-expanded="false" aria-controls="planTemplateBody">展开</button>
-        </div>
-        <div id="planTemplateBody" class="collapsible-card-body collapsed">
-          <button class="btn-outline full" id="coachPlanStart" type="button">找 AI 教练定制整周计划</button>
-          <label class="label" for="planModuleSelect">选择训练模板</label>
-          <select id="planModuleSelect"></select>
-
-          <label class="label" for="planModuleNameEdit">模板名称</label>
-          <input id="planModuleNameEdit" type="text" autocomplete="off" required placeholder="输入模板名称" />
-
-          <label class="label" for="planFocusEdit">训练重点</label>
-          <input id="planFocusEdit" placeholder="例如：胸部主练 + 肩前中束 + 三头 + 腹" />
-
-          <label class="label">训练项目</label>
-          <div id="visualPlanEditor"></div>
-
-          <label class="label" for="planProteinEdit">备注</label>
-          <textarea id="planProteinEdit" placeholder="填写训练提醒或其他备注（选填）"></textarea>
-
-          <div class="btns pe-actions">
-            <button type="button" class="btn" id="savePlanDayBtn">保存计划</button>
-            <button type="button" class="btn-outline" id="pe-discard">放弃修改</button>
-          </div>
-          <output id="pe-status" role="status" aria-live="polite" hidden></output>
-
-          <button class="btn-outline full" id="exportPlanTemplateBtn">导出训练计划模板（JSON）</button>
-          <button class="btn-outline full" id="importPlanTemplateBtn">导入训练计划模板（JSON）</button>
-          <input type="file" id="planTemplateFile" accept="application/json" style="display:none" />
-
-          <div class="help">导入将更新周模板，保留本周单日调整。</div>
+          <button type="button" class="btn-outline" id="planTemplateCreateBtn" aria-haspopup="dialog" aria-controls="pe-overlay">新建</button>
+          <button type="button" class="btn-outline" id="planTemplateCollapseBtn" aria-haspopup="dialog" aria-controls="pe-overlay">管理</button>
         </div>
       </div>
+
+      <div id="pe-overlay" class="te-overlay" hidden>
+        <div class="te-sheet" role="dialog" aria-modal="true" aria-labelledby="pe-title">
+          <div class="te-sheet-head">
+            <div class="te-head wo-head">
+              <button type="button" class="btn-outline wo-round" id="pe-back" aria-label="返回模板目录" hidden></button>
+              <h2 id="pe-title" tabindex="-1"></h2>
+              <button type="button" class="btn-outline wo-round" id="pe-close" aria-label="关闭"></button>
+            </div>
+            <nav id="pe-week-nav" data-pe-pane="week" class="view-switch" aria-label="训练顺序" hidden>
+              <span data-lens aria-hidden="true"></span>
+              <button type="button" class="view-tab active" data-scope="week" aria-controls="weeklyScheduleBody" aria-pressed="true"><span>本周安排</span></button>
+              <button type="button" class="view-tab" data-scope="default" aria-controls="weeklyScheduleBody" aria-pressed="false"><span>每周默认</span></button>
+            </nav>
+            <div data-pe-pane="transfer" hidden>
+              <div class="pe-transfer-head">
+                <span id="pe-selected-count" aria-live="polite"></span>
+                <button type="button" id="pe-select-all" class="btn-outline wo-small">全选</button>
+              </div>
+              <p class="te-note" id="pe-transfer-note"></p>
+            </div>
+          </div>
+          <div class="te-sheet-body">
+            <div id="weeklyScheduleBody" data-pe-pane="week" hidden>
+              <p id="pe-week-note" class="te-note"></p>
+              <div id="weeklyScheduleList"></div>
+            </div>
+            <div id="pe-catalog" data-pe-pane="catalog" hidden>
+              <div id="pe-templates" class="wo-list"></div>
+              <button class="btn-outline full" id="coachPlanStart" type="button">找 AI 教练定制整周计划</button>
+              <input type="file" id="planTemplateFile" accept=".json,application/json" hidden />
+            </div>
+            <div id="planTemplateBody" data-pe-pane="editor" hidden>
+                <label class="label" for="planModuleNameEdit">模板名称</label>
+                <input id="planModuleNameEdit" type="text" autocomplete="off" required placeholder="输入模板名称" />
+
+                <label class="label" for="planFocusEdit">训练重点</label>
+                <input id="planFocusEdit" placeholder="例如：胸部主练 + 肩前中束 + 三头 + 腹" />
+
+                <label class="label">训练项目</label>
+                <div id="visualPlanEditor"></div>
+
+                <label class="label" for="planProteinEdit">备注</label>
+                <textarea id="planProteinEdit" placeholder="填写训练提醒或其他备注（选填）"></textarea>
+            </div>
+            <div data-pe-pane="transfer" hidden>
+              <label id="pe-policy-row" hidden>
+                <span>同名模板</span>
+                <select id="pe-policy">
+                  <option value="keep">保留两份，导入时重命名</option>
+                  <option value="skip">跳过同名模板</option>
+                  <option value="overwrite">覆盖本地同名模板</option>
+                </select>
+              </label>
+              <div id="pe-transfer-list" class="wo-list"></div>
+            </div>
+            <div id="pe-delete-detail" data-pe-pane="remove" hidden></div>
+          </div>
+          <div class="te-sheet-foot">
+            <button type="button" class="btn-outline" data-pe-pane="week" id="pe-cancel-week" hidden>放弃修改</button>
+            <button type="button" class="btn" data-pe-pane="week" id="pe-save-week" hidden>保存顺序</button>
+            <button type="button" class="btn-outline" data-pe-pane="catalog" id="importPlanTemplateBtn" hidden>导入模板</button>
+            <button type="button" class="btn-outline" data-pe-pane="catalog" id="exportPlanTemplateBtn" hidden>导出模板</button>
+            <button type="button" class="btn-outline" data-pe-pane="editor" id="pe-discard" hidden>放弃修改</button>
+            <button type="button" class="btn" data-pe-pane="editor" id="savePlanDayBtn" hidden>保存模板</button>
+            <button type="button" class="btn" data-pe-pane="transfer" id="pe-transfer" hidden></button>
+            <button type="button" class="btn-outline" data-pe-pane="remove" id="pe-cancel-delete" hidden>取消</button>
+            <button type="button" class="btn-danger" data-pe-pane="remove" id="pe-delete" hidden>确认删除</button>
+          </div>
+        </div>
+      </div>
+      <output id="pe-status" role="status" aria-live="polite" hidden></output>
 
       <div class="card">
         <h2>本周打卡管理</h2>

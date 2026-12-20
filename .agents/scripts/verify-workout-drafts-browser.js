@@ -74,11 +74,11 @@ return await (async()=>{
   cmd('wo-details');check('recovered zero count draft keeps bodyweight',text().includes('自重'));cmd('wo-back');cmd('close');
   // Work on a different day, using the actual visual plan editor and picker.
   setActivePlanDay(2);
-  if($('#planTemplateBody').classList.contains('collapsed'))click('#planTemplateCollapseBtn');
   const selectModule=day=>{
-    const selector=$('#planModuleSelect');selector.value=getPlanTemplate().days[day].moduleId;
-    selector.dispatchEvent(new Event('change',{bubbles:true}));
+    if(!$('#pe-overlay').hidden&&$('#pe-overlay').dataset.pane==='editor')click('#pe-back');
+    window.PlanEditor.editTemplate(trainingTemplateCatalog().order[day]);
   };
+  selectModule(2);
   const presetButton=(i,j=0)=>`#pe-rows [data-row="${i}"] [data-part="${j}"] .pe-gear`;
   const presetChoice=(i,id)=>{cmd('wo-preset-pick',`[data-index="${i}"]`);cmd('wo-use',`[data-choice="${id}"]`);};
   const byDay=(day,i,part=0)=>{
@@ -101,6 +101,7 @@ return await (async()=>{
   check('the template and its current instance both receive the new set choices',getPlanDays()[2].equipmentPresets?.length===2&&getPlanTemplate().days[2].equipmentPresets?.length===2,$('#pe-status')?.textContent);
   setActivePlanDay(1);selectModule(1);setActivePlanDay(2);selectModule(2);
   check('plan presets remain visible after switching weekdays',$(presetButton(1)).title.includes('10 / 8 / 6'));
+  click('#pe-back');click('#pe-close');
   record(1,2);cmd('wo-details');
   check('recording starts with all preset weights',text().includes('10 kg × 2 只')&&text().includes('8 kg × 2 只')&&text().includes('6 kg × 2 只'));
   choose(0,'dumbbell:8');edit(0,11);edit(1,9);cmd('wo-back');cmd('close');
@@ -112,7 +113,7 @@ return await (async()=>{
   click('[data-day-complete="2"]');
   check('daily check applies apparatus, bodyweight and pending reps',summary(2,0)==='pull-up-bar:-:10/body:0:12'&&keys().length===0,summary(2,0));
   check('daily check leaves recorded weights and revisions alone',JSON.stringify(byDay(2,1))===measured);
-  click(presetButton(1));presetChoice(-1,'dumbbell:6');cmd('wo-preset-save');click('#savePlanDayBtn');
+  selectModule(2);click(presetButton(1));presetChoice(-1,'dumbbell:6');cmd('wo-preset-save');click('#savePlanDayBtn');
   click('[data-day-complete="2"]');
   check('changing a preset never replaces previous measurements',JSON.stringify(byDay(2,1))===measured,summary(2,1));
   press(2,1);press(2,1);

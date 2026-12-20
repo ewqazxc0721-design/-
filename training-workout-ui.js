@@ -39,7 +39,8 @@ window.createWorkoutUI = function(ui){
   </div>`;
   function panel(page,title,body,foot='',left='',right=close()){
     view=page;
-    openSheet(`<div class="te-head wo-head">${left}<h2>${esc(title)}</h2>${right}</div>`,body+'<div id="te-status" class="te-status" role="status"></div>',foot);
+    const content=typeof body==='string'?body+'<div id="te-status" class="te-status" role="status"></div>':body;
+    openSheet(`<div class="te-head wo-head">${left}<h2>${esc(title)}</h2>${right}</div>`,content,foot);
     const overlay=$('te-overlay');
     overlay.dataset.workout=page;
     overlay.querySelector('.te-sheet').setAttribute('aria-label',title);
@@ -820,6 +821,13 @@ window.createWorkoutUI = function(ui){
     localStorage.setItem(wakeKey,enabled?'1':'0');
     syncWake();
   }
+  function toolSettings(button){
+    const card=button.closest('.card'),form=card.querySelector('.tool-settings-body');
+    if(!form)return;
+    button.focus({preventScroll:true});
+    panel('tool-settings',card.querySelector('h2').textContent,form);
+    if(form.id==='healthBody')window.AppleHealth?.refresh(true);
+  }
   function settings(){
     panel('settings','训练设置',`<div class="wo-list"><div class="wo-item"><div>
       <strong>训练时保持屏幕常亮</strong><small id="wo-wake-state" role="status"></small></div>
@@ -937,6 +945,7 @@ window.createWorkoutUI = function(ui){
         b.innerHTML=log.hidden?'查看记录'+icon('down',14):'收起记录'+icon('up',14);
         b.setAttribute('aria-expanded',String(!log.hidden));break;
       }
+      case 'wo-tool-settings':toolSettings(b);break;
       case 'workout-settings':settings();break;
       case 'wo-wake':setWake(!preference());break;
       case 'wo-retry':syncWake(true);break;

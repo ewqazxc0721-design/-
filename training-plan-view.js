@@ -276,6 +276,8 @@ function normalizeTempDailyPlanOverrides(raw = {}){
       ...(Array.isArray(value.exerciseKeys)&&value.exerciseKeys.length===items.length?{exerciseKeys:value.exerciseKeys.slice()}:{}),
       ...(Array.isArray(value.equipmentPresets)?{equipmentPresets:value.equipmentPresets}:{}),
       protein: String(value.protein || "").trim(),
+      ...(value.pinned===true?{pinned:true}:{}),
+      ...(value.customized===true?{customized:true}:{}),
       source: String(value.source || "ai_daily_adjust"),
       message: String(value.message || "").trim(),
       createdAt: value.createdAt || new Date().toISOString(),
@@ -305,8 +307,8 @@ function applyPlanDayOverride(day,override){
     ...override,
     day: override.day || day.day,
     weekday: override.weekday || day.weekday,
-    focus: isWeeklyOrderSource(override.source) ? override.focus : override.focus || day.focus,
-    protein: isWeeklyOrderSource(override.source)||override.source==='local_mcp' ? override.protein : override.protein || day.protein,
+    focus: override.pinned||isWeeklyOrderSource(override.source) ? override.focus : override.focus || day.focus,
+    protein: override.pinned||isWeeklyOrderSource(override.source)||override.source==='local_mcp' ? override.protein : override.protein || day.protein,
     // A week permutation is the scheduled plan. Resetting one side as an
     // individual adjustment would duplicate the opposite side of the swap.
     isTemporary: !isWeeklyOrderSource(override.source),

@@ -1,6 +1,6 @@
 /* Deferred styles. Shared page styles live in training-plan.css. */
 #healthDay .mini-grid{margin-top:10px}
-#healthSettings [hidden],#healthDay[hidden]{display:none!important}
+.tool-settings-body[hidden],#healthBody [hidden],#healthDay[hidden]{display:none!important}
 #healthDay .mini-grid{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
 #healthDay .mini{font-variant-numeric:tabular-nums;display:grid;gap:3px}
 .calendar-cell.has-health .calendar-day-num::after{content:"";display:inline-block;vertical-align:middle;margin-left:3px;width:5px;height:5px;border-radius:50%;background:#d04764}
@@ -499,9 +499,21 @@ pre{
       gap:10px;
       margin-top:10px;
     }
-#tools .collapsible-card-body>.tool-row{margin-top:12px}
+.tool-settings-body{min-width:0;overflow-wrap:anywhere}
+.tool-settings-body>.tool-row:first-child{margin-top:0}
+.tool-settings-body :is(.btns,.tool-row){grid-template-columns:repeat(2,minmax(0,1fr))}
+.tool-settings-body :is(.grid2,.btns,.tool-row)>*{min-width:0}
+#aiSettingsBody>.tool-row.ai-direct-field{grid-template-columns:minmax(0,1fr) auto}
+#aiToggleKeyBtn{min-width:66px}
+@media (max-width:370px){
+  #tools>.card>.collapsible-card-head{gap:8px}
+  #tools>.card>.collapsible-card-head h2{font-size:clamp(16px,5.15vw,19px)}
+  #te-overlay[data-workout="tool-settings"] .wo-head h2{font-size:18px}
+}
+.tool-settings-body .help{padding:0 3px}
 @media (max-width:400px){
-  #cloudSyncBody>.tool-row button{padding-inline:5px;font-size:clamp(13px,4vw,15px)}
+  .tool-settings-body :is(.tool-row,.btns)>:is(button,a){padding-inline:5px;font-size:clamp(13px,4vw,15px)}
+  .tool-settings-body>.full{padding-inline:9px;font-size:clamp(13px,4vw,15px)}
 }
 .tool-row-3{
       display:grid;
@@ -747,13 +759,6 @@ select{
       background:rgba(255,255,255,.86);
       color:#0f172a;
       box-shadow:inset 0 1px 0 rgba(255,255,255,.8);
-    }
-.ai-settings-head{
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap:12px;
-      margin-bottom:0;
     }
 .ai-settings-subsection{
       margin-top:16px;

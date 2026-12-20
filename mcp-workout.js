@@ -87,6 +87,7 @@
   const visibleGear=v=>W.listStock(v).map(gearView);
   const sessionView=s=>isOpenTrainingSession(s)?{date:s.date,status:s.status,workout:!!s.workout,startedAt:s.startedAt}:null;
   const rawPlan=row=>row.plan_template_json?.days||row.plan_template_json?.modules?row.plan_template_json:row.form_json.__planTemplate;
+  const sameLibrary=row=>sameCloudValue(C.copy(getPlanTemplate()),C.copy(normalizePlanTemplate(rawPlan(row))));
   // Only compare fields the app actually round-trips. Imported defaults may
   // have implicit versions and an old calendar can contain expired overrides.
   const planData=d=>[d.moduleId||'',d.moduleName||'',d.focus,d.protein,d.items,d.exerciseKeys||[],d.equipmentPresets||[]];
@@ -321,23 +322,41 @@
     savePersonalEquipment(next);
     return {inventory:visibleGear(stock()),changed:[...seen]};
   }
-  function scheduleView(){
-    const dates=recordWeekDates(),catalog=trainingTemplateCatalog();
-    return {start:getCurrentWeekRange().start,days:getPlanDays().map((d,i)=>({
-      date:dates[i],day:d.day,templateId:catalog.week[i],name:d.moduleName||catalog.modules.get(catalog.week[i])?.name||'',
-      defaultId:catalog.order[i],focus:d.focus,note:d.protein,items:d.items,temporary:!!d.isTemporary
-    }))};
+  function scheduleView(scope='week'){
+    if(!['week','default'].includes(scope))fail('请选择本周或默认排期');
+    const dates=recordWeekDates(),{week,order,modules}=trainingTemplateCatalog();
+    const days=scope==='week'?getPlanDays():getPlanTemplate().days;
+    return {scope,start:getCurrentWeekRange().start,days:days.map((d,i)=>{
+      const templateId=scope==='week'?week[i]:order[i];
+      return {date:dates[i],day:d.day,weekday:d.weekday,templateId,weekId:week[i],defaultId:order[i],
+        name:modules.get(templateId)?.name||d.moduleName||'',focus:d.focus,note:d.protein,items:d.items,
+        temporary:!!d.isTemporary||!!d.customized||!modules.has(templateId)};
+    })};
   }
-  function reorder(args){
-    const dates=recordWeekDates(),selected=args.dates||[],order=dates.map((_,i)=>i);
-    if(!selected.every(d=>dates.includes(d))||new Set(selected).size!==selected.length)fail('请使用本周不重复的日期');
-    if(args.operation==='swap'&&selected.length===2){
-      const [a,b]=selected.map(d=>dates.indexOf(d));
-      [order[a],order[b]]=[b,a];
-    }else if(args.operation==='reorder'&&selected.length===dates.length)order.splice(0,order.length,...selected.map(d=>dates.indexOf(d)));
-    else fail('互换需要两天，重排需要按目标顺序传入本周全部原日期');
-    applyWeeklyDayOrder(order);
-    return scheduleView();
+  function editSchedule(args){
+    const {scope='week',operation,templateId}=args;
+    const signature=trainingScheduleSignature(),{days}=scheduleView(scope);
+    let ids=scope==='week'?trainingTemplateCatalog().weekSlots.slice():days.map(d=>d.templateId);
+    if(operation==='assign'){
+      if(!!args.date===!!args.weekday||args.dates||args.weekdays)fail('请指定一个 date 或 weekday');
+      const i=days.findIndex(d=>args.date!=null?d.date===args.date:d.weekday===args.weekday);
+      if(i<0)fail('请选择本周排期中的日期或星期');
+      if(!trainingTemplateCatalog().modules.has(templateId))fail('请从模板库选择有效的 templateId');
+      ids[i]=templateId;
+    }else{
+      if(args.date||args.weekday||templateId||!!args.dates===!!args.weekdays)fail('请用 dates 或 weekdays 指定排期顺序');
+      const keys=days.map(d=>args.dates?d.date:d.weekday);
+      const selected=(args.dates||args.weekdays).map(value=>keys.indexOf(value));
+      if(selected.includes(-1)||new Set(selected).size!==selected.length)fail('请使用本周不重复的日期或星期');
+      if(operation==='swap'&&selected.length===2){
+        const [a,b]=selected;
+        [ids[a],ids[b]]=[ids[b],ids[a]];
+      }else if(operation==='reorder'&&selected.length===days.length){
+        ids=selected.map(i=>ids[i]);
+      }else fail('互换需要两天，重排需要按目标顺序传入本周全部原日期或星期');
+    }
+    saveTrainingSchedule(scope,ids,signature);
+    return scheduleView(scope);
   }
   function rowView(r,index,inventory){
     if(!r.action)return {index,text:r.text,reminder:true};
@@ -347,19 +366,20 @@
       equipment:r.sets.map((g,i)=>g?{...gearView(g),available:!!resolved[i]}:null),
       options:equipmentFor(r.action,inventory)};
   }
-  function templateView(id){
-    const {modules,order,week}=trainingTemplateCatalog(),dates=recordWeekDates();
+  function templateView(id,includeRows=true){
+    const {modules,order,week}=trainingTemplateCatalog(),dates=recordWeekDates(),days=getPlanTemplate().days;
     const summary=m=>({id:m.id,name:m.name,type:m.type,focus:m.focus,note:m.protein,
-      weekdays:order.flatMap((key,i)=>key===m.id?[getPlanTemplate().days[i].weekday]:[]),
+      weekdays:order.flatMap((key,i)=>key===m.id?[days[i].weekday]:[]),
       dates:week.flatMap((key,i)=>key===m.id?[dates[i]]:[]),items:m.items.length});
     if(!id)return {templates:[...modules.values()].map(summary)};
     const m=modules.get(id);
     if(!m)fail('找不到训练模板，请先读取列表中的 id');
+    if(!includeRows)return summary(m);
     const inventory=stock();
     return {...summary(m),rows:trainingTemplateRows(m).map((r,i)=>rowView(r,i,inventory))};
   }
   function buildRows(specs,before){
-    const originals=trainingTemplateRows(before),used=new Set(),seen=new Map(),inventory=stock();
+    const originals=before?trainingTemplateRows(before):[],used=new Set(),seen=new Map(),inventory=stock();
     return specs.map(spec=>{
       const old=spec.index!=null?originals[spec.index]:null;
       if(spec.index!=null&&(!old||used.has(spec.index)))fail('原行编号无效或重复，请重新读取模板');
@@ -415,9 +435,26 @@
     });
   }
   function editTemplate(args){
-    const m=trainingTemplateCatalog().modules.get(args.id);
-    if(!m||args.operation!=='update')fail('请指定长期训练模板 id');
-    if([args.name,args.note,args.focus,args.rows].every(v=>v==null))fail('请指定需要修改的字段');
+    const {operation,id,replacementId}=args;
+    if(replacementId&&operation!=='delete')fail('只有删除模板可以指定 replacementId');
+    if(operation==='create'){
+      if(id||!args.name)fail('请填写新模板名称，id 将在保存时生成');
+      const created=createTrainingTemplate({name:args.name,focus:args.focus??'',protein:args.note??'',rows:buildRows(args.rows||[])});
+      // A staged preview generates a throwaway id that cannot be scheduled.
+      return {...templateView(created),id:args.preview===false?created:null};
+    }
+    const {modules,order,week}=trainingTemplateCatalog(),m=modules.get(id);
+    if(!m)fail('请指定长期训练模板 id');
+    const hasEdits=[args.name,args.note,args.focus,args.rows].some(v=>v!=null);
+    if(operation==='delete'){
+      if(hasEdits)fail('删除模板时不能同时修改内容');
+      if((order.includes(id)||week.includes(id))&&!replacementId)fail('模板正在使用，请指定 replacementId 替换所有排期引用');
+      if(replacementId&&(!modules.has(replacementId)||replacementId===id))fail('请用 replacementId 指定另一个现有模板');
+      const {dates,weekdays}=templateView(id,false);
+      deleteTrainingTemplate(id,replacementId,trainingTemplateSignature(m));
+      return {deletedId:id,name:m.name,replacementId:replacementId??null,dates,weekdays};
+    }
+    if(operation!=='update'||!hasEdits)fail('请指定需要修改的字段');
     const rows=args.rows?buildRows(args.rows,m):trainingTemplateRows(m);
     saveTrainingTemplate(m.id,{name:args.name??m.name,focus:args.focus??m.focus,
       protein:args.note??m.protein,rows},trainingTemplateSignature(m));
@@ -426,11 +463,12 @@
 
   const batchKeys=()=>[PLAN_TEMPLATE_KEY,TEMP_DAILY_PLAN_OVERRIDES_KEY,PERSONAL_EQUIPMENT_KEY,
     TRAINING_SESSION_KEY,DAILY_LOGS_KEY,PLAN_CHECKS_KEY,PLAN_CHECK_META_KEY,AI_WEEKLY_SUMMARIES_KEY];
+  const hasPlanDraft=dates=>window.PlanEditor?.hasAnyDraft?.()??dates.some((_,i)=>!!window.PlanEditor?.hasDraft?.(i));
   function trainingGuard(){
     const dates=recordWeekDates();
     return JSON.stringify([today(),cloudAccount,readSyncMarker().owner,getRecordDeletionMarks(),
       ...batchKeys().map(k=>trainingRecords.storage.getItem(k)),controls.wake().enabled,
-      dates.map(dateKeys),dates.map((_,i)=>!!window.PlanEditor?.hasDraft(i)),
+      dates.map(dateKeys),hasPlanDraft(dates),
       getExerciseLibrary().map(a=>[a.exerciseKey,a.displayName,a.recordingMode,a.laterality,a.equipment])]);
   }
   // Login creates an empty snapshot for today even before the first upload.
@@ -458,8 +496,7 @@
     if(batch.has(PERSONAL_EQUIPMENT_KEY))copyColumn(PERSONAL_EQUIPMENT_KEY,'__personalEquipment',null,read(PERSONAL_EQUIPMENT_KEY));
     if(batch.has(TRAINING_SESSION_KEY))copyColumn(TRAINING_SESSION_KEY,'__trainingSession',null,read(TRAINING_SESSION_KEY));
     if(batch.has(PLAN_TEMPLATE_KEY)){
-      const cloud=normalizePlanTemplate(rawPlan(row));
-      if(!equal(cloud,getPlanTemplate()))fail('本机与云端长期模板不同，请先同步');
+      if(!sameLibrary(row))fail('本机与云端长期模板不同，请先同步');
       copyColumn(PLAN_TEMPLATE_KEY,'__planTemplate','plan_template_json',read(PLAN_TEMPLATE_KEY));
     }
     if(batch.has(TEMP_DAILY_PLAN_OVERRIDES_KEY)){
@@ -546,7 +583,17 @@
     const revision=await digest([action,io.uid,row.updated_at,f.__updatedAt,f.__syncRevision,scope]);
     const inventoryMatches=sameCloudValue(stock(),W.normalizeStock(f.__personalEquipment));
     const sessionMatches=sameCloudValue(getTrainingSession()||null,f.__trainingSession||null);
-    const days=getPlanDays(),matches=days.every((d,i)=>sameDay(d,visibleDay(row,i)));
+    const managesPlan=['templates','schedule','planner'].includes(action);
+    // The visible days alone cannot reveal a changed unscheduled template or
+    // a default assignment hidden behind this week's override.
+    const days=getPlanDays(),matches=(!managesPlan||sameLibrary(row))&&
+      days.every((d,i)=>{
+        const remote=visibleDay(row,i);
+        // An identical-looking one-day override must not be overwritten by
+        // editing the template it shadows on a different device.
+        const binding=day=>[day.weekday,!!day.baseItems,!!day.isTemporary,!!day.pinned,!!day.customized,day.source||''];
+        return sameDay(d,remote)&&(!managesPlan||sameCloudValue(binding(d),binding(remote)));
+      });
     const localLogs=action==='equipment'?null:getDailyLogs();
     const differences=localLogs?recordDifferences(row,recordWeekDates(),localLogs):new Set();
     const status={revision,localDiffers:!inventoryMatches||!sessionMatches||!matches||differences.size>0};
@@ -556,7 +603,7 @@
       if(!args.id)fail('请指定模板 id');
       return {...status,...templateView(args.id)};
     }
-    if(action==='schedule'&&op==='get')return {...status,...scheduleView()};
+    if(action==='schedule'&&op==='get')return {...status,...scheduleView(args.scope)};
     if(action==='workout'&&op==='status')return {...status,session:sessionView(getTrainingSession()),wake:controls.wake()};
     if(args.revision&&args.revision!==revision||args.preview===false&&args.revision!==revision)fail('缺少当前版本或版本已变化，请先重新读取');
     if(action==='workout'&&op==='keep_awake'){
@@ -569,14 +616,14 @@
     }
     if(!inventoryMatches||action!=='equipment'&&(!sessionMatches||!matches))fail('本机训练计划、器材或会话与云端不同，请先核对同步');
     if(ui.editing()||trainingRecords.busy||autoSyncInFlight||!guard())fail('页面正在编辑、同步或已变化，请重新读取');
-    if(['templates','schedule','planner'].includes(action)){
+    if(managesPlan){
       if(isOpenTrainingSession(getTrainingSession()))fail('请先结束当前训练会话');
-      if(days.some((_,i)=>window.PlanEditor?.hasDraft(i)))fail('请先处理网页上未保存的模板编辑');
+      if(hasPlanDraft(days))fail('请先处理网页上未保存的模板或排期编辑');
     }
     let command,receipt;
     if(action==='equipment')command=()=>equipmentChange(args);
     if(action==='templates')command=()=>editTemplate(args);
-    if(action==='schedule')command=()=>reorder(args);
+    if(action==='schedule')command=()=>editSchedule(args);
     if(action==='workout')command=()=>workoutChange(args);
     if(action==='planner'){
       if(!window.CoachPanel?.planner?.prepareProgram)fail('定制训练计划尚未加载，请刷新训练页');
@@ -589,7 +636,7 @@
     if(!guard())fail('计划已变化，请重新读取');
     const stamp=new Date().toISOString(),batch=trainingRecords.stage(()=>{
       const value=command();
-      if(['templates','schedule','planner'].includes(action)){
+      if(managesPlan){
         const after=getPlanDays();
         // A template name or note can change without invalidating a counter.
         // A move, replacement or dose edit must not strand a pending draft.

@@ -110,6 +110,138 @@ test('weekly swap and reorder are permutations, preserving the long-term program
   await assert.rejects(t.request('schedule',{operation:'swap',dates:[date,'2026-12-21']}),/本周/);
 });
 
+test('standalone template creation, edits and deletion leave both schedules untouched', async () => {
+  const t=use();
+  await t.save('equipment',{operation:'add',items:weights});
+  const assignments=async()=>data((await t.request('schedule')).days.map(d=>[d.weekId,d.defaultId]));
+  const before=await assignments();
+  const create={operation:'create',name:'卧推练习',focus:'胸部',note:'器材预设',rows:[
+    {exerciseKey:bench,groups:3,quantity:'12/10/8',equipment},
+  ]};
+  const preview=await t.preview('templates',create);
+  assert.equal(preview.id,null);
+  assert.deepEqual(data(preview.rows[0].equipment.map(v=>v.kg)),[10,8,6]);
+  const {id}=await t.save('templates',create,preview);
+  assert.ok(id);
+  const list=await t.request('templates');
+  const standalone=list.templates.find(m=>m.id===id);
+  assert.deepEqual(data(standalone.dates),[]);
+  assert.deepEqual(data(standalone.weekdays),[]);
+  assert.ok(t.row().plan_template_json.modules.some(m=>m.id===id));
+  await t.save('templates',{operation:'update',id,name:'单独卧推'});
+  const saved=await t.request('templates',{operation:'get',id});
+  assert.equal(saved.name,'单独卧推');
+  assert.equal(saved.rows[0].quantity,'12/10/8');
+  assert.equal(saved.note,create.note);
+  const removed=await t.save('templates',{operation:'delete',id});
+  assert.equal(removed.deletedId,id);
+  await assert.rejects(t.request('templates',{operation:'get',id}),/找不到/);
+  assert.ok(!t.row().plan_template_json.modules.some(m=>m.id===id));
+  assert.deepEqual(await assignments(),before);
+  assert.equal(t.row().form_json.other,'keep');
+});
+
+test('assign, swap and reorder keep default and current schedules independent, delete replaces all uses', async () => {
+  const t=use();
+  const {id}=await t.save('templates',{operation:'create',name:'休息',rows:[]});
+  const get=async scope=>data((await t.request('schedule',{scope})).days.map(d=>d.templateId));
+  const initial=await get('week'),replacementId=initial[0];
+  const assign={operation:'assign',templateId:id};
+  const first=await t.save('schedule',{...assign,date});
+  assert.equal(first.scope,'week');
+  assert.equal(first.days[5].weekday,6);
+  assert.equal(first.days[5].name,'休息');
+  await t.save('schedule',{...assign,weekday:7});
+  assert.deepEqual(await get('default'),initial);
+  const week=await get('week');
+  assert.deepEqual(week,[...initial.slice(0,5),id,id]);
+  const added=await t.save('schedule',{...assign,scope:'default',weekday:1});
+  assert.equal(added.days[0].weekId,initial[0]);
+  assert.equal(added.days[0].defaultId,id);
+  const moved=await t.save('schedule',{operation:'swap',scope:'default',weekdays:[1,3]});
+  assert.equal(moved.days[2].templateId,id);
+  await t.save('schedule',{operation:'reorder',scope:'default',weekdays:[7,6,5,4,3,2,1]});
+  assert.deepEqual(await get('default'),[initial[6],initial[5],initial[4],initial[3],id,initial[1],initial[2]]);
+  assert.deepEqual(await get('week'),week);
+  const remove={operation:'delete',id};
+  const before=state(t);
+  for(const invalid of [undefined,id,'missing']){
+    await assert.rejects(t.request('templates',{...remove,replacementId:invalid}),/replacementId/);
+  }
+  assert.equal(state(t),before);
+  const changed=await t.save('templates',{...remove,replacementId});
+  assert.deepEqual(data(changed.dates),[date,'2026-12-20']);
+  assert.deepEqual(data(changed.weekdays),[5]);
+  assert.deepEqual(await get('week'),[...initial.slice(0,5),replacementId,replacementId]);
+  assert.equal((await get('default'))[4],replacementId);
+  assert.equal((await t.request('templates')).localDiffers,false);
+});
+
+test('invalid template and schedule requests cannot overwrite temporary adjustments or change storage', async () => {
+  const t=use();
+  const overrides={0:{source:'local_mcp',weekday:1,day:'周一',focus:'临时安排',items:['深蹲 2组'],weekStart:'2026-12-14',
+    createdAt:'2026-12-14T01:00:00Z',updatedAt:'2026-12-14T01:00:00Z'}};
+  t.run(`trainingRecords.save({[TEMP_DAILY_PLAN_OVERRIDES_KEY]:${JSON.stringify(overrides)}})`);
+  t.row().form_json.__tempDailyPlanOverrides=overrides;
+  const {days}=await t.request('schedule');
+  assert.equal(days[0].temporary,true);
+  assert.equal(days[0].templateId,'day:0');
+  const templateId=days[1].templateId;
+  const before=state(t);
+  for(const args of [
+    {weekday:1,templateId:'day:0'},{date:'2026-12-21',templateId},{weekday:1,date,templateId},
+    {weekday:1},{templateId},{weekday:1,templateId:'unknown'},
+  ])await assert.rejects(t.request('schedule',{operation:'assign',...args}));
+  for(const operation of ['export','import'])assert.equal(extended.schedule.schema.safeParse({operation}).success,false);
+  await assert.rejects(t.request('templates',{operation:'create',name:'新模板',rows:[{index:0}]}),/原行/);
+  await assert.rejects(t.request('templates',{operation:'create',id:templateId,name:'新模板'}),/名称/);
+  assert.equal(state(t),before);
+  const unchanged=await t.save('schedule',{operation:'assign',weekday:3,templateId});
+  assert.equal(unchanged.days[0].focus,'临时安排');
+  assert.equal(unchanged.days[0].temporary,true);
+});
+
+test('editor drafts, stale versions, unscheduled cloud changes and lost pairing stop plan writes', async () => {
+  const t=use();
+  const create={operation:'create',name:'独立模板'};
+  const {id}=await t.save('templates',create);
+  const assign={operation:'assign',weekday:1,templateId:id};
+  const first=await t.preview('schedule',assign);
+  const before=state(t);
+  t.run('window.PlanEditor={hasAnyDraft:()=>true,hasDraft:()=>false}');
+  await assert.rejects(t.save('schedule',assign,first),/版本/);
+  await assert.rejects(t.request('templates',{operation:'delete',id}),/未保存/);
+  await assert.rejects(t.request('schedule',assign),/未保存/);
+  t.run('window.PlanEditor=undefined');
+  t.io.canWrite=async()=>false;
+  await assert.rejects(t.save('schedule',assign,first),/配对/);
+  assert.equal(state(t),before);
+  t.io.canWrite=async()=>true;
+  t.row().plan_template_json.modules.find(m=>m.id===id).name='另一台设备刚改名';
+  assert.equal((await t.request('templates')).localDiffers,true);
+  assert.equal((await t.request('schedule')).localDiffers,true);
+  await assert.rejects(t.request('schedule',assign),/同步/);
+  await assert.rejects(t.request('templates',{operation:'delete',id}),/同步/);
+});
+
+test('replacing a template protects pending sets and keeps saved sets on the original date', async () => {
+  const t=use();
+  const {id:replacementId}=await t.save('templates',{operation:'create',name:'休息',rows:[]});
+  const id=(await t.request('schedule')).days[5].templateId;
+  const remove={operation:'delete',id,replacementId};
+  await t.edit({operation:'increment',sets:[{group:1,reps:9}]});
+  await assert.rejects(t.request('templates',remove),/草稿/);
+  await assert.rejects(t.request('schedule',{operation:'assign',date,templateId:replacementId}),/草稿/);
+  const checked=await t.write({operation:'check',row},date);
+  assert.equal(checked.entries[0].sets[0].reps,9);
+  const removed=await t.save('templates',remove);
+  assert.deepEqual(data(removed.updatedDates),[date]);
+  const day=await t.day(date);
+  assert.equal(day.plan.length,0);
+  assert.deepEqual(data(day.entries[0].sets),data(checked.entries[0].sets));
+  assert.equal(day.localDiffers,false);
+});
+
 test('draft merges into a home check, completes the day and preserves confirmed values and personal records', async () => {
   const t = use();
   await t.save('equipment',{operation:'add',items:weights});
@@ -201,7 +333,14 @@ test('planner uses the page engine, requires approval for this exact proposal, r
   await assert.rejects(t.request('planner',{...args,preview:false,revision:view.revision}),/approval/);
   await assert.rejects(t.request('planner',{profile:{...args.profile,minutes:45},approval:view.approval,preview:false,revision:view.revision}),/approval/);
   await t.save('planner',args,view);
-  assert.equal(t.row().plan_template_json.modules.length,7);
+  const program = t.row().plan_template_json;
+  assert.equal(program.schedule.moduleOrder.length,7);
+  assert.equal(new Set(program.schedule.moduleOrder).size,7);
+  assert.equal(program.modules.filter(m=>m.items[0]===items[0]).length,7);
+  assert.equal(program.libraryIds.length,14);
+  await t.save('planner',args);
+  assert.deepEqual(t.row().plan_template_json.schedule.moduleOrder,program.schedule.moduleOrder);
+  assert.equal(t.row().plan_template_json.libraryIds.length,14);
   assert.equal((await t.day(date)).entries[0].sets.length,3);
   assert.equal((await t.day(date)).plan[0].text,items[0]);
 });

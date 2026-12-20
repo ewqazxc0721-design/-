@@ -296,7 +296,7 @@ body.ios-standalone .wrap{
       justify-content:space-between;
       gap:12px;
     }
-:is(#plan,#library,#tools) > .card > :is(.collapsible-card-head,.ai-settings-head) > .btn-outline{
+:is(#plan,#library,#tools) > .card > .collapsible-card-head > .btn-outline{
       display:inline-flex;
       align-items:center;
       justify-content:center;
@@ -311,23 +311,19 @@ body.ios-standalone .wrap{
       line-height:1;
       white-space:nowrap;
     }
-.ai-settings-head h2,
-    .collapsible-card-head h2{
+.collapsible-card-head h2{
       margin:0;
     }
-.ai-settings-collapse-btn,
-    .collapsible-toggle-btn{
+.collapsible-toggle-btn{
       width:auto;
       min-width:74px;
       padding:9px 12px;
       white-space:nowrap;
     }
-.ai-settings-body,
-    .collapsible-card-body{
+.collapsible-card-body{
       display:block;
     }
-.ai-settings-body.collapsed,
-    .collapsible-card-body.collapsed{
+.collapsible-card-body.collapsed{
       display:none;
     }
 :root{

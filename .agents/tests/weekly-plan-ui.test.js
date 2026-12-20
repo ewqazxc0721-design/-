@@ -1240,3 +1240,98 @@ test('template rename and a peer checking the same movement converge without rew
   assert.equal(client.api.getPlanChecks().d5_i0,true);
  }
 });
+
+test('standalone templates survive reload, a default change, a weekly replacement and the calendar boundary',()=>{
+ const a=checklist(),{context:c,api}=a;
+ recurringOnSaturday(a,['标准俯卧撑 2组 × 10次']);
+ const week=visibleWeek(api),prior=c.trainingTemplateCatalog();
+ recordRow(a,0,[[10,8]]);
+ const facts=JSON.stringify(api.getDailyLogs()),checks=JSON.stringify(api.getPlanChecks());
+ const id=c.createTrainingTemplate({name:'另一个上肢日',focus:'力量',protein:'小重量',
+   rows:c.trainingTemplateRows({items:['哑铃飞鸟 3组 × 12次']})});
+ assert.equal(c.trainingTemplateCatalog().modules.size,8);
+ assert.deepEqual(visibleWeek(api),week);
+ const stale=c.trainingScheduleSignature();
+ const order=Array.from(prior.order);[order[0],order[5]]=[order[5],order[0]];
+ c.saveTrainingSchedule('default',order,stale);
+ assert.throws(()=>c.saveTrainingSchedule('week',prior.week,stale),/已变化/);
+ assert.deepEqual(visibleWeek(api),week);
+ assert.equal(JSON.stringify(api.getDailyLogs()),facts);
+ assert.equal(JSON.stringify(api.getPlanChecks()),checks);
+ const current=Array.from(c.trainingTemplateCatalog().weekSlots);current[2]=id;
+ c.saveTrainingSchedule('week',current,c.trainingScheduleSignature());
+ assert.equal(api.getPlanDays()[2].moduleId,id);
+ assert.equal(JSON.stringify(api.getDailyLogs()),facts);
+ const reload=checklist(a.localStorage._store),catalog=()=>reload.context.trainingTemplateCatalog();
+ assert.deepEqual(Array.from(catalog().order),order);
+ assert.deepEqual(Array.from(catalog().week),current);
+ reload.advanceTo(new Date(2026,11,21,0,1));
+ assert.deepEqual(Array.from(catalog().week),order);
+ assert.equal(catalog().modules.get(id).name,'另一个上肢日');
+ assert.equal(JSON.stringify(reload.api.getDailyLogs()),facts);
+});
+
+test('deleting a scheduled template needs a replacement and retains completed sets at their actual date',()=>{
+ const a=checklist(),{context:c,api}=a;
+ recurringOnSaturday(a,['标准俯卧撑 2组 × 10次']);
+ recordRow(a,0,[[9,7]]);
+ const sets=structuredClone(a.log().exerciseEntries[0].sets);
+ const {modules,order}=c.trainingTemplateCatalog(),id=order[5],sig=c.trainingTemplateSignature(modules.get(id));
+ assert.throws(()=>c.deleteTrainingTemplate(id,null,sig),/替换/);
+ assert.throws(()=>c.deleteTrainingTemplate(id,id,sig),/替换/);
+ c.deleteTrainingTemplate(id,order[1],sig);
+ const reload=checklist(a.localStorage._store),next=reload.context.trainingTemplateCatalog();
+ assert.equal(next.modules.has(id),false);
+ assert.equal(api.getPlanTemplate().modules.some(m=>m.id===id),false);
+ assert.equal(next.order[5],order[1]);
+ assert.equal(next.week[5],order[1]);
+ assert.equal(reload.log().date,a.date);
+ assert.deepEqual(structuredClone(reload.log().exerciseEntries[0].sets),sets);
+ reload.advanceTo(new Date(2026,11,21,0,1));
+ assert.equal(reload.api.getPlanDays()[5].moduleId,order[1]);
+});
+
+test('separate legacy days with identical contents stay independent through creation and swapping',()=>{
+ const daily={items:[],focus:'休息',protein:''};
+ const a=checklist({'gain-plan-template':JSON.stringify({days:['周一','周二'].map(day=>({...daily,day}))})});
+ const c=a.context;
+ const initial=Array.from(c.trainingTemplateCatalog().order);
+ assert.equal(new Set(initial).size,2);
+ c.createTrainingTemplate({name:'练手臂',focus:'手臂',protein:'',rows:[]});
+ assert.deepEqual(Array.from(c.trainingTemplateCatalog().order),initial);
+ c.saveTrainingSchedule('week',initial.slice().reverse(),c.trainingScheduleSignature());
+ assert.deepEqual(Array.from(c.trainingTemplateCatalog().week),[initial[1],initial[0]]);
+ editModule(a,initial[0],draft=>{draft.protein='独立备注';});
+ assert.deepEqual(Array.from(a.api.getPlanDays(),d=>d.protein),['','独立备注']);
+});
+
+test('swapping a customized occurrence of a repeated template retains the adjustment after editing its source',()=>{
+ const a=checklist(),{context:c,api}=a;
+ recurringOnSaturday(a,['标准俯卧撑 2组 × 10次']);
+ const id=c.trainingTemplateCatalog().order[1];
+ const ids=Array.from(c.trainingTemplateCatalog().week);ids[0]=id;
+ c.saveTrainingSchedule('week',ids,c.trainingScheduleSignature());
+ const monday=api.getPlanDays()[0];
+ api.persistVisualPlanDay(0,{...monday,items:['深蹲 2组 × 12次']},'week');
+ const slots=Array.from(c.trainingTemplateCatalog().weekSlots);
+ assert.notEqual(slots[0],slots[1]);
+ [slots[0],slots[1]]=[slots[1],slots[0]];
+ c.saveTrainingSchedule('week',slots,c.trainingScheduleSignature());
+ editModule(a,id,d=>{d.focus='调整长期重点';});
+ const visible=api.getPlanDays();
+ assert.equal(visible[0].focus,'调整长期重点');
+ assert.deepEqual(Array.from(visible[1].items),['深蹲 2组 × 12次']);
+ assert.notEqual(visible[1].focus,'调整长期重点');
+});
+
+test('the library and a new recurring assignment synchronize without touching the current week',async()=>{
+ const db=cloudTable(),a=syncedTrainingApp(db),b=syncedTrainingApp(db),c=a.context;
+ const week=visibleWeek(a.api);
+ const id=c.createTrainingTemplate({name:'随时可用',focus:'核心',protein:'',rows:[]});
+ const order=Array.from(c.trainingTemplateCatalog().order);order[3]=id;
+ c.saveTrainingSchedule('default',order,c.trainingScheduleSignature());
+ await a.sync();await b.sync();
+ assert.equal(b.context.trainingTemplateCatalog().modules.get(id).name,'随时可用');
+ assert.deepEqual(visibleWeek(b.api),week);
+ assert.deepEqual(Array.from(b.context.trainingTemplateCatalog().order),order);
+});
