@@ -395,6 +395,7 @@
             "a nightly reminder stays on this device and cannot schedule a sync or overwrite the coach conversation",
             "manual reminder checkmarks never become work sets or suppress actual entered measurements",
             "isolated worker reads training logs, detects conflicts and refuses missing checkpoints",
+            "sync preview distinguishes added details from overwritten, removed, rekeyed and unmatched groups",
             "cloud diagnosis reports simultaneous conflicts without leaking values or changing inputs",
             "cloud diagnosis follows real merge rules for plans, dates and safe edits"
           ]

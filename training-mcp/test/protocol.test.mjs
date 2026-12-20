@@ -120,6 +120,21 @@ test('diagnostic calls reject write parameters, unexpected selectors and invalid
   assert.equal(events.length,0);
 });
 
+test('merge forecast accepts only fixed plan fields and per-date counts, with no record payloads', async t=>{
+  const date='2026-12-16';
+  const changes={date,filled:4,changed:0,removed:0,unmatched:0,added:0};
+  const preview={action:'merge',localSetsPreserved:true,cloudSetsPreserved:true,
+    localPlanChanges:[date],cloudPlanChanges:[],localSetChanges:[changes],cloudSetChanges:[],
+    localPlanFields:[{date,fields:['template','actions','equipment']}],cloudPlanFields:[]};
+  const {request}=await connection(t,()=>({status:'merge',conflicts:[],preview}));
+  assert.deepEqual((await request('sync_status')).preview,preview);
+  preview.localSetChanges[0].reps=4;
+  await assert.rejects(request('sync_status'),/隐私校验/);
+  delete preview.localSetChanges[0].reps;
+  preview.localPlanFields[0].fields=['private'];
+  await assert.rejects(request('sync_status'),/隐私校验/);
+});
+
 test('private diagnostic payloads and mismatched sources are blocked without echoing values', async t => {
   const { request }=await connection(t,(action,args)=>{
     if (action==='sync_status') return {status:'conflict',conflicts:[{path:'form',reason:'test',local:'do-not-return'}]};

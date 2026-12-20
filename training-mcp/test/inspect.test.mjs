@@ -109,6 +109,28 @@ test('history links require revision evidence, preserve the original measurement
   assert.equal(day.plan[0].parts[0].recorded,0);
 });
 
+test('a historical action cannot replace the planned action or fill its progress on a compound row',()=>{
+  const {snapshot,integrity,view}=inspect();
+  const text='深蹲2组 × 10次 + 侧平板支撑3组 × 每侧60秒';
+  snapshot.planTemplate.days[5].items=[text];
+  snapshot.dailyLogs[date]={allItems:[text],planProgressItems:[{itemId:'old',planCheckKey:'d5_i0',snapshotItemText:text,
+    simpleSetTargets:[{exerciseKey:'bodyweight-squat',groups:2},{exerciseKey:'plank',groups:3}]}],
+    exerciseEntries:[{id:'entry',planItemId:'old',exerciseKey:'plank',displayNameSnapshot:'平板支撑',
+      mode:'time',laterality:'bilateral',reconciliationState:'accepted',sets:[
+        {id:'set',durationSeconds:60,status:'completed',phase:'work'}]}]};
+  freeze(snapshot);
+  const result=view(snapshot,{tool:'day',date});
+  const part=result.plan[0].parts[1];
+  assert.equal(part.exerciseKey,'side-plank');
+  assert.equal(part.recorded,0);
+  assert.equal(part.accepted,0);
+  assert.equal(part.recordedAs.exerciseKey,'plank');
+  assert.equal(part.recordedAs.recorded,1);
+  assert.equal(result.actual[0].exerciseKey,'plank');
+  assert.equal(result.stats.seconds,60);
+  assert.deepEqual(plain(integrity(snapshot).issues.find(i=>i.code==='exercise_key_mismatch').expected),['side-plank']);
+});
+
 test('inline exercise keys must be derived from the actual row before they are treated as valid',()=>{
   const {snapshot,integrity,run}=inspect();
   const item='测试自建动作 3组 × 9次';

@@ -5,7 +5,7 @@ const localStorage = Object.freeze({getItem:key=>memory.get(key)??null});
 importScripts('./training-plan-view.js?v=20261220-sync');
 self.window=self;
 importScripts('./training-core.js?v=20261220-sync','./training-workout.js?v=4',
-  './training-records.js?v=3','./training-app.js?v=63','./mcp-inspect.js?v=2');
+  './training-records.js?v=3','./training-app.js?v=64','./mcp-inspect.js?v=3');
 
 const fields=createAppStateSchema();
 const keys=[...cloudFields,'lastCloudSyncAt','localStateMeta'].map(name=>fields[name].key);
@@ -22,39 +22,97 @@ function selectSide(s){
   exerciseLibraryCache=null;
 }
 
-// Rehearse the production merge on private copies. Neither the candidate nor
-// the per-set keys leave the worker. Compare measurements independent of row
-// ids because a reordering can legitimately change their slot and entry id.
+// Keep set IDs, action IDs and measurements private to the worker. An empty
+// value filled on a peer is not an overwrite. Zero is a recorded value.
+function compareTrainingSets(state,next){
+  const list=TrainingCore.list,changes=[];
+  const rows=log=>{
+    const active=[],removed=new Set();
+    for(const e of list(log?.exerciseEntries)){
+      if(!e)continue;
+      const gone=e.deletedAt||e.deleted||e.revoked;
+      const identity=s=>s.id&&JSON.stringify([e.exerciseKey,s.id]);
+      for(const s of list(e.sets)){
+        if(s?.id&&(gone||s.deleted||s.deletedAt||s.revoked))removed.add(identity(s));
+      }
+      if(gone)continue;
+      for(const s of TrainingCore.trainingSets(e,log)){
+        const values=[s.reps,s.durationSeconds,s.leftReps,s.rightReps,s.leftSeconds,s.rightSeconds,
+          s.externalLoadKg,s.equipmentSnapshot?.kind,s.equipmentSnapshot?.kg,s.equipmentSnapshot?.count];
+        active.push({id:identity(s),values,key:JSON.stringify([e.exerciseKey,values])});
+      }
+    }
+    return {active,removed};
+  };
+  const dates=new Set([...Object.keys(state.dailyLogs||{}),...Object.keys(next.dailyLogs||{})]);
+  for(const date of [...dates].sort()){
+    const before=rows(state.dailyLogs?.[date]).active,after=rows(next.dailyLogs?.[date]);
+    const change={date,filled:0,changed:0,removed:0,unmatched:0,added:0};
+    const index=(items,field)=>{
+      const map=new Map();
+      for(const item of items)if(item[field]){
+        if(!map.has(item[field]))map.set(item[field],[]);
+        map.get(item[field]).push(item);
+      }
+      return map;
+    };
+    const byId=index(after.active,'id'),remaining=new Set(after.active),unknown=[];
+    for(const item of before){
+      const options=byId.get(item.id);
+      if(!options?.length){
+        if(after.removed.has(item.id)||(!next.dailyLogs?.[date]&&next.recordDeletions?.['day:'+date]))change.removed++;
+        else unknown.push(item);
+        continue;
+      }
+      const equal=options.findIndex(r=>r.key===item.key);
+      const [match]=options.splice(Math.max(0,equal),1);
+      remaining.delete(match);
+      if(match.key===item.key)continue;
+      if(item.values.every((v,i)=>v==null||v===match.values[i]))change.filled++;
+      else change.changed++;
+    }
+    // A reorder can change a generated set ID. Only accept a complete exact
+    // measurement match, once per occurrence, if the original ID is absent.
+    const exact=index(remaining,'key');
+    for(const item of unknown){
+      const match=exact.get(item.key)?.pop();
+      if(match)remaining.delete(match);
+      else change.unmatched++;
+    }
+    change.added=remaining.size;
+    if(change.filled||change.changed||change.removed||change.unmatched||change.added)changes.push(change);
+  }
+  return changes;
+}
+
+function compareWeekPlan(state,next){
+  const fields=d=>({
+    template:d?.moduleId||null,focus:d?.focus||'',items:d?.items||[],note:d?.protein||'',
+    actions:d?.items?.map((_,i)=>d.exerciseKeys?.[i]||null)||[],
+    equipment:(d?.equipmentPresets||[]).slice().sort((a,b)=>a.itemIndex-b.itemIndex||a.partIndex-b.partIndex)
+  });
+  return recordWeekDates().flatMap((date,i)=>{
+    const a=fields(snapshotPlanDay(state,i)),b=fields(snapshotPlanDay(next,i));
+    const changed=Object.keys(a).filter(k=>!sameCloudValue(a[k],b[k]));
+    return changed.length?[{date,fields:changed}]:[];
+  });
+}
+
+// Rehearse the production exchange on private copies without invoking I/O.
 function previewExchange(local,remote,row,marker,base){
   const [left,right,ancestor]=structuredClone([local,remote,base]);
   const exchange=prepareCloudExchange(left,{snapshot:right,remote:row,missing:false},{
     marker,checkpoint:marker.version?{version:marker.version,base:ancestor}:null,firstBase:ancestor});
-  const next=exchange.snapshot||(exchange.action==='idle'?local:remote);
-  const changes=state=>recordWeekDates().filter((date,i)=>{
-    const prescription=s=>{
-      const d=snapshotPlanDay(s,i);
-      return [d?.moduleId,d?.focus,d?.items,d?.exerciseKeys,d?.equipmentPresets,d?.protein];
+  const side=(prefix,state)=>{
+    const next=exchange.snapshot||(exchange.action==='idle'?state:remote);
+    const plans=compareWeekPlan(state,next),sets=compareTrainingSets(state,next);
+    return {
+      [prefix+'PlanChanges']:plans.map(p=>p.date),[prefix+'PlanFields']:plans,
+      [prefix+'SetsPreserved']:!sets.some(c=>c.changed||c.removed||c.unmatched),
+      [prefix+'SetChanges']:sets
     };
-    return !sameCloudValue(prescription(state),prescription(next));
-  });
-  const measurements=state=>{
-    const counts=new Map();
-    for(const [date,log] of Object.entries(state.dailyLogs||{})){
-      for(const e of TrainingCore.list(log?.exerciseEntries)){
-        if(!e||e.deletedAt||e.deleted||e.revoked)continue;
-        for(const s of TrainingCore.trainingSets(e,log)){
-          const key=JSON.stringify([date,e.exerciseKey,s.reps,s.durationSeconds,s.leftReps,s.rightReps,
-            s.leftSeconds,s.rightSeconds,s.externalLoadKg,s.equipmentSnapshot?.kind,s.equipmentSnapshot?.kg,s.equipmentSnapshot?.count]);
-          counts.set(key,(counts.get(key)||0)+1);
-        }
-      }
-    }
-    return counts;
   };
-  const planned=measurements(next);
-  const preserved=state=>[...measurements(state)].every(([key,n])=>planned.get(key)>=n);
-  return {action:exchange.action,localPlanChanges:changes(local),cloudPlanChanges:changes(remote),
-    localSetsPreserved:preserved(local),cloudSetsPreserved:preserved(remote)};
+  return {action:exchange.action,...side('local',local),...side('cloud',remote)};
 }
 
 function statusReport(local,remote,row,marker,base,automatic,legacyPet){
@@ -69,7 +127,8 @@ function statusReport(local,remote,row,marker,base,automatic,legacyPet){
     differences,weekDates,conflicts:[],complete:true};
   if(!base&&(marker.version||marker.dirty))return {...report,status:'missing_baseline',complete:false};
   const direction=chooseAutoSyncDirection({missing:false,dirty:report.dirty,sameVersion,known:!!marker.version});
-  if(direction==='idle'||direction==='restore')return {...report,status:direction};
+  if(direction==='idle')return {...report,status:direction};
+  if(direction==='restore')return {...report,status:direction,preview:previewExchange(local,remote,row,marker,base)};
   // Use the actual merge rules without calling a push, restore or sync handler.
   const diagnosis=diagnoseCloudMerge(base,local,remote);
   if(legacyPet?.lastBubbleAt!==row.ai_pet_state_json?.lastBubbleAt)diagnosis.resolved.push('aiPetState.lastBubbleAt');

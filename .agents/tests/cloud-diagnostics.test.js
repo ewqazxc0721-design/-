@@ -151,6 +151,18 @@ test("isolated worker reads training logs, detects conflicts and refuses missing
   assert.deepEqual(report.conflicts,[]);
   assert.deepEqual(report.resolved,["aiPetState.lastBubbleAt"]);
   assert.ok(report.preview.localSetsPreserved&&report.preview.cloudSetsPreserved);
+  assert.equal(report.preview.localSetChanges[0].added,2);
+  const download=query("sync_status",{marker:{version:"old",dirty:""}});
+  assert.equal(download.status,"restore");
+  assert.deepEqual(download.preview.localSetChanges,report.preview.localSetChanges);
+  const plans=vm.runInContext("compareWeekPlan",c);
+  const extra=structuredClone(payload.base);
+  extra.planTemplate.days[1].exerciseKeys=[];
+  extra.planTemplate.days[1].equipmentPresets=[];
+  assert.deepEqual(structuredClone(plans(payload.base,extra)),[]);
+  extra.planTemplate.days[1].protein="note";
+  extra.planTemplate.days[2].exerciseKeys=["manual"];
+  assert.deepEqual(structuredClone(plans(payload.base,extra)).map(p=>p.fields),[["note"],["actions"]]);
   const conflict=query("sync_status",{values:{"gain-ai-pet-state":'{"position":"left"}'},
     raw:{...raw,form_json:{...raw.form_json,__aiPetState:{position:"right"}}}});
   assert.equal(conflict.status,"conflict");
@@ -163,6 +175,31 @@ test("isolated worker reads training logs, detects conflicts and refuses missing
   assert.equal(view.local.stats.groups,0);
   assert.equal(query("integrity").cloud.days.length,7);
   assert.deepEqual(raw,original);
+});
+
+test("sync preview distinguishes added details from overwritten, removed, rekeyed and unmatched groups",async()=>{
+  const {read}=await import("../../training-mcp/test/fixture.mjs");
+  const c=vm.createContext({structuredClone,crypto,URL,URLSearchParams,TextEncoder,TextDecoder,setTimeout,clearTimeout});
+  c.self=c;c.postMessage=()=>{};
+  c.importScripts=(...paths)=>paths.forEach(p=>vm.runInContext(read(p.split("?")[0]),c));
+  c.importScripts("training-inspection-worker.js");
+  const compare=vm.runInContext("compareTrainingSets",c);
+  const date="2026-12-16";
+  const snapshot=(sets,key="squat")=>({dailyLogs:{[date]:{exerciseEntries:[
+    {id:"entry",exerciseKey:key,sets:sets.map(([id,patch])=>({id,status:"completed",reps:12,...patch}))}]}}});
+  const blank={date,filled:0,changed:0,removed:0,unmatched:0,added:0};
+  const gear={externalLoadKg:10,equipmentSnapshot:{kind:"dumbbell",count:2,kg:5}};
+  const a=snapshot([["one"],["two"],["three"],["four"]]);
+  const b=snapshot([["one",gear],["two",gear],["three",gear],["four",gear]]);
+  assert.deepEqual(structuredClone(compare(a,b)),[{...blank,filled:4}]);
+  assert.deepEqual(structuredClone(compare(b,a)),[{...blank,changed:4}]);
+  assert.deepEqual(structuredClone(compare(b,snapshot([["one",gear],["two",gear],["three",gear],["renamed",gear]]))),[]);
+  const changed=snapshot([["two",{reps:9}],["three",{deletedAt:"removed"}],["four",gear],["new",{reps:15}]]);
+  assert.deepEqual(structuredClone(compare(a,changed)),[{...blank,changed:1,removed:1,filled:1,unmatched:1,added:1}]);
+  assert.deepEqual(structuredClone(compare(a,snapshot([["one"],["two"]]))),[{...blank,unmatched:2}]);
+  assert.deepEqual(structuredClone(compare(a,{dailyLogs:{},recordDeletions:{["day:"+date]:1}})),[{...blank,removed:4}]);
+  assert.deepEqual(structuredClone(compare(a,snapshot([["one"]],"other"))),[{...blank,unmatched:4,added:1}]);
+  assert.deepEqual(structuredClone(compare(snapshot([["one",{externalLoadKg:0}]]),snapshot([["one",gear]]))),[{...blank,changed:1}]);
 });
 
 // Use the same isolated runtime as the MCP controller, with no account or network.

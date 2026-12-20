@@ -91,13 +91,21 @@
       return {key,text,source,done,specs};
     });
     const cards=W.dayGroups(rows,C.planGroupParts);
-    const plan=rows.map(({key,text,specs,done},i)=>({
-      row:key,text,checked:done,reminder:!specs.length,parts:specs.map((spec,part)=>{
-        const preset=list(day.equipmentPresets).find(p=>p?.itemIndex===i&&p.partIndex===part&&p.exerciseKey===spec.action.exerciseKey);
-        return {part,...dose(spec),recorded:spec.recorded,accepted:spec.accepted,
-          equipment:list(preset?.sets).slice(0,spec.plannedGroups).map(gear)};
-      })
-    }));
+    const plan=rows.map(({key,text,specs,done,source},i)=>{
+      // The recording dialog keeps historical entries editable. Reading a
+      // prescription must never substitute that old exercise for today's goal.
+      const targets=specs.length?getPlanGroupSpecs(text,{},null,day.exerciseKeys?.[i]||(!day.weekday&&source?.exerciseRef)).specs:[];
+      const parts=targets.map((spec,part)=>{
+        const saved=specs[part],a=spec.action,b=saved?.action;
+        const matches=b&&a.exerciseKey===b.exerciseKey&&a.recordingMode===b.recordingMode&&a.laterality===b.laterality;
+        const preset=list(day.equipmentPresets).find(p=>p?.itemIndex===i&&p.partIndex===part&&p.exerciseKey===a.exerciseKey);
+        const recordedAs=!matches&&saved?.recorded?{exerciseKey:b.exerciseKey,name:b.displayName,
+          mode:b.recordingMode,side:b.laterality,recorded:saved.recorded,accepted:saved.accepted}:null;
+        return {part,...dose(spec),recorded:matches?saved.recorded:0,accepted:matches?saved.accepted:0,
+          ...(recordedAs?{recordedAs}:{}),equipment:list(preset?.sets).slice(0,spec.plannedGroups).map(gear)};
+      });
+      return {row:key,text,checked:done,reminder:!parts.length,parts};
+    });
     return {plan,checked:rows.filter(r=>r.done).map(r=>r.text),progress:{
       rawRows:rows.length,total:cards.length,completed:cards.filter(c=>c.done).length,
       pending:cards.filter(c=>!c.done).map(c=>c.text)
@@ -156,14 +164,14 @@
       if(d.baseItems&&!slot.templateId)flag(d.moduleId?'missing_template':slot.binding==='ambiguous'?'ambiguous_template':'independent_adjustment',{slotId:slot.slotId,templateId:d.moduleId||null});
       const {plan,checked,progress:cards}=progress(d,i,log,ctx.checks);
       const expected=new Map();
-      plan.forEach(({row,text,reminder:hint},j)=>{
+      plan.forEach(({row,text,reminder:hint,parts},j)=>{
         const ref=d.exerciseKeys?.[j];
         // Draft movements do not require a custom library entry. Only accept
         // the exact derived key for the saved text, never an arbitrary id.
         if(ref&&!known.has(ref)&&ref!==makeExerciseKey('custom',getPlanItemExerciseName(text)||text)){
           flag('unknown_exercise',{row,exerciseKey:ref});
         }
-        if(!hint)expected.set(row,getPlanGroupSpecs(text,{},null,ref).specs.map(v=>v.action));
+        if(!hint)expected.set(row,parts);
       });
       const rows=list(log.planProgressItems);
       if(log.allItems?.length&&(log.allItems.length!==d.items.length||log.allItems.some((text,j)=>
@@ -194,9 +202,11 @@
         // A detached row key may now point to a completely unrelated movement.
         if(!p||!expected.has(row)||e.reconciliationState==='unlinked')continue;
         const actions=expected.get(row),a=actions.find(a=>a.exerciseKey===e.exerciseKey);
-        if(!a)flag('exercise_key_mismatch',{...info,expected:actions.map(a=>a.exerciseKey)});
-        else if((e.mode&&a.recordingMode&&e.mode!==a.recordingMode)||(e.laterality&&a.laterality&&e.laterality!==a.laterality))
-          flag('measurement_mismatch',{...info,mode:e.mode,expectedMode:a.recordingMode,side:e.laterality,expectedSide:a.laterality});
+        if(!a){
+          const corresponding=actions.filter(part=>part.recordedAs?.exerciseKey===e.exerciseKey);
+          flag('exercise_key_mismatch',{...info,expected:(corresponding.length?corresponding:actions).map(a=>a.exerciseKey)});
+        }else if((e.mode&&a.mode&&e.mode!==a.mode)||(e.laterality&&a.side&&e.laterality!==a.side))
+          flag('measurement_mismatch',{...info,mode:e.mode,expectedMode:a.mode,side:e.laterality,expectedSide:a.side});
       }
       const {groups,reps,seconds,detail,legacy,conflicts}=totals({[date]:log},library);
       if(conflicts)flag('set_conflicts',{sets:conflicts});

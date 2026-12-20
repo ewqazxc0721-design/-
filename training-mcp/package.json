@@ -1,6 +1,6 @@
 {
   "name": "training-local-mcp",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "private": true,
   "description": "本机训练、只读同步诊断、训练记录核对与单独授权的健康摘要 MCP 服务",
   "type": "module",

@@ -853,14 +853,29 @@ window.createWorkoutUI = function(ui){
         report.conflicts.length?'发现 '+report.conflicts.length+' 个冲突字段':
         report.localDiffers?'存在版本差异，未发现阻止同步的冲突':'本机和云端一致';
       const row=(title,detail)=>'<div class="wo-item"><div><strong>'+esc(title)+'</strong><small>'+esc(detail)+'</small></div></div>';
+      const preview=report.preview;
+      const changes=(prefix,side)=>{
+        if(!preview)return '';
+        const names={template:'模板来源',focus:'训练重点',items:'训练内容',actions:'动作关联',equipment:'预设器材',note:'备注'};
+        const plans=preview[prefix+'PlanFields']||[],sets=preview[prefix+'SetChanges']||[];
+        const summary=new Map();
+        for(const plan of plans){
+          const label=plan.fields.map(f=>names[f]).join('、');
+          if(!summary.has(label))summary.set(label,[]);
+          summary.get(label).push(plan.date.slice(5));
+        }
+        const labels={filled:'补填',changed:'改值',removed:'删除',unmatched:'未匹配',added:'新增'};
+        return [...summary].map(([what,dates])=>row(side+'计划 · '+what,dates.join('、'))).join('')+
+          sets.map(c=>row(side+'记录 · '+c.date,Object.entries(labels).filter(([k])=>c[k])
+            .map(([k,label])=>label+' '+c[k]+' 组').join('、'))).join('');
+      };
       host.innerHTML=row(headline,'仅检查，不执行上传或恢复')+
         report.conflicts.map(c=>row(label(c.path),c.path+' · '+c.reason)).join('')+
         (report.resolved?.some(k=>k.startsWith('aiLastFeedback'))?row('教练反馈可合并','按生成时间显示最新一条，两端的反馈都保留在历史里。'):'')+
         (report.resolved?.includes('aiPetState.lastBubbleAt')?row('教练气泡','显示时间只保存在各自设备上。'):'')+
-        (report.preview?.localPlanChanges.length?row('同步后本机会变化的计划',report.preview.localPlanChanges.join('、')):'')+
-        (report.preview?.cloudPlanChanges.length?row('同步后云端会变化的计划',report.preview.cloudPlanChanges.join('、')):'')+
-        (report.preview&&(!report.preview.localSetsPreserved||!report.preview.cloudSetsPreserved)?
-          row('有训练组会变化','请先核对两端修改或删除的训练组。'):'')+
+        (preview&&(!preview.localSetsPreserved||!preview.cloudSetsPreserved)?
+          row('请核对训练记录','预演发现已有数值会改变、被删除或无法匹配。请先对照两端记录。'):'')+
+        changes('local','预计本机')+changes('cloud','预计云端')+
         (report.weekDates.length?row('本周计划或日志有差异的日期',report.weekDates.join('、')):'')+
         (!report.complete?row('检查未完成','请保留两端存档，避免覆盖未核对的数据。'):'');
     }catch(e){

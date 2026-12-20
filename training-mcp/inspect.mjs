@@ -21,6 +21,13 @@ export function inspectionArgs(tool, args) {
   return parsed.data;
 }
 
+const planFields = z.array(z.strictObject({
+  date:z.iso.date(), fields:z.array(z.enum(['template','focus','items','note','actions','equipment'])).max(6),
+})).max(7);
+const count=z.number().int().nonnegative();
+const setChanges = z.array(z.strictObject({
+  date:z.iso.date(), filled:count, changed:count, removed:count, unmatched:count, added:count,
+}));
 const syncStatus = z.strictObject({
   status: z.string(),
   dirty: z.boolean().optional(),
@@ -35,6 +42,8 @@ const syncStatus = z.strictObject({
     action: z.enum(['merge','upload','restore','idle']),
     localPlanChanges: z.array(z.iso.date()).max(7),
     cloudPlanChanges: z.array(z.iso.date()).max(7),
+    localPlanFields: planFields.optional(), cloudPlanFields: planFields.optional(),
+    localSetChanges: setChanges.optional(), cloudSetChanges: setChanges.optional(),
     localSetsPreserved: z.boolean(), cloudSetsPreserved: z.boolean(),
   }).optional(),
   conflicts: z.array(z.strictObject({ path: z.string(), reason: z.string() })),

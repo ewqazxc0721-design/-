@@ -1,4 +1,4 @@
-const CACHE_NAME = "gain-tracker-pwa-v98-sync-coach";
+const CACHE_NAME = "gain-tracker-pwa-v99-sync-coach";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CORE_ASSETS = [
   "./index.html",
@@ -13,8 +13,8 @@ const CORE_ASSETS = [
   "./training-controls.js?v=1",
   "./training-feature-shell.js?v=26",
   "./training-workout.js?v=4",
-  "./training-app.js?v=63",
-  "./training-inspection.js?v=3",
+  "./training-app.js?v=64",
+  "./training-inspection.js?v=4",
   "./coach-engine.js?v=9",
   "./apple-health.js?v=10",
   "./coach-runtime.js?v=13",
@@ -23,7 +23,7 @@ const CORE_ASSETS = [
   "./coach-panel.js?v=8",
   "./training-core.js?v=20261220-sync",
   "./training-records.js?v=3",
-  "./training-workout-ui.js?v=11",
+  "./training-workout-ui.js?v=12",
   "./training-ui.js?v=33",
   "./exercise-media.js?v=5",
   "./训练动作库/media-manifest.json?v=20261219-ai2",
