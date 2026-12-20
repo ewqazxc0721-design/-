@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.20-sync-inspect";
+    const APP_VERSION = "v2026.12.20-sync-inspect.2";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -2857,7 +2857,7 @@
       const leaves={
         aiPetState:["visible","muted","collapsed","position","lastBubbleAt"],
         aiSettings:Object.keys(getDefaultAiSettings()).filter(k=>k!=="apiKey"),
-        aiLastFeedback:["title","message","type","priority","createdAt","updatedAt"],
+        aiLastFeedback:["title","message","type","priority","createdAt","updatedAt","meta"],
         trainingSession:["id","date","status","startedAt","updatedAt","workout","setEntries"],
         planTemplate:["modules","days","libraryIds","schedule","meta","version"]
       };
@@ -2875,12 +2875,24 @@
         }
         // A whole object can conflict even if different leaves changed on each
         // device. Only name a leaf when both changed that same leaf.
-        const contested=(leaves[field]||[]).filter(k=>{
-          const prev=base[field]?.[k],a=local[field]?.[k],b=remote[field]?.[k];
+        const contestedKeys=(keys,before,left,right)=>keys.filter(k=>{
+          const prev=before?.[k],a=left?.[k],b=right?.[k];
           return !sameCloudValue(a,b)&&!sameCloudValue(prev,a)&&!sameCloudValue(prev,b);
         });
+        const contested=contestedKeys(leaves[field]||[],base[field],local[field],remote[field]);
         if(!contested.length)add(field,reason);
-        for(const key of contested)add(field+"."+key,reason);
+        for(const key of contested){
+          if(field==="aiLastFeedback"&&key==="meta"){
+            // Report only known names, never a message, exercise or an arbitrary metadata key.
+            const details=contestedKeys(["task","date","currentTime","threshold","day","exercise","milestone","source","weekLabel","characterCard"],
+              base[field]?.meta,local[field]?.meta,remote[field]?.meta);
+            if(details.length){
+              for(const part of details)add("aiLastFeedback.meta."+part,reason);
+              continue;
+            }
+          }
+          add(field+"."+key,reason);
+        }
       }
       // Alignment rekeys rows in memory. Never hand it the user's snapshots
       // or return a partial merge that could be mistaken for a sync candidate.

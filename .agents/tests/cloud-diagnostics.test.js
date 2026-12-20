@@ -56,6 +56,7 @@ test("cloud diagnosis reports simultaneous conflicts without leaking values or c
     state.form.notes="private notes "+i;
     state.form["private untrusted map key"]=i;
     state.aiPetState={lastBubbleAt:i};
+    state.aiLastFeedback={message:"private reply "+i,createdAt:i,meta:{exercise:"private action "+i,day:"same"}};
     state.aiSettings.apiKey="private token "+i;
     state.personalEquipment={"dumbbell:5":i};
     state.planChecks.d1_i1=i===1;
@@ -71,11 +72,17 @@ test("cloud diagnosis reports simultaneous conflicts without leaking values or c
   assert.equal(JSON.stringify(storage._store),before);
   assert.equal(report.truncated,false);
   assert.deepEqual(report.conflicts.map(c=>c.path).sort(),[
-    "form.notes","form","aiPetState.lastBubbleAt","personalEquipment.dumbbell:5","planChecks.d1_i1",
+    "form.notes","form","aiPetState.lastBubbleAt","aiLastFeedback.message","aiLastFeedback.createdAt",
+    "aiLastFeedback.meta.exercise","personalEquipment.dumbbell:5","planChecks.d1_i1",
     "aiMilestones."+stamp,"characterChatHistory","dailyLogs."+dates[3]+".note"
   ].sort());
   assert.doesNotMatch(JSON.stringify(report),/private|apiKey/);
   assert.throws(()=>merge(...structuredClone(args)),/两台设备都修改了同一项数据/);
+  left.aiLastFeedback.meta={"private user key":1};
+  right.aiLastFeedback.meta={"private user key":2};
+  const masked=diagnose(...args);
+  assert.ok(masked.conflicts.some(c=>c.path==="aiLastFeedback.meta"));
+  assert.doesNotMatch(JSON.stringify(masked),/private/);
   for(let i=0;i<105;i++){
     left.planChecks["d2_i"+i]=true;
     right.planChecks["d2_i"+i]=false;
