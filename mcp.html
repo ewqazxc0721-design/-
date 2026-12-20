@@ -5,7 +5,7 @@
 <meta name="referrer" content="no-referrer">
 <title>本机连接 · 一周训练记录</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#eff4f7;color:#142942;font:16px/1.65 system-ui,sans-serif}main{max-width:600px;margin:8vh auto;padding:24px}
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:#eff4f7;color:#142942;font:16px/1.65 system-ui,sans-serif}main{max-width:600px;margin:8vh auto;padding:24px}
 section{background:white;border-radius:24px;padding:24px;box-shadow:0 8px 28px #1933490b}h1{font-size:28px;margin:22px 0 14px}h2{font-size:18px;margin:0 0 8px}p{margin:12px 0;color:#50647a}a{color:#125968;text-decoration:none}
 button{font:inherit;font-weight:600;background:#13695e;color:white;border:0;border-radius:14px;padding:12px 18px;cursor:pointer;margin-top:14px}
 #off{color:#9c3535;background:#fff0ec}small{display:block;color:#50647a;margin:16px 4px}code{color:#126459;word-break:break-all}#summary{white-space:pre-line}label{display:block;margin-top:14px}input{accent-color:#13695e}
@@ -16,6 +16,7 @@ button{font:inherit;font-weight:600;background:#13695e;color:white;border:0;bord
 <section>
 <h2 id="status" role="status">正在检查登录状态…</h2>
 <p id="summary"></p>
+<p id="inspectionMode" hidden>只读诊断已开启。此页不执行同步、训练修改或配对变更。</p>
 <p>连接后，本机助手可读取本周训练、修改未开始的单日计划、记录训练和控制计时器。登录凭据留在网页中。</p>
 <p>新版授权还包含动作库、我的器材、逐组草稿、个人纪录、训练会话与常亮设置，以及长期模板、当周调序和整周计划的预览与采用。体重和睡眠需要单独授权。</p>
 <button id="upgrade" hidden>授权已配对电脑使用新版训练功能</button>
@@ -30,9 +31,10 @@ button{font:inherit;font-weight:600;background:#13695e;color:white;border:0;bord
 <small>如需让本机助手读取本周体重和睡眠，请在训练控制页的「工具 → 苹果健康」中开启「本机 MCP 读取本周体重和睡眠」。授权仅在当前登录的控制页有效，刷新后需要重新开启。</small>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="training-plan-view.js?v=20261220-mcp2"></script>
+<script src="training-plan-view.js?v=20261220-inspect"></script>
 <script src="training-core.js?v=20261220-workout4"></script>
 <script src="mcp-plan.js?v=4"></script>
 <script src="mcp-week.js?v=6"></script>
-<script src="mcp-page.js?v=5"></script>
+<script src="training-inspection.js?v=1"></script>
+<script src="mcp-page.js?v=6"></script>
 </html>

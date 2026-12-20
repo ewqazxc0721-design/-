@@ -3,6 +3,13 @@
   if(window.top!==window.self)return;
   const $=id=>document.getElementById(id);
   const live=!!window.TrainingLiveAdapter;
+  const readOnly=!live&&new URLSearchParams(location.search).get('readonly')==='1';
+  if(readOnly){
+    $('inspectionMode').hidden=false;
+    document.title='只读诊断 · 一周训练记录';
+    document.querySelector('main > a').hidden=true;
+    document.querySelectorAll('main > small, section > p:not([id])').forEach(el=>el.hidden=true);
+  }
   const status=s=>{if(!live)$('status').textContent=s;else document.title='一周训练记录 · MCP '+s};
   const fail=msg=>{throw Error(msg)};
   const {week,change}=window.TrainingWeek||{};
@@ -20,14 +27,15 @@
     return btoa(s);
   }
   let saved=get(), privateKey,pub,stopped=false;
-  if(live&&!saved)return status('未配对');
+  if((live||readOnly)&&!saved)return status('未配对');
+  if(readOnly&&saved.version!==2)return status('请在普通连接页核对新版授权');
   if(saved){
     privateKey=await subtle.importKey('jwk',saved.privateKey,ec,true,['deriveBits']);pub=saved.pub;
   }else{
     const keys=await subtle.generateKey(ec,true,['deriveBits']);
     privateKey=keys.privateKey;pub=encode(new Uint8Array(await subtle.exportKey('raw',keys.publicKey)));
   }
-  if(!live){
+  if(!live&&!readOnly){
     $('off').hidden=!saved;
     $('off').onclick=()=>{stopped=true;localStorage.removeItem(bucket);location.reload()};
     $('upgrade').hidden=!saved||saved.version===2;
@@ -52,12 +60,30 @@
   let library;
   async function run(job,device){
     if(!await authorised(device))fail('请重新配对或登录');
+    if(!live&&['sync_status','integrity','inspect'].includes(job.action)){
+      const permitted=async()=>await authorised(device)&&get()?.version===2;
+      if(!await permitted())fail('请在本机连接页授权新版训练功能');
+      const report=await window.TrainingInspection.query({uid,read,authorised:permitted},job.action,job.args);
+      $('summary').textContent=job.action==='sync_status'?
+        (report.complete?'已完成只读核对，发现 '+report.conflicts.length+' 个冲突字段。':'未能完成全部核对，请检查本机共同版本。'):
+        '已完成只读查询，未提交任何修改。';
+      return report;
+    }
+    if(typeof readOnly!=='undefined'&&readOnly&&job.action!=='week')fail('只读诊断页不接受修改请求');
     if(live){
       const basic=['day','health','timer','record'].includes(job.action)&&
         !['check','complete_day'].includes(job.args?.operation)&&!(job.action==='timer'&&job.args?.row);
       const canWrite=async()=>await authorised(device)&&(basic||get()?.version===2);
       if(!await canWrite())fail('请在本机 MCP 连接页授权已配对电脑使用新版训练功能');
-      return window.TrainingLive.run(job,{client,uid,read,canWrite});
+      const result=await window.TrainingLive.run(job,{client,uid,read,canWrite});
+      if(result.localDiffers&&get()?.version===2&&window.TrainingInspection&&
+         (job.action==='day'||['templates','schedule'].includes(job.action)&&['list','get'].includes(job.args?.operation))){
+        const {date,id,operation,scope}=job.args||{};
+        const comparison=await window.TrainingInspection.query({uid,read,authorised:canWrite},'inspect',
+          {source:'compare',tool:job.action,date,id,operation,scope});
+        return {...result,comparison};
+      }
+      return result;
     }
     const row=await read();
     if(!library)library=(await (await fetch('训练动作库/actions.json')).json()).actions;
@@ -89,7 +115,11 @@
     }
     $('summary').textContent=w.start+' 至 '+w.end+'\n有实际训练记录 '+w.days.filter(d=>d.actual.length).length+' 天'+
       (w.localNewer?'\n本机训练数据有差异，请先核对同步。':w.localDifferences.length?'\n训练页和云端有差异，请检查同步。':'\n本机与云端的本周训练数据一致。');
-    if(job.action==='week')return w;
+    if(job.action==='week'){
+      w.source='cloud';
+      if(w.localDifferences.length)w.local={days:local.days,stats:local.stats};
+      return w;
+    }
     if(job.action!=='edit')fail('工具不可用');
     const {updated,result}=change(row,w,job.args,new Date(),library);
     if(result.preview)return result;

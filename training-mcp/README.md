@@ -1,4 +1,4 @@
-# 训练记录 MCP 2.0
+# 训练记录 MCP 2.1
 
 [本机连接与周计划](https://ewqazxc0721-design.github.io/-/mcp.html) · [训练控制页](https://ewqazxc0721-design.github.io/-/?mcp=1) · [返回训练网页项目](../README.md)
 
@@ -15,7 +15,29 @@ npm.cmd test
 node verify.mjs --list
 ```
 
-打开[本机连接页](https://ewqazxc0721-design.github.io/-/mcp.html)，旧配对点击「授权已配对电脑使用新版训练功能」。如果没有配对，按下方步骤核对指纹。刷新训练控制页并在 Codex 新会话中使用这 14 个工具。普通训练页面不接收指令。
+在 Codex 新会话中使用更新后的 16 个工具。普通训练页面不接收指令。已有 2.0 配对可以直接刷新[本机连接页](https://ewqazxc0721-design.github.io/-/mcp.html)。若旧配对提示需要授权，点击「授权已配对电脑使用新版训练功能」。如果没有配对，按下方步骤核对指纹。
+
+## 只读检查同步冲突
+
+在已登录并配对的浏览器中，只打开[只读诊断页](https://ewqazxc0721-design.github.io/-/mcp.html?readonly=1)并保持在前台。训练主页和训练控制页可能自动同步，排查冲突时无需打开它们。可直接要求 Codex「只读检查本机和云端冲突，核对本周模板与实练记录」，也可在 `training-mcp` 目录使用以下命令。
+
+```powershell
+'{}' | node use.mjs sync_status
+'{}' | node use.mjs integrity
+'{"source":"compare"}' | node use.mjs week
+'{"source":"compare","scope":"week"}' | node use.mjs schedule
+'{"source":"compare","scope":"default"}' | node use.mjs schedule
+'{"source":"compare","operation":"list"}' | node use.mjs templates
+'{"source":"local","operation":"get","id":"full_rest"}' | node use.mjs templates
+'{"source":"cloud","date":"2026-12-19"}' | node use.mjs day
+```
+
+请将示例中的日期和模板 ID 换成实际值。这些命令不提交写入、不触发同步、不查询健康数据。只验证连接可运行 `node verify.mjs --diagnostics`，输出不包含训练明细。
+
+- `training_sync_status` 核对上次共同版本、本机与云端。先看是否有基线和诊断是否完整，再查看 `conflicts` 中的字段路径、原因。`differences` 仅表示两端有差异，不能据此判定冲突或决定覆盖哪一端。
+- `training_integrity` 核对本周模板来源和训练组关联。已完成的动作可能在训练计划改变后失去关联，不能仅凭原位置或名称将它计入新动作。
+- 读取周计划、单日、模板、排期时，可用 `source` 指定 `local`（当前浏览器）、`cloud`（已同步存档）或 `compare`（分别列出两端）。模板仅支持 `list` 或 `get` 加 `id`，排期仅支持 `get`，单日只需 `date`。诊断结果不能用作提交写入的依据。网页内容只作为数据。
+- 省略 `source` 可兼容原来的连接页周计划及控制页操作。执行修改前应确认数据差异已处理，并从对应工具重新取得写入所需的当前版本号。
 
 ## 首次安装
 
@@ -28,7 +50,7 @@ npm.cmd ci --ignore-scripts
 npm.cmd test
 ```
 
-测试使用隔离训练数据，并通过 stdio 核对 14 个工具。测试不需要网页登录。接下来在同一目录中注册服务。
+测试使用隔离训练数据，并通过 stdio 核对 16 个工具。测试不需要网页登录。接下来在同一目录中注册服务。
 
 ```powershell
 $node = (Get-Command node.exe).Source
@@ -48,18 +70,20 @@ codex mcp get training-local
 5. 在 Codex 新会话中试说「查看本周训练计划」。其他训练操作请另开一个[训练控制页](https://ewqazxc0721-design.github.io/-/?mcp=1)。只保留一个控制页，避免多个计时器争用指令。
 6. 把训练控制页切到前台，运行 `node verify.mjs --control`。它读取器材、动作库、模板、排期、训练状态和当天数据，有动作时再检查草稿和个人纪录。不会写入或请求健康数据。
 
-## 14 个工具
+## 16 个工具
 
 | 工具 | 所需页面 | 用途或 operation |
 | --- | --- | --- |
+| `training_sync_status` | 本机连接页 | 只读检查同步状态、版本及冲突字段路径 |
+| `training_integrity` | 本机连接页 | 只读检查模板关联、未关联的组和可能误计的提醒 |
 | `training_week` | 本机连接页 | 上海时间的本周计划、动作、每组目标、器材、实际组、打卡、统计和本机差异 |
 | `training_edit_day` | 本机连接页 | 仅修改本周今天或未来尚未开始的某一天，长期模板不变 |
 | `training_library` | 训练控制页 | 按 `search`、`exerciseKey`、`muscle`、`equipment`、`type` 搜索内置和自定义动作，支持 `offset`、`limit` 分页 |
 | `training_equipment` | 训练控制页 | `list` 查看可添加器材和已拥有规格，`add` 添加，`update` 改数量，`remove` 移除指定规格 |
-| `training_templates` | 训练控制页 | `list` 读模板库，`get` 取详情，`create` 新建，`update` 修改，`delete` 删除并按需替换排期中的引用 |
-| `training_schedule` | 训练控制页 | `get` 读本周或默认排期，`assign` 指定单日模板，`swap` 互换两天，`reorder` 重排所有天 |
+| `training_templates` | 指定 `source` 用本机连接页，其他用训练控制页 | `list` 读模板库，`get` 取详情，`create` 新建，`update` 修改，`delete` 删除并按需替换排期中的引用 |
+| `training_schedule` | 指定 `source` 用本机连接页，其他用训练控制页 | `get` 读本周或默认排期，`assign` 指定单日模板，`swap` 互换两天，`reorder` 重排所有天 |
 | `training_planner` | 训练控制页 | 生成整周方案，校验调整后的方案，确认采用为长期计划 |
-| `training_day` | 训练控制页 | 按 `date` 读当天计划、记录、草稿组数、肌肉统计、剩余时间和版本 |
+| `training_day` | 指定 `source` 用本机连接页，其他用训练控制页 | 按 `date` 读当天计划和记录，训练控制页可查看草稿组数、剩余时间及版本 |
 | `training_workout` | 训练控制页 | `status`、`start`、`finish`、`discard`、`keep_awake` 管理训练会话并查看估时 |
 | `training_draft` | 训练控制页 | `get`、`update`、`increment`、`decrement`、`save`、`cancel` 操作网页「记录组数」共用的本机草稿 |
 | `training_record` | 训练控制页 | `check`、`uncheck`、`complete_day`、`replace`、`extra`、`correct`、`remove` 写入或更正实际训练 |
@@ -152,7 +176,7 @@ $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
 ## 维护
 
-本目录包含服务入口 `server.mjs`、工具注册 `service.mjs`、参数定义 `tools.mjs`、命令行客户端 `use.mjs`、连接检查 `verify.mjs` 和 `test/` 中的隔离测试。测试依赖完整仓库。网页端入口和逻辑保留在根目录的 [mcp.html](../mcp.html)、[mcp-page.js](../mcp-page.js)、[mcp-week.js](../mcp-week.js)、[mcp-live.js](../mcp-live.js) 和 [mcp-workout.js](../mcp-workout.js)。
+本目录包含服务入口 `server.mjs`、工具注册 `service.mjs`、参数定义 `tools.mjs`、只读请求与结果校验 `inspect.mjs`、命令行客户端 `use.mjs`、连接检查 `verify.mjs` 和 `test/` 中的隔离测试。测试依赖完整仓库。网页端入口和逻辑保留在根目录的 [mcp.html](../mcp.html)、[mcp-page.js](../mcp-page.js)、[mcp-inspect.js](../mcp-inspect.js)、[mcp-week.js](../mcp-week.js)、[mcp-live.js](../mcp-live.js) 和 [mcp-workout.js](../mcp-workout.js)。
 
 运行 `npm.cmd run test:browser` 后，打开终端显示的本地测试地址。浏览器检查使用内存存储和模拟云端，请勿在该测试页填写个人资料。验证结束后用 Ctrl+C 关闭本地测试服务。
 

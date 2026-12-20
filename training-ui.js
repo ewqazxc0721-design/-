@@ -652,8 +652,8 @@
   mount();
   if(typeof location!=='undefined' && location.search && new URLSearchParams(location.search).get('mcp')==='1' && window.top===window.self){
     window.TrainingLiveAdapter={planGroupContext,prepareEntry,workout:workout.controls,editing:()=>!!editor||workout.editing()};
-    loadExternalScript('./mcp-workout.js?v=2').then(()=>loadExternalScript('./mcp-live.js?v=7'))
-      .then(()=>loadExternalScript('./mcp-page.js?v=5'))
+    loadExternalScript('./mcp-workout.js?v=3').then(()=>loadExternalScript('./mcp-live.js?v=8'))
+      .then(()=>loadExternalScript('./mcp-page.js?v=6'))
       .catch(()=>{document.title='MCP 加载失败 · 一周训练记录'});
   }
 })();

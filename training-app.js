@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.20-startup-progress";
+    const APP_VERSION = "v2026.12.20-sync-inspect";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -2419,7 +2419,7 @@
             if(sameCloudValue(existing,original)){map.set(key,cloneAppStateValue(item));return;}
             const amount=p=>Number(p?.completedAmount)||0;
             if(!existing.setRecordManaged&&!item?.setRecordManaged&&amount(existing)!==amount(item)&&amount(existing)!==amount(original)&&amount(item)!==amount(original)){
-              cloudConflict("同一个动作的训练进度");
+              cloudConflict("同一个动作的训练进度","planProgressItems");
             }
           }
           if(existing&&!item?.setRecordManaged&&!existing.setRecordManaged&&(item?.recordRevision||existing.recordRevision)){
@@ -2606,20 +2606,28 @@
         Object.prototype.hasOwnProperty.call(b,key) && sameCloudValue(a[key],b[key]));
     }
 
-    function cloudConflict(field){
-      throw new Error("两台设备都修改了" + field + "，已保留本机和云端各自的记录。请先导出本机备份，再核对云端记录。");
+    function cloudConflict(field,component){
+      const error=new Error("两台设备都修改了" + field + "，已保留本机和云端各自的记录。请先导出本机备份，再核对云端记录。");
+      error.cloudConflict=field;
+      error.cloudComponent=component;
+      throw error;
     }
 
-    function mergeCloudChange(base, local, remote, field, combine){
+    function mergeCloudChange(base, local, remote, field, combine, {inspect,entry,component}={}){
       if(sameCloudValue(local,base) || sameCloudValue(local,remote)) return remote;
       if(sameCloudValue(remote,base)) return local;
-      return combine ? combine(local,remote,base) : cloudConflict(field);
+      try{
+        return combine ? combine(local,remote,base) : cloudConflict(field,component);
+      }catch(error){
+        if(!inspect||!error.cloudConflict)throw error;
+        inspect(entry,error.cloudConflict,error.cloudComponent);
+      }
     }
 
-    function mergeCloudMap(base = {}, local = {}, remote = {}, field, combine){
+    function mergeCloudMap(base = {}, local = {}, remote = {}, field, combine, inspect){
       const out = {};
       for(const key of new Set([...Object.keys(local), ...Object.keys(remote)])){
-        const value = mergeCloudChange(base[key],local[key],remote[key],field,combine);
+        const value = mergeCloudChange(base[key],local[key],remote[key],field,combine,{inspect,entry:key});
         if(value !== undefined) Object.defineProperty(out,key,{value,enumerable:true,writable:true,configurable:true});
       }
       return out;
@@ -2660,7 +2668,7 @@
          local.planEditedAt!==base.planEditedAt&&remote.planEditedAt!==base.planEditedAt&&
          sameCloudValue(local.allItems,remote.allItems)&&local.focus===remote.focus){
         const history=log=>asArray(log.planRevisions).map(({at,...revision})=>revision);
-        if(!sameCloudValue(history(local),history(remote)))cloudConflict("同一天的训练计划");
+        if(!sameCloudValue(history(local),history(remote)))cloudConflict("同一天的训练计划","planRevisions");
         const newer=local.planEditedAt>remote.planEditedAt?local:remote;
         const revision={planEditedAt:newer.planEditedAt,planRevisions:newer.planRevisions};
         local={...local,...revision};remote={...remote,...revision};
@@ -2670,7 +2678,7 @@
       // when a peer is the first to fill in one of them.
       for(const key of ["note","planEditedAt"]){
         if(![base,local,remote].some(log=>log[key]!==undefined)) continue;
-        merged[key] = mergeCloudChange(base[key]||"",local[key]||"",remote[key]||"","同一天的训练信息");
+        merged[key] = mergeCloudChange(base[key]||"",local[key]||"",remote[key]||"","同一天的训练信息",null,{component:key});
       }
       if([base,local,remote].some(log=>log.bodyState||log.weight||log.sleep)){
         merged.bodyState=mergeCloudMap(logBodyFields(base),logBodyFields(local),logBodyFields(remote),"同一天的身体数据");
@@ -2678,7 +2686,7 @@
         merged.sleep=merged.bodyState.sleep;
       }
       if(merged.exerciseEntries?.some(entry => entry.sets?.some(set => set.conflictVersions?.length))){
-        return cloudConflict("同一组训练");
+        return cloudConflict("同一组训练","exerciseEntries");
       }
       if(merged.aiDailySummary?.source==="ai_daily_summary"&&!merged.aiDailySummary.userModified){
         merged.aiDailySummary = generateAiDailySummaryForLog(merged);
@@ -2780,14 +2788,18 @@
 
     // Align positional keys before a three-way merge. A device can edit the
     // weekly order without ever opening the date that its peer is recording.
-    function alignCloudPlanDays(base,left,right,dates,realigned){
+    function alignCloudPlanDays(base,left,right,dates,realigned,report){
       const common={...base,dailyLogs:{...base.dailyLogs},planChecks:{...base.planChecks},planCheckMeta:{...base.planCheckMeta}};
       const sameDay=(a,b)=>sameCloudValue(a?.items,b?.items)&&a?.focus===b?.focus;
       for(const [index,date] of dates.entries()){
         const before=snapshotPlanDay(base,index),a=snapshotPlanDay(left,index),b=snapshotPlanDay(right,index);
         if(!before||!a||!b||sameDay(a,b))continue;
         const changeA=!sameDay(a,before),changeB=!sameDay(b,before);
-        if(changeA&&changeB)cloudConflict("同一天的训练计划");
+        if(changeA&&changeB){
+          if(!report)cloudConflict("同一天的训练计划");
+          report("week",date,"同一天的训练计划");
+          continue;
+        }
         const [edited,peer,day]=changeA?[left,right,a]:[right,left,b];
         const prior=peer.dailyLogs[date],target=edited.dailyLogs[date];
         if(!prior?.allItems?.length||sameCloudValue(prior,base.dailyLogs[date]))continue;
@@ -2813,7 +2825,11 @@
             const p=log.planProgressItems?.find(item=>item.sourcePlanItemIndex===i);
             return window.TrainingCore?.planSourceText?.(log,p)||text;
           });
-          if(!sameCloudValue(source,before.items))cloudConflict("同一天的计划和训练记录");
+          if(!sameCloudValue(source,before.items)){
+            if(!report)cloudConflict("同一天的计划和训练记录");
+            report("dailyLogs",date,"同一天的计划和训练记录","allItems");
+            break;
+          }
           const aligned=relinkPlanLog(cloneAppStateValue(log),index,before,day,origins,state.planChecks,at,!!links||isWeeklyOrderSource(day.source),links);
           if(state===peer)window.TrainingCore?.alignPlanEntryIds?.(aligned,target,base.dailyLogs[date]);
           if(log.updatedAtIso>at)aligned.updatedAtIso=log.updatedAtIso;
@@ -2823,57 +2839,121 @@
       return common;
     }
 
+    // Only expose schema names, date and slot keys. A map key may otherwise be
+    // a serialized chat message or a free-form identifier imported from JSON.
+    function diagnoseCloudMerge(base,local,remote){
+      const conflicts=[],seen=new Set();
+      let truncated=false;
+      const date=/^\d{4}-\d{2}-\d{2}$/;
+      const allowed={
+        form:key=>formKeys.includes(key),
+        personalEquipment:key=>Object.hasOwn(window.TrainingWorkout?.normalizeStock({[key]:1})||{},key),
+        aiMilestones:key=>/^\d{4}-\d{2}-\d{2}:day-[0-6]:(50|80|100)$/.test(key),
+        planChecks:key=>/^d[0-6]_i\d{1,5}$/.test(key),
+        planCheckMeta:key=>/^d[0-6]_i\d{1,5}$/.test(key),
+        tempDailyPlanOverrides:key=>/^[0-6]$/.test(key),
+        week:key=>date.test(key),dailyLogs:key=>date.test(key),aiWeeklySummaries:key=>date.test(key)
+      };
+      const leaves={
+        aiPetState:["visible","muted","collapsed","position","lastBubbleAt"],
+        aiSettings:Object.keys(getDefaultAiSettings()).filter(k=>k!=="apiKey"),
+        aiLastFeedback:["title","message","type","priority","createdAt","updatedAt"],
+        trainingSession:["id","date","status","startedAt","updatedAt","workout","setEntries"],
+        planTemplate:["modules","days","libraryIds","schedule","meta","version"]
+      };
+      function add(path,reason){
+        if(seen.has(path))return;
+        if(conflicts.length>=100){truncated=true;return;}
+        seen.add(path);
+        conflicts.push({path,reason});
+      }
+      function report(field,entry,reason,component){
+        if(entry!==undefined){
+          const path=allowed[field]?.(entry)?field+"."+entry:field;
+          add(component?path+"."+component:path,reason);
+          return;
+        }
+        // A whole object can conflict even if different leaves changed on each
+        // device. Only name a leaf when both changed that same leaf.
+        const contested=(leaves[field]||[]).filter(k=>{
+          const prev=base[field]?.[k],a=local[field]?.[k],b=remote[field]?.[k];
+          return !sameCloudValue(a,b)&&!sameCloudValue(prev,a)&&!sameCloudValue(prev,b);
+        });
+        if(!contested.length)add(field,reason);
+        for(const key of contested)add(field+"."+key,reason);
+      }
+      // Alignment rekeys rows in memory. Never hand it the user's snapshots
+      // or return a partial merge that could be mistaken for a sync candidate.
+      const copy=typeof structuredClone==="function"?value=>structuredClone(value):cloneAppStateValue;
+      mergeCloudEdits(copy(base),copy(local),copy(remote),report);
+      return {conflicts,truncated};
+    }
+
     function rebaseCloudEdits(base,local,remote){
+      return mergeCloudEdits(base,local,remote);
+    }
+
+    function mergeCloudEdits(base,local,remote,report){
       // Detect deletion vs. a new edit before tombstone pruning discards either side.
       for(const [removed,other] of [[local,remote],[remote,local]]){
         for(const [key,generation] of Object.entries(removed.recordDeletions)){
           if(!key.startsWith("day:") || generation<=(base.recordDeletions[key]||0) || generation<=(other.recordDeletions[key]||0)) continue;
           const date = key.slice(4);
-          if(!sameCloudValue(other.dailyLogs[date],base.dailyLogs[date])) cloudConflict("同一天的训练和删除操作");
+          if(!sameCloudValue(other.dailyLogs[date],base.dailyLogs[date])){
+            if(!report)cloudConflict("同一天的训练和删除操作");
+            report("dailyLogs",date,"同一天的训练和删除操作");
+          }
         }
       }
-      const dates=recordWeekDates();
+      // The inspector must use the captured local snapshot, even if another
+      // tab changes its selection while the remote snapshot is loading.
+      const week=report&&getCurrentWeekRange();
+      const dates=report?local.planTemplate.days.map((d,i)=>week.dates[inferPlanWeekday(snapshotPlanDay(local,i)||d,i)-1]):recordWeekDates();
       const [left,right,ancestor] = TrainingRecords.reconcileDeletions(local,remote,dates,base);
       const realigned=new Set();
-      base=alignCloudPlanDays(ancestor,left,right,dates,realigned);
+      base=alignCloudPlanDays(ancestor,left,right,dates,realigned,report);
       const result = {...local};
       const maps = ["form","planChecks","aiMilestones","personalEquipment"];
       const lists = ["history","aiFeedbackHistory","characterChatHistory","customExerciseLibrary","exerciseTemplateDrafts"];
       for(const key of cloudFields){
+        const inspect=report&&((entry,reason,component)=>report(key,entry,reason,component));
+        const map=(field,combine)=>mergeCloudMap(base[key],left[key],right[key],field,combine,inspect);
         if(key==="recordDeletions"){
           result[key] = left.recordDeletions;
         }else if(key==="dailyLogs"){
-          result[key] = mergeCloudMap(base[key],left[key],right[key],"同一天的日志",mergeConcurrentLog);
+          result[key] = map("同一天的日志",mergeConcurrentLog);
         }else if(key==="aiWeeklySummaries"){
           // Two quick checks also regenerate two weekly drafts. Rebuild derived
           // counts from the merged logs and preserve an explicitly edited text.
-          result[key] = mergeCloudMap(base[key],left[key],right[key],"同一份周总结",(a,b,old)=>{
+          result[key] = map("同一份周总结",(a,b,old)=>{
             if(!a || !b || !a.weekStart || a.weekStart!==b.weekStart) return cloudConflict("同一份周总结");
             const custom = item=>item?.userModified ? item.text : undefined;
             const text = mergeCloudChange(custom(old),custom(a),custom(b),"同一份周总结");
+            if(report)return;
             const current = text===undefined ? null : {userModified:true,text};
             return buildWeeklyDraft(getCurrentWeekRange(parseDateKey(a.weekStart)),result.dailyLogs,current);
           });
         }else if(key==="planCheckMeta"){
-          result[key]=mergeCloudMap(base[key],left[key],right[key],"同一项打卡",mergeCheckMetadata);
+          result[key]=map("同一项打卡",mergeCheckMetadata);
         }else if(key==="tempDailyPlanOverrides"){
-          result[key]=mergeCloudMap(base[key],left[key],right[key],"本周训练计划",mergeEquivalentPlanEdit);
+          result[key]=map("本周训练计划",mergeEquivalentPlanEdit);
         }else if(key==="planTemplate"){
           result[key]=mergeCloudChange(base[key],left[key],right[key],"训练模板",(a,b)=>{
             const {schedule:x,...first}=a,{schedule:y,...second}=b;
             if(!sameCloudValue(first,second))cloudConflict("训练模板");
             return {...first,schedule:mergeEquivalentPlanEdit(x,y)};
-          });
+          },{inspect});
         }else if(maps.includes(key)){
-          result[key] = mergeCloudMap(base[key],left[key],right[key],"同一项数据");
+          result[key] = map("同一项数据");
         }else if(key==="aiSettings"){
           // A private key is local only and is never stored in the checkpoint.
-          const settings = mergeCloudChange(base[key],{...left[key],apiKey:""},{...right[key],apiKey:""},"AI 设置");
+          const settings = mergeCloudChange(base[key],{...left[key],apiKey:""},{...right[key],apiKey:""},"AI 设置",null,{inspect});
           result[key] = {...settings,apiKey:left[key].syncApiKeyToCloud ? left[key].apiKey : ""};
         }else{
-          result[key] = mergeCloudChange(base[key],left[key],right[key],"同一项数据",lists.includes(key)?mergeCloudList:undefined);
+          result[key] = mergeCloudChange(base[key],left[key],right[key],"同一项数据",lists.includes(key)?mergeCloudList:undefined,{inspect});
         }
       }
+      if(report)return;
       window.TrainingCore?.projectWeek(result.dailyLogs,result.planChecks,result.planCheckMeta,dates);
       if(realigned.size){
         const range=getCurrentWeekRange(),current=result.aiWeeklySummaries[range.start];
@@ -16399,6 +16479,8 @@
     }
 
     // Bind app controls after the feature shell is present.
+    // The read-only diagnostics worker shares the snapshot and merge code only.
+    if(typeof document !== "undefined"){
     $("weeklyFeedbackRestore").onclick=restoreWeeklyAutomatic;
     $("weeklyFeedbackModal").addEventListener("close",()=>{
       for(const key of feedbackKeys){
@@ -16497,6 +16579,7 @@
     $("cloudSyncBtn").onclick = () => syncToCloud(true);
     $("cloudRestoreBtn").onclick = restoreFromCloud;
     $("cloudAutoSyncBtn").onclick = toggleAutoSync;
+    }
 
 
     async function startTrainingApp(libraryRequest, previewDay, advance){
@@ -16569,6 +16652,7 @@
       weekBoundaryTimer=setTimeout(watchPlanWeek,Math.max(1,monday-now));
     }
 
+    if(typeof document !== "undefined"){
     window.addEventListener("pagehide", () => {
       updateSummary();
     });
@@ -16600,6 +16684,7 @@
       maybeTriggerLateNightSleepReminder().catch((err) => console.error("深夜睡觉提醒检查失败", err));
       layoutNavigation();
     });
+    }
 
     function isSmokeTestMode(){
       if(window.__TRAINING_TRACKER_SMOKE__ === true) return true;

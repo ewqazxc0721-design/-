@@ -327,9 +327,11 @@
     const dates=recordWeekDates(),{week,order,modules}=trainingTemplateCatalog();
     const days=scope==='week'?getPlanDays():getPlanTemplate().days;
     return {scope,start:getCurrentWeekRange().start,days:days.map((d,i)=>{
-      const templateId=scope==='week'?week[i]:order[i];
-      return {date:dates[i],day:d.day,weekday:d.weekday,templateId,weekId:week[i],defaultId:order[i],
-        name:modules.get(templateId)?.name||d.moduleName||'',focus:d.focus,note:d.protein,items:d.items,
+      const weekId=modules.has(week[i])?week[i]:null;
+      const templateId=scope==='week'?weekId:order[i];
+      const displayName=modules.get(templateId)?.name||d.moduleName||d.focus||d.day;
+      return {date:dates[i],day:d.day,weekday:d.weekday,templateId,weekId,defaultId:order[i],
+        slotId:'day:'+i,name:displayName,displayName,focus:d.focus,note:d.protein,items:d.items,
         temporary:!!d.isTemporary||!!d.customized||!modules.has(templateId)};
     })};
   }
@@ -596,7 +598,8 @@
       });
     const localLogs=action==='equipment'?null:getDailyLogs();
     const differences=localLogs?recordDifferences(row,recordWeekDates(),localLogs):new Set();
-    const status={revision,localDiffers:!inventoryMatches||!sessionMatches||!matches||differences.size>0};
+    const status={revision,localDiffers:!inventoryMatches||!sessionMatches||!matches||differences.size>0,
+      ...(['templates','schedule'].includes(action)&&['list','get'].includes(op)?{source:'local'}:{})};
     if(action==='equipment'&&op==='list')return {...status,...inventoryView()};
     if(action==='templates'&&op==='list')return {...status,...templateView()};
     if(action==='templates'&&op==='get'){

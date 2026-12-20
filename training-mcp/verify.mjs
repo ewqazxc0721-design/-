@@ -19,24 +19,38 @@ try {
     'training_draft',
     'training_equipment',
     'training_health',
+    'training_integrity',
     'training_library',
     'training_personal_records',
     'training_planner',
     'training_record',
     'training_schedule',
+    'training_sync_status',
     'training_templates',
     'training_timer',
     'training_week',
     'training_workout',
   ].sort());
-  assert.equal(tools.tools.find((t) => t.name === 'training_health').annotations.readOnlyHint, true);
+  for (const name of ['health','integrity','sync_status']) {
+    assert.equal(tools.tools.find((t) => t.name === 'training_' + name).annotations.readOnlyHint, true);
+  }
+  for (const name of ['week','day','templates','schedule']) {
+    assert.deepEqual(tools.tools.find(t => t.name === 'training_' + name).inputSchema.properties.source.enum,
+      ['local','cloud','compare']);
+  }
   if (!process.argv.includes('--list')) {
     async function call(name, args) {
       const r = await client.callTool({ name, arguments: args });
       if (r.isError) throw Error(r.content[0].text);
       return JSON.parse(r.content[0].text);
     }
-    if (process.argv.includes('--control')) {
+    if (process.argv.includes('--diagnostics')) {
+      const status=await call('training_sync_status', {});
+      assert.ok(Array.isArray(status.conflicts));
+      const integrity=await call('training_integrity', {});
+      assert.ok(integrity && typeof integrity === 'object');
+      console.log('已验证两个只读诊断工具。未提交同步、修复或健康查询。');
+    } else if (process.argv.includes('--control')) {
       const equipment=await call('training_equipment', {});
       const library=await call('training_library', {limit:1});
       const templates=await call('training_templates', {});

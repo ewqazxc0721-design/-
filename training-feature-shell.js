@@ -238,6 +238,7 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
           <div class="help" id="cloudStatusText">云端状态：未登录</div>
           <div class="help" id="cloudSyncHint">提示：本地导出 JSON 备份建议继续保留。</div>
           <div class="help" id="cloudAutoSyncHint"></div>
+          <button class="btn-outline full" type="button" data-te="wo-cloud-inspect" aria-haspopup="dialog">查看同步冲突详情</button>
         </div>
       </div>
 

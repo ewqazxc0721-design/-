@@ -828,6 +828,39 @@ window.createWorkoutUI = function(ui){
     panel('tool-settings',card.querySelector('h2').textContent,form);
     if(form.id==='healthBody')window.AppleHealth?.refresh(true);
   }
+  async function inspectCloud(){
+    panel('cloud-inspect','同步冲突详情','<div id="wo-cloud-report" class="wo-list" role="status">正在只读核对本机与云端…</div>',
+      '',round('wo-cloud-back','返回云同步','back'));
+    const host=$('wo-cloud-report');
+    try{
+      const client=await getSupabaseClient();
+      const owner=async()=>(await client.auth.getSession()).data?.session?.user?.id;
+      const uid=await owner();
+      if(!uid)throw Error('请先登录后查看。');
+      const read=async()=>{
+        const {data,error}=await client.from('app_state').select('*').eq('user_id',uid).limit(2);
+        if(error||data?.length!==1)throw Error('无法确认唯一的云端存档。');
+        return data[0];
+      };
+      const report=await window.TrainingInspection.query({uid,read,authorised:async()=>await owner()===uid},'sync_status');
+      if(view!=='cloud-inspect'||host!==$('wo-cloud-report'))return;
+      const sections={form:'本周反馈',dailyLogs:'训练日志',planChecks:'打卡',planCheckMeta:'打卡信息',
+        planTemplate:'训练模板',tempDailyPlanOverrides:'本周安排',personalEquipment:'我的器材',
+        aiPetState:'教练显示状态',aiMilestones:'训练进度',trainingSession:'训练会话',aiSettings:'教练设置',
+        aiWeeklySummaries:'周总结',characterChatHistory:'聊天记录',history:'周记录',aiLastFeedback:'教练反馈'};
+      const label=path=>sections[path.split('.')[0]]||'其他数据';
+      const headline=report.status==='missing_baseline'?'缺少可核对的共同版本':
+        report.conflicts.length?'发现 '+report.conflicts.length+' 个冲突字段':
+        report.localDiffers?'存在版本差异，未发现阻止同步的冲突':'本机和云端一致';
+      const row=(title,detail)=>'<div class="wo-item"><div><strong>'+esc(title)+'</strong><small>'+esc(detail)+'</small></div></div>';
+      host.innerHTML=row(headline,'仅检查，不执行上传或恢复')+
+        report.conflicts.map(c=>row(label(c.path),c.path+' · '+c.reason)).join('')+
+        (report.weekDates.length?row('本周计划或日志有差异的日期',report.weekDates.join('、')):'')+
+        (!report.complete?row('检查未完成','请保留两端存档，避免覆盖未核对的数据。'):'');
+    }catch(e){
+      if(host=== $('wo-cloud-report'))host.textContent=/^[\u4e00-\u9fff]/.test(e.message)?e.message:'检查失败，请确认网络和登录状态。';
+    }
+  }
   function settings(){
     panel('settings','训练设置',`<div class="wo-list"><div class="wo-item"><div>
       <strong>训练时保持屏幕常亮</strong><small id="wo-wake-state" role="status"></small></div>
@@ -946,6 +979,8 @@ window.createWorkoutUI = function(ui){
         b.setAttribute('aria-expanded',String(!log.hidden));break;
       }
       case 'wo-tool-settings':toolSettings(b);break;
+      case 'wo-cloud-inspect':inspectCloud();break;
+      case 'wo-cloud-back':toolSettings($('cloudSyncCollapseBtn'));break;
       case 'workout-settings':settings();break;
       case 'wo-wake':setWake(!preference());break;
       case 'wo-retry':syncWake(true);break;

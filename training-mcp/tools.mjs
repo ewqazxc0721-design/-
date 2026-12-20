@@ -8,6 +8,7 @@ const revision = z.string().regex(/^[a-f0-9]{64}$/);
 const kg = z.number().positive().max(9999);
 const row = z.string().regex(/^d[0-6]_i\d+$/);
 const part = z.number().int().nonnegative();
+export const source = z.enum(['local', 'cloud', 'compare']).describe('只读查询本机、云端或分别对比两端，使用本机连接页');
 const page = { offset: z.number().int().nonnegative().optional(), limit: z.number().int().min(1).max(100).optional() };
 const write = {
   revision: revision.optional().describe('提交需同一工具最新读取或预览返回的 revision'),
@@ -69,6 +70,7 @@ export const extended = {
   templates: {
     description: '管理独立训练模板库。list 查全部模板及使用日期，get 按 id 读详情。create 传 name 和可选 rows，保存后用返回的 id 排期。update 只改给出的字段。改动作时传完整有序 rows，按原 index 保留、移动或换动作，省略的行将移除。可预设每组器材。delete 删除模板，仍在使用时须传 replacementId 替换本周和默认排期中的所有引用。',
     schema: z.strictObject({
+      source:source.optional(),
       operation:z.enum(['list','get','create','update','delete']).default('list'),
       id:key.optional(),replacementId:key.optional(),name:title.optional(),
       focus:z.string().max(512).optional(),note:note.optional(),rows:z.array(templateRow).max(100).optional(),...write,
@@ -77,6 +79,7 @@ export const extended = {
   schedule: {
     description: 'get 读取排期。scope 为 week 只调整本周，default 只调整默认排期。assign 传 date 或 weekday 和模板库中的 templateId，同一模板可用多天。swap 传两个日期或星期互换，reorder 按目标顺序传入全部原日期或星期，分别用 dates 或 weekdays。日期限本周，星期一为 1，星期日为 7。实练记录留在原日期。',
     schema: z.strictObject({
+      source:source.optional(),
       operation:z.enum(['get','assign','swap','reorder']).default('get'),scope:z.enum(['week','default']).default('week'),
       date:z.iso.date().optional(),weekday:weekday.optional(),templateId:key.optional(),
       dates:z.array(z.iso.date()).min(2).max(7).optional(),weekdays:z.array(weekday).min(2).max(7).optional(),...write,

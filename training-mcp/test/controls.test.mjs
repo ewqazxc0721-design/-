@@ -185,7 +185,9 @@ test('invalid template and schedule requests cannot overwrite temporary adjustme
   t.row().form_json.__tempDailyPlanOverrides=overrides;
   const {days}=await t.request('schedule');
   assert.equal(days[0].temporary,true);
-  assert.equal(days[0].templateId,'day:0');
+  assert.equal(days[0].slotId,'day:0');
+  assert.equal(days[0].templateId,null);
+  assert.equal(days[0].displayName,'临时安排');
   const templateId=days[1].templateId;
   const before=state(t);
   for(const args of [

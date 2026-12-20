@@ -11,10 +11,10 @@ const dir = join(homedir(), '.training-local'),
   peer = join(dir, 'browser.pub');
 const digest = (b) => createHash('sha256').update(b).digest();
 // Listing tools and running the offline checks must not touch a user's keys.
-function deviceIdentity() {
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
+function deviceIdentity(pair) {
   const ec = createECDH('prime256v1');
-  if (!existsSync(secret)) {
+  if (pair && !existsSync(secret)) {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
     ec.generateKeys();
     try {
       writeFileSync(secret, ec.getPrivateKey(), { flag: 'wx', mode: 0o600 });
@@ -41,8 +41,8 @@ function open(key, body) {
 // Listen only while a request is pending. Never replay an edit on timeout.
 function call(action, args = {}, pair = false) {
   const live = liveAction(action);
-  if (!pair && !existsSync(peer)) throw Error('请先运行 node server.mjs pair 并在 ' + link + ' 配对');
-  const { ec, device, fingerprint } = deviceIdentity();
+  if (!pair && (!existsSync(peer) || !existsSync(secret))) throw Error('请先运行 node server.mjs pair 并在 ' + link + ' 配对');
+  const { ec, device, fingerprint } = deviceIdentity(pair);
   if (pair) console.error('本机指纹', fingerprint, link);
   return new Promise((resolve, reject) => {
     let job, timer;

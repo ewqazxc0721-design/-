@@ -388,6 +388,14 @@
       "changeRisk": "Direct storage writes or sync triggers can duplicate writes, skip sync, or corrupt local state.",
       "coverage": [
         {
+          "testFile": ".agents/tests/cloud-diagnostics.test.js",
+          "tests": [
+            "cloud diagnosis reports simultaneous conflicts without leaking values or changing inputs",
+            "cloud diagnosis follows real merge rules for plans, dates and safe edits",
+            "isolated worker reads training logs, detects conflicts and refuses missing checkpoints"
+          ]
+        },
+        {
           "testFile": ".agents/tests/coach-planner.test.js",
           "tests": [
             "cloud startup restores a personalized template without replaying onboarding or sharing body fields"

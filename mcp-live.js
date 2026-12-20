@@ -263,7 +263,12 @@
       return timer(args,{date:s.date,group:M.findCard(s,args.row,args.part).group});
     }
     const revision=await M.digest([io.uid,s.date,today(),row.updated_at,row.form_json.__updatedAt,row.form_json.__syncRevision,s.original]);
-    if(job.action==='day')return {...describe(s,args.search),revision};
+    if(job.action==='day'){
+      // Never attach a local title or equipment preset to a different cloud log.
+      if(s.mismatch)return {date:s.date,source:'compare',localDiffers:true,revision,
+        message:'本机与云端有差异，请查看分开的本机与云端结果。'};
+      return {...describe(s,args.search),source:'cloud',revision};
+    }
     if(job.action==='draft'&&args.operation==='get')return {...M.draftChange(s,args).result,date:s.date,revision,localDiffers:s.mismatch,editing:s.busy};
     if(args.revision!==revision)fail('记录版本已变化，请重新读取指定日期');
     if(s.busy||!s.guardOK())fail('有未完成的训练草稿或已发生变化，请先处理并重新读取');

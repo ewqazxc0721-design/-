@@ -5,12 +5,13 @@ import {InMemoryTransport} from '@modelcontextprotocol/sdk/inMemory.js';
 import {createTrainingServer, liveAction} from '../service.mjs';
 import {setup} from './fixture.mjs';
 
-async function connection(t) {
+async function connection(t, responder) {
   const home = setup({items:['哑铃平板卧推 3组 × 10次','平板支撑 2组 × 30秒'],planner:true,different:true});
   const events = [];
   let calls = 0;
   const server = createTrainingServer(async (action, args) => {
     events.push({action,args});
+    if (responder) return responder(action,args);
     assert.ok(liveAction(action));
     assert.equal(++calls,1);
     try { return await home.call(action,args); }
@@ -31,12 +32,12 @@ async function connection(t) {
 test('MCP SDK dispatches the public schemas and defaults without logging in or touching a real device', async t => {
   const { client, request, events, home } = await connection(t);
   const list = (await client.listTools()).tools;
-  assert.equal(list.length,14);
+  assert.equal(list.length,16);
   const readOnly = list.filter(e=>e.annotations.readOnlyHint).map(e=>e.name).sort();
-  assert.deepEqual(readOnly,['training_day','training_health','training_library','training_personal_records','training_week']);
+  assert.deepEqual(readOnly,['training_day','training_health','training_integrity','training_library','training_personal_records','training_sync_status','training_week']);
   for(const tool of list) {
     const action = tool.name.slice('training_'.length);
-    assert.equal(liveAction(action),!['week','edit_day'].includes(action));
+    assert.equal(liveAction(action),!['week','edit_day','integrity','sync_status'].includes(action));
     if (action==='planner') assert.ok(tool.inputSchema.properties.approval);
     if (action==='templates') assert.equal(tool.inputSchema.properties.preview.default,true);
   }
@@ -73,6 +74,63 @@ test('MCP SDK dispatches the public schemas and defaults without logging in or t
   assert.ok(plan.approval);
   assert.equal((await request('timer',{operation:'status'})).running,false);
   assert.ok(!events.some(e=>e.action==='health'));
+});
+
+test('diagnostic tools and explicit source reads use only the paired connection channel', async t => {
+  const { request,events }=await connection(t,(action,args)=>{
+    assert.equal(liveAction(action),false);
+    if (action==='sync_status') return {status:'conflict',conflicts:[{path:'aiPetState.lastBubbleAt',reason:'不同'}]};
+    if (action==='integrity') return {source:'compare',local:{issues:[]},cloud:{issues:[]}};
+    if (action==='week') return {days:[]};
+    assert.equal(action,'inspect');
+    const side={note:'训练备注',exerciseKey:'squat',equipment:[{kg:10}]};
+    return {source:args.source,...(args.source==='compare'?{local:side,cloud:side}:{[args.source]:side})};
+  });
+  assert.equal((await request('sync_status')).conflicts[0].path,'aiPetState.lastBubbleAt');
+  assert.deepEqual((await request('integrity')).local.issues,[]);
+  await request('week');
+  await request('week',{source:'cloud'});
+  await request('day',{source:'compare',date:'2026-12-19'});
+  await request('templates',{source:'local'});
+  await request('templates',{source:'cloud',operation:'get',id:'full_rest'});
+  await request('schedule',{source:'local'});
+  await request('schedule',{source:'compare',scope:'default'});
+  assert.deepEqual(events,[
+    {action:'sync_status',args:{}},{action:'integrity',args:{}},{action:'week',args:{}},
+    {action:'inspect',args:{tool:'week',source:'cloud'}},
+    {action:'inspect',args:{tool:'day',source:'compare',date:'2026-12-19'}},
+    {action:'inspect',args:{tool:'templates',operation:'list',source:'local'}},
+    {action:'inspect',args:{tool:'templates',operation:'get',id:'full_rest',source:'cloud'}},
+    {action:'inspect',args:{tool:'schedule',operation:'get',scope:'week',source:'local'}},
+    {action:'inspect',args:{tool:'schedule',operation:'get',scope:'default',source:'compare'}},
+  ]);
+});
+
+test('diagnostic calls reject write parameters, unexpected selectors and invalid operations before dispatch', async t => {
+  const { request,events }=await connection(t);
+  for (const [name,args] of [
+    ['sync_status',{forceRestore:true}],['integrity',{repair:true}],
+    ['week',{source:'both'}],['day',{date:'2026-12-18',source:'compare',search:'深蹲'}],
+    ['templates',{source:'local',operation:'delete',id:'abc'}],
+    ['templates',{source:'local',operation:'get'}],['templates',{source:'compare',rows:[]}],
+    ['schedule',{source:'local',operation:'assign'}],
+    ['schedule',{source:'cloud',operation:'get',preview:false}],
+    ['schedule',{source:'cloud',revision:'a'.repeat(64)}],
+  ]) await assert.rejects(request(name,args));
+  assert.equal(events.length,0);
+});
+
+test('private diagnostic payloads and mismatched sources are blocked without echoing values', async t => {
+  const { request }=await connection(t,(action,args)=>{
+    if (action==='sync_status') return {status:'conflict',conflicts:[{path:'form',reason:'test',local:'do-not-return'}]};
+    if (action==='integrity') return {source:'compare',local:{issues:[{data:{apiKey:'do-not-return'}}]},cloud:{}};
+    if (args.tool==='week') return {source:'local',local:{foo:'do-not-return'}};
+    if (args.tool==='day') return {source:'local',local:{},cloud:{foo:'do-not-return'}};
+    return {source:'compare',local:{},cloud:{health:{weight:55}}};
+  });
+  for(const [name,args] of [['sync_status',{}],['integrity',{}],['week',{source:'compare'}],['templates',{source:'compare'}],['day',{date:'2026-12-19',source:'local'}]]) {
+    await assert.rejects(request(name,args),err=>err.message.includes('隐私校验')&&!err.message.includes('do-not-return'));
+  }
 });
 
 test('strict validation rejects unsupported fields before calling the paired page and the queue survives errors', async t => {

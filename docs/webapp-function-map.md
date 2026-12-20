@@ -13,7 +13,7 @@
 | 周反馈里的数字来自哪里？ | [训练日志与手动修改](#weekly-record-history-and-summary) | [健康同步及授权](#health) |
 | 教练说已记录，怎样确认是否写入？ | [聊天分流](#character-chat-and-ai-coach) | [记录授权与对账](#ai-record-protocol) · [回执和撤销](#capture-notifications-and-undo) |
 | 如何改按钮、手势或首屏布局？ | [共用控件与页面入口](#static-app-shell-pwa) | [生成文件与检查命令](#checks) |
-| 如何用 Codex 改计划、补记录或读健康数据？ | [本机 MCP 14 个工具](#mcp) | [配对步骤](../training-mcp/README.md) |
+| 如何用 Codex 改计划、补记录或读健康数据？ | [本机 MCP 16 个工具](#mcp) | [配对步骤](../training-mcp/README.md) |
 
 <details>
 <summary>按文件查找职责</summary>
@@ -311,9 +311,11 @@
 
 ## 本机 MCP
 
+[只读诊断页](https://ewqazxc0721-design.github.io/-/mcp.html?readonly=1)仅使用已配对的账号。[检查参数和返回字段](../training-mcp/inspect.mjs)负责限制请求，网页端[读取存档和同步基线](../training-inspection.js)，[在独立线程内核对](../training-inspection-worker.js)。`training_sync_status` 复用 [diagnoseCloudMerge](../training-app.js) 的合并检查，`training_integrity` 使用 [mcp-inspect.js](../mcp-inspect.js) 分别解析两端的模板、日程与训练日志。云同步设置内的「查看同步冲突详情」使用同一个诊断入口。
+
 [安装、配对和参数](../training-mcp/README.md) · [本机连接页](https://ewqazxc0721-design.github.io/-/mcp.html) · [训练控制页](https://ewqazxc0721-design.github.io/-/?mcp=1)
 
-[`createTrainingServer` L89](../training-mcp/service.mjs#L89 "training-mcp/service.mjs:89") 注册 14 个工具，新增参数见 [tools.mjs](../training-mcp/tools.mjs)。[`call` L42](../training-mcp/server.mjs#L42 "training-mcp/server.mjs:42") 与 [`poll` L125](../mcp-page.js#L125 "mcp-page.js:125") 处理本机请求和配对页面轮询。普通训练页不接收控制指令，[`training-ui.js:628`](../training-ui.js#L628) 按需加载控制页脚本。操作时保持相应页面在前台。
+[`createTrainingServer` L90](../training-mcp/service.mjs#L90 "training-mcp/service.mjs:90") 注册 16 个工具，新增参数见 [tools.mjs](../training-mcp/tools.mjs)。[`call` L42](../training-mcp/server.mjs#L42 "training-mcp/server.mjs:42") 与 [`poll` L155](../mcp-page.js#L155 "mcp-page.js:155") 处理本机请求和配对页面轮询。普通训练页不接收控制指令，[`training-ui.js:628`](../training-ui.js#L628) 按需加载控制页脚本。操作时保持相应页面在前台。
 
 | 工具 | 所需页面 | 源码入口与用途 |
 | --- | --- | --- |
