@@ -176,6 +176,7 @@
   // including after the plan has changed. Use its original text, never the
   // movement that now occupies the same row. Keep measurements intact.
   function trainingSets(entry,log){
+    if(!entry||entry.deletedAt||entry.deleted||entry.revoked)return [];
     const sets=activeSets(entry);
     if(!sets.length)return sets;
     const text=entry.planText||(entry.planItemId&&list(log?.planProgressItems).find(p=>p.itemId===entry.planItemId)?.snapshotItemText)||entry.displayNameSnapshot;
@@ -188,6 +189,48 @@
       // Early versions did not set source on automatic count-only rows.
       return !!source||!set.countOnly||!(entry.planItemId||entry.previousPlanItemId)||measured;
     });
+  }
+  // A row position is not evidence of a link. An earlier plan must contain
+  // both the previous item and the movement that was actually recorded.
+  function entryLink(e,log){
+    if(e.planItemId&&e.reconciliationState!=='unlinked'&&list(log?.planProgressItems).some(p=>p.itemId===e.planItemId))return 'current';
+    if(e.confirmedAsRecorded&&e.previousPlanItemId&&e.originalExercise?.key===e.exerciseKey&&
+        e.originalExercise.planItemId===e.previousPlanItemId)return 'historical';
+    if(e.previousPlanItemId&&list(log?.planRevisions).some(rev=>list(rev.planProgressItems).some(old=>
+      old.itemId===e.previousPlanItemId&&(!e.planText||e.planText===old.snapshotItemText)&&
+      (old.exerciseKey===e.exerciseKey||list(old.simpleSetTargets).some(t=>t.exerciseKey===e.exerciseKey)))))return 'historical';
+    return e.planItemId||e.previousPlanItemId||e.planCheckKey||e.planText?'unlinked':'extra';
+  }
+  // Project once per dated log. Repeated IDs from a mirror count once. Old
+  // generated collisions are first disambiguated by normalizePlanLog.
+  function trainingEntries(log){
+    const seen=new Set(),rows=[];
+    for(const entry of list(normalizePlanLog(log)?.exerciseEntries)){
+      if(!entry||entry.deletedAt||entry.deleted||entry.revoked)continue;
+      const active=activeSets(entry);
+      if(!active.length)continue;
+      const training=trainingSets(entry,log),ignored=active.length-training.length;
+      const sets=training.filter(s=>{
+        if(!s.id)return true;
+        if(seen.has(s.id))return false;
+        seen.add(s.id);return true;
+      });
+      if(sets.length||ignored)rows.push({entry,sets,ignored,link:entryLink(entry,log)});
+    }
+    return rows;
+  }
+  function planEvidence(log,rows){
+    const pending=new Set(rows.flatMap(r=>list(r.unmatched).map(old=>old.entryId)));
+    const counts={historicalSets:0,unlinkedSets:0,needsReviewSets:0,ignoredReminderSets:0};
+    const entries=trainingEntries(log);
+    for(const r of entries){
+      counts.ignoredReminderSets+=r.ignored;
+      if(pending.has(r.entry.id))r.link='needs_review';
+      if(r.link==='historical')counts.historicalSets+=r.sets.length;
+      if(r.link==='unlinked')counts.unlinkedSets+=r.sets.length;
+      if(r.link==='needs_review')counts.needsReviewSets+=r.sets.length;
+    }
+    return {entries,counts};
   }
   function migrateLogs(logs){
     const out=copy(logs||{});for(const log of Object.values(out)){log.schemaVersion=Math.max(3,Number(log.schemaVersion)||0);log.exerciseEntries=list(log.exerciseEntries);}return out;
@@ -208,19 +251,22 @@
     if(/^\s*热身\s*[：:]/.test(text||''))return 'warmup';
     return log.dayType==='note_only'||/^\s*不进行/.test(text||'')?'recovery':phase;
   };
-  function observations(logs,library){
+  function observations(logs,library,evidenceByDate){
     const lib=new Map(list(library).map(a=>[a.exerciseKey,a])),out=[];
     for(const [date,log] of Object.entries(logs||{})){
-      const linked=new Set(),covered=new Set(),precisePlans=new Set(),preciseRecords=new Set(),aggregateActions=new Set();
-      for(const e of list(normalizePlanLog(log).exerciseEntries)){
+      const linked=new Set(),covered=new Set(),measured=new Set(),precisePlans=new Set(),preciseRecords=new Set(),aggregateActions=new Set();
+      for(const e of list(log.exerciseEntries)){
         for(const id of list(e.linkedFactIds))linked.add(id);
         if(e.planItemId&&e.replacedLegacyProgress)covered.add(e.planItemId);
-        if(e.deletedAt||e.deleted||e.revoked)continue;
+      }
+      for(const {entry:e,sets,link} of evidenceByDate?.[date]?.entries||trainingEntries(log)){
+        if(!sets.length)continue;
+        if(e.planItemId)measured.add(e.planItemId);
         const action=lib.get(e.exerciseKey)||{};
         // A logged set keeps its original training/recovery classification after a plan swap.
         const context=!e.planItemId&&e.previousPlanItemId?{dayType:e.previousDayType}:log;
         const phase=e.planItemId||e.planText?planPhase(context,e.planText,e.phase):e.phase;
-        for(const s of trainingSets(e,log))out.push({id:s.id,date,entryId:e.id,exerciseKey:e.exerciseKey,name:e.displayNameSnapshot||action.displayName||e.exerciseKey,phase:phase&&phase!=='work'?phase:s.phase||'work',mode:e.mode||'reps',reps:number(s.reps),seconds:number(s.durationSeconds),load:number(s.externalLoadKg),leftReps:s.leftReps,rightReps:s.rightReps,leftSeconds:s.leftSeconds,rightSeconds:s.rightSeconds,quantitySource:s.quantitySource,source:'sets',action,sessionId:e.sessionId||e.id,sessionKey:s.trainingSessionId||e.sessionId,gear:s.equipmentSnapshot,planOnly:s.source==='plan_check'&&s.quantitySource!=='entered'&&!s.confirmedByUser});
+        for(const s of sets)out.push({id:s.id,date,entryId:e.id,link,exerciseKey:e.exerciseKey,name:e.displayNameSnapshot||action.displayName||e.exerciseKey,phase:phase&&phase!=='work'?phase:s.phase||'work',mode:e.mode||'reps',reps:number(s.reps),seconds:number(s.durationSeconds),load:number(s.externalLoadKg),leftReps:s.leftReps,rightReps:s.rightReps,leftSeconds:s.leftSeconds,rightSeconds:s.rightSeconds,quantitySource:s.quantitySource,source:'sets',action,sessionId:e.sessionId||e.id,sessionKey:s.trainingSessionId||e.sessionId,gear:s.equipmentSnapshot,planOnly:s.source==='plan_check'&&s.quantitySource!=='entered'&&!s.confirmedByUser});
       }
       // Only user-stated aggregate values, not the prescribed dose from check marks.
       for(const r of list(log.aiCaptureRecords)){
@@ -268,7 +314,7 @@
       }
       // Legacy projections are only used when not replaced by explicitly linked detail.
       for(const p of list(log.planProgressItems)){
-        if(p.revoked||p.deletedAt||p.deleted||covered.has(p.itemId)||precisePlans.has(p.itemId)||!(Number(p.completedAmount)>0))continue;
+        if(p.revoked||p.deletedAt||p.deleted||covered.has(p.itemId)||measured.has(p.itemId)||precisePlans.has(p.itemId)||!(Number(p.completedAmount)>0))continue;
         const action=lib.get(p.exerciseKey)||{};
         // Old check marks may be derived from a plan, not a user stated actual dose.
         if(isReminderText(p.snapshotItemText)||p.setRecordManaged&&!(Number(p.setRecordBaseAmount)>0))continue;
@@ -446,6 +492,78 @@
     if(Object.keys(next).every(k=>JSON.stringify(s[k]??null)===JSON.stringify(next[k])))return;
     Object.assign(s,editSet(s,next,now));
   }
+  // Bind observations only after resolving the prescribed movement independently.
+  // An inferred text match, row index or stale full-row check cannot substitute a
+  // different action (or a different side/unit) for the current target.
+  function projectPlanRows(rows,log){
+    const entries=trainingEntries(log);
+    return rows.map(row=>{
+      const p=row.source;
+      if(!row.specs.length||!p?.itemId)return row;
+      const all=entries.filter(e=>e.entry.planItemId===p.itemId&&e.link==='current');
+      const specs=row.specs.map(spec=>({...spec,recorded:0,accepted:0,count:0,sets:[]}));
+      const unmatched=[];
+      for(const {entry:e,sets} of all){
+        const work=sets.filter(s=>s.phase!=='warmup');
+        if(!work.length)continue;
+        const slot=specs.findIndex(s=>s.action.exerciseKey===e.exerciseKey&&(s.occurrence||0)===(e.occurrence||0));
+        const spec=specs[slot],a=spec?.action;
+        if(!a||e.mode&&a.recordingMode&&a.recordingMode!==e.mode||e.laterality&&a.laterality&&a.laterality!==e.laterality){
+          const prior=list(p.simpleSetTargets).findIndex(t=>t.exerciseKey===e.exerciseKey&&(t.occurrence||0)===(e.occurrence||0));
+          const target=slot>=0?slot:specs.length===1?0:specs[prior]?prior:-1;
+          unmatched.push({slot:target,exerciseKey:e.exerciseKey,name:e.displayNameSnapshot||e.exerciseKey,
+            mode:e.mode,side:e.laterality,recorded:work.length,accepted:e.reconciliationState==='accepted'?work.length:0,entryId:e.id,sets:work});
+          continue;
+        }
+        spec.sets.push(...work);
+        spec.count=spec.recorded=spec.sets.length;
+        if(e.reconciliationState==='accepted')spec.accepted+=work.length;
+      }
+      for(const old of unmatched){
+        const target=specs[old.slot]||(specs.length===1&&specs[0]);
+        if(target&&!target.recordedAs)target.recordedAs=old;
+      }
+      const measured=unmatched.length||specs.some(s=>s.recorded)||p.setRecordManaged;
+      const done=measured?specs.every(s=>s.accepted>=s.plannedGroups):row.done;
+      return {...row,specs,done,unmatched};
+    });
+  }
+  // Preserve the source row and slot even when multiple plan lines share a card.
+  function dayGroups(rows,parts=planGroupParts){
+    const cards=new Map();
+    rows.forEach(({key,text,source,done,specs})=>{
+      const names=parts(text);
+      if(!specs.length||/^(不进行|不做|避免|禁止|暂停训练)/.test(text)){
+        cards.set(key,{key,text,source,done,items:[],simple:true});
+        return;
+      }
+      specs.forEach((spec,slot)=>{
+        const a=spec.action;
+        const group=JSON.stringify([a.exerciseKey||key,a.recordingMode,a.laterality]);
+        if(!cards.has(group))cards.set(group,{key,group,source,text:specs.length===1?text:names[slot]||a.displayName,items:[],done:true,goal:0,actual:0,simple:true});
+        const card=cards.get(group);
+        card.items.push({key,slot,text,spec,source});
+        card.simple=card.items.length===1&&specs.length===1&&!spec.recordedAs;
+        card.goal+=spec.plannedGroups;
+        card.actual+=spec.recorded;
+        card.done=card.done&&!!((done&&!spec.recordedAs)||(spec.accepted??spec.recorded)>=spec.plannedGroups);
+        if(card.items.length>1){
+          const doses=card.items.map(({spec:s})=>(s.dose.perSide?'每侧':'')+(s.dose.amount?s.dose.amount+s.dose.unit:''));
+          const same=doses.every(d=>d===doses[0]);
+          card.text=a.displayName+' '+card.goal+' 组'+(same&&doses[0]?' × '+doses[0]:!same?' · '+card.items.map(({spec:s},j)=>s.plannedGroups+' 组'+(doses[j]?' × '+doses[j]:'')).join('，'):'');
+        }
+      });
+    });
+    return Array.from(cards.values());
+  }
+  function movementProgress(cards,rawRows){
+    return {rawRows,total:cards.length,completed:cards.filter(c=>c.done).length,pending:cards.filter(c=>!c.done).map(c=>c.text)};
+  }
+  function mismatchSummary(old){
+    if(!old)return {};
+    const {exerciseKey,name,mode,side,recorded,accepted}=old;
+    return {recordedAs:{exerciseKey,name,mode,side,recorded,accepted}};
+  }
   function planSetTargets(specs){
     return specs.map(s=>({exerciseKey:s.action.exerciseKey,groups:s.plannedGroups,occurrence:s.occurrence||0,displayName:s.action.displayName}));
   }
@@ -454,8 +572,9 @@
     if(!p)throw new Error('找不到该动作的计划记录，请重新打开计划');
     if(isRestInstruction(log,p.snapshotItemText,p))throw Error('提醒只需勾选，无需记录组数');
     if(!list(specs).length)throw new Error('该计划没有可记录的动作');
+    if(specs.some(s=>s.recordedAs&&!s.unchanged))throw Error('原记录与当前动作不一致，请到「工具 → 云同步 → 查看同步冲突详情」核对。原记录已保留');
     log.exerciseEntries=list(log.exerciseEntries);log.schemaVersion=Math.max(3,Number(log.schemaVersion)||0);
-    p.simpleSetTargets=planSetTargets(specs);
+    p.simpleSetTargets=planSetTargets(specs).map((t,i)=>specs[i].recordedAs&&specs[i].unchanged&&p.simpleSetTargets?.[i]||t);
     p.setRecordManaged=true;p.setRecordBaseAmount=0;p.groupRecordUpdatedAt=now;p.updatedAt=now;
     for(const spec of specs){
       // Older plan lines can own several independent exercises. Preserve the untouched siblings.
@@ -592,12 +711,14 @@
     const rows=list(log.planProgressItems),managed=rows.filter(p=>(p.setRecordManaged||p.recordRevision)&&!isRestInstruction(log,p.snapshotItemText,p));
     if(managed.length){
       const old=list(log.completedItems);
-      const byIndex=new Map(managed.map(p=>[p.sourcePlanItemIndex,p]));
+      const byIndex=new Map(rows.map(p=>[p.sourcePlanItemIndex,p]));
       const all=list(log.allItems);
       if(all.length && managed.every(p=>Number.isInteger(p.sourcePlanItemIndex)&&all[p.sourcePlanItemIndex]!==undefined)){
         log.completedItems=all.filter((text,index)=>{
           const p=byIndex.get(index);
-          return p?p.status==='completed':old.includes(text);
+          if(p&&managed.includes(p))return p.status==='completed';
+          if(all.indexOf(text)!==all.lastIndexOf(text))return p?.status==='completed';
+          return old.includes(text);
         });
       }else{
         const names=new Set(managed.map(p=>p.snapshotItemText).filter(Boolean));
@@ -657,5 +778,5 @@
     storage.setItem(backupKey,JSON.stringify(data));
     if(!storage.getItem(backupKey))throw new Error('备份未能保存');return true;
   }
-  return {REGIONS,list,copy,uid,number,dayKey,range,validateSet,editSet,mergeSets,mergeEntries,normalizePlanLog,alignPlanEntryIds,activeSets,trainingSets,isReminderText,migrateLogs,observations,stats,weeklyFeedbackMetrics,projection,planGroupParts,planDose,planSourceText,setPlanField,prescribedValue,workSets,setFields,planGroups,groupDetail,planSetTargets,recordPlanGroups,clearQuickGroups,rebuildSetProgress,isRestInstruction,syncReminderProgress,projectWeek,persistBackup};
+  return {REGIONS,list,copy,uid,number,dayKey,range,validateSet,editSet,mergeSets,mergeEntries,normalizePlanLog,alignPlanEntryIds,activeSets,trainingSets,trainingEntries,entryLink,planEvidence,projectPlanRows,dayGroups,movementProgress,mismatchSummary,isReminderText,migrateLogs,observations,stats,weeklyFeedbackMetrics,projection,planGroupParts,planDose,planSourceText,setPlanField,prescribedValue,workSets,setFields,planGroups,groupDetail,planSetTargets,recordPlanGroups,clearQuickGroups,rebuildSetProgress,isRestInstruction,syncReminderProgress,projectWeek,persistBackup};
 });

@@ -12,18 +12,17 @@
     unit:spec.dose?.amount?spec.dose.unit:spec.action.recordingMode==='time'?'秒':'次',
     targets:Array.from({length:Math.min(200,spec.plannedGroups)},(_,i)=>C.prescribedValue(spec,i))
   });
-  const activeEntries=log=>list(log?.exerciseEntries).filter(e=>e&&!e.deletedAt&&!e.deleted&&!e.revoked&&C.activeSets(e).length);
   const planOnly=set=>set.source==='plan_check'&&set.quantitySource!=='entered'&&!set.confirmedByUser;
-  const entriesFor=log=>activeEntries(log).filter(e=>C.trainingSets(e,log).length).map(e=>({
-    name:e.displayNameSnapshot,exerciseKey:e.exerciseKey,row:e.planCheckKey||null,state:e.reconciliationState,
-    mode:e.mode,side:e.laterality,sets:C.trainingSets(e,log).map(set=>({
+  const entriesFor=entries=>entries.filter(r=>r.sets.length).map(({entry:e,sets,link})=>({
+    name:e.displayNameSnapshot,exerciseKey:e.exerciseKey,row:e.planCheckKey||null,state:e.reconciliationState,link,
+    mode:e.mode,side:e.laterality,sets:sets.map(set=>({
       setId:set.id,phase:set.phase,reps:set.reps,seconds:set.durationSeconds,kg:set.externalLoadKg,
       gear:gear(set.equipmentSnapshot),quantitySource:set.quantitySource??null,planOnly:planOnly(set),
       left:set.leftReps??set.leftSeconds,right:set.rightReps??set.rightSeconds
     }))
   }));
   const actualFor=rows=>rows.map(r=>({
-    exerciseKey:r.exerciseKey,name:r.name,phase:r.phase,source:r.source,equipment:gear(r.gear),
+    exerciseKey:r.exerciseKey,name:r.name,phase:r.phase,source:r.source,link:r.link,equipment:gear(r.gear),
     planOnly:!!r.planOnly,quantitySource:r.quantitySource??null,groups:r.source==='sets'?1:r.groups,
     reps:r.reps,seconds:r.seconds,kg:r.load,leftReps:r.leftReps,rightReps:r.rightReps,
     leftSeconds:r.leftSeconds,rightSeconds:r.rightSeconds
@@ -81,41 +80,27 @@
   // Keep the raw rows for existing MCP consumers, and count the same movement
   // cards as the UI. A dated log cannot borrow a different row's progress.
   function progress(day,index,log,checks){
-    const rows=list(day.items).map((text,i)=>{
-      const key='d'+index+'_i'+i;
-      const p=list(log.planProgressItems).find(p=>p.planCheckKey===key);
-      const source=p&&(C.planSourceText(log,p)===text||p.snapshotItemText===text)?p:null;
-      const done=checks?!!checks[key]:source?.status==='completed'||list(log.completedItems).includes(text);
-      const simple=reminder(text)||(!source&&getPlanDayType(day)==='note_only'&&!isTrackablePlanProgressItemText(text));
-      const specs=simple?[]:getPlanGroupSpecs(C.planSourceText(log,source)||text,log,source,source?.exerciseRef||day.exerciseKeys?.[i]).specs;
-      return {key,text,source,done,specs};
-    });
+    const rows=projectedPlanRows(day,index,log,checks);
     const cards=W.dayGroups(rows,C.planGroupParts);
-    const plan=rows.map(({key,text,specs,done,source},i)=>{
-      // The recording dialog keeps historical entries editable. Reading a
-      // prescription must never substitute that old exercise for today's goal.
-      const targets=specs.length?getPlanGroupSpecs(text,{},null,day.exerciseKeys?.[i]||(!day.weekday&&source?.exerciseRef)).specs:[];
-      const parts=targets.map((spec,part)=>{
-        const saved=specs[part],a=spec.action,b=saved?.action;
-        const matches=b&&a.exerciseKey===b.exerciseKey&&a.recordingMode===b.recordingMode&&a.laterality===b.laterality;
+    const plan=rows.map(({key,text,specs,done},i)=>{
+      const parts=specs.map((spec,part)=>{
+        const a=spec.action;
         const preset=list(day.equipmentPresets).find(p=>p?.itemIndex===i&&p.partIndex===part&&p.exerciseKey===a.exerciseKey);
-        const recordedAs=!matches&&saved?.recorded?{exerciseKey:b.exerciseKey,name:b.displayName,
-          mode:b.recordingMode,side:b.laterality,recorded:saved.recorded,accepted:saved.accepted}:null;
-        return {part,...dose(spec),recorded:matches?saved.recorded:0,accepted:matches?saved.accepted:0,
-          ...(recordedAs?{recordedAs}:{}),equipment:list(preset?.sets).slice(0,spec.plannedGroups).map(gear)};
+        return {part,...dose(spec),recorded:spec.recorded,accepted:spec.accepted,
+          ...C.mismatchSummary(spec.recordedAs),equipment:list(preset?.sets).slice(0,spec.plannedGroups).map(gear)};
       });
       return {row:key,text,checked:done,reminder:!parts.length,parts};
     });
-    return {plan,checked:rows.filter(r=>r.done).map(r=>r.text),progress:{
-      rawRows:rows.length,total:cards.length,completed:cards.filter(c=>c.done).length,
-      pending:cards.filter(c=>!c.done).map(c=>c.text)
-    }};
+    const checked=rows.filter(r=>r.done).map(r=>r.text);
+    return {plan,checked,completedItems:checked.slice(),progress:C.movementProgress(cards,rows.length),evidence:C.planEvidence(log,rows)};
   }
-  function dayView(ctx,i){
-    const d=ctx.visible[i],date=ctx.dates[i],log=ctx.logs[date]||{};
-    return {...assignment(ctx,i),focus:d.focus,note:d.protein,items:d.items.slice(),
-      ...progress(d,i,log,ctx.checks),completedItems:list(log.completedItems).filter(x=>typeof x==='string'),
-      actual:actualFor(C.observations({[date]:log},ctx.library))};
+  function dayView(ctx,i,date=ctx.dates[i],log=ctx.logs[date]||{},detail=false){
+    const d=i>=0?ctx.visible[i]:{items:list(log.allItems),focus:log.focus||'',dayType:log.dayType};
+    const {evidence,...summary}=progress(d,i>=0?i:getPlanDayIndexForDate(date),log,i>=0?ctx.checks:null);
+    const identity=i>=0?assignment(ctx,i):{date,templateId:null,templateName:null};
+    return {...identity,focus:d.focus,note:d.protein,items:d.items.slice(),...summary,...evidence.counts,
+      ...(detail?{entries:entriesFor(evidence.entries)}:{}),
+      actual:actualFor(C.observations({[date]:log},ctx.library,{[date]:evidence}))};
   }
   function view(s,args){
     const ctx=context(s);
@@ -138,10 +123,7 @@
         const {date}=args;
         if(!/^\d{4}-\d\d-\d\d$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)throw Error('日期无效');
         const i=ctx.dates.indexOf(date),log=ctx.logs[date]||C.normalizePlanLog(s.dailyLogs?.[date]||{});
-        const day=i>=0?dayView(ctx,i):{date,templateId:null,templateName:null,focus:log.focus||'',items:list(log.allItems).slice(),
-          ...progress({items:log.allItems,focus:log.focus},getPlanDayIndexForDate(date),log,null),
-          actual:actualFor(C.observations({[date]:log},ctx.library))};
-        return {...day,entries:entriesFor(log),stats:totals({[date]:log},ctx.library)};
+        return {...dayView(ctx,i,date,log,true),stats:totals({[date]:log},ctx.library)};
       }
       default:throw Error('不支持此只读查询');
     }
@@ -162,7 +144,7 @@
       if(!slot.defaultId||order&&!catalogIds.has(order[i]))flag('invalid_default_template',{templateId:order?.[i]||template.days[i].moduleId||null});
       if(order?.[i]&&template.days[i].moduleId&&order[i]!==template.days[i].moduleId)flag('default_binding_mismatch');
       if(d.baseItems&&!slot.templateId)flag(d.moduleId?'missing_template':slot.binding==='ambiguous'?'ambiguous_template':'independent_adjustment',{slotId:slot.slotId,templateId:d.moduleId||null});
-      const {plan,checked,progress:cards}=progress(d,i,log,ctx.checks);
+      const {plan,checked,progress:cards,evidence}=progress(d,i,log,ctx.checks);
       const expected=new Map();
       plan.forEach(({row,text,reminder:hint,parts},j)=>{
         const ref=d.exerciseKeys?.[j];
@@ -176,23 +158,14 @@
       const rows=list(log.planProgressItems);
       if(log.allItems?.length&&(log.allItems.length!==d.items.length||log.allItems.some((text,j)=>
         text!==d.items[j]&&C.planSourceText(log,rows.find(p=>p.planCheckKey==='d'+i+'_i'+j))!==d.items[j])))flag('dated_plan_differs');
-      let unlinkedSets=0,historicalSets=0,ignoredReminderSets=0;
-      for(const e of activeEntries(log)){
+      for(const {entry:e,sets,link} of evidence.entries){
         const p=e.planItemId&&rows.find(p=>p.itemId===e.planItemId);
-        const row=p?.planCheckKey||e.planCheckKey||null,sets=C.trainingSets(e,log);
-        ignoredReminderSets+=C.activeSets(e).length-sets.length;
+        const row=p?.planCheckKey||e.planCheckKey||null;
         if(!sets.length)continue;
         const info={row,exerciseKey:e.exerciseKey,name:e.displayNameSnapshot,sets:sets.length};
         if(e.reconciliationState==='needs_confirmation')flag('needs_confirmation',info);
-        const detached=(!p||e.reconciliationState==='unlinked')&&(e.planItemId||e.previousPlanItemId||row||e.planText);
-        if(detached){
-          // Retain the old day's evidence when an edited row no longer exists.
-          // A positional key on its own cannot identify which exercise it was.
-          const prior=e.previousPlanItemId&&list(log.planRevisions).some(rev=>list(rev.planProgressItems).some(old=>
-            old.itemId===e.previousPlanItemId&&(!e.planText||e.planText===old.snapshotItemText)&&
-            (old.exerciseKey===e.exerciseKey||list(old.simpleSetTargets).some(t=>t.exerciseKey===e.exerciseKey))));
-          if(prior)historicalSets+=sets.length;
-          else unlinkedSets+=sets.length;
+        if(link==='historical'||link==='unlinked'){
+          const prior=link==='historical';
           flag(prior?'historical_entry':'unlinked_entry',info);
         }
         if(reminder(e.planText||p?.snapshotItemText||e.displayNameSnapshot)){
@@ -211,7 +184,7 @@
       const {groups,reps,seconds,detail,legacy,conflicts}=totals({[date]:log},library);
       if(conflicts)flag('set_conflicts',{sets:conflicts});
       return {...slot,rawRows:cards.rawRows,checked:checked.length,total:cards.total,completed:cards.completed,
-        groups,reps,seconds,detail,legacy,unlinkedSets,historicalSets,ignoredReminderSets};
+        groups,reps,seconds,detail,legacy,...evidence.counts};
     });
     return {start:ctx.start,end:ctx.end,templateCount:ctx.modules.size,days,issues,stats:totals(logs,library)};
   }

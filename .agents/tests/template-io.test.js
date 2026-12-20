@@ -140,11 +140,13 @@ test('real batch persistence gives fresh IDs without scheduling additions or imp
     'gain-daily-logs','gain-personal-equipment-v1'];
   const snapshot=()=>untouched.map(key=>storage.getItem(key));
   const records=snapshot();
-  const candidate={...sample('新练习'),id:ids[0],weekday:1,history:['foreign'],inventory:{'dumbbell:30':2}};
+  const candidate={...sample('新练习'),id:ids[0],rowIds:['foreign1','foreign2'],weekday:1,history:['foreign'],inventory:{'dumbbell:30':2}};
   const preview=c.previewTrainingTemplates(file(candidate,{...sample('额外练习'),id:ids[0]}));
   assert.deepEqual(plain(c.importTrainingTemplates(preview,[0,1])),{added:2,updated:0,skipped:0});
   const saved=c.trainingTemplateCatalog(),fresh=Array.from(saved.modules.keys()).filter(id=>!original.modules.has(id));
   assert.equal(fresh.length,2);
+  assert.equal(new Set(fresh.flatMap(id=>Array.from(saved.modules.get(id).rowIds))).size,4);
+  assert.equal(c.buildTrainingTemplateExport(fresh).templates.some(m=>'rowIds' in m),false);
   assert.deepEqual(plain(saved.order),plain(original.order));
   assert.deepEqual(plain(saved.week),plain(original.week));
   assert.equal(week(),before);

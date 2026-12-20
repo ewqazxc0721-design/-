@@ -31,8 +31,12 @@
       if(!db.objectStoreNames.contains('snapshots'))return null;
       const found=await new Promise((resolve,reject)=>{
         const tx=db.transaction('snapshots','readonly');
-        const request=tx.objectStore('snapshots').get(key);
-        tx.oncomplete=()=>resolve(request.result);
+        const store=tx.objectStore('snapshots');
+        const request=store.get(key),pending=store.get('review-pending:'+uid);
+        tx.oncomplete=()=>{
+          if(pending.result?.id)marker.pendingReview=true;
+          resolve(request.result);
+        };
         tx.onabort=()=>reject(tx.error);
       });
       return marker.version?(found?.version===marker.version?found.base:null):found||null;
@@ -55,7 +59,7 @@
     ]);
     requireState(raw?.user_id===uid&&Array.isArray(library)&&library.length,'无法验证当前账号或训练动作库。');
     requireState(first===localStorage.getItem(markerKey)&&await authorised(),changed);
-    const worker=new Worker('./training-inspection-worker.js?v=4');
+    const worker=new Worker('./training-inspection-worker.js?v=5');
     let timer;
     try{
       const value=await new Promise((resolve,reject)=>{

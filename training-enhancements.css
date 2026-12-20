@@ -203,3 +203,43 @@ button.wo-picker{min-width:0;width:100%;padding:9px 4px;display:inline-flex;alig
 #te-overlay[data-workout] .te-status:not(:empty){position:sticky;bottom:0;padding:8px 10px;background:#fff3f2;border-radius:12px}
 .wo-picker,.wo-line,.wo-item,.wo-group,.wo-bests,.wo-log{font-variant-numeric:tabular-nums}
 @media(prefers-reduced-motion:reduce){.wo-switch span{transition:none}}
+
+/* Sync review uses the same dialog shell, list surfaces and glass buttons. */
+.wo-review{display:flex;flex-direction:column;gap:11px;font-size:15px;line-height:1.55;
+  overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.wo-review .wo-list{flex:none}
+.wo-review .wo-caption{margin:5px 3px 0}
+.wo-review .wo-row{margin-inline:3px;font-size:14px}
+.wo-review .wo-review-box{padding:13px 15px}
+.wo-review-box strong{font-weight:650;font-size:16px}
+.wo-review small,.wo-review .wo-review-note{font-size:13px;line-height:1.6;color:#526279;font-weight:450}
+.wo-review .wo-review-note{margin:0 4px}
+.wo-review small{display:block;white-space:pre-line}
+.wo-review strong+small{margin-top:4px}
+.wo-review .wo-review-warn{background:#fef5e5;border-color:#e9c88875}
+.wo-review .wo-review-warn :is(strong,small){color:#7c4912}
+.wo-review .wo-item.wo-review-link{padding:11px 1px;gap:7px}
+.wo-review-link span{flex:1;min-width:0;overflow-wrap:anywhere}
+.wo-review-link b{max-width:35%;font-size:13px;font-weight:600;color:var(--wo-accent)}
+.wo-review .wo-review-compare{padding:0}
+.wo-review-pair,.wo-review-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr))}
+.wo-review-pair>div{padding:14px 9px;text-align:center}
+.wo-review-pair>div+div{box-shadow:-1px -1px var(--line)}
+.wo-review-pair strong{display:block;margin-top:5px;font-weight:600;white-space:pre-line}
+.wo-review-actual{border-top:1px solid var(--line);padding:12px 14px}
+.wo-review-options{gap:8px}
+.wo-review button.wo-small{min-height:44px;white-space:normal;overflow-wrap:anywhere;min-width:0;line-height:1.45;padding:9px 6px}
+.wo-review [data-te="wo-cloud-ack"][aria-pressed="true"]::before{content:"✓";margin-right:6px}
+.wo-review .wo-review-lines{list-style:none;margin:0;font-size:14px}
+.wo-review-lines li{padding:10px 3px;white-space:pre-line}
+.wo-review-lines li+li{border-top:1px solid var(--line)}
+.wo-review-receipt summary{cursor:pointer;font-weight:600;padding:11px 3px;min-height:44px}
+.wo-review-receipt .wo-review-lines{margin-top:8px}
+#te-overlay[data-workout^="cloud-"] h2{font-size:19px;text-align:center;overflow-wrap:anywhere}
+#te-overlay[data-workout^="cloud-"] h2:first-child{padding-inline-start:54px}
+#te-overlay[data-workout^="cloud-"] .te-sheet-foot button{min-height:44px}
+@media(max-width:360px){
+  #te-overlay[data-workout^="cloud-"] h2{font-size:17px}
+  #te-overlay[data-workout^="cloud-"] .te-sheet-head{padding-inline:10px}
+  #te-overlay[data-workout^="cloud-"] .te-sheet-foot button{font-size:14px}
+}

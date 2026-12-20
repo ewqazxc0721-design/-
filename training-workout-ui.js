@@ -152,36 +152,25 @@ window.createWorkoutUI = function(ui){
   }
   // All three screens count movements, not the storage slots of older combined rows.
   function movementCards(day,index,log,checks,snapshots){
-    const progress=new Map(C.list(log.planProgressItems).map(p=>[p.planCheckKey,p]));
-    const rows=day.items.map((text,i)=>{
-      const key='d'+index+'_i'+i,source=snapshots?snapshots[i]:progress.get(key);
-      const done=snapshots?source.targetAmount>0&&Number(source.completedAmount)>=Number(source.targetAmount):!!checks[key];
-      const reminder=C.isRestInstruction(log,text,source)||(!source&&getPlanDayType(day)==='note_only'&&!isTrackablePlanProgressItemText(text));
-      const specs=reminder?[]:getPlanGroupSpecs(C.planSourceText(log,source)||text,log,source,source?.exerciseRef||day.exerciseKeys?.[i]).specs;
-      return {key,text,source,specs,done};
-    });
+    const rows=projectedPlanRows(day,index,log,snapshots?null:checks,snapshots);
     return W.dayGroups(rows,C.planGroupParts);
   }
   function dayProgress(day,index,log,checks){
     const cards=movementCards(day,index,log||{},checks);
-    return {total:cards.length,pending:cards.filter(c=>!c.done).map(c=>c.text)};
+    return C.movementProgress(cards,day.items.length);
   }
   function calendarProgress(log){
     // Historical dates use their original snapshot, even after a week is rearranged.
     if(!log)return null;
     const items=getCalendarPlanProgressItems(log);
-    const seen=new Set();
-    if(!items.some(p=>{
-      const key=p.exerciseKey||p.snapshotDisplayName||p.snapshotItemText;
-      if(seen.has(key)||/[+＋]/.test(p.snapshotItemText))return true;
-      seen.add(key);return false;
-    }))return null;
-    const day={items:items.map(p=>p.snapshotItemText||p.snapshotDisplayName||'')};
+    if(!items.length)return null;
+    const day={dayType:log.dayType,items:items.map(p=>p.snapshotItemText||p.snapshotDisplayName||'')};
     const cards=movementCards(day,0,log,{},items);
-    if(cards.every(c=>c.simple))return null;
+    const changed=c=>c.items.some(x=>x.spec.recordedAs)||c.done!==(c.source?.status==='completed');
+    if(cards.every(c=>c.simple&&!changed(c)))return null;
     const parts=new Map();
     const projected=cards.map(c=>{
-      if(c.simple)return c.source;
+      if(!c.items.length||c.simple&&!changed(c))return c.source;
       const action=c.items[0].spec.action,name=action.displayName;
       const rows=c.items.flatMap(x=>x.spec.sets);
       const accepted=c.items.reduce((n,x)=>n+Math.min(x.spec.plannedGroups,x.spec.accepted),0);
@@ -828,7 +817,187 @@ window.createWorkoutUI = function(ui){
     panel('tool-settings',card.querySelector('h2').textContent,form);
     if(form.id==='healthBody')window.AppleHealth?.refresh(true);
   }
-  async function inspectCloud(){
+  // Only choices and opaque review handles live here. The sync layer owns the snapshots,
+  // stale checks, backups and writes. Closing the sheet drops all pending UI decisions.
+  let review=null;
+  const reviewBack=(cmd='wo-cloud-list',label='返回核对目录')=>round(cmd,label,'back');
+  const reviewHold=()=>btn('close','暂不处理');
+  const reviewNote=text=>'<p class="wo-review-note">'+esc(text)+'</p>';
+  const reviewBox=(title,detail,style='')=>'<div class="wo-list wo-review-box '+style+'"><strong>'+esc(title)+'</strong>'+
+    (detail?'<small>'+esc(detail)+'</small>':'')+'</div>';
+  const reviewLines=lines=>lines?.length?'<ul class="wo-list wo-review-lines">'+
+    lines.map(line=>'<li>'+esc(line)+'</li>').join('')+'</ul>':'';
+  const reviewDone=()=>review.editable&&review.report.items.every(item=>review.choices.has(item.id));
+  const reviewUndoable=()=>review.report.receipt?.id&&review.report.receipt.canUndo&&!['missing_baseline','blocked'].includes(review.report.status);
+  const reviewPreview=()=>btn('wo-cloud-preview','预览变更','btn',reviewDone()?'':'disabled');
+  const reviewKinds={plan:'当天计划',set:'训练组',history:'历史实练',template:'训练模板',schedule:'训练顺序',equipment:'我的器材',other:'其他差异'};
+  const reviewReason=item=>item.reason+(item.affectedSets>0?' · 影响 '+item.affectedSets+' 组':'');
+  function reviewPanel(page,title,body,foot,left=''){
+    panel('cloud-'+page,title,'<div id="wo-cloud-report" class="wo-review">'+body+'</div>',foot,left);
+    const heading=$('te-overlay').querySelector('.wo-head h2');
+    if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}
+  }
+  async function reviewRequest(title,request,success,writing=false){
+    const state=review,owner=scope();
+    reviewPanel('wait',title,'<div role="status">'+reviewBox(writing?'正在核对版本并处理…':'正在只读核对本机与云端…',
+      writing?'请稍候，关闭页面不会取消已确认的操作。':'本次查看不会上传或恢复数据。')+'</div>','');
+    const active=()=>review===state&&view==='cloud-wait';
+    try{
+      const result=await request();
+      if(active()&&scope()!==owner)throw Error('账号已切换，请重新核对。');
+      if(active())success(result);
+    }catch(error){
+      if(!active())return;
+      review=null;
+      const stale=error?.code==='STALE'||/过期|版本已变|有新修改/.test(error?.message);
+      const detail=/^[\u4e00-\u9fff]/.test(error?.message)?error.message:'请检查网络和登录状态。';
+      reviewPanel('error',stale?'预览已过期':'需要重新核对',
+        reviewBox(stale?'原选择已失效':'无法确认结果',detail,'wo-review-warn')+
+        reviewNote(writing?'请先核对两端及最近回执，避免重复提交。':'重新核对将读取双方的最新版本。'),
+        reviewHold()+btn('wo-cloud-inspect','重新核对','btn'),reviewBack('wo-cloud-back','返回云同步'));
+    }
+  }
+  function inspectCloud(){
+    if(!window.TrainingReview?.inspect)return inspectCloudSummary();
+    review={choices:new Map()};
+    return reviewRequest('同步冲突详情',()=>window.TrainingReview.inspect(),report=>{
+      const items=report.items||[];
+      const ids=new Set(items.map(item=>item.id));
+      const editable=report.status==='needs_review'&&!!report.token&&items.length>0&&ids.size===items.length&&
+        items.every(item=>item.id&&item.options?.length);
+      const groups=new Map();
+      items.forEach((item,i)=>{
+        const label=item.date||reviewKinds[item.kind]||reviewKinds.other;
+        if(!groups.has(label))groups.set(label,[]);
+        groups.get(label).push(i);
+      });
+      const dated=key=>/^\d{4}-\d{2}-\d{2}$/.test(key);
+      const sections=Array.from(groups).sort(([a],[b])=>Number(dated(b))-Number(dated(a))||a.localeCompare(b,'zh'));
+      Object.assign(review,{report,sections,editable,order:sections.flatMap(([,indexes])=>indexes)});
+      reviewList();
+    });
+  }
+  function reviewList(){
+    if(review.completed)return reviewReceipt(review.report.receipt,review.wasUndo);
+    const {report,sections,choices,editable}=review;
+    review.preview=null;
+    const {status,items,receipt}=report;
+    const heading={idle:'本机与云端一致',safe:'可安全合并',needs_review:'有变更待核对',
+      blocked:'已暂停同步',missing_baseline:'缺少可核对的共同版本'}[status]||'暂时无法核对';
+    const banner=reviewBox(heading,report.message,editable||status==='idle'||status==='safe'?'':'wo-review-warn');
+    const directory=sections.map(([label,indexes])=>{
+      const links=indexes.map(i=>{
+        const item=items[i],option=item.options?.find(o=>o.value===choices.get(item.id));
+        return btn('wo-cloud-item','<span><strong>'+esc(item.title)+'</strong><small>'+esc(reviewReason(item))+'</small></span>'+
+          (option?'<b>'+esc(option.label)+'</b>':'')+icon('next',17),'wo-item wo-review-link','data-index="'+i+'"');
+      });
+      return '<h3 class="wo-caption">'+esc(label)+'</h3><div class="wo-list">'+links.join('')+'</div>';
+    }).join('');
+    const count=editable?reviewNote('已选 '+choices.size+' / '+items.length+' 项。全部选好后再预览，暂缓期间仍可在本机记录。'):
+      status==='needs_review'?reviewNote('本批有无法核对的项目，暂时不能提交。'):'';
+    const at=Date.parse(receipt?.at);
+    const last=receipt?.id?'<details class="wo-review-receipt"><summary>最近回执'+
+      (Number.isFinite(at)?' · '+esc(new Date(at).toLocaleString('zh-CN')):'')+'</summary>'+
+      reviewBox('操作编号',receipt.id)+reviewLines(receipt.changes)+'</details>'+
+      (reviewUndoable()?btn('wo-cloud-undo','预览撤销','btn-outline full'):''):'';
+    const foot=editable?reviewHold()+reviewPreview():btn('close','关闭')+btn('wo-cloud-inspect','重新核对','btn');
+    reviewPanel('list','同步冲突详情',banner+count+directory+reviewLines(report.changes)+last,foot,
+      reviewBack('wo-cloud-back','返回云同步'));
+    if(review.index!=null)$('wo-cloud-report').querySelector('[data-index="'+review.index+'"]')?.focus();
+  }
+  function reviewDetail(index){
+    const {report,choices,editable,order}=review;
+    const item=report.items[index];
+    if(!item)return;
+    review.index=index;
+    const options=editable?item.options:[];
+    const selected=options.find(o=>o.value===choices.get(item.id));
+    const labels=item.kind==='history'?['实练来源','训练目标']:['本机','云端'];
+    const pair='<div class="wo-review-pair">'+['local','cloud'].map((side,i)=>
+      '<div><small>'+labels[i]+'</small><strong>'+esc(item[side]??'暂无内容')+'</strong></div>').join('')+'</div>';
+    const buttons=options.map((o,n)=>btn('wo-cloud-pick',esc(o.label),'btn-outline wo-small',
+      'data-index="'+n+'" aria-pressed="'+(o===selected)+'"')).join('');
+    const detail=['history','plan'].includes(item.kind)?'实际记录':'影响范围';
+    const actual=item.actual?'<div class="wo-review-actual"><strong>'+detail+'</strong><small>'+esc(item.actual)+'</small></div>':'';
+    const comparison='<div class="wo-list wo-review-compare">'+pair+actual+'</div>';
+    const actions=editable?'<div class="wo-review-options">'+buttons+'</div><div role="status">'+
+      reviewNote(selected?selected.label+' · '+selected.effect:'只选择这一项。预览并确认后才会写入。')+'</div>':'';
+    const label=[item.date,reviewKinds[item.kind]||reviewKinds.other].filter(Boolean).join(' · ');
+    const progress='<div class="wo-row"><strong>'+esc(label)+'</strong><small>'+(order.indexOf(index)+1)+' / '+order.length+'</small></div>';
+    const next=reviewDone()?reviewPreview():btn('wo-cloud-next','下一项','btn',selected?'':'disabled');
+    reviewPanel('detail',item.kind==='history'?'核对历史实练':'核对同步项目',
+      progress+reviewBox(item.title,reviewReason(item))+comparison+actions,
+      editable?reviewHold()+next:btn('wo-cloud-list','返回目录'),reviewBack());
+  }
+  function reviewPick(index){
+    if(!review.editable)return;
+    const item=review.report.items[review.index],option=item.options[index];
+    if(!option)return;
+    if(review.choices.get(item.id)===option.value)review.choices.delete(item.id);
+    else review.choices.set(item.id,option.value);
+    const scroll=$('te-overlay').querySelector('.te-sheet-body').scrollTop;
+    reviewDetail(review.index);
+    $('te-overlay').querySelector('.te-sheet-body').scrollTop=scroll;
+    $('wo-cloud-report').querySelector('[data-index="'+index+'"]')?.focus({preventScroll:true});
+  }
+  function reviewBeforeWrite(undo){
+    const {report,choices,order}=review;
+    if(!(undo?reviewUndoable():reviewDone()))return;
+    const heading=undo?'撤销前预览':'确认前预览';
+    return reviewRequest(heading,()=>undo?window.TrainingReview.undoPreview(report.receipt.id):
+      window.TrainingReview.preview(report.token,Object.fromEntries(choices)),preview=>{
+      if(!preview.token||!preview.changes?.length)throw Error('未能核对具体变更，请重新检查。');
+      review.preview=preview;review.undo=undo;review.ack=false;
+      const selected=undo?reviewBox('将撤销这次操作',report.receipt.id):order.map(i=>{
+        const item=report.items[i],option=item.options.find(o=>o.value===choices.get(item.id));
+        return reviewBox([item.date,item.title].filter(Boolean).join(' · '),option.label+' · '+option.effect);
+      }).join('');
+      const detail='<h3 class="wo-caption">本次变更</h3>'+reviewLines(preview.changes)+
+        reviewNote('确认后将核验双方版本。写入记录前会备份受影响的内容。若有新增修改，需重新核对。')+
+        btn('wo-cloud-ack','已核对以上变更','btn-outline wo-small full','aria-pressed="false"');
+      reviewPanel('preview',heading,selected+detail,btn('wo-cloud-list',undo?'取消撤销':'返回修改')+
+        btn('wo-cloud-commit',undo?'确认撤销':'确认应用','btn','disabled'),reviewBack());
+    });
+  }
+  function reviewCommit(){
+    if(!review.ack||!review.preview?.token)return;
+    const {undo,preview}=review;
+    review.preview=null;review.ack=false;
+    return reviewRequest(undo?'正在撤销':'正在应用',()=>window.TrainingReview.commit(preview.token),
+      receipt=>reviewReceipt(receipt,undo),true);
+  }
+  function reviewReceipt(receipt,undo){
+    review={report:{receipt},completed:true,wasUndo:undo};
+    reviewPanel('receipt',undo?'已撤销变更':receipt.canUndo?'已应用变更':'已完成核对',
+      reviewBox('操作回执',receipt.id)+reviewLines(receipt.changes)+
+      (!undo?reviewNote('重新核对可查看仍需确认的历史实练。')+btn('wo-cloud-inspect','重新核对','btn-outline full'):'')+
+      (receipt.canUndo?reviewNote('已保存本次备份。撤销前会核对后续修改。'):''),
+      (receipt.canUndo?btn('wo-cloud-undo','预览撤销'):'')+btn('close','完成','btn'));
+  }
+  function cloudClick(cmd,b){
+    if(cmd==='wo-cloud-inspect'&&view!=='cloud-wait')return inspectCloud();
+    if(cmd==='wo-cloud-back'){
+      review=null;
+      return toolSettings($('cloudSyncCollapseBtn'));
+    }
+    if(!review)return;
+    if(cmd==='wo-cloud-list'&&['cloud-detail','cloud-preview'].includes(view))return reviewList();
+    if(cmd==='wo-cloud-item'&&view==='cloud-list')return reviewDetail(Number(b.dataset.index));
+    if(cmd==='wo-cloud-pick'&&view==='cloud-detail')return reviewPick(Number(b.dataset.index));
+    if(cmd==='wo-cloud-next'&&view==='cloud-detail'){
+      const next=review.order.find(i=>!review.choices.has(review.report.items[i].id));
+      if(next!=null)reviewDetail(next);
+    }
+    if(cmd==='wo-cloud-preview'&&['cloud-list','cloud-detail'].includes(view))return reviewBeforeWrite(false);
+    if(cmd==='wo-cloud-undo'&&['cloud-list','cloud-receipt'].includes(view))return reviewBeforeWrite(true);
+    if(cmd==='wo-cloud-ack'&&view==='cloud-preview'){
+      review.ack=!review.ack;
+      b.setAttribute('aria-pressed',String(review.ack));
+      $('te-overlay').querySelector('[data-te="wo-cloud-commit"]').disabled=!review.ack;
+    }
+    if(cmd==='wo-cloud-commit'&&view==='cloud-preview')return reviewCommit();
+  }
+  async function inspectCloudSummary(){
     panel('cloud-inspect','同步冲突详情','<div id="wo-cloud-report" class="wo-list" role="status">正在只读核对本机与云端…</div>',
       '',round('wo-cloud-back','返回云同步','back'));
     const host=$('wo-cloud-report');
@@ -850,8 +1019,9 @@ window.createWorkoutUI = function(ui){
         aiWeeklySummaries:'周总结',characterChatHistory:'聊天记录',history:'周记录',aiLastFeedback:'教练反馈'};
       const label=path=>sections[path.split('.')[0]]||'其他数据';
       const headline=report.status==='missing_baseline'?'缺少可核对的共同版本':
+        report.reviewRequired?'有变更待核对，请更新页面后再查看详情':
         report.conflicts.length?'发现 '+report.conflicts.length+' 个冲突字段':
-        report.localDiffers?'存在版本差异，未发现阻止同步的冲突':'本机和云端一致';
+        report.localDiffers?'存在版本差异，请核对实际影响':'本机和云端一致';
       const row=(title,detail)=>'<div class="wo-item"><div><strong>'+esc(title)+'</strong><small>'+esc(detail)+'</small></div></div>';
       const preview=report.preview;
       const changes=(prefix,side)=>{
@@ -876,7 +1046,7 @@ window.createWorkoutUI = function(ui){
         (preview&&(!preview.localSetsPreserved||!preview.cloudSetsPreserved)?
           row('请核对训练记录','预演发现已有数值会改变、被删除或无法匹配。请先对照两端记录。'):'')+
         changes('local','预计本机')+changes('cloud','预计云端')+
-        (report.weekDates.length?row('本周计划或日志有差异的日期',report.weekDates.join('、')):'')+
+        (report.weekDates?.length?row('本周计划或日志有差异的日期',report.weekDates.join('、')):'')+
         (!report.complete?row('检查未完成','请保留两端存档，避免覆盖未核对的数据。'):'');
     }catch(e){
       if(host=== $('wo-cloud-report'))host.textContent=/^[\u4e00-\u9fff]/.test(e.message)?e.message:'检查失败，请确认网络和登录状态。';
@@ -919,6 +1089,7 @@ window.createWorkoutUI = function(ui){
   }
   function closing(){
     if(!persist()&&!confirm('本机暂存失败，仍要关闭并放弃未保存的输入吗？'))return false;
+    review=null;
     clearTimeout(delay);dirty=false;
     view='';returnView='';selection=null;quick=null;adding=null;preset=null;priorView='';
     setClock();return true;
@@ -981,6 +1152,7 @@ window.createWorkoutUI = function(ui){
     return `<section class="wo-records"><h3>个人纪录</h3>${cards}</section>`;
   }
   function click(cmd,b){
+    if(cmd.startsWith('wo-cloud-'))return cloudClick(cmd,b);
     switch(cmd){
       case 'wo-back':goBack();break;
       case 'wo-details':showDetails();break;
@@ -1000,8 +1172,6 @@ window.createWorkoutUI = function(ui){
         b.setAttribute('aria-expanded',String(!log.hidden));break;
       }
       case 'wo-tool-settings':toolSettings(b);break;
-      case 'wo-cloud-inspect':inspectCloud();break;
-      case 'wo-cloud-back':toolSettings($('cloudSyncCollapseBtn'));break;
       case 'workout-settings':settings();break;
       case 'wo-wake':setWake(!preference());break;
       case 'wo-retry':syncWake(true);break;

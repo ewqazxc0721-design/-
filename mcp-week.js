@@ -39,11 +39,14 @@
   // Retain pinned actions and per-set equipment on a move or a dose edit.
   // Do not guess between repeated occurrences of the same movement.
   function carryRows(source,patch,index,library,custom){
-    if(!source.exerciseKeys?.length&&!source.equipmentPresets?.length)return;
     const before=prescription(source,index,library,custom);
     const after=prescription(patch,index,library,custom);
     const identity=r=>r.parts.map(p=>p.exerciseKey).join('\0');
-    const origins=after.map(({text})=>before.findIndex(r=>r.text===text));
+    const origins=after.map(({text},i)=>{
+      if(before.length===after.length&&before.every((r,j)=>r.text===after[j].text))return i;
+      if(before.filter(r=>r.text===text).length>1||after.filter(r=>r.text===text).length>1)return -1;
+      return before.findIndex(r=>r.text===text);
+    });
     const used=new Set(origins);
     for(const [n,r] of after.entries()){
       if(origins[n]>=0||!identity(r))continue;
@@ -52,6 +55,9 @@
         origins[n]=same[0];used.add(same[0]);
       }
     }
+    if(before.some((row,i)=>!origins.includes(i)&&after.some(r=>r.text===row.text)&&
+       (source.rowIds?.[i]||list(source.equipmentPresets).some(p=>p.itemIndex===i))))throw Error('重复动作的来源不明确，请在训练计划管理中逐项调整');
+    patch.rowIds=editedPlanRowIds(source,origins);
     const keys=origins.map(i=>source.exerciseKeys?.[i]||'');
     if(keys.some(Boolean))patch.exerciseKeys=keys;
     const presets=prescription(patch,index,library,custom).flatMap((r,itemIndex)=>r.parts.flatMap(({exerciseKey,part,groups})=>{
@@ -62,6 +68,29 @@
       return sets.some(Boolean)?[{itemIndex,partIndex:part,exerciseKey,sets}]:[];
     }));
     if(presets.length)patch.equipmentPresets=presets;
+  }
+  // The companion works without an app tab. Resolve the same per-part counts
+  // and movement cards as the app against the cloud snapshot only.
+  function weekProgress(plan,log,checks,day){
+    const C=TrainingCore;
+    const rows=C.projectPlanRows(plan.map(({row:key,text,parts},i)=>{
+      const id=day.rowIds?.[i],stored=list(log.planProgressItems);
+      const p=id&&stored.find(p=>p.rowId===id)||stored.find(p=>p.planCheckKey===key);
+      const source=p&&(!id||!p.rowId||id===p.rowId)&&(C.planSourceText(log,p)===text||p.snapshotItemText===text)?p:null;
+      const specs=parts.map((part,i)=>({
+        action:{exerciseKey:part.exerciseKey,displayName:part.name,recordingMode:part.mode,laterality:part.side},
+        plannedGroups:part.groups,dose:{amount:part.quantity,unit:part.unit,perSide:part.perSide},
+        occurrence:parts.slice(0,i).filter(other=>other.exerciseKey===part.exerciseKey).length,
+        recorded:0,accepted:0,sets:[]
+      }));
+      return {key,text,source,specs,done:(!p||!!source)&&!!checks[source?.planCheckKey||key]};
+    }),log);
+    rows.forEach(({specs,done},i)=>{
+      plan[i].checked=done;
+      specs.forEach((s,j)=>Object.assign(plan[i].parts[j],{recorded:s.recorded,accepted:s.accepted},C.mismatchSummary(s.recordedAs)));
+    });
+    const checked=rows.filter(r=>r.done).map(r=>r.text);
+    return {checked,completedItems:checked.slice(),progress:C.movementProgress(C.dayGroups(rows),rows.length),evidence:C.planEvidence(log,rows)};
   }
   async function week(row,library,now=new Date()){
     const {today,start,end,dates}=calendar(now), f=row.form_json||{};
@@ -83,18 +112,18 @@
       const day=visible[index];
       const plan=prescription(day,index,library,list(f.__customExerciseLibrary));
       const log=logs[date]||{};
-      const actual=TrainingCore.observations({[date]:log},actions).map(r=>({
-        exerciseKey:r.exerciseKey,name:r.name,phase:r.phase,source:r.source,equipment:equipment(r.gear),
+      const {evidence,...progress}=weekProgress(plan,log,checks,day);
+      const actual=TrainingCore.observations({[date]:log},actions,{[date]:evidence}).map(r=>({
+        exerciseKey:r.exerciseKey,name:r.name,phase:r.phase,source:r.source,link:r.link,equipment:equipment(r.gear),
         planOnly:!!r.planOnly,quantitySource:r.quantitySource??null,groups:r.source==='sets'?1:r.groups,
         reps:r.reps,seconds:r.seconds,kg:r.load,leftReps:r.leftReps,rightReps:r.rightReps,
         leftSeconds:r.leftSeconds,rightSeconds:r.rightSeconds
       }));
-      const checked=day.items.filter((_,n)=>checks['d'+index+'_i'+n]);
       const reason=lockReason(date,today,f.__trainingSession,log,checks,index);
       const binding=bindings[index];
       return {date,index,templateId:binding.id,binding:binding.kind,templateName:modules.get(binding.id)?.name||day.moduleName||null,note:day.protein,
-        focus:day.focus,items:day.items,plan,temporary:!!day.isTemporary,reordered:!!active&&isWeeklyOrderSource(o.source),checked,actual,
-        completedItems:list(log.completedItems).filter(s=>typeof s==='string'),editable:!reason,lockReason:reason};
+        focus:day.focus,items:day.items,plan,temporary:!!day.isTemporary,reordered:!!active&&isWeeklyOrderSource(o.source),actual,
+        ...progress,...evidence.counts,editable:!reason,lockReason:reason};
     });
     const totals=TrainingCore.stats(Object.fromEntries(dates.map(d=>[d,logs[d]||{}])),actions);
     const {groups,reps,seconds,volume,trainingDays,recoveryDays,conflicts}=totals;
@@ -116,6 +145,10 @@
     const template=normalizePlanTemplate(row.plan_template_json?.days||row.plan_template_json?.modules?row.plan_template_json:f.__planTemplate);
     const base=template.days[index],previous=old[index],stamp=now.toISOString();
     const source=target.temporary||target.reordered?applyPlanDayOverride(base,normalizeTempDailyPlanOverrides(old)[index]):base;
+    // This text-only endpoint has no per-occurrence selection. Keep existing
+    // repeats on a note edit, but create new copies in the structured editor.
+    if(new Set(items).size!==items.length&&JSON.stringify(items)!==JSON.stringify(source.items))
+      throw Error('请在训练计划管理中逐项添加重复动作');
     if(args.note!==undefined&&(typeof args.note!=='string'||args.note.length>4000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(args.note)))throw Error('请检查备注内容或长度');
     const patch={day:base.day,weekday:base.weekday,focus,items:[...items],protein:args.note?.trim()??source.protein??'',
       moduleId:source.moduleId||'',moduleName:source.moduleName||'',moduleType:source.moduleType||'',
@@ -126,7 +159,7 @@
     // prescription and its item IDs atomically, retaining notes and history.
     const logs=logsOf(row),prior=logs[date];
     if(prior){
-      const snapshot=buildMcpPlanSnapshot(patch,index,library,list(f.__customExerciseLibrary));
+      const snapshot=buildMcpPlanSnapshot(patch,index,library,list(f.__customExerciseLibrary),false,date);
       const log={...prior,...snapshot,date,planDay:patch.day,focus,allItems:patch.items,baseItems:base.items,
         completedItems:[],completedCount:0,totalItems:items.length,isTemporaryPlan:true,
         planSource:patch.source,aiAdjustMessage:patch.message,planEditedAt:stamp,updatedAtIso:stamp,

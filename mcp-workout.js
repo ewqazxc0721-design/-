@@ -90,7 +90,7 @@
   const sameLibrary=row=>sameCloudValue(C.copy(getPlanTemplate()),C.copy(normalizePlanTemplate(rawPlan(row))));
   // Only compare fields the app actually round-trips. Imported defaults may
   // have implicit versions and an old calendar can contain expired overrides.
-  const planData=d=>[d.moduleId||'',d.moduleName||'',d.focus,d.protein,d.items,d.exerciseKeys||[],d.equipmentPresets||[]];
+  const planData=d=>[d.moduleId||'',d.moduleName||'',d.focus,d.protein,d.items,d.exerciseKeys||[],d.equipmentPresets||[],d.rowIds||[]];
   function sameDay(a,b){return !!a&&!!b&&sameCloudValue(planData(a),planData(b));}
   function visibleDay(row,i){
     const day=normalizePlanTemplate(rawPlan(row)).days[i];
@@ -169,7 +169,10 @@
       try{
         const q=context(s,key);
         s.contexts.set(key,q);
-        return {key,text,specs:q.specs,done:q.p?q.p.status==='completed':C.list(s.log.completedItems).includes(text)};
+        const done=q.p?q.p.status==='completed':C.list(s.log.completedItems).includes(text);
+        const tracked=q.specs.some(spec=>spec.recorded||spec.recordedAs)||q.p?.setRecordManaged;
+        q.done=tracked&&q.specs.length?q.specs.every(spec=>spec.accepted>=spec.plannedGroups):done;
+        return {key,text,specs:q.specs,done:q.done};
       }catch{return {key,text,specs:[],unavailable:true};}
     });
     s.cards=W.dayGroups(keys,C.planGroupParts);
@@ -643,7 +646,7 @@
         const after=getPlanDays();
         // A template name or note can change without invalidating a counter.
         // A move, replacement or dose edit must not strand a pending draft.
-        const recipe=d=>[d.items,d.exerciseKeys||[],d.equipmentPresets||[]];
+        const recipe=d=>[d.items,d.exerciseKeys||[],d.equipmentPresets||[],d.rowIds||[]];
         for(const [i,date] of recordWeekDates().entries()){
           if(sameCloudValue(recipe(days[i]),recipe(after[i]))&&days[i].focus===after[i].focus)continue;
           const cloudSnapshot=(row.daily_logs_json??f.__dailyLogs)?.[date];

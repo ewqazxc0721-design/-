@@ -1,10 +1,14 @@
-# 训练记录 MCP 2.2
+# 训练记录 MCP 2.3.0
 
 [本机连接与周计划](https://ewqazxc0721-design.github.io/-/mcp.html) · [训练控制页](https://ewqazxc0721-design.github.io/-/?mcp=1) · [返回训练网页项目](../README.md)
 
 在 Codex 中说「把今天的锤式弯举改成 3 组，每组 10 次」或「补记昨天做的 15 次俯卧撑」。服务通过 stdio 接收指令，由已配对的训练网页核对日期、计划和记录，网页沿用当前账号同步到云端。
 
 ## 已有安装如何升级
+
+2.3.0 的只读检查请使用[只读连接页](https://ewqazxc0721-design.github.io/-/mcp.html?readonly=1)。`training_sync_status` 的 `conflicts` 只统计字段冲突。判断能否自动应用时还要看 `allowAutoApply`、`reviewRequired`、`affectedDates` 与 `reviewItems`。例如字段冲突为零，某日已有实练且计划将被替换，仍需本人核对。回执未确认、撤销后暂缓、缺少可验证的共同版本也会阻止自动应用。旧网页没有这些字段时无法确认安全性。
+
+模板、周计划、日期查询可指定 `source=compare`。未确认的旧动作会计入实练，不能自动勾选不同的计划动作。历史核对、选择、提交和撤销仅在网页「工具 → 云同步 → 查看同步冲突详情」内完成。只读工具不会替用户选择。
 
 网站发布不会更新电脑上的服务代码。在原仓库的 `training-mcp` 目录中运行以下命令，保留原来的注册路径和配对。
 

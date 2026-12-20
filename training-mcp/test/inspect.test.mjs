@@ -230,3 +230,112 @@ test('single-side reports exclude credentials, account data, health records, dra
     assert.ok(!JSON.stringify(report).includes(secret));
   }
 });
+
+// A private, in-memory log with a stale check, not a connected account.
+function projectedFixture(items,log,checks={}){
+  const app=setup({items,different:true}),{row,run}=app;
+  row().daily_logs_json[date]={date,...log};
+  row().plan_checks_json=checks;
+  run('localStorage.setItem(DAILY_LOGS_KEY,'+JSON.stringify(JSON.stringify(row().daily_logs_json))+');'+
+      'localStorage.setItem(PLAN_CHECKS_KEY,'+JSON.stringify(JSON.stringify(checks))+');');
+  for(const file of ['mcp-inspect.js','mcp-plan.js','mcp-week.js','coach-engine.js'])run(read(file));
+  run('const projectionUi=window.createWorkoutUI({esc:escapeHtml,planGroupContext:window.TrainingLiveAdapter.planGroupContext});');
+  return {...app,source:run('appState.load()'),inspect:run('window.TrainingInspect'),
+    ui:run('projectionUi'),projection:run('projectedPlanRows'),coach:run('CoachEngine'),core:run('TrainingCore'),
+    week:()=>run('TrainingWeek.week')(row(),run('library'),new Date(date+'T12:00:00+08:00')),
+    prior:run('renderEarlierPlanEntries'),summary:run('generateAiDailySummaryForLog')};
+}
+
+test('a full set count for a different movement cannot complete a target in any projection',async()=>{
+  const text='深蹲2组 × 10次 + 侧平板支撑3组 × 每侧60秒',key='d5_i0';
+  const app=projectedFixture([text],{allItems:[text],completedItems:[text],dayType:'training',
+    planProgressItems:[{itemId:'p',planCheckKey:key,snapshotItemText:text,sourcePlanItemIndex:0,
+      completedAmount:2,targetAmount:2,status:'completed',setRecordManaged:true,
+      simpleSetTargets:[{exerciseKey:'bodyweight-squat',groups:2},{exerciseKey:'plank',groups:3}]}],
+    exerciseEntries:[{id:'e',planItemId:'p',exerciseKey:'plank',displayNameSnapshot:'平板支撑',
+      mode:'time',laterality:'bilateral',reconciliationState:'accepted',
+      sets:[0,1,2].map(i=>({id:'example-'+i,status:'completed',phase:'work',durationSeconds:60}))}]},{[key]:true});
+  const {source,inspect,ui,run}=app,original=JSON.stringify(app.row()),local=run('JSON.stringify(localStorage._store)');
+  const log=source.dailyLogs[date],day=source.planTemplate.days[5];
+  const normal=await app.day(date),strict=inspect.view(source,{tool:'day',date}),week=await app.week();
+  const expected={rawRows:1,total:2,completed:0,pending:['深蹲2组 × 10次','侧平板支撑3组 × 每侧60秒']};
+  for(const view of [strict,normal,week.days[5],inspect.view(source,{tool:'week'}).days[5]]){
+    assert.deepEqual(plain(view.progress),expected);
+    assert.equal(view.needsReviewSets,3);
+    assert.deepEqual(plain(view.completedItems),[]);
+    assert.equal(view.plan[0].checked,false);
+    assert.equal(view.plan[0].parts[1].recorded,0);
+    assert.equal(view.plan[0].parts[1].recordedAs.exerciseKey,'plank');
+    assert.equal(view.plan[0].parts[1].recordedAs.recorded,3);
+  }
+  for(const s of [normal.stats,strict.stats,week.stats]){
+    assert.deepEqual([s.groups,s.seconds],[3,180]);
+    assert.equal(s.muscles.find(m=>m.key==='abs').primary,3);
+    assert.equal(s.muscles.find(m=>m.key==='obliques').primary,0);
+  }
+  assert.equal(normal.entries[0].link,'needs_review');
+  assert.equal(strict.actual[0].link,'needs_review');
+  assert.deepEqual(plain(ui.dayProgress(day,5,log,source.planChecks)),expected);
+  assert.deepEqual(Array.from(ui.planCards(day,5,source.dailyLogs,source.planChecks),c=>c.done),[false,false]);
+  const calendar=ui.calendarProgress(log);
+  assert.deepEqual([calendar.completed,calendar.total],[0,2]);
+  assert.match(app.prior(log),/归属待核对[\s\S]*平板支撑[\s\S]*180秒/);
+  const analysis=app.coach.analyses(source.dailyLogs,run('getExerciseLibrary()'),date).current;
+  assert.deepEqual([analysis.completed,analysis.planned,analysis.groups,analysis.seconds],[0,2,3,180]);
+  assert.equal(analysis.byExercise[0].link,'needs_review');
+  assert.match(app.summary(log).text,/归属待核对 平板支撑 3组/);
+  for(const view of [run('getDayProgressContext(5)'),run('getPlanCheckSummaryJson().days[5]'),run('getRecentDailyLogsBrief()[0]')]){
+    assert.equal(view.completedCount,0);
+    assert.equal(view.totalCount??view.totalItems,2);
+    assert.deepEqual(plain(view.completedItems),[]);
+  }
+  assert.match(run('buildPlanSummary()'),/总打卡统计：0\/14/);
+  assert.equal(JSON.stringify(app.row()),original);
+  assert.equal(run('JSON.stringify(localStorage._store)'),local);
+  await assert.rejects(app.write({operation:'check',row:key,part:1},date),/原记录与当前动作不一致/);
+  assert.equal(JSON.stringify(app.row()),original);
+});
+
+test('calendar, coach, workout and both MCPs distinguish historical, unlinked and reminder sets',async()=>{
+  const text='深蹲 1组 × 10次',old='引体向上 1组 × 8次',set={status:'completed',phase:'work'};
+  const app=projectedFixture([text],{allItems:[text],dayType:'training',planProgressItems:[
+    {itemId:'today',planCheckKey:'d5_i0',snapshotItemText:text,targetAmount:1,status:'active'}],
+    planRevisions:[{planProgressItems:[{itemId:'prior',snapshotItemText:old,exerciseKey:'pullup'}]}],
+    exerciseEntries:[
+      {id:'a',previousPlanItemId:'prior',planText:old,displayNameSnapshot:'引体向上',exerciseKey:'pullup',sets:[{...set,id:'s',reps:8}]},
+      {id:'mirror',previousPlanItemId:'prior',planText:old,displayNameSnapshot:'引体向上',exerciseKey:'pullup',sets:[{...set,id:'s',reps:8}]},
+      {id:'b',previousPlanItemId:'unknown',displayNameSnapshot:'俯卧撑',exerciseKey:'standard-pushup',sets:[{...set,id:'t',reps:9}]},
+      {id:'notice',previousPlanItemId:'gone',planText:'记录关节感受',exerciseKey:'custom_note',sets:[{...set,id:'hint',source:'plan_check',countOnly:true}]},
+      {id:'deleted',deleted:true,exerciseKey:'pullup',sets:[{...set,id:'d',reps:10}]}
+    ]});
+  const {source,inspect,run}=app,log=source.dailyLogs[date];
+  const strict=inspect.view(source,{tool:'day',date}),normal=await app.day(date),week=await app.week();
+  for(const view of [strict,normal,week.days[5],inspect.integrity(source).days[5]]){
+    assert.deepEqual([view.historicalSets,view.unlinkedSets,view.ignoredReminderSets],[1,1,1]);
+  }
+  assert.deepEqual([strict.stats.groups,strict.stats.reps,strict.entries.length,normal.entries.length,week.days[5].actual.length],[2,17,2,2,2]);
+  const html=app.prior(log);
+  assert.equal((html.match(/<li /g)||[]).length,2);
+  assert.doesNotMatch(html,/记录关节感受/);
+  assert.match(html,/调整前的训练记录[\s\S]*引体向上[\s\S]*归属待核对[\s\S]*俯卧撑/);
+  const analysis=app.coach.analyses(source.dailyLogs,run('getExerciseLibrary()'),date).current;
+  assert.deepEqual([analysis.byExercise.length,analysis.groups,analysis.reps],[2,2,17]);
+  assert.deepEqual(Array.from(analysis.byExercise,x=>x.link),['historical','unlinked']);
+});
+
+test('identical exercise names require their own item identity, and user-confirmed old links remain historical',()=>{
+  const text='深蹲 1组 × 8次',app=projectedFixture([text],{});
+  const log={allItems:[text,text],completedItems:[text],planProgressItems:[
+    {itemId:'a',rowId:'first',planCheckKey:'d5_i0',sourcePlanItemIndex:0,snapshotItemText:text,targetAmount:1,unit:'组',setRecordManaged:true},
+    {itemId:'b',rowId:'second',planCheckKey:'d5_i1',sourcePlanItemIndex:1,snapshotItemText:text,status:'active'}],
+    exerciseEntries:[{id:'e',planItemId:'a',exerciseKey:'bodyweight-squat',reconciliationState:'accepted',
+      sets:[{status:'completed',id:'g',reps:8}]}]};
+  app.core.rebuildSetProgress(log);
+  assert.deepEqual(plain(log.completedItems),[text]);
+  const rows=app.projection({items:[text,text],rowIds:['second','first']},5,log,{d5_i0:true});
+  assert.deepEqual(Array.from(rows,r=>r.done),[false,true]);
+  assert.deepEqual(Array.from(rows,r=>r.specs[0].recorded),[0,1]);
+  const e={previousPlanItemId:'a',confirmedAsRecorded:true,exerciseKey:'plank',originalExercise:{key:'plank',planItemId:'a'}};
+  assert.equal(app.core.entryLink(e,{}),'historical');
+  assert.equal(app.core.entryLink({...e,confirmedAsRecorded:false},{}),'unlinked');
+});

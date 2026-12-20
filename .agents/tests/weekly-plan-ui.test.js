@@ -239,7 +239,8 @@ test('calendar shows manual recovery rows without counting them as work sets',()
 // devices exchange data only via the same Supabase interface as the web app.
 function syncedTrainingApp(db){
  const app=checklist({'supabase-auto-sync-enabled':'1'}),{context}=app,journal=new Map();
- context.crypto.randomUUID=require('node:crypto').randomUUID;
+ context.crypto=require('node:crypto').webcrypto;
+ context.TextEncoder=TextEncoder;
  context.testCloud=db.client;
  context.window.indexedDB={};
  context.cloudJournal=async(key,value,{keepExisting=false}={})=>{
@@ -250,8 +251,29 @@ function syncedTrainingApp(db){
  const run=()=>context.resolveAutoSyncState('test');
  const hint=()=>app.document.getElementById('cloudSyncHint').textContent;
  const sync=async()=>assert.ok(await run(),hint());
+ // Every decision below is explicit. A new object, date or group cannot
+ // inherit a blanket preference for either side from a previous test step.
+ const review=async(kind,...answers)=>{
+   const writes=db.writes,before=structuredClone(app.snapshot().dailyLogs);
+   assert.equal(await run(),false,'ordinary sync must stop before replacing recorded work');
+   const api=context.window.TrainingReview;
+   const report=await api.inspect();
+   assert.equal(report.status,'needs_review',report.message);
+   assert.deepEqual(Array.from(report.items,item=>[item.date,item.kind]),answers.map(()=>[app.date,kind]));
+   const choices=Object.fromEntries(report.items.map((item,i)=>{
+     assert.ok(item.options.some(option=>option.value===answers[i]));
+     return [item.id,answers[i]];
+   }));
+   const preview=await api.preview(report.token,choices);
+   assert.ok(preview.changes.length);
+   assert.equal(db.writes,writes);
+   assert.deepEqual(structuredClone(app.snapshot().dailyLogs),before);
+   const receipt=await api.commit(preview.token);
+   assert.equal(db.writes,writes+1);
+   assert.equal(receipt.canUndo,true);
+ };
  const advance=seconds=>app.advanceTo(new Date(+app.now()+seconds*1000));
- return {...app,run,hint,sync,advance};
+ return {...app,run,hint,sync,review,advance};
 }
 const syncItems=['标准俯卧撑3组×12次','深蹲2组×10次','平板支撑2组×30秒'];
 async function trainingPair(seed,items=syncItems){
@@ -271,21 +293,27 @@ test('identical offline checks and cancellations converge once and accept later 
  const {a,b}=await trainingPair();
  a.click(0);b.click(0);await converge(a,b);
  assert.deepEqual(totals(a),[3,36,0,3]);
- a.click(0);b.click(0);await converge(b,a);
+ a.click(0);b.click(0);
+ await b.review('set','local','local','local');await converge(a,b);
  assert.deepEqual(totals(a),[0,0,0,0]);
  assert.equal(a.log().completedCount,0);
- recordRow(b,0,[[11,9]]);await converge(b,a);
+ recordRow(b,0,[[11,9]]);
+ await b.review('set','local','local');await a.review('set','cloud','cloud');
+ await converge(b,a);
  assert.deepEqual(totals(a),[2,20,0,2]);
 });
 
 test('concurrent edits merge per set but never silently replace different values for the same set',async()=>{
  const {a,b}=await trainingPair(x=>x.click(0));
  recordRow(a,0,[[10,12,12]]);recordRow(b,0,[[12,11,12]]);
+ await a.review('set','local');
+ await b.review('set','cloud','local');
+ await a.review('set','cloud');
  await converge(a,b);
  assert.deepEqual(totals(a),[3,33,0,3]);
  assert.match(a.api.renderCalendarDetailForDate(a.date),/10 \/ 11 \/ 12次 · 共33次/);
  recordRow(a,0,[[7,11,12]]);recordRow(b,0,[[8,11,12]]);
- await a.sync();
+ await a.review('set','local');
  assert.equal(await b.run(),false);
  assert.match(b.hint(),/同一组训练/);
  assert.equal(totals(a)[1],30);
@@ -310,6 +338,8 @@ test('replacing one movement preserves the other sets and never checks off its r
  for(const recorded of [true,false]){
    const {a,b}=await trainingPair(recorded?x=>x.click(0):null,[before]);
    trainingDay(a,[after],[0]);if(!recorded)b.click(0);
+   if(recorded)await a.review('plan','local');else await a.sync();
+   await b.review('plan','cloud');
    await converge(a,b);
    assert.equal(a.log().completedCount,0);
    assert.equal(!!a.api.getPlanChecks().d5_i0,false);
@@ -328,13 +358,14 @@ test('deleting a log and recording again before sync starts a new day without re
  assert.equal(a.context.ensureTodayDailyLogSnapshot(),null);
  assert.equal(a.log(),undefined);
  a.click(1);b.context.completeDay(1);
+ await b.sync();await a.review('set','local');await b.review('set','cloud');
  await converge(b,a);
  assert.deepEqual(totals(b),[2,20,0,0]);
  assert.equal(!!a.api.getPlanChecks().d5_i0,false);
  assert.equal(a.api.getPlanChecks().d5_i1,true);
  assert.ok(a.api.getDailyLogs()['2026-12-15'].completedCount>0);
  a.context.removeDailyRecord(a.date);b.click(2);
- await a.sync();
+ await a.review('set','local');
  assert.equal(await b.run(),false);
  assert.match(b.hint(),/训练和删除操作/);
  assert.equal(a.log(),undefined);
@@ -347,7 +378,8 @@ test('restored stale progress uses the surviving sets for the calendar, statisti
  entry.sets[0]=a.context.TrainingCore.editSet(entry.sets[0],{deletedAt:a.now().toISOString()});
  db.row.daily_logs_json=structuredClone(f.__dailyLogs);
  f.__syncRevision='legacy-update';
- await b.sync();
+ assert.equal(db.writes,1);
+ await b.review('set','cloud');
  assert.equal(b.log().completedCount,0);
  assert.equal(!!b.api.getPlanChecks().d5_i0,false);
  assert.equal(b.log().planProgressItems[0].completedAmount,2);
@@ -357,7 +389,7 @@ test('restored stale progress uses the surviving sets for the calendar, statisti
  const stable=b.snapshot();
  b.context.repairLocalTrainingViews();
  assert.deepEqual(structuredClone(b.snapshot().dailyLogs),structuredClone(stable.dailyLogs));
- assert.equal(db.writes,1);
+ assert.equal(db.writes,2); // includes one explicitly approved receipt
 });
 
 test('a slower device shows pending changes until the calendar log is acknowledged',async()=>{
@@ -369,7 +401,7 @@ test('a slower device shows pending changes until the calendar log is acknowledg
  b.click(0);
  assert.match(b.context.getDailyLogCloudStatus(b.log()),/待同步/);
  assert.match(label.textContent,/待同步/);
- await b.sync();
+ await b.review('set','local','local','local');
  assert.match(label.textContent,/已同步/);
 });
 
@@ -411,6 +443,7 @@ test('matching plan changes merge across clocks while different row orders pause
  const {a,b}=await trainingPair(x=>x.click(0));
  const move=(app,order)=>trainingDay(app,order.map(i=>syncItems[i]),order);
  move(a,[1,0,2]);move(b,[1,0,2]);a.click(0);b.click(2);
+ await a.sync();await b.review('plan','cloud');
  await converge(a,b);
  assert.deepEqual(totals(a),[7,56,60,3]);
  assert.equal(a.log().completedCount,3);
@@ -429,6 +462,9 @@ test('a pending dose stays pending across other set edits and an explicit confir
  entry.sets[0]=a.context.TrainingCore.editSet(entry.sets[0],{reps:11});
  a.context.window.testRecords.saveEntries([entry],a.date);
  recordRow(b,0,[[12,12,9]]);
+ await b.review('set','local');
+ await a.review('set','local','cloud');
+ await b.review('set','cloud');
  await converge(b,a);
  assert.deepEqual(totals(a),[3,32,0,3]);
  assert.equal(a.log().exerciseEntries[0].reconciliationState,'needs_confirmation');
@@ -455,7 +491,7 @@ test('a dated set stays in the correct week and an old embedded log cannot undo 
  db.row.daily_logs_json={};db.row.plan_checks_json={};
  f.__recordDeletions={['day:'+a.date]:1};
  f.__syncRevision='cleared';
- await a.sync();
+ await a.review('set','cloud');
  assert.equal(a.log(),undefined);
  assert.equal(a.api.getPlanChecks().d5_i0,undefined);
 });
@@ -853,6 +889,7 @@ test('load snapshots survive removal from inventory, full-day check, cloud sync,
  context.savePersonalEquipment({});
  await converge(a,b);
  b.click(1);
+ await b.review('set','local','local','local');await a.review('set','cloud','cloud','cloud');
  await converge(b,a);
  for(const app of [a,b]){
    const entry=app.log().exerciseEntries.find(e=>e.exerciseKey===q.specs[0].action.exerciseKey);
@@ -1112,6 +1149,7 @@ test('synced browsers receive the edited template and swapped week without alter
  recordRow(a,0,[[9,7]]);
  await a.sync();await b.sync();a.advance(10);b.advance(20);
  editModule(b,'pullup_back',d=>{d.focus='练背模板';d.rows[6].sets=[testGear(10),testGear(6)];});
+ await b.review('plan','local');await a.review('plan','cloud');
  await converge(b,a);
  assert.equal(a.api.getPlanTemplate().days[1].focus,'练背模板');
  assert.equal(a.api.getPlanDays()[5].focus,'练背模板');
@@ -1128,6 +1166,7 @@ test('two editors can split an old compound while another device records it',asy
  editModule(a,id,d=>{d.rows.reverse();});
  recordRow(b,0,[[9,8],[10,10]]);
  const facts=totals(b);
+ await a.sync();await b.review('plan','cloud');
  await converge(a,b);
  for(const client of [a,b]){
   assert.deepEqual(totals(client),facts);
@@ -1334,4 +1373,316 @@ test('the library and a new recurring assignment synchronize without touching th
  assert.equal(b.context.trainingTemplateCatalog().modules.get(id).name,'随时可用');
  assert.deepEqual(visibleWeek(b.api),week);
  assert.deepEqual(Array.from(b.context.trainingTemplateCatalog().order),order);
+});
+
+test('identical rows keep distinct dated identities, checks, equipment and quantities after moving',()=>{
+ const a=checklist(),text='哑铃飞鸟 2组 × 10次';
+ const id=recurringOnSaturday(a,[text,text]);
+ editModule(a,id,d=>{
+   d.rows[0].sets=[testGear(8),testGear(6)];
+   d.rows[1].sets=[testGear(10),testGear(8)];
+ });
+ recordRow(a,0,[[8,7]]);recordRow(a,1,[[6]]);
+ const original=structuredClone(a.log()),ids=original.planProgressItems.map(p=>p.itemId);
+ assert.equal(new Set(ids).size,2);
+ assert.equal(original.allItems.length,2);
+ editModule(a,id,d=>d.rows.reverse());
+ const b=checklist(a.localStorage._store);
+ b.api.ensureDailyLogSnapshot(b.date);
+ assert.deepEqual(Array.from(b.log().planProgressItems,p=>p.itemId),ids.slice().reverse());
+ assert.deepEqual(Array.from(b.log().planProgressItems,p=>p.completedAmount),[1,2]);
+ assert.deepEqual(Object.keys(b.api.getPlanChecks()),['d5_i1']);
+ assert.deepEqual(Array.from(b.api.getPlanDays()[5].equipmentPresets,p=>p.sets[0].kg),[10,8]);
+ assert.deepEqual(structuredClone(b.log().exerciseEntries.map(e=>e.sets)),original.exerciseEntries.map(e=>e.sets));
+ assert.equal(b.log().completedCount,1);
+});
+
+test('changing only the group goal recomputes progress while keeping each measured repetition',()=>{
+ const a=checklist(),id=recurringOnSaturday(a,['标准俯卧撑 2组 × 10次']);
+ recordRow(a,0,[[8,7]]);
+ const itemId=a.log().planProgressItems[0].itemId,sets=structuredClone(a.log().exerciseEntries[0].sets);
+ for(const target of [3,1]){
+   editModule(a,id,d=>{d.rows[0].text='标准俯卧撑 '+target+'组 × 10次';});
+   const p=a.log().planProgressItems[0];
+   assert.equal(p.targetAmount,target);assert.equal(p.itemId,itemId);
+   assert.equal(p.completedAmount,Math.min(2,target));assert.equal(!!a.api.getPlanChecks().d5_i0,target===1);
+   assert.deepEqual(structuredClone(a.log().exerciseEntries[0].sets),sets);
+ }
+});
+
+test('legacy IDs survive an explicit move, fresh template instances stay independent across dates',()=>{
+ const a=checklist(),c=a.context;
+ const before=a.api.getPlanDays()[1],date=a.api.getCurrentWeekRange().dates[1];
+ assert.equal(before.rowIds,undefined);
+ a.api.ensureDailyLogSnapshot(date);
+ const old=a.api.getDailyLogs()[date].planProgressItems[0].itemId;
+ editModule(a,before.moduleId,d=>d.rows.reverse());
+ const after=a.api.getPlanDays()[1],row=after.rowIds.at(-1);
+ assert.ok(row);
+ assert.equal(a.api.getDailyLogs()[date].planProgressItems.at(-1).itemId,old);
+ const slots=Array.from(c.trainingTemplateCatalog().weekSlots);slots[5]=before.moduleId;
+ c.saveTrainingSchedule('week',slots,c.trainingScheduleSignature());
+ a.api.ensureDailyLogSnapshot(a.date);
+ const p=a.log().planProgressItems.at(-1);
+ assert.equal(p.rowId,row);assert.notEqual(p.itemId,old);
+ assert.equal(p.itemId,a.date+'_'+row);
+});
+
+test('replacing a template with the same text cannot inherit prior sets or a completed check',()=>{
+ const a=checklist(),c=a.context,text='标准俯卧撑 2组 × 10次';
+ c.crypto.randomUUID=require('node:crypto').randomUUID;
+ const old=recurringOnSaturday(a,[text]);
+ recordRow(a,0,[[8,7]]);
+ const previous=structuredClone(a.log().exerciseEntries[0]);
+ const id=c.createTrainingTemplate({name:'另一个模板',focus:'新的训练',protein:'',rows:c.trainingTemplateRows({items:[text]})});
+ c.deleteTrainingTemplate(old,id,c.trainingTemplateSignature(c.trainingTemplateCatalog().modules.get(old)));
+ const entry=a.log().exerciseEntries[0];
+ assert.equal(entry.previousPlanItemId,previous.planItemId);
+ assert.equal(entry.planItemId,null);
+ assert.equal(a.log().completedCount,0);
+ assert.deepEqual(structuredClone(entry.sets),previous.sets);
+ assert.equal(!!a.api.getPlanChecks().d5_i0,false);
+});
+
+function planEditPair(edit,blocked=false){
+ const a=checklist(),b=checklist(),c=a.context;
+ a.context.crypto.randomUUID=b.context.crypto.randomUUID=require('node:crypto').randomUUID;
+ const base=a.snapshot();
+ edit(a,0);edit(b,1);
+ const left=a.snapshot(),right=b.snapshot();
+ const diagnostic=c.diagnoseCloudMerge(base,left,right);
+ if(blocked){
+   assert.ok(diagnostic.conflicts.length);
+   assert.throws(()=>a.merge(base,left,right),e=>!!e.cloudConflict);
+   return;
+ }
+ assert.equal(diagnostic.conflicts.length,0,JSON.stringify(diagnostic.conflicts));
+ const result=a.merge(base,left,right),reverse=a.merge(base,right,left);
+ for(const name of ['planTemplate','tempDailyPlanOverrides']){
+   assert.ok(c.sameCloudValue(result[name],reverse[name]),name);
+ }
+ return {base,left,right,result};
+}
+
+test('independent first edits of a date share row identities and reproject its empty log',()=>{
+ const {result,left,right}=planEditPair((a,n)=>{
+   const day=a.api.getPlanDays()[1],items=Array.from(day.items);
+   a.api.ensureDailyLogSnapshot(a.api.getCurrentWeekRange().dates[1]);
+   items[n]=items[n].replace(/\d+组/,'9组');
+   a.api.persistVisualPlanDay(1,{...day,items},'week',day.items.map((_,i)=>i));
+ });
+ const day=result.tempDailyPlanOverrides[1],log=result.dailyLogs['2026-12-15'];
+ assert.notEqual(left.tempDailyPlanOverrides[1].rowIds[0],right.tempDailyPlanOverrides[1].rowIds[0]);
+ assert.match(day.items[0],/9组/);assert.match(day.items[1],/9组/);
+ assert.equal(new Set(day.rowIds).size,day.items.length);
+ assert.deepEqual(Array.from(log.planProgressItems,p=>p.rowId),Array.from(day.rowIds));
+ assert.equal(log.completedCount,0);
+});
+
+test('a first reorder and independent dosage edit retain the changed action at its new position',()=>{
+ const {result,left,right}=planEditPair((a,n)=>editModule(a,'pullup_back',d=>{
+   if(n)d.rows[1].text=d.rows[1].text.replace(/\d+组/,'9组');
+   else d.rows.reverse();
+ }));
+ const day=result.planTemplate.days[1];
+ assert.equal(day.items.at(-2),right.planTemplate.days[1].items[1]);
+ assert.equal(day.items.length,left.planTemplate.days[1].items.length);
+ assert.deepEqual(Array.from(day.rowOrigins),Array.from(left.planTemplate.days[1].rowOrigins));
+});
+
+test('legacy compound rows split on both peers only once with their exact initial part references',()=>{
+ const {result}=planEditPair((a,n)=>editModule(a,'legs_core',d=>{
+   d.rows[2+n].text=d.rows[2+n].text.replace(/\d+组/,'9组');
+ }));
+ const day=result.planTemplate.days[2];
+ assert.deepEqual(Array.from(day.rowOrigins),[0,0,1,2,3,4,5,5]);
+ assert.deepEqual(Array.from(day.rowParts),[0,1,0,0,0,0,0,1]);
+ assert.equal(new Set(day.rowIds).size,8);
+ assert.match(day.items[2],/9组/);assert.match(day.items[3],/9组/);
+});
+
+test('different default weekday swaps materialize one consistent library and leave this week pinned',()=>{
+ const {result,base}=planEditPair((a,n)=>{
+   const c=a.context,order=Array.from(c.trainingTemplateCatalog().order),i=n*2;
+   [order[i],order[i+1]]=[order[i+1],order[i]];
+   c.saveTrainingSchedule('default',order,c.trainingScheduleSignature());
+ });
+ const ids=Array.from(base.planTemplate.days,d=>d.moduleId);
+ const expected=[ids[1],ids[0],ids[3],ids[2],...ids.slice(4)];
+ assert.deepEqual(Array.from(result.planTemplate.schedule.moduleOrder),expected);
+ assert.deepEqual(Array.from(result.planTemplate.days,d=>d.moduleId),expected);
+ assert.deepEqual(ids.slice(0,4),[0,1,2,3].map(i=>result.tempDailyPlanOverrides[i].moduleId));
+});
+
+test('parallel first edits to distinct templates keep both names and never change their IDs',()=>{
+ const {result,base}=planEditPair((a,n)=>editModule(a,a.api.getPlanDays()[n].moduleId,d=>{d.name='模板'+n;}));
+ for(const i of [0,1]){
+   const id=base.planTemplate.days[i].moduleId;
+   assert.equal(result.planTemplate.days[i].moduleId,id);
+   assert.equal(result.planTemplate.days[i].moduleName,'模板'+i);
+   assert.equal(result.planTemplate.modules.find(m=>m.id===id).name,'模板'+i);
+ }
+});
+
+test('two different doses for one row and deletion versus dose edit both require review',()=>{
+ for(const remove of [true,false])planEditPair((a,n)=>editModule(a,'pullup_back',d=>{
+   if(remove&&!n)d.rows.shift();
+   else d.rows[0].text=d.rows[0].text.replace(/\d+组/,n?'8组':'9组');
+ }),true);
+});
+
+test('a legacy inferred template reference remains display-only through a rename and independent date edit',()=>{
+ const day=checklist().api.getPlanDays()[1];
+ const override={...day,source:'week_order',weekStart:'2026-12-14',moduleId:'',moduleName:''};
+ const a=checklist({'gain-temp-daily-plan-overrides':JSON.stringify({1:override})});
+ const catalog=a.context.trainingTemplateCatalog();
+ assert.equal(catalog.bindings[1].kind,'matched');
+ assert.equal(catalog.bindings[1].id,day.moduleId);
+ assert.equal(catalog.weekSlots[1],'day:1');
+ editModule(a,day.moduleId,d=>{d.name='仅更新模板库';});
+ const prev=a.api.getPlanDays()[1];
+ assert.equal(prev.moduleId,'');assert.equal(prev.moduleName,'');
+ a.api.persistVisualPlanDay(1,{...prev,focus:'本周独立安排'},'week');
+ assert.equal(a.api.getPlanDays()[1].moduleId,'');
+});
+
+test('adopting a new coach module assigns identities on its reusable source even when the date is pinned',()=>{
+ const a=checklist(),t=a.api.getPlanTemplate();
+ const day=t.days[1],m=t.modules.find(m=>m.id===day.moduleId);
+ const old=Array.from(day.items);
+ a.api.persistVisualPlanDay(1,{...day,focus:'本周独立安排'},'week');
+ m.id=day.moduleId=t.schedule.moduleOrder[1]='new-coach-module';
+ m.items=day.items=['标准俯卧撑 2组 × 10次'];
+ a.api.setPlanTemplate(t,true,{keepLibrary:true});
+ const saved=a.api.getPlanTemplate(),module=saved.modules.find(m=>m.id==='new-coach-module');
+ assert.deepEqual(Array.from(a.api.getPlanDays()[1].items),old);
+ assert.equal(module.rowIds.length,1);
+ assert.equal(saved.days[1].rowIds[0],module.rowIds[0]);
+});
+
+// Account snapshots, clock and Supabase responses are in-memory only.
+test('review uses expiring previews, a single receipt, scoped undo and a cross-week barrier',async()=>{
+ for(const scenario of ['double','stale','other edit','same edit','week','backup']){
+   const {a,db}=await trainingPair(x=>x.click(0));
+   const ui=a.context.window.TrainingReview,writes=db.writes;
+   recordRow(a,0,[[11,12,12]]);
+   const ticket=await ui.inspect();
+   assert.equal(ticket.items.length,1);
+   await assert.rejects(ui.preview(ticket.token,{}),/核对/);
+   const preview=await ui.preview(ticket.token,{r0:'local'});
+   assert.equal(db.writes,writes);
+   if(scenario==='stale'){
+     db.row.form_json.__syncRevision='newer';
+     await assert.rejects(ui.commit(preview.token),/过期/);
+     assert.equal(db.writes,writes);
+     continue;
+   }
+   if(scenario==='backup'){
+     const journal=a.context.cloudJournal;
+     a.context.cloudJournal=async(key,...args)=>{
+       if(key.startsWith('review-backup:'))throw Error('quota');
+       return journal(key,...args);
+     };
+     await assert.rejects(ui.commit(preview.token),/quota/);
+     assert.equal(db.writes,writes);continue;
+   }
+   const [first,second]=await Promise.all([ui.commit(preview.token),ui.commit(preview.token)]);
+   assert.equal(first.id,second.id);assert.equal(db.writes,writes+1);
+   assert.equal((await ui.commit(preview.token)).id,first.id);
+   if(scenario==='week'){
+     a.advance(7*86400);await assert.rejects(ui.undoPreview(first.id),/训练周/);continue;
+   }
+   if(scenario==='same edit'){
+     recordRow(a,0,[[9,12,12]]);
+     await assert.rejects(ui.undoPreview(first.id),/新修改/);continue;
+   }
+   if(scenario==='other edit')a.context.savePersonalEquipment({'dumbbell:7':2});
+   const undo=await ui.undoPreview(first.id);
+   assert.equal(db.writes,writes+1);
+   const receipt=await ui.commit(undo.token);
+   assert.equal(receipt.canUndo,false);assert.equal(db.writes,writes+2);
+   assert.equal(db.row.daily_logs_json[a.date].exerciseEntries[0].sets[0].reps,12);
+   assert.equal(a.log().exerciseEntries[0].sets[0].reps,11);
+   if(scenario==='other edit')assert.equal(a.snapshot().personalEquipment['dumbbell:7'],2);
+   assert.equal(await a.run(),false);assert.equal(db.writes,writes+2);
+ }
+});
+test('a lost reply is checked against content and revision before completing only the remaining steps',async()=>{
+ for(const mode of ['lost','corrupt','offline']){
+   const {a,db}=await trainingPair(x=>x.click(0)),ui=a.context.window.TrainingReview;
+   recordRow(a,0,[[9,12,12]]);
+   const report=await ui.inspect(),preview=await ui.preview(report.token,{r0:'local'});
+   const writes=db.writes;
+   if(mode==='offline')db.beforeWrite=()=>{throw Error('network');};
+   else db.afterWrite=()=>{
+     if(mode==='corrupt'){db.row.daily_logs_json={};db.row.form_json.__dailyLogs={};}
+     else throw Error('reply lost');
+   };
+   await assert.rejects(ui.commit(preview.token),/回执/);
+   const after=await ui.inspect();
+   assert.equal(a.log().exerciseEntries[0].sets[0].reps,9);
+   assert.equal(await a.run(),false);
+   if(mode==='corrupt'){
+     assert.equal(after.status,'blocked');assert.equal(after.token,undefined);
+   }else{
+     assert.equal(after.items[0].id,'finish');
+     const resume=await ui.preview(after.token,{finish:'finish'});
+     await ui.commit(resume.token);
+   }
+   assert.equal(db.writes,writes+(mode==='offline'?0:1));
+ }
+});
+test('an incomplete merge, migrated group or changed phase cannot be reported as safe',async()=>{
+ const {a,b}=await trainingPair(x=>x.click(0));
+ const base=structuredClone(a.snapshot()),next=()=>structuredClone(base);
+ for(const change of ['link','phase','id','entry']){
+   const remote=next(),log=remote.dailyLogs[a.date],e=log.exerciseEntries[0];
+   if(change==='link')e.planItemId=log.planProgressItems[1].itemId;
+   if(change==='phase')e.sets[0].phase='warmup';
+   if(change==='id')e.sets[0].id+='-new';
+   if(change==='entry')e.id+='-new';
+   const report=a.context.reviewTrainingCopies(base,next(),remote);
+   assert.ok(report.items.length,change);
+   if(change!=='phase')assert.equal(report.items[0].options.length,0,change);
+ }
+ a.context.removeDailyRecord(a.date);a.click(1);
+ trainingDay(b,['侧平板3组×15秒','引体向上2组×10次','平板支撑2组×30秒'],[-1,-1,2]);
+ const mixed=a.context.reviewTrainingCopies(base,a.snapshot(),b.snapshot());
+ assert.equal(mixed.items[0].options.length,0);
+ assert.throws(()=>a.context.reviewTrainingCopies(base,a.snapshot(),b.snapshot(),{r0:'local'}),/核对/);
+});
+test('MCP and the gate catch a zero-field-conflict replacement without rewriting groups or old unrelated dates',async()=>{
+ const {a,b,db}=await trainingPair(x=>x.click(0)),old=structuredClone(a.snapshot());
+ const check=()=>b.context.prepareCloudExchange(old,{remote:{updated_at:'new'},snapshot:a.snapshot()},
+   {marker:{dirty:''},checkpoint:{base:old,version:'old'}});
+ trainingDay(a,['哑铃卧推3组×12次',...syncItems.slice(1)],[-1,1,2]);
+ const decision=check();
+ assert.equal(decision.action,'blocked');assert.equal(decision.review.diagnostic.conflicts.length,0);
+ assert.equal(decision.review.items[0].affectedSets,3);
+ assert.doesNotMatch(a.context.getDailyLogCloudStatus({date:'2025-01-01'}),/待同步/);
+ const writes=db.writes;
+ assert.equal(await a.run(),false);assert.equal(db.writes,writes);
+ const review=await a.context.window.TrainingReview.inspect();
+ assert.equal(review.status,'needs_review');
+ assert.equal(review.items[0].date,a.date);assert.equal(db.writes,writes);
+});
+
+test('restoring one set of a cancelled entry never restores its unselected siblings',async()=>{
+ const {a}=await trainingPair(x=>x.click(0)),base=structuredClone(a.snapshot());
+ const getEntry=s=>s.dailyLogs[a.date].exerciseEntries[0];
+ for(const flag of ['deletedAt','deleted','revoked']){
+   const local=structuredClone(base),remote=structuredClone(base);
+   const entry=getEntry(remote);
+   entry[flag]=flag==='deletedAt'?'2026-12-20T10:00:00Z':true;
+   entry.updatedAt='2026-12-20T12:00:00Z';
+   getEntry(local).sets[0].effort={scale:'RPE',value:7};
+   const review=a.context.reviewTrainingCopies;
+   const report=review(base,local,remote);
+   assert.equal(report.items.length,3);
+   assert.match(report.items[0].local,/RPE 7/);
+   const selected=review(base,local,remote,{r0:'local',r1:'cloud',r2:'cloud'}).candidate;
+   const result=a.context.window.TrainingCore.trainingSets(getEntry(selected),selected.dailyLogs[a.date]);
+   assert.deepEqual(Array.from(result,s=>s.id),[entry.sets[0].id]);
+   assert.equal(getEntry(remote)[flag],entry[flag]);
+ }
 });

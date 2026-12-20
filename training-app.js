@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.20-sync-coach.2";
+    const APP_VERSION = "v2026.12.20-sync-review.1";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -2827,16 +2827,44 @@
       if(Object.keys(updates).length)trainingRecords.save(updates);
     }
 
+    function alignEmptyPlanLogs(states,index,date,day){
+      // A date can have an empty, pre-created log. Independent plan edits may
+      // regenerate its projection, but must never erase even one real set.
+      const logs=states.map(s=>s.dailyLogs[date]).filter(Boolean);
+      if(states.some(state=>Object.keys(state.planChecks).some(k=>k.startsWith("d"+index+"_i")&&state.planChecks[k]))||
+          logs.some(log=>asArray(log.completedItems).length||log.completedCount||asArray(log.exerciseEntries).length||
+            asArray(log.planProgressItems).some(p=>p.completedAmount||p.recordRevision||p.setRecordManaged||p.status==="completed")))return false;
+      if(!logs.length)return true;
+      const at=logs.map(log=>log.planEditedAt||"").sort().at(-1);
+      const revisions=logs.flatMap(log=>asArray(log.planRevisions)).filter((r,i,list)=>list.findIndex(x=>sameCloudValue(x,r))===i)
+        .sort((a,b)=>String(a.at||"").localeCompare(String(b.at||""))||JSON.stringify(a).localeCompare(JSON.stringify(b)));
+      const dayType=getPlanDayType(day);
+      const planProgressItems=day.items.flatMap((text,i)=>dayType==="note_only"&&!isTrackablePlanProgressItemText(text)?[]:
+        [buildPlanProgressItem(index,i,text,[],{},null,day.exerciseKeys?.[i],day.rowIds?.[i],date)]);
+      for(const state of states){
+        const log=state.dailyLogs[date];
+        if(log)state.dailyLogs[date]={...log,dayType,focus:day.focus,planDay:day.day,allItems:day.items.slice(),
+          totalItems:day.items.length,planProgressItems,planEditedAt:at,planRevisions:revisions};
+      }
+      return true;
+    }
+
     // Align positional keys before a three-way merge. A device can edit the
     // weekly order without ever opening the date that its peer is recording.
-    function alignCloudPlanDays(base,left,right,dates,realigned,report){
+    function alignCloudPlanDays(base,left,right,dates,realigned,report,originalDays){
       const common={...base,dailyLogs:{...base.dailyLogs},planChecks:{...base.planChecks},planCheckMeta:{...base.planCheckMeta}};
-      const sameDay=(a,b)=>sameCloudValue(a?.items,b?.items)&&a?.focus===b?.focus;
+      const sameDay=(a,b)=>sameCloudValue(a?.items,b?.items)&&a?.focus===b?.focus&&
+        sameCloudValue(a?.exerciseKeys||[],b?.exerciseKeys||[])&&sameCloudValue(a?.rowIds,b?.rowIds);
       for(const [index,date] of dates.entries()){
-        const before=snapshotPlanDay(base,index),a=snapshotPlanDay(left,index),b=snapshotPlanDay(right,index);
+        const before=snapshotPlanDay(base,index),[a,b]=originalDays[index];
         if(!before||!a||!b||sameDay(a,b))continue;
         const changeA=!sameDay(a,before),changeB=!sameDay(b,before);
         if(changeA&&changeB){
+          const combined=snapshotPlanDay(left,index);
+          if(sameDay(combined,snapshotPlanDay(right,index))&&alignEmptyPlanLogs([left,right],index,date,combined)){
+            realigned.add(date);
+            continue;
+          }
           if(!report)cloudConflict("同一天的训练计划");
           report("week",date,"同一天的训练计划");
           continue;
@@ -2848,12 +2876,21 @@
         const revision=target?.planRevisions?.at(-1);
         const explicit=revision&&revision.at===at&&sameCloudValue(revision.allItems,before.items)&&
           revision.rowOrigins?.length===day.items.length;
-        const recorded=explicit?revision.rowOrigins:sameCloudValue(day.previousItems,before.items)?day.rowOrigins:null;
+        const saved=explicit?revision.rowOrigins:sameCloudValue(day.previousItems,before.items)?day.rowOrigins:null;
+        const replacing=before.moduleId&&day.moduleId&&before.moduleId!==day.moduleId;
+        const stable=before.rowIds?.length&&day.rowIds?.length?day.rowIds.map(id=>before.rowIds.indexOf(id)):null;
+        const splitParts=explicit?revision.rowParts:day.rowParts;
+        const recorded=replacing?day.items.map(()=>-1):stable?stable.map((origin,i)=>{
+          // Splitting one identified parent creates fresh child IDs. A saved
+          // part link is the only exception to exact persistent row identity.
+          const n=saved?.[i];
+          return origin<0&&Number.isInteger(splitParts?.[i])&&n>=0&&/[+＋]/.test(before.items[n])?n:origin;
+        }):saved;
         // The editor may have split an old combination into several rows. Its
         // movements can share one previous index, but never the same sets.
         const rows=day.exerciseKeys?.length===day.items.length?trainingTemplateRows(day):null;
         const links=rows?.length===day.items.length?templateRowLinks(before,rows.map((row,i)=>({
-          ...row,origin:recorded?.[i]??null,partIndex:null
+          ...row,origin:recorded?.[i]??null,partIndex:splitParts?.[i]??null
         }))):null;
         const origins=links?links.map(link=>link?.origin??-1):planRowOrigins(before.items,day.items,recorded);
         if(target&&!target.planEditedAt)edited.dailyLogs[date]={...target,planEditedAt:at};
@@ -2951,6 +2988,210 @@
       return mergeCloudEdits(base,local,remote);
     }
 
+    // Plans have three independent levels: template library, default weekdays and dated overrides.
+    // Never join two copies by a module's name. A temporary key for a legacy row stays in memory.
+    function mergePlanFields(base,a,b,omit=[]){
+      const out={};
+      for(const key of new Set([...Object.keys(a),...Object.keys(b)])){
+        if(omit.includes(key))continue;
+        const value=["updatedAt","createdAt"].includes(key)
+          ?[a[key],b[key]].filter(Boolean).sort().at(key==="updatedAt"?-1:0)
+          :mergeCloudChange(base?.[key],a[key],b[key],"同一项训练计划");
+        if(value!==undefined)Object.defineProperty(out,key,{value,writable:true,configurable:true,enumerable:true});
+      }
+      return out;
+    }
+    // Row positions are useful only within the common ancestor. Translate an
+    // explicit edit of a legacy plan into temporary keys shared by both peers,
+    // without writing derived IDs to unedited data. If both devices introduced
+    // a permanent ID, keep one of those actual IDs in deterministic order.
+    function planMergeKeys(views){
+      const [base]=views,ids=views.map(d=>planRowFields(d).rowIds);
+      if(views.some((d,i)=>d.rowIds?.length&&!ids[i]))cloudConflict("计划项目编号");
+      if(ids.every(Boolean))return {keys:ids,permanent:id=>id};
+      if(ids[0])cloudConflict("计划项目来源缺失");
+      const labels=views.map(d=>d.items.map(text=>String(text).split(/[+＋]/).map(getPlanItemExerciseName).join("+")));
+      if(ids.every(id=>!id)&&labels.some(rows=>!sameCloudValue(rows,labels[0])))cloudConflict("同一天的训练计划");
+      const keys0=base.items.map((_,i)=>"#"+i);
+      const names=new Map();
+      const keys=views.map((d,k)=>{
+        if(!k)return keys0;
+        const explicit=sameCloudValue(d.previousItems,base.items)&&d.rowOrigins?.length===d.items.length;
+        const slots=d.items.map((text,i)=>{
+          const label=labels[k][i];
+          const unique=label&&labels[k].indexOf(label)===labels[k].lastIndexOf(label)&&
+            labels[0].indexOf(label)===labels[0].lastIndexOf(label);
+          const n=explicit?d.rowOrigins[i]:unique?labels[0].indexOf(label):-1;
+          if(Number.isInteger(n)&&n>=0&&n<keys0.length&&labels[0][n]===label){
+            const key=keys0[n],id=ids[k]?.[i];
+            if(id&&(!names.has(key)||id<names.get(key)))names.set(key,id);
+            return key;
+          }
+          // A truly new row needs an assigned ID and an explicit "added"
+          // origin. No guessing between repeats or matching by position.
+          if(explicit&&n===-1&&ids[k]?.[i])return ids[k][i];
+          cloudConflict("同一天的训练计划");
+        });
+        if(new Set(slots).size!==slots.length)cloudConflict("计划项目来源不明确");
+        return slots;
+      });
+      return {keys,permanent:id=>id.startsWith("#")?names.get(id):id};
+    }
+
+    function indexedPlanRows(day,ids){
+      return Object.fromEntries(ids.map((id,i)=>[id,{text:day.items[i],key:day.exerciseKeys?.[i]||"",
+        stock:asArray(day.equipmentPresets).filter(s=>s.itemIndex===i).map(({itemIndex,...s})=>s)}]));
+    }
+
+    // Reorder only the retained rows. A newly inserted block is anchored to
+    // adjacent survivors; independent inserts are ordered by their actual IDs.
+    function orderedPlanKeys([base,left,right],rows){
+      // A deletion with a new row on both sides may represent two competing
+      // replacements. Never turn that into two silent additions.
+      if(base.some(id=>!left.includes(id)&&!right.includes(id))){
+        const inserts=[left,right].map(ids=>ids.filter(id=>!base.includes(id)));
+        if(inserts.every(ids=>ids.length)&&!sameCloudValue(...inserts))cloudConflict("同一训练项目替换");
+      }
+      const retained=base.filter(id=>Object.hasOwn(rows,id)),old=new Set(retained);
+      const sides=[left,right].map(ids=>ids.filter(id=>Object.hasOwn(rows,id)));
+      const order=mergeCloudChange(retained,...sides.map(ids=>ids.filter(id=>old.has(id))),"训练动作顺序");
+      const next=new Map(Object.keys(rows).map(id=>[id,new Set()]));
+      const edge=(a,b)=>{if(a!==undefined&&b!==undefined)next.get(a).add(b);};
+      order.forEach((id,i)=>edge(order[i-1],id));
+      for(const ids of sides)ids.forEach((id,i)=>{
+        if(old.has(id))return;
+        edge(ids[i-1],id);edge(id,ids[i+1]);
+      });
+      const indegree=new Map([...next.keys()].map(id=>[id,0]));
+      for(const set of next.values())for(const id of set)indegree.set(id,indegree.get(id)+1);
+      const ready=[...next.keys()].filter(id=>!indegree.get(id)),result=[];
+      while(ready.length){
+        const key=ready.sort().shift();result.push(key);
+        for(const id of next.get(key)){
+          indegree.set(id,indegree.get(id)-1);
+          if(!indegree.get(id))ready.push(id);
+        }
+      }
+      if(result.length!==next.size)cloudConflict("训练动作顺序");
+      return result;
+    }
+
+    // Two editors can independently expand a legacy compound row. Compare
+    // against the same (source index, part) before treating rows as inserts.
+    function commonPlanParts(old,a,b){
+      if(!old.items.some(text=>/[+＋]/.test(text))||![a,b].every(d=>d.rowOrigins?.length===d.items.length&&
+        d.rowParts?.length===d.items.length&&sameCloudValue(d.previousItems,old.items)))return;
+      const parts=trainingTemplateRows(old);
+      if(parts.length===old.items.length)return;
+      const {rowIds,previousItems,rowOrigins,rowParts,...rest}=old;
+      const items=parts.map(p=>p.text);
+      const flattened={...rest,items,exerciseKeys:parts.map(p=>p.exerciseKey||null),
+        equipmentPresets:parts.flatMap((p,itemIndex)=>p.sets.length?[{itemIndex,exerciseKey:p.exerciseKey,sets:p.sets}]:[])};
+      const project=day=>({...day,previousItems:items,rowOrigins:day.rowOrigins.map((origin,i)=>{
+        if(origin===-1)return -1;
+        const n=parts.findIndex(p=>p.origin===origin&&p.partIndex===day.rowParts[i]);
+        if(n<0)cloudConflict("计划项目来源不明确");
+        return n;
+      })});
+      return {parts,views:[flattened,project(a),project(b)]};
+    }
+
+    function combinePlanRows(a,b,old){
+      if(!old?.items||!a?.items||!b?.items||a.deletedAt||b.deletedAt)return mergeEquivalentPlanEdit(a,b);
+      const split=commonPlanParts(old,a,b);
+      const views=split?.views||[old,a,b],{keys,permanent}=planMergeKeys(views);
+      const [before,left,right]=views.map((v,i)=>indexedPlanRows(v,keys[i]));
+      const rows=mergeCloudMap(before,left,right,"同一训练项目",(x,y,z)=>{
+        if(!x||!y||!z||x.key&&y.key&&x.key!==y.key)cloudConflict("同一训练项目");
+        return mergePlanFields(z,x,y);
+      });
+      const ids=orderedPlanKeys(keys,rows),saved=ids.map(permanent);
+      const out=mergePlanFields(old,a,b,["items","exerciseKeys","equipmentPresets","rowIds","rowOrigins","rowParts","previousItems"]);
+      if(saved.some(Boolean)){
+        if(!saved.every(Boolean)||new Set(saved).size!==saved.length)cloudConflict("计划项目编号");
+        out.rowIds=saved;
+      }
+      out.items=ids.map(id=>rows[id].text);
+      if(views.some(v=>v.exerciseKeys))out.exerciseKeys=ids.map(id=>rows[id].key||null);
+      if(views.some(v=>v.equipmentPresets))out.equipmentPresets=ids.flatMap((id,itemIndex)=>rows[id].stock.map(s=>({...s,itemIndex})));
+      // Preserve a trustworthy mapping for an offline device that still has
+      // this revision, including a move of two otherwise identical lines.
+      if([a,b].some(v=>v.rowOrigins||v.previousItems)){
+        out.previousItems=old.items.slice();
+        out.rowOrigins=ids.map(id=>keys[0].indexOf(id));
+        if(split){
+          out.rowParts=out.rowOrigins.map(i=>split.parts[i]?.partIndex??-1);
+          out.rowOrigins=out.rowOrigins.map(i=>split.parts[i]?.origin??-1);
+        }
+      }
+      return out;
+    }
+    function combinePlanLibrary(a,b,old){
+      if(!old||!a||!b)cloudConflict("训练模板");
+      const out=mergePlanFields(old,a,b,["modules","days","libraryIds","schedule"]);
+      const all=[old,a,b];
+      if(!all.every(v=>Array.isArray(v.days)&&v.days.length===old.days.length))cloudConflict("默认训练天数");
+      if(all.some(v=>v.modules)){
+        const [before,left,right]=all.map(v=>{
+          const list=asArray(v.modules),map=Object.fromEntries(list.map(m=>[m.id,m]));
+          if(Object.keys(map).length!==list.length||list.some(m=>!m.id))cloudConflict("训练模板编号");
+          return map;
+        });
+        const modules=mergeCloudMap(before,left,right,"训练模板",combinePlanRows);
+        const order=[...new Set([...Object.keys(before),...Object.keys(modules).sort()])].filter(k=>Object.hasOwn(modules,k));
+        out.modules=order.map(k=>modules[k]);
+        if(all.some(v=>v.libraryIds)){
+          const visible=all.map(v=>new Set(v.libraryIds||asArray(v.modules).map(m=>m.id)));
+          const ids=[...new Set([...asArray(old.libraryIds),...order])];
+          out.libraryIds=ids.filter(id=>Object.hasOwn(modules,id)&&mergeCloudChange(...visible.map(v=>v.has(id)),"模板目录"));
+        }
+      }
+      if(all.some(v=>v.schedule)){
+        out.schedule=mergePlanFields(old.schedule,a.schedule||{},b.schedule||{},["moduleOrder"]);
+        out.schedule.moduleOrder=old.days.map((_,i)=>mergeCloudChange(...all.map(v=>v.schedule?.moduleOrder?.[i]??v.days[i]?.moduleId),"同一星期的默认模板"));
+        if(out.schedule.moduleOrder.some(id=>!out.modules?.some(m=>m.id===id)||(out.libraryIds&&!out.libraryIds.includes(id))))cloudConflict("默认顺序引用了已删除的模板");
+      }
+      out.days=old.days.map((d,i)=>{
+        const id=out.schedule?.moduleOrder?.[i],module=out.modules?.find(m=>m.id===id);
+        const materialized=module&&all.every(t=>{
+          const day=t.days[i],source=asArray(t.modules).find(m=>m.id===day.moduleId);
+          return source&&matchesWeeklyModule(day,source)&&sameCloudValue(source.exerciseKeys||[],day.exerciseKeys||[])&&
+            sameCloudValue(source.rowIds,day.rowIds)&&(day.moduleName||"")===(source.name||"");
+        });
+        // The move and the edit belong to different objects. Materialize from
+        // the merged module, not the prescription formerly in the target slot.
+        if(materialized){
+          const selected=[a.days[i],b.days[i]].find(day=>day.moduleId===id&&
+            sameCloudValue(day.rowIds,module.rowIds)&&sameCloudValue(day.items,module.items))||d;
+          return assignTrainingTemplate(selected,module);
+        }
+        return mergeCloudChange(d,a.days[i],b.days[i],"同一星期的计划",combinePlanRows);
+      });
+      if(out.schedule?.moduleOrder?.some((id,i)=>out.days[i].moduleId&&out.days[i].moduleId!==id))cloudConflict("默认顺序与模板关联");
+      return out;
+    }
+
+    // Resolve independent edits before positional logs are aligned. Do not
+    // silently relink two competing versions of a day that already has work.
+    function partitionCloudPlans(base,left,right,dates){
+      const originalDays=dates.map((date,i)=>[snapshotPlanDay(left,i),snapshotPlanDay(right,i)]);
+      const combine=(old,a,b,fn)=>{
+        if(sameCloudValue(old,a)||sameCloudValue(old,b)||sameCloudValue(a,b))return;
+        try{return fn(a,b,old);}catch(e){if(!e.cloudConflict)throw e;}
+      };
+      const template=combine(base.planTemplate,left.planTemplate,right.planTemplate,combinePlanLibrary);
+      if(template)left.planTemplate=right.planTemplate=template;
+      for(const i of dates.keys()){
+        const a=left.tempDailyPlanOverrides[i],b=right.tempDailyPlanOverrides[i];
+        if(!a||!b||a.weekStart!==b.weekStart||!isActivePlanOverride(a)||!isActivePlanOverride(b))continue;
+        const saved=base.tempDailyPlanOverrides[i];
+        const prior=isActivePlanOverride(saved)?saved:snapshotPlanDay(base,i);
+        const patch=combine(prior,a,b,combinePlanRows);
+        if(patch)left.tempDailyPlanOverrides[i]=right.tempDailyPlanOverrides[i]=patch;
+      }
+      return originalDays;
+    }
+
     function mergeCloudEdits(base,local,remote,report){
       // Detect deletion vs. a new edit before tombstone pruning discards either side.
       for(const [removed,other] of [[local,remote],[remote,local]]){
@@ -2968,8 +3209,11 @@
       const week=report&&getCurrentWeekRange();
       const dates=report?local.planTemplate.days.map((d,i)=>week.dates[inferPlanWeekday(snapshotPlanDay(local,i)||d,i)-1]):recordWeekDates();
       const [left,right,ancestor] = TrainingRecords.reconcileDeletions(local,remote,dates,base);
+      left.tempDailyPlanOverrides={...left.tempDailyPlanOverrides};
+      right.tempDailyPlanOverrides={...right.tempDailyPlanOverrides};
+      const originalDays=partitionCloudPlans(ancestor,left,right,dates);
       const realigned=new Set();
-      base=alignCloudPlanDays(ancestor,left,right,dates,realigned,report);
+      base=alignCloudPlanDays(ancestor,left,right,dates,realigned,report,originalDays);
       const result = {...local};
       const maps = ["form","planChecks","aiMilestones","personalEquipment"];
       const lists = ["history","characterChatHistory","customExerciseLibrary","exerciseTemplateDrafts"];
@@ -2997,11 +3241,7 @@
         }else if(key==="tempDailyPlanOverrides"){
           result[key]=map("本周训练计划",mergeEquivalentPlanEdit);
         }else if(key==="planTemplate"){
-          result[key]=mergeCloudChange(base[key],left[key],right[key],"训练模板",(a,b)=>{
-            const {schedule:x,...first}=a,{schedule:y,...second}=b;
-            if(!sameCloudValue(first,second))cloudConflict("训练模板");
-            return {...first,schedule:mergeEquivalentPlanEdit(x,y)};
-          },{inspect});
+          result[key]=mergeCloudChange(base[key],left[key],right[key],"训练模板",combinePlanLibrary,{inspect});
         }else if(maps.includes(key)){
           result[key] = map("同一项数据");
         }else if(key==="aiLastFeedback"||key==="aiFeedbackHistory"){
@@ -3151,7 +3391,7 @@
           };
           if(decision.action==="blocked"){
             setStatus({phase:"blocked",blocked:true});
-            return {ok:false,blocked:true,remote:previous};
+            return {ok:false,blocked:true,action:"blocked",message:decision.message,review:decision.review,remote:previous};
           }
           if(decision.action==="restore" || decision.action==="idle"){
             return {...pulled,action:decision.action,local};
@@ -3692,12 +3932,30 @@
       };
     }
 
+    function dayCheckCards(day,dayIndex,checks,logs=getDailyLogs()){
+      const C=window.TrainingCore;
+      if(!C?.projectPlanRows||!logs)return normalizePlanItemsList(day.items||[]).map((text,i)=>({text,done:!!checks["d"+dayIndex+"_i"+i]}));
+      const date=getCurrentWeekRange().dates[inferPlanWeekday(day,dayIndex)-1];
+      return C.dayGroups(projectedPlanRows(day,dayIndex,logs[date]||{},checks));
+    }
+
+    function weeklyCheckView(checks,days,logs=getDailyLogs()){
+      // Display-only keys index movement cards. Never use them to update a plan or a log.
+      const planChecks={};
+      const visible=days.map((day,index)=>({...day,items:dayCheckCards(day,index,checks,logs).map((card,i)=>{
+        if(card.done)planChecks["d"+index+"_i"+i]=true;
+        return card.text;
+      })}));
+      return trainingPlan.deriveView({planTemplate:{days:visible},planChecks});
+    }
+
     function getDayProgressContext(dayIndex, days = getPlanDays(), checks = getPlanChecks()){
       const day = days[dayIndex];
       if(!day) return null;
-      const items = normalizePlanItemsList(day.items || []);
-      const completedItems = items.filter((_, itemIndex) => checks[`d${dayIndex}_i${itemIndex}`]);
-      const missedItems = items.filter((_, itemIndex) => !checks[`d${dayIndex}_i${itemIndex}`]);
+      const cards=dayCheckCards(day,dayIndex,checks);
+      const items=cards.map(c=>c.text);
+      const completedItems=cards.filter(c=>c.done).map(c=>c.text);
+      const missedItems=cards.filter(c=>!c.done).map(c=>c.text);
       return {
         dayIndex,
         day: day.day || `第${dayIndex + 1}天`,
@@ -3721,6 +3979,13 @@
       return Object.values(getDailyLogs())
         .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")))
         .slice(0, limit)
+        .map(log=>{
+          const rows=datedMovementRows(log);
+          if(!rows.length)return log;
+          const cards=window.TrainingCore.dayGroups(rows);
+          const completedItems=cards.filter(c=>c.done).map(c=>c.text);
+          return {...log,completedItems,completedCount:completedItems.length,totalItems:cards.length};
+        })
         .map((log) => ({
           date: log.date || "",
           planDay: log.planDay || "",
@@ -5559,6 +5824,29 @@
         (dose.amount||parsed.plannedDurationText||parsed.plannedRepsText?1:Number(parsePlanItemTrainingDose(text).plannedSets)||1);
     }
 
+    // Read the target from the visible plan before looking at any observations.
+    // Saved calendar rows may refer to a different week or an earlier dose.
+    function projectedPlanRows(day,index,log={},checks=null,snapshots=null){
+      const C=window.TrainingCore,items=C.list(day?.items),stored=C.list(log.planProgressItems);
+      const noteOnly=(day.dayType||getPlanDayType(day))==='note_only';
+      const rows=items.map((text,i)=>{
+        const key='d'+index+'_i'+i;
+        const id=day.rowIds?.[i],atPosition=stored.find(p=>p.planCheckKey===key);
+        const p=snapshots?snapshots[i]:id&&stored.find(p=>p.rowId===id)||atPosition;
+        const source=p&&(!id||!p.rowId||id===p.rowId)&&(p.snapshotItemText===text||C.planSourceText(log,p)===text)?p:null;
+        const unambiguous=items.indexOf(text)===items.lastIndexOf(text);
+        const done=p&&!source?false:checks?!!checks[source?.planCheckKey||key]:source?.status==='completed'||
+          Number(source?.targetAmount)>0&&Number(source.completedAmount)>=Number(source.targetAmount)||
+          !source?.status&&unambiguous&&C.list(log.completedItems).includes(text);
+        const prescribed=C.planSourceText(log,source)||text;
+        const simple=C.isReminderText(text)||(noteOnly&&!isTrackablePlanProgressItemText(text)&&(!source||source.unit==='项'));
+        const ref=day.exerciseKeys?.[i]||(!day.weekday&&source?.exerciseRef)||null;
+        const specs=simple?[]:getPlanGroupSpecs(prescribed,{},null,ref).specs;
+        return {key,text,source,done,specs};
+      });
+      return C.projectPlanRows(rows,log);
+    }
+
     // Both the editor and the logging dialog resolve the same movements.
     function getPlanGroupSpecs(text,log,p,exerciseKey=p?.exerciseRef){
       const C=window.TrainingCore;
@@ -5605,20 +5893,20 @@
       return `d${dayIndex}_i${itemIndex}_${exerciseKey}`;
     }
 
-    function buildPlanProgressItem(dayIndex, itemIndex, itemText, previousItems = [], checks = getPlanChecks(),mappedItem=null,exerciseRef=null){
+    function buildPlanProgressItem(dayIndex, itemIndex, itemText, previousItems = [], checks = getPlanChecks(),mappedItem=null,exerciseRef=null,rowId=null,date=null){
       const selected=exerciseRef&&getExerciseLibrary().find(a=>a.exerciseKey===exerciseRef);
       const checkKey = `d${dayIndex}_i${itemIndex}`;
       // A new alias can improve future prescriptions. Reopening an unchanged
       // dated row must not give its already-linked measurements a new id.
-      const saved=!selected&&!mappedItem&&previousItems.find(p=>p?.planCheckKey===checkKey&&
-        p.snapshotItemText===itemText&&p.exerciseKey&&p.itemId===checkKey+'_'+p.exerciseKey);
+      const saved=!mappedItem&&previousItems.find(p=>p?.itemId&&(rowId?p.rowId===rowId:
+        p.planCheckKey===checkKey&&p.snapshotItemText===itemText));
       const action=selected||(saved&&getExerciseLibrary().find(a=>a.exerciseKey===saved.exerciseKey))||getExerciseActionForPlanItem(itemText);
       const dose = getPlanItemTargetDose(itemText);
-      const itemId = makePlanProgressItemId(dayIndex, itemIndex, itemText, action);
-      const previous = mappedItem || previousItems.find((item) => item?.itemId === itemId)
-        || previousItems.find((item) => item?.exerciseKey === action.exerciseKey && item?.snapshotDisplayName === action.displayName
-          && (item.sourcePlanItemIndex===itemIndex||item.sourcePlanItemIndex==null))
-        || null;
+      // Keep an existing dated ID on a verified move, including old positional
+      // ones. New instances use the actual date even if two days share a template.
+      const itemId = mappedItem?.itemId || saved?.itemId || (rowId&&date ? date+'_'+rowId :
+        makePlanProgressItemId(dayIndex,itemIndex,itemText,action));
+      const previous = mappedItem || saved || (!rowId&&previousItems.find(item=>item?.itemId===itemId&&!item.rowId)) || null;
       const checked = !!checks[checkKey];
       const completedAmount = previous?.setRecordManaged || previous?.recordRevision ? Number(previous.completedAmount || 0) : checked
         ? dose.targetAmount
@@ -5626,6 +5914,7 @@
       return {
         ...(previous || {}),
         itemId,
+        ...(rowId?{rowId}:{}),
         planCheckKey:checkKey,
         sourcePlanItemIndex:itemIndex,
         ...(selected?{exerciseRef:selected.exerciseKey}:{}),
@@ -5661,8 +5950,15 @@
       for(const p of log.planProgressItems||[]){
         if(p.status==="completed")checks[p.planCheckKey]=true;
       }
+      const remaining=(log.completedItems||[]).slice();
+      const rows=new Map((log.planProgressItems||[]).map(p=>[p.planCheckKey,p]));
+      for(const p of rows.values()){
+        const i=remaining.indexOf(p.snapshotItemText);
+        if(p.status==='completed'&&i>=0)remaining.splice(i,1);
+      }
       (log.allItems||[]).forEach((text,index)=>{
-        if(log.completedItems?.includes(text))checks[`d${dayIndex}_i${index}`]=true;
+        const key=`d${dayIndex}_i${index}`,i=remaining.indexOf(text);
+        if(!rows.has(key)&&i>=0){checks[key]=true;remaining.splice(i,1);}
       });
       return checks;
     }
@@ -5677,8 +5973,18 @@
       const progressItems = dayType === "note_only"
         ? indexedItems.filter(({ item }) => isTrackablePlanProgressItemText(item))
         : indexedItems;
-      return progressItems.map(({item,itemIndex})=>buildPlanProgressItem(dayIndex,itemIndex,item,previousItems,checks,null,
-        day.items?.[itemIndex]===item?day.exerciseKeys?.[itemIndex]:null));
+      const current=recordWeekDates()[dayIndex]===dateKey;
+      const ids=current&&planRowFields(day).rowIds;
+      return progressItems.map(({item,itemIndex})=>{
+        const key=`d${dayIndex}_i${itemIndex}`;
+        const existing=previousItems.find(p=>p.planCheckKey===key&&p.snapshotItemText===item);
+        const same=current&&day.items?.[itemIndex]===item;
+        // Opening a dated legacy snapshot must not silently assign a template
+        // row or action from the current week to an earlier log.
+        return buildPlanProgressItem(dayIndex,itemIndex,item,previousItems,checks,null,
+          existing?.exerciseRef||(!existing&&same?day.exerciseKeys?.[itemIndex]:null),
+          existing?existing.rowId:same?ids?.[itemIndex]:null,dateKey);
+      });
     }
 
     function buildLegacyCompatibility(previous = {}, nextProgressItems = []){
@@ -6134,16 +6440,40 @@
       return mergeRecordProtocolFacts(log || {}, trainingCapture.collectDailyFacts(log || {}));
     }
 
-    function planProgressDescriptions(log,facts){
+    function datedMovementRows(log){
+      if(!window.TrainingCore?.projectPlanRows)return [];
+      const snapshots=getCalendarPlanProgressItems(log);
+      const day={dayType:log.dayType,items:snapshots.map(p=>p.snapshotItemText||p.snapshotDisplayName||'')};
+      return projectedPlanRows(day,0,log,null,snapshots);
+    }
+
+    function earlierPlanRecords(log,rows=datedMovementRows(log)){
+      const C=window.TrainingCore;
+      if(!C?.trainingEntries)return [];
+      return C.planEvidence(log,rows).entries.flatMap(({entry,sets,link})=>{
+        const historical=link==='historical';
+        if(!historical&&link!=='unlinked'&&link!=='needs_review')return [];
+        const work=sets.filter(s=>s.phase!=='warmup');
+        if(!work.length)return [];
+        return [{historical,name:entry.displayNameSnapshot||entry.planText||entry.exerciseKey||'训练动作',
+          count:work.length,detail:C.groupDetail(work,entry)}];
+      });
+    }
+
+    function planProgressDescriptions(log,facts,rows=datedMovementRows(log)){
       const groups=new Map();
-      for(const item of log.planProgressItems||[]){
-        const parts=window.TrainingCore?.planGroups?.(log,item)||[];
-        if(parts.length)groups.set(item.itemId,parts);
+      for(const {source,specs,unmatched} of rows){
+        if(!source||!specs.length||!source.simpleSetTargets?.length&&!unmatched?.length)continue;
+        groups.set(source.itemId,specs.map(s=>({name:s.action.displayName,actual:s.recorded,target:s.plannedGroups,
+          detail:window.TrainingCore.groupDetail(s.sets,s.action)})));
       }
       const descriptions=facts.planProgress.filter(p=>!groups.has(p.itemId))
         .map(p=>`${p.displayName} ${p.completedAmount}/${p.targetAmount}${p.unit}`);
       for(const parts of groups.values()){
         for(const {name,actual,target,detail} of parts)if(actual)descriptions.push(`${name} ${actual}/${target}组 · ${detail}`);
+      }
+      for(const {historical,name,count,detail} of earlierPlanRecords(log,rows)){
+        descriptions.push(`${historical?'调整前实练':'归属待核对'} ${name} ${count}组 · ${detail}`);
       }
       return descriptions;
     }
@@ -6184,12 +6514,17 @@
         const log = logs[dateKey];
         if(!log) return null;
         const facts = collectDailyFacts(log);
-        const completedItems = Array.isArray(log.completedItems) ? log.completedItems.filter(Boolean) : [];
-        const planProgress = planProgressDescriptions(log,facts);
+        const rows=datedMovementRows(log);
+        // Persist the legacy row count for old readers, but describe the
+        // movements visible in the plan, including partly completed blocks.
+        const completedItems=rows.length?rows.filter(r=>r.done).map(r=>r.text):
+          Array.isArray(log.completedItems)?log.completedItems.filter(Boolean):[];
+        const completedMovements=rows.length?window.TrainingCore.dayGroups(rows).filter(c=>c.done).map(c=>c.text):completedItems;
+        const planProgress = planProgressDescriptions(log,facts,rows);
         const extraTraining = facts.extraTraining.map((item) => `${item.displayName} +${item.amount}${item.unit}`);
         const records = [...planProgress, ...extraTraining, ...facts.legacyCaptureRecords];
         const pieces = [];
-        if(completedItems.length) pieces.push(`完成计划：${completedItems.join("、")}`);
+        if(completedMovements.length) pieces.push(`完成计划：${completedMovements.join("、")}`);
         if(planProgress.length) pieces.push(`计划进度：${planProgress.join("、")}`);
         if(extraTraining.length) pieces.push(`额外训练：${extraTraining.join("、")}`);
         if(facts.safetyFeedback.length) pieces.push(`安全反馈：${facts.safetyFeedback.map((item) => item.text || "安全反馈").join("、")}`);
@@ -6201,6 +6536,7 @@
         return {
           date: dateKey,
           completedItems,
+          completedMovements,
           records,
           weight: facts.bodyState.weight || "",
           sleep: facts.bodyState.sleep || "",
@@ -6213,6 +6549,7 @@
     function buildAiWeeklySummaryText(facts){
       const dayCount = new Set(facts.map((fact) => fact.date)).size;
       const completedItemCount = facts.reduce((sum, fact) => sum + fact.completedItems.length, 0);
+      const movementCount=facts.reduce((sum,fact)=>sum+(fact.completedMovements||fact.completedItems).length,0);
       const autoRecordCount = facts.reduce((sum, fact) => sum + fact.records.length, 0);
       if(!facts.length){
         return {
@@ -6224,7 +6561,7 @@
       }
       const stats = [
         `本周已有 ${dayCount} 天训练日历事实`,
-        completedItemCount ? `完成计划 ${completedItemCount} 项` : "",
+        movementCount ? `完成计划 ${movementCount} 项` : "",
         autoRecordCount ? `自动捕捉 ${autoRecordCount} 条` : ""
       ].filter(Boolean).join("，");
       return {
@@ -10309,16 +10646,15 @@
       }
     }
 
-    function getPlanCheckSummaryJson(checks = getPlanChecks(), days = getPlanDays()){
-      const totalItems = countTotalPlanItems(days);
-      const completedItems = countCheckedItems(checks, days);
+    function getPlanCheckSummaryJson(checks = getPlanChecks(), days = getPlanDays(), logs=getDailyLogs()){
+      const {totalItems,completedCount:completedItems,days:visible}=weeklyCheckView(checks,days,logs);
       return {
         totalItems,
         completedItems,
         completionRate: totalItems ? Math.round(completedItems / totalItems * 100) + "%" : "0%",
-        days: days.map((day, dayIndex) => {
-          const completed = (day.items || []).filter((_, itemIndex) => checks[`d${dayIndex}_i${itemIndex}`]);
-          const missed = (day.items || []).filter((_, itemIndex) => !checks[`d${dayIndex}_i${itemIndex}`]);
+        days: visible.map((day, dayIndex) => {
+          const completed = day.items.filter(c=>c.done).map(c=>c.text);
+          const missed = day.items.filter(c=>!c.done).map(c=>c.text);
           return {
             day: day.day || `第${dayIndex + 1}天`,
             weekday: inferPlanWeekday(day, dayIndex),
@@ -10356,7 +10692,7 @@
           status:data.status || "",
           notes:data.notes || ""
         },
-        planCheckSummary:getPlanCheckSummaryJson(checks, days),
+        planCheckSummary:sourceEntry?.planCheckSummary || getPlanCheckSummaryJson(checks, days, sourceEntry ? null : getDailyLogs()),
         dailyLogs:Object.values(getDailyLogs()).sort((a,b) => String(a.date || "").localeCompare(String(b.date || ""))),
         aiWeeklySummaries:getAiWeeklySummaries(),
         generatedAt:new Date().toISOString()
@@ -11490,10 +11826,10 @@
         async pullSnapshot({userId,signal}){
           return fetchCloudSnapshot(userId,signal);
         },
-        async pushSnapshot({userId,snapshot,updatedAt,previous,signal}){
+        async pushSnapshot({userId,snapshot,updatedAt,previous,signal,operationId}){
           const client = await getSupabaseClient();
           const rows = createSupabaseRowsFromAppStateSnapshot(userId,snapshot,updatedAt);
-          const revision = crypto.randomUUID();
+          const revision = operationId||crypto.randomUUID();
           for(const row of rows){
             row.form_json.__syncRevision = revision;
             let query;
@@ -11559,32 +11895,803 @@
     }
 
 
+    // Keep set IDs, action IDs and measurements private to the worker. An empty
+    // value filled on a peer is not an overwrite. Zero is a recorded value.
+    function compareTrainingSets(state,next){
+      const TrainingCore=window.TrainingCore,list=asArray,changes=[];
+      const rows=log=>{
+        const active=[],removed=new Set();
+        for(const e of list(log?.exerciseEntries)){
+          if(!e)continue;
+          const gone=e.deletedAt||e.deleted||e.revoked;
+          const identity=s=>s.id&&JSON.stringify([e.exerciseKey,s.id]);
+          for(const s of list(e.sets)){
+            if(s?.id&&(gone||s.deleted||s.deletedAt||s.revoked))removed.add(identity(s));
+          }
+          if(gone)continue;
+          for(const s of TrainingCore.trainingSets(e,log)){
+            const values=[s.reps,s.durationSeconds,s.leftReps,s.rightReps,s.leftSeconds,s.rightSeconds,
+                s.externalLoadKg,s.equipmentSnapshot?.kind,s.equipmentSnapshot?.kg,s.equipmentSnapshot?.count,
+                s.phase||"work",e.mode,e.laterality];
+            active.push({id:identity(s),values,key:JSON.stringify([e.exerciseKey,values])});
+          }
+        }
+        return {active,removed};
+      };
+      const dates=new Set([...Object.keys(state.dailyLogs||{}),...Object.keys(next.dailyLogs||{})]);
+      for(const date of [...dates].sort()){
+        const before=rows(state.dailyLogs?.[date]).active,after=rows(next.dailyLogs?.[date]);
+        const change={date,filled:0,changed:0,removed:0,unmatched:0,added:0};
+        const index=(items,field)=>{
+          const map=new Map();
+          for(const item of items)if(item[field]){
+            if(!map.has(item[field]))map.set(item[field],[]);
+            map.get(item[field]).push(item);
+          }
+          return map;
+        };
+        const byId=index(after.active,'id'),remaining=new Set(after.active),unknown=[];
+        for(const item of before){
+          const options=byId.get(item.id);
+          if(!options?.length){
+            if(after.removed.has(item.id)||(!next.dailyLogs?.[date]&&next.recordDeletions?.['day:'+date]))change.removed++;
+            else unknown.push(item);
+            continue;
+          }
+          const equal=options.findIndex(r=>r.key===item.key);
+          const [match]=options.splice(Math.max(0,equal),1);
+          remaining.delete(match);
+          if(match.key===item.key)continue;
+          if(item.values.every((v,i)=>v==null||v===match.values[i]))change.filled++;
+          else change.changed++;
+        }
+        // A reorder can change a generated set ID. Only accept a complete exact
+        // measurement match, once per occurrence, if the original ID is absent.
+        const exact=index(remaining,'key');
+        for(const item of unknown){
+          const match=exact.get(item.key)?.pop();
+          if(match)remaining.delete(match);
+          else change.unmatched++;
+        }
+        change.added=remaining.size;
+        if(change.filled||change.changed||change.removed||change.unmatched||change.added)changes.push(change);
+      }
+      return changes;
+    }
+
+    function compareWeekPlan(state,next){
+      const fields=d=>({
+        template:d?.moduleId||null,focus:d?.focus||'',items:d?.items||[],note:d?.protein||'',
+        actions:d?.items?.map((_,i)=>d.exerciseKeys?.[i]||null)||[],
+        equipment:(d?.equipmentPresets||[]).slice().sort((a,b)=>a.itemIndex-b.itemIndex||a.partIndex-b.partIndex)
+      });
+      return recordWeekDates().flatMap((date,i)=>{
+        const a=fields(snapshotPlanDay(state,i)),b=fields(snapshotPlanDay(next,i));
+        const changed=Object.keys(a).filter(k=>!sameCloudValue(a[k],b[k]));
+        return changed.length?[{date,fields:changed}]:[];
+      });
+    }
+
+    // The same assessment drives background sync, the review dialog and read-only MCP.
+    // It works on detached copies. No side is the implicit winner of a contested change.
+    const reviewCopy=value=>value===undefined?undefined:cloneAppStateValue(value);
+    const contested=(base,a,b)=>![base,b].some(v=>sameCloudValue(a,v))&&!sameCloudValue(b,base);
+    const reviewDates=state=>state.planTemplate.days.map((day,i)=>getCurrentWeekRange().dates[inferPlanWeekday(day,i)-1]);
+    function reviewFacts(log){
+      const rows=new Map(),activeIds=new Set();
+      for(const entry of asArray(log?.exerciseEntries)){
+        const work=new Set(window.TrainingCore.trainingSets(entry,log));
+        for(const set of asArray(entry.sets)){
+          if(!set?.id||!entry.id){
+            if(work.has(set))throw Error("训练组缺少唯一编号，需先核对来源。");
+            continue;
+          }
+          const id=JSON.stringify([entry.id,set.id]);
+          if(rows.has(id))throw Error("训练组编号重复，需先核对来源。");
+          const active=work.has(set);
+          if(active&&activeIds.has(set.id))throw Error("同一训练组出现在多条记录中，已暂停合并。");
+          if(active)activeIds.add(set.id);
+          if(set.conflictVersions?.length)throw Error("训练组有多个历史版本，需先核对原记录。");
+          const fields=active?[entry.exerciseKey,set.reps,set.durationSeconds,set.leftReps,set.rightReps,
+            set.leftSeconds,set.rightSeconds,set.externalLoadKg,set.equipmentSnapshot?.kind,
+            set.equipmentSnapshot?.kg,set.equipmentSnapshot?.count,set.loadInputKg,set.loadInputMode,set.effort,set.phase||"work"]:null;
+          rows.set(id,{entry,set,active,fields});
+        }
+      }
+      return rows;
+    }
+    function reviewFactText(f){
+      if(!f?.active)return "无有效记录";
+      const s=f.set,e=s.equipmentSnapshot;
+      return [s.reps!=null?s.reps+" 次":s.durationSeconds!=null?s.durationSeconds+" 秒":"已完成",
+        s.phase==="warmup"?"热身组":"正式组",
+        s.leftReps!=null?"左 "+s.leftReps+" / 右 "+s.rightReps+" 次":"",
+        s.leftSeconds!=null?"左 "+s.leftSeconds+" / 右 "+s.rightSeconds+" 秒":"",
+        ["body","bodyweight"].includes(e?.kind)?"自重":e?.kg!=null?e.kg+" kg × "+(e.count||1):s.externalLoadKg!=null?s.externalLoadKg+" kg":"未填重量",
+        s.loadInputKg!=null?"录入 "+s.loadInputKg+" kg":"",
+        s.loadInputMode?"计重方式 "+({total:"合计",perDumbbell:"每只",per_hand:"每只",single:"单件",bodyweight:"自重"}[s.loadInputMode]||s.loadInputMode):"",
+        s.effort!=null?"强度 "+(typeof s.effort==="object"?[s.effort.scale,s.effort.value].filter(v=>v!=null).join(" "):s.effort):""
+      ].filter(Boolean).join(" · ");
+    }
+    function reviewPlanText(day){
+      if(!day)return "未安排";
+      const names=day.items.map((t,i)=>{
+        const p=asArray(day.equipmentPresets).filter(s=>s.itemIndex===i);
+        const equipment=p.flatMap(s=>s.sets||[s]).map(gear=>{
+          if(!gear)return "未设置";
+          const e=gear.equipmentSnapshot||gear.load||gear;
+          if(window.TrainingWorkout?.weightText)return window.TrainingWorkout.weightText(e,true);
+          return [e.kind||e.type,e.kg!=null?e.kg+" kg":"",e.count?"× "+e.count:""].filter(Boolean).join(" ");
+        }).filter(Boolean);
+        return t+(equipment.length?"（"+equipment.join("、")+"）":"")+(day.exerciseKeys?.[i]?" · "+day.exerciseKeys[i]:"");
+      });
+      return [day.moduleName||day.name,day.focus&&"重点 · "+day.focus,...names,
+        (day.protein||day.note)&&"备注 · "+(day.protein||day.note)].filter(Boolean).join("\n");
+    }
+    function reviewTrainingCopies(base,local,remote,answers=null,includeHistory=false){
+      const [ancestor,left,right]=[base,local,remote].map(reviewCopy);
+      const dates=reviewDates(left),items=[],changes=[],impact=new Set(),approved=new Set();
+      const options=[{value:"local",label:"保留本机"},{value:"cloud",label:"保留云端"}];
+      const ask=(item,opts=options)=>{
+        const id="r"+items.length;
+        if(item.date)impact.add(item.date);
+        const choices=opts.map(o=>({...o,effect:o.effect||"两端采用"+o.label.slice(2)+"的这一项"}));
+        items.push({id,...item,options:choices});
+        if(!answers)return null;
+        const choice=choices.find(o=>o.value===answers[id]);
+        if(!choice)throw Error("仍有差异未核对，请逐项选择。");
+        const after=choice.value==="local"?item.local:choice.value==="cloud"?item.cloud:choice.effect;
+        const describe=(name,prior)=>{
+          if(prior===after&&item.local===item.cloud&&["local","cloud"].includes(choice.value))
+            return name+" · 显示内容相同，其他字段采用"+choice.label.slice(2)+"版本";
+          if(prior===after)return name+"保持原样";
+          const from=prior.split("\n"),to=after.split("\n");
+          const lines=Array.from({length:Math.max(from.length,to.length)},(_,i)=>from[i]===to[i]?"":(from[i]||"未安排")+" → "+(to[i]||"移除")).filter(Boolean);
+          return name+" · "+lines.join("\n");
+        };
+        changes.push(item.kind==="history"?[item.date,item.title,item.local+" → "+after].join(" · "):
+          [[item.date,item.title].filter(Boolean).join(" · "),describe("本机",item.local),describe("云端",item.cloud)].join("\n"));
+        return choice.value;
+      };
+      const write=(map,key,v)=>{
+        if(v===undefined)delete map[key];
+        else Object.defineProperty(map,key,{value:reviewCopy(v),enumerable:true,configurable:true,writable:true});
+      };
+      const chooseMap=(field,kind,label,describe)=>{
+        const a=left[field],b=right[field],old=ancestor[field];
+        for(const k of new Set([...Object.keys(a),...Object.keys(b)])){
+          if(!contested(old?.[k],a[k],b[k]))continue;
+          const choice=ask({kind,date:"",title:label+" · "+k,reason:"双方修改了同一项",local:describe(a[k]),cloud:describe(b[k]),actual:"保留其他独立修改"});
+          if(choice)write(choice==="local"?b:a,k,choice==="local"?a[k]:b[k]);
+        }
+      };
+      chooseMap("personalEquipment","equipment","器材规格",n=>n==null?"已删除":String(n)+" 件");
+      const leftTemplate=left.planTemplate,rightTemplate=right.planTemplate;
+      const t0=ancestor.planTemplate;
+      const index=t=>new Map(asArray(t.modules).map(m=>[m.id,m]));
+      const maps=[t0,leftTemplate,rightTemplate].map(index);
+      if(maps.some((m,i)=>m.size!==asArray([t0,leftTemplate,rightTemplate][i].modules).length))throw Error("训练模板编号重复，请核对模板来源。");
+      for(const id of new Set([...maps[1].keys(),...maps[2].keys()])){
+        const [old,a,b]=maps.map(m=>m.get(id));
+        if(!contested(old,a,b))continue;
+        try{combinePlanRows(a,b,old);continue;}catch(e){if(!e.cloudConflict)throw e;}
+        const value=ask({date:"",kind:"template",title:"训练模板 · "+(old?.name||a?.name||b?.name||"未命名"),
+          reason:"同一模板出现不同修改或删除",local:reviewPlanText(a),cloud:reviewPlanText(b),actual:"单日实练另行核对"});
+        if(value){
+          const t=value==="local"?rightTemplate:leftTemplate,chosen=value==="local"?a:b;
+          t.modules=asArray(t.modules).filter(m=>m.id!==id);
+          if(chosen)t.modules.push(reviewCopy(chosen));
+          if(t.libraryIds)t.libraryIds=[...t.libraryIds.filter(k=>k!==id),...(chosen?[id]:[])];
+        }
+      }
+      for(const [i,date] of dates.entries()){
+        const order=t=>t.schedule?.moduleOrder?.[i]??t.days[i]?.moduleId;
+        const [prev,a,b]=[t0,leftTemplate,rightTemplate].map(order);
+        if(!contested(prev,a,b))continue;
+        const answer=ask({date:"",kind:"schedule",title:"每周默认 · "+t0.days[i].day,reason:"同一星期选择了不同的模板",
+          local:leftTemplate.days[i].moduleName||a||"未关联",cloud:rightTemplate.days[i].moduleName||b||"未关联",actual:"只调整默认顺序，本周覆盖另行核对"});
+        if(answer){
+          const [from,to]=answer==="local"?[leftTemplate,rightTemplate]:[rightTemplate,leftTemplate];
+          if(to.schedule?.moduleOrder)to.schedule.moduleOrder[i]=order(from);
+          to.days[i]=reviewCopy(from.days[i]);
+        }
+      }
+
+      // A same-day replacement needs consent even if the log on the other
+      // device is unchanged from the checkpoint and every set still exists.
+      const daily=new Set([...dates,...Object.keys(left.dailyLogs),...Object.keys(right.dailyLogs)]);
+      for(const date of daily){
+        const i=dates.indexOf(date),key="day:"+date;
+        const [old,a,b]=[base,local,remote].map(s=>s.dailyLogs[date]);
+        const [before,x,y]=[old,a,b].map(reviewFacts);
+        const work=map=>[...map.values()].filter(f=>f.active);
+        const count=Math.max(work(x).length,work(y).length);
+        const summary=map=>{
+          const lines=new Map();
+          for(const f of work(map)){
+            const line=(f.entry.displayNameSnapshot||f.entry.exerciseKey)+" · "+reviewFactText(f);
+            lines.set(line,(lines.get(line)||0)+1);
+          }
+          return [...lines].map(([text,n])=>text+(n>1?" × "+n+" 组":"")).join("\n")||"无实练组";
+        };
+        const deleted=(local.recordDeletions[key]||0)!==(remote.recordDeletions[key]||0);
+        if(deleted&&(count||contested(old,a,b))){
+          if(i>=0&&!sameCloudValue(snapshotPlanDay(local,i),snapshotPlanDay(remote,i))){
+            ask({date,kind:"plan",title:"删除日志时计划也已更换",reason:"需先核对当天原始计划与整天删除记录，不能单独合并",
+              local:reviewPlanText(snapshotPlanDay(local,i)),cloud:reviewPlanText(snapshotPlanDay(remote,i)),actual:"本机 "+summary(x)+" / 云端 "+summary(y)},[]);
+            continue;
+          }
+          const ans=ask({date,kind:"set",title:"整天日志删除与保留",reason:"存在删除标记，可能移除已有记录",
+            local:summary(x),cloud:summary(y),actual:"当天日志和打卡一起处理",affectedSets:count});
+          if(ans){
+            const [from,to]=ans==="local"?[left,right]:[right,left];
+            write(to.dailyLogs,date,from.dailyLogs[date]);write(to.recordDeletions,key,from.recordDeletions[key]);
+            write(ancestor.dailyLogs,date,from.dailyLogs[date]);write(ancestor.recordDeletions,key,from.recordDeletions[key]);
+            for(const s of ["planChecks","planCheckMeta"])for(const k of new Set([...Object.keys(to[s]),...Object.keys(from[s])])){
+              if(k.startsWith("d"+i+"_i"))write(to[s],k,from[s][k]);
+            }
+            approved.add(date);
+          }
+          continue;
+        }
+        const samePlan=i<0?sameCloudValue(a?.allItems,b?.allItems):sameCloudValue(snapshotPlanDay(local,i)?.items,snapshotPlanDay(remote,i)?.items);
+        let ambiguous=false;
+        for(const [id,f] of before){
+          if(!f.active)continue;
+          for(const map of [x,y]){
+            if(map.has(id))continue;
+            if([...map].some(([otherKey,g])=>g.active&&!before.has(otherKey)&&(
+              g.set.id===f.set.id||g.set.revisionId&&g.set.revisionId===f.set.revisionId||
+              g.entry.id===f.entry.id&&sameCloudValue(g.fields,f.fields))))ambiguous=true;
+          }
+        }
+        for(const [id,l] of x){
+          const r=y.get(id);
+          if(!l.active||!r?.active)continue;
+          const u=l.entry,v=r.entry;
+          if(u.exerciseKey!==v.exerciseKey||u.mode!==v.mode||u.laterality!==v.laterality||
+            (samePlan&&(u.planItemId||v.planItemId)&&u.planItemId!==v.planItemId&&
+              (!u.rowId||u.rowId!==v.rowId)))ambiguous=true;
+        }
+        if(ambiguous){
+          ask({date,kind:"set",title:"实际动作或训练组的来源有变化",reason:"原编号、关联或单位不一致，需先核对，避免重复计数",
+            local:summary(x),cloud:summary(y),actual:"本次不改动任何组",affectedSets:count},[]);
+          continue;
+        }
+        const entryRemoved=e=>e&&(e.deleted||e.revoked||e.deletedAt);
+        for(const id of new Set([...x.keys(),...y.keys()])){
+          const l=x.get(id),r=y.get(id),o=before.get(id);
+          if(!l?.active&&!r?.active||sameCloudValue(l?.fields,r?.fields))continue;
+          if(!o&&(!l||!r)){
+            const peer=asArray((l?b:a)?.exerciseEntries).find(e=>e.id===(l||r).entry.id);
+            if(!entryRemoved(peer))continue; // independent addition, unless its whole entry was cancelled
+          }
+          const fill=(u,v)=>u?.active&&v?.active&&u.fields.every((n,j)=>n==null||sameCloudValue(n,v.fields[j]));
+          if((fill(l,r)&&sameCloudValue(o?.fields,l.fields))||(fill(r,l)&&sameCloudValue(o?.fields,r.fields)))continue;
+          const f=l||r;
+          const line=asArray((l?a:b)?.planProgressItems).findIndex(p=>p.itemId===f.entry.planItemId);
+          const ans=ask({date,kind:"set",title:(line>=0?"项目 "+(line+1)+" · ":"")+(f.entry.displayNameSnapshot||f.entry.exerciseKey)+" · 第 "+(f.entry.sets.indexOf(f.set)+1)+" 组",
+            reason:!l?.active||!r?.active?"该组被删除或取消":"同一组训练的已有值会改变",
+            local:reviewFactText(l),cloud:reviewFactText(r),actual:"只处理这一组，保留其他组",affectedSets:1});
+          if(!ans)continue;
+          const chosen=ans==="local"?l:r;
+          const discarded=ans==="local"?r:l;
+          const chosenSet=chosen?.active?chosen.set:{...f.set,deletedAt:new Date().toISOString()};
+          const next=window.TrainingCore.editSet(chosenSet,{deletedAt:chosen?.active?null:chosenSet.deletedAt,
+            resolvedRevisionIds:[...new Set([l?.set.revisionId,r?.set.revisionId,...asArray(l?.set.resolvedRevisionIds),
+              ...asArray(r?.set.resolvedRevisionIds)].filter(Boolean))]});
+          if(chosen?.active&&discarded?.entry.exerciseKey&&chosen.entry.exerciseKey!==discarded.entry.exerciseKey)throw Error("这一组的动作编号不一致，请先核对原记录。");
+          for(const state of [left,right]){
+            const log=state.dailyLogs[date];
+            if(!log)throw Error("一端缺少整天日志，无法仅覆盖这一组。");
+            let entry=log.exerciseEntries?.find(e=>e.id===f.entry.id);
+            if(!entry){
+              entry={...reviewCopy(f.entry),sets:[]};(log.exerciseEntries??=[]).push(entry);
+            }
+            if(chosen?.active&&entryRemoved(entry)){
+              // Re-enable only confirmed sets. Other sets hidden by the entry-level
+              // cancellation must stay cancelled even if they lack a tombstone.
+              if(entry.exerciseKey!==chosen.entry.exerciseKey||entry.mode!==chosen.entry.mode)
+                throw Error("已取消条目的动作或单位不同，请先核对原记录。");
+              for(const old of asArray(entry.sets))if(old.status==="completed"&&!old.deletedAt)
+                old.deletedAt=entry.deletedAt||new Date().toISOString();
+              delete entry.deleted;delete entry.revoked;delete entry.deletedAt;
+            }
+            const at=entry.sets.findIndex(s=>s.id===next.id);
+            if(at>=0)entry.sets[at]=reviewCopy(next);else entry.sets.push(reviewCopy(next));
+          }
+          approved.add(date);
+        }
+        if(i<0)continue;
+        const [prior,d1,d2]=[base,local,remote].map(s=>snapshotPlanDay(s,i));
+        const identity=d=>d?.items.map((text,j)=>[text,d.exerciseKeys?.[j]||"",d.rowIds?.[j]||""])||[];
+        const rows=identity(d1),other=identity(d2);
+        const reorder=sameCloudValue(rows.map(v=>JSON.stringify(v)).sort(),other.map(v=>JSON.stringify(v)).sort())&&
+          new Set(rows.map(v=>JSON.stringify(v))).size===rows.length;
+        const both=contested(identity(prior),rows,other);
+        const equal=sameCloudValue(rows,other)&&d1?.moduleId===d2?.moduleId&&sameCloudValue(d1?.equipmentPresets||[],d2?.equipmentPresets||[]);
+        const edited=contested(base.tempDailyPlanOverrides[i],local.tempDailyPlanOverrides[i],remote.tempDailyPlanOverrides[i]);
+        let compatible=false;
+        if(both||edited){
+          try{
+            const old=base.tempDailyPlanOverrides[i]||prior;
+            combinePlanRows(local.tempDailyPlanOverrides[i]||d1,remote.tempDailyPlanOverrides[i]||d2,old);
+            compatible=!count;
+          }catch(e){if(!e.cloudConflict)throw e;}
+        }
+        const diff=d=>!sameCloudValue(identity(d),identity(prior))||d?.moduleId!==prior?.moduleId||
+          !sameCloudValue(d?.equipmentPresets||[],prior?.equipmentPresets||[]);
+        const risky=(work(x).length&&diff(d2)||work(y).length&&diff(d1))&&!equal&&
+          (!reorder||d1.moduleId!==d2.moduleId||!sameCloudValue(d1.equipmentPresets||[],d2.equipmentPresets||[]));
+        if(!risky&&(!(both||edited)||compatible||sameCloudValue(d1,d2)))continue;
+        const ans=ask({date,kind:"plan",title:"当天训练计划",affectedSets:count,
+          reason:count?"调整会影响有实练的计划，不能直接替换":"同一天的训练计划有不同修改",
+          local:reviewPlanText(d1),cloud:reviewPlanText(d2),
+          actual:count?(sameCloudValue(summary(x),summary(y))?summary(x):"本机 "+summary(x)+" / 云端 "+summary(y)):"尚无正式组"});
+        if(!ans)continue;
+        const [from,to,selected,original]=ans==="local"?[left,right,d1,d2]:[right,left,d2,d1];
+        // Resolve only this date. The default schedule remains a separate choice.
+        const active=from.tempDailyPlanOverrides[i];
+        const pin=active&&isActivePlanOverride(active)?active:{
+          ...selected,weekStart:getCurrentWeekRange().start,source:"week_order",pinned:true,
+          createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()
+        };
+        for(const state of [left,right])write(state.tempDailyPlanOverrides,i,pin);
+        const priorLog=to.dailyLogs[date],selectedLog=from.dailyLogs[date];
+        if(priorLog){
+          // Project the chosen plan while retaining both sides' actual sets. A missing
+          // origin detaches an old entry instead of checking an unrelated replacement.
+          const origin=selected.items.map((text,j)=>{
+            const id=selected.rowIds?.[j];
+            if(id&&original.rowIds)return original.rowIds.indexOf(id);
+            const n=original.items.indexOf(text);
+            if(n<0||original.items.lastIndexOf(text)!==n||selected.items.indexOf(text)!==selected.items.lastIndexOf(text))return -1;
+            return (selected.exerciseKeys?.[j]||"")===(original.exerciseKeys?.[n]||"")?n:-1;
+          });
+          const revision=selectedLog?.planRevisions?.at(-1);
+          const mapping=sameCloudValue(revision?.allItems,original.items)?revision:
+            sameCloudValue(selected.previousItems,original.items)?selected:null;
+          const rows=selected.exerciseKeys?.length===selected.items.length?trainingTemplateRows(selected):null;
+          const links=rows?.length===selected.items.length?templateRowLinks(original,rows.map((r,j)=>({
+            ...r,origin:mapping?.rowOrigins?.[j]??(origin[j]>=0?origin[j]:null),partIndex:mapping?.rowParts?.[j]??null
+          }))):null;
+          const origins=links?links.map(link=>link?.origin??-1):origin;
+          relinkPlanChecks(i,original,selected,origins,to.planChecks,to.planCheckMeta,links);
+          const now=selectedLog?.planEditedAt||new Date().toISOString();
+          const aligned=relinkPlanLog(priorLog,i,original,selected,origins,to.planChecks,now,true,links);
+          if(selectedLog){
+            for(const entry of asArray(aligned.exerciseEntries)){
+              const match=asArray(selectedLog.exerciseEntries).find(e=>e.id===entry.id&&e.exerciseKey===entry.exerciseKey);
+              if(match)for(const k of ["planItemId","planCheckKey","previousPlanItemId","previousDayType","reconciliationState","planText"])write(entry,k,match[k]);
+            }
+            for(const k of ["planProgressItems","planEditedAt","allItems","focus","planDay","dayType","isTemporaryPlan","planSource"])write(aligned,k,selectedLog[k]);
+            const revisions=[...asArray(selectedLog.planRevisions),...asArray(aligned.planRevisions)];
+            aligned.planRevisions=selectedLog.planRevisions=revisions.filter((r,j)=>revisions.findIndex(p=>sameCloudValue(r,p))===j);
+          }
+          to.dailyLogs[date]=aligned;
+        }
+        for(const s of ["planChecks","planCheckMeta"]){
+          for(const k of new Set([...Object.keys(to[s]),...Object.keys(from[s])])){
+            if(k.startsWith("d"+i+"_i")&&selectedLog)write(to[s],k,from[s][k]);
+          }
+        }
+        if(contested(t0.days[i],leftTemplate.days[i],rightTemplate.days[i]))to.planTemplate.days[i]=reviewCopy(from.planTemplate.days[i]);
+      }
+      // Resolve conflicts on messages by immutable ID without putting message text in a report.
+      const chats=[ancestor,left,right].map(s=>asArray(s.characterChatHistory));
+      if(!sameCloudValue(chats[1],chats[2])){
+        const byId=chats.map(rows=>new Map(rows.filter(x=>x?.id).map(x=>[String(x.id),x])));
+        if(chats.some((rows,i)=>rows.filter(r=>r?.id).length!==byId[i].size))throw Error("聊天记录编号重复，请先核对原存档。");
+        let number=0;
+        for(const k of new Set([...byId[1].keys(),...byId[2].keys()])){
+          const [o,a,b]=byId.map(m=>m.get(k));
+          if(!contested(o,a,b))continue;
+          const desc=v=>v?"已编辑 "+String(v.updatedAt||v.createdAt||"").slice(0,19):"已删除";
+          const ans=ask({date:"",kind:"other",title:"聊天消息 "+(++number),reason:"同一条消息有不同改动",local:desc(a),cloud:desc(b),actual:"仅处理此消息，不显示正文"});
+          if(ans){
+            const peer=ans==="local"?right:left,chosen=ans==="local"?a:b;
+            peer.characterChatHistory=peer.characterChatHistory.filter(v=>String(v?.id)!==k);
+            if(chosen)peer.characterChatHistory.push(reviewCopy(chosen));
+          }
+        }
+      }
+      const diagnostic=diagnoseCloudMerge(ancestor,left,right);
+      let candidate;
+      if(!diagnostic.conflicts.length&&!diagnostic.truncated){
+        candidate=reconcileTrainingSnapshot(rebaseCloudEdits(ancestor,left,right));
+      }
+      if(diagnostic.truncated)throw Error("差异超过单次核对上限，已暂停写入。");
+      const sets={};
+      if(candidate){
+        // A decision authorises exactly the resolved sets. A second changed,
+        // removed or unmatched set on the same date must still stop the batch.
+        if(answers){
+          for(const copy of [left,right]){
+            if(compareTrainingSets(copy,candidate).some(c=>c.changed||c.removed||c.unmatched))
+              throw Error("结果仍会改变未选中的训练组，已暂停提交。请核对原记录。");
+          }
+          for(const date of daily){
+            const max=new Set();
+            for(const s of [left,right])for(const [id,f] of reviewFacts(s.dailyLogs[date]))if(f.active)max.add(id);
+            if([...reviewFacts(candidate.dailyLogs[date]).values()].filter(f=>f.active).length>max.size)
+              throw Error("合并可能重复计算训练组，请先核对来源。");
+          }
+        }
+        for(const [label,state] of [["本机",local],["云端",remote]]){
+          const diff=compareTrainingSets(state,candidate);sets[label]=diff;
+          for(const c of diff){
+            impact.add(c.date);
+            const values=Object.entries({补填:c.filled,改值:c.changed,删除:c.removed,未匹配:c.unmatched,新增:c.added}).filter(([,n])=>n).map(([k,n])=>k+" "+n+" 组");
+            changes.push(label+" · "+c.date+" · "+values.join("，"));
+            if((c.changed||c.removed||c.unmatched)&&!approved.has(c.date)&&!items.some(it=>it.date===c.date&&it.kind==="set")){
+              ask({date:c.date,kind:"set",title:"实练组无法唯一匹配",reason:"需要先核对原组编号",local:"保留",cloud:"保留",actual:values.join("，")},[]);
+            }
+          }
+          for(const {date,fields} of compareWeekPlan(state,candidate)){
+            impact.add(date);
+            changes.push(label+" · "+date+" · "+fields.map(f=>({items:"动作或剂量",template:"模板来源",note:"备注",focus:"训练重点",actions:"动作关联",equipment:"预设器材"})[f]).join("、")+"变化");
+          }
+          for(const date of Object.keys({...state.dailyLogs,...candidate.dailyLogs})){
+            if(!sameCloudValue(state.dailyLogs[date],candidate.dailyLogs[date]))impact.add(date);
+          }
+        }
+        if(includeHistory&&!items.length)reviewHistoricalLinks(candidate,ask);
+        if(answers&&window.TrainingCore?.dayGroups){
+          for(const [i,date] of dates.entries()){
+            if(!impact.has(date))continue;
+            const progress=state=>{
+              const rows=projectedPlanRows(snapshotPlanDay(state,i),i,state.dailyLogs[date]||{},state.planChecks);
+              const cards=window.TrainingCore.dayGroups(rows);
+              return cards.filter(c=>c.done).length+"/"+cards.length+" 项";
+            };
+            const before=progress(local),peer=progress(remote),after=progress(candidate);
+            if(before!==after||peer!==after)changes.push(date+" · 完成进度 · 本机 "+before+"，云端 "+peer+" → "+after);
+          }
+        }
+      }
+      if(answers&&Object.keys(answers).length!==items.length)throw Error("候选项目已变化，请重新核对。");
+      if(!candidate&&answers)throw Error("仍存在未能安全合并的差异，已保留双方原记录。请重新核对。");
+      if(!candidate&&!items.length){
+        for(const c of diagnostic.conflicts)ask({kind:"other",date:c.path.match(/\d{4}-\d{2}-\d{2}/)?.[0]||"",title:c.reason,
+          reason:"不能安全合并，请先单独核实。",local:"保留",cloud:"保留",actual:c.path},[]);
+      }
+      return {candidate,items,diagnostic,changes,sets,dates:[...impact].sort()};
+    }
+
+    function reviewHistoricalLinks(state,ask){
+      const core=window.TrainingCore;
+      if(!core?.projectPlanRows)return;
+      const dates=reviewDates(state);
+      for(const [date,log] of Object.entries(state.dailyLogs)){
+        if(!asArray(log.exerciseEntries).some(e=>e?.planItemId&&core.trainingSets(e,log).length))continue;
+        const i=dates.indexOf(date);
+        const day=i>=0?snapshotPlanDay(state,i):{items:log.allItems};
+        const index=i>=0?i:Number(log.planProgressItems?.[0]?.planCheckKey?.match(/^d(\d+)/)?.[1]);
+        if(!Number.isInteger(index)||!day?.items)continue;
+        const rows=projectedPlanRows(day,index,log);
+        for(const row of rows)for(const mismatch of row.unmatched||[]){
+          const entry=log.exerciseEntries.find(e=>e.id===mismatch.entryId);
+          if(!entry||entry.confirmedAsRecorded||!row.source)continue;
+          const spec=row.specs[mismatch.slot],target=spec?.action;
+          const recorded=entry.displayNameSnapshot||entry.exerciseKey;
+          const options=[{value:"keep",label:"按原记录保留",effect:"保留 "+recorded+"，不计入当前动作"}];
+          if(target&&target.exerciseKey!==entry.exerciseKey&&target.recordingMode===entry.mode&&
+              (target.laterality||"bilateral")===(entry.laterality||"bilateral")&&
+              !log.exerciseEntries.some(e=>e.planItemId===entry.planItemId&&e.exerciseKey===target.exerciseKey&&e.id!==entry.id)){
+            options.push({value:"correct",label:"确认做的是"+target.displayName,effect:"更正为 "+target.displayName+"，原组数、时间、次数和器材不变"});
+          }
+          const answer=ask({date,kind:"history",title:"核实实际动作",reason:"原记录与计划不一致，不能凭计划推断实练",
+            local:"原记录 "+recorded,cloud:"计划 "+(target?.displayName||row.text),actual:core.trainingSets(entry,log).map(s=>reviewFactText({set:s,active:true})).join("，")},options);
+          if(!answer)continue;
+          const p=row.source;
+          entry.originalExercise={key:entry.exerciseKey,name:recorded,planItemId:entry.planItemId,mode:entry.mode,laterality:entry.laterality};
+          if(answer==="keep"){
+            entry.confirmedAsRecorded=true;entry.previousPlanItemId=entry.planItemId;
+            entry.planItemId=null;entry.reconciliationState="unlinked";
+            p.setRecordManaged=true;p.simpleSetTargets=core.planSetTargets(row.specs);
+            p.completedAmount=0;p.status="active";
+          }else{
+            entry.exerciseKey=target.exerciseKey;entry.displayNameSnapshot=target.displayName;
+            entry.occurrence=spec.occurrence||0;
+            entry.reconciliationState="accepted";
+            p.setRecordManaged=true;p.simpleSetTargets=core.planSetTargets(row.specs);
+          }
+          entry.updatedAt=new Date().toISOString();
+          core.rebuildSetProgress(log);
+        }
+      }
+      core.projectWeek(state.dailyLogs,state.planChecks,state.planCheckMeta,dates);
+    }
+
+    // The dirty bit is a hint, never evidence of a shared ancestor.
+    function hasUserTraining(s){
+      if(!s)return false;
+      const defaults=normalizeAppStateSnapshot({});
+      return ["dailyLogs","recordDeletions","planChecks","planCheckMeta","tempDailyPlanOverrides","personalEquipment",
+        "history","customExerciseLibrary","exerciseTemplateDrafts","trainingSession","characterChatHistory"].some(k=>!sameCloudValue(s[k],defaults[k]))
+        ||!sameCloudValue(s.planTemplate?.days,defaults.planTemplate.days)
+        ||!sameCloudValue(s.planTemplate?.modules,defaults.planTemplate.modules)
+        ||!sameCloudValue(s.form,defaults.form);
+    }
+    let reviewedDates=new Set(),pendingTrainingDates=new Set(),knownTrainingBase=null;
     function prepareCloudExchange(local,pulled,context){
-      const {marker,checkpoint,firstBase,forceRestore} = context;
+      const {marker,checkpoint,forceRestore} = context;
       const sameVersion = !!checkpoint && checkpoint.version===cloudRevision(pulled.remote);
       const action = chooseAutoSyncDirection({
         missing:pulled.missing,known:!!checkpoint || !!local.lastCloudSyncAt,
         dirty:!!marker.dirty,sameVersion
       });
-      if(forceRestore){
-        if(pulled.missing) throw new Error("云端还没有记录");
-        return {action:"restore"};
+      const block=(message,review)=>({action:"blocked",message,review});
+      const remote=pulled.snapshot;
+      if(forceRestore&&pulled.missing)throw Error("云端还没有记录");
+      if(action==="blocked")return block("之前的云端存档无法读取，已暂停上传");
+      if(pulled.missing)return {action:"upload",snapshot:local};
+      const base=checkpoint?.base;
+      if(!base||!checkpoint.version||!base.planTemplate?.days||!base.dailyLogs){
+        if(!marker.version&&!marker.dirty&&!local.lastCloudSyncAt&&!hasUserTraining(local))return {action:"restore"};
+        return block("缺少可验证的共同版本。两端记录均已保留，请查看同步冲突详情。");
       }
-      if(action==="blocked") throw new Error("之前的云端存档无法读取，已暂停上传");
-      if(action==="idle" || action==="restore") return {action};
-      if(pulled.missing) return {action,snapshot:local};
-      const base = checkpoint?.base || firstBase;
-      if(!base) throw new Error("无法核对本机未同步的修改，已暂停同步。请先导出本机备份。");
-      const candidate = rebaseCloudEdits(base,local,pulled.snapshot);
-      if(sameCloudValue(cloudContent(candidate),cloudContent(pulled.snapshot))){
-        return {action:sameVersion && sameCloudValue(cloudContent(local),cloudContent(candidate))?"idle":"restore"};
+      if(sameVersion&&sameCloudValue(checkpointContent(local),checkpointContent(remote))&&!forceRestore)return {action:"idle"};
+      const review=reviewTrainingCopies(base,local,remote,null,true);
+      if(review.items.length||!review.candidate){
+        const reason=review.diagnostic.conflicts[0]?.reason||review.items[0]?.reason||"训练记录待核对";
+        return block(reason+"。已保留本机和云端，请查看同步冲突详情。",review);
       }
-      return {action,snapshot:candidate};
+      const candidate=review.candidate;
+      if(forceRestore&&!sameCloudValue(checkpointContent(candidate),checkpointContent(remote))){
+        return block("存在本机独有修改，整库恢复会覆盖这些内容。请先核对同步详情。",review);
+      }
+      if(sameCloudValue(cloudContent(candidate),cloudContent(remote))){
+        return {action:sameVersion&&sameCloudValue(cloudContent(local),cloudContent(candidate))?"idle":"restore",review};
+      }
+      return {action:sameVersion?"upload":"merge",snapshot:candidate,review};
     }
 
+    // Only the signed-in website has this capability. The diagnostic worker
+    // receives a redacted classification and has no commit route or credentials.
+    function createTrainingReview(){
+      let opened=null,prepared=null,last=null,busy=null;
+      const opaque=()=>crypto.randomUUID();
+      const stale=()=>Object.assign(Error("两端版本、账号或日期已变，预览已过期，请重新核对。"),{code:"STALE"});
+      const adapter=createSupabaseCloudAdapter();
+      const protectedFields=new Set(["aiSettings","recordProtocolDebug"]);
+      const outbox=uid=>"review-pending:"+uid;
+      const backup=(uid,id)=>"review-backup:"+uid+":"+id;
+      const receiptKey=uid=>"review-receipt:"+uid;
+      const comparable=s=>reviewCopy(checkpointContent(s));
+      const now=()=>new Date().toISOString();
+      async function proof(state){
+        const ordered=x=>Array.isArray(x)?x.map(ordered):x&&typeof x==="object"?
+          Object.fromEntries(Object.keys(x).sort().map(k=>[k,ordered(x[k])])):x;
+        const body=JSON.stringify(ordered(comparable(state)));
+        return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(body)))).join(".");
+      }
+      const auth=async()=>{
+        const uid=(await getCurrentUser())?.id;
+        if(!uid||uid!==cloudAccount)throw Error("请先登录并核对当前账号。");
+        return uid;
+      };
+      const localCopy=()=>normalizeAppStateSnapshot(reviewCopy(appState.load()));
+      async function capture(){
+        const uid=await auth(),marker=readSyncMarker();
+        if(marker.owner&&marker.owner!==uid)throw Error("本机记录属于其他账号，已停止核对。");
+        const row=await withCloudOperationTimeout(signal=>fetchCloudSnapshot(uid,signal),"读取云端");
+        if(!row)throw Error("云端暂无存档，请先使用立即同步建立初始版本。");
+        const stored=marker.owner===uid&&marker.version?await cloudJournal("base:"+uid+":"+(marker.slot||0)):null;
+        const base=stored&&stored.version===marker.version?stored.base:null;
+        if(uid!==await auth()||!sameCloudValue(marker,readSyncMarker()))throw stale();
+        const local=localCopy(),remote=readCloudAdapterSnapshot(adapter,row);
+        return {uid,marker,row,local,remote,base,week:getCurrentWeekRange().start,at:Date.now()};
+      }
+      function assertLocal(s){
+        if(s.uid!==cloudAccount||s.week!==getCurrentWeekRange().start||Date.now()-s.at>600000||
+          !sameCloudValue(readSyncMarker(),s.marker)||!sameCloudValue(cloudContent(localCopy()),cloudContent(s.local)))throw stale();
+      }
+      async function recheck(s){
+        assertLocal(s);
+        const fresh=await capture();
+        if(s.uid!==fresh.uid||cloudRevision(s.row)!==cloudRevision(fresh.row)||
+            !sameCloudValue(s.base,fresh.base)||!sameCloudValue(cloudContent(s.remote),cloudContent(fresh.remote)))throw stale();
+        assertLocal(s);
+      }
+      const summary=(s)=>{
+        const fields={dailyLogs:"训练日志",recordDeletions:"删除标记",planChecks:"打卡",planCheckMeta:"打卡关联",planTemplate:"模板与默认顺序",
+          tempDailyPlanOverrides:"本周训练顺序",personalEquipment:"我的器材",characterChatHistory:"聊天记录",aiWeeklySummaries:"周记录",
+          aiFeedbackHistory:"教练反馈",aiLastFeedback:"最近反馈",form:"周反馈",history:"已保存的周记录",trainingSession:"训练会话"};
+        return [...new Set(Object.keys(s).map(k=>fields[k]||"其他设置"))].join("、");
+      };
+      const mapped=new Set(["dailyLogs","recordDeletions","planChecks","planCheckMeta","tempDailyPlanOverrides","personalEquipment","aiWeeklySummaries","form"]);
+      // Save only the affected fields and dates. Each inverse patch has an
+      // expected post-image, so later edits outside the patch can survive undo.
+      function delta(before,after){
+        const a=comparable(before),b=comparable(after),out=[];
+        for(const k of cloudFields){
+          if(protectedFields.has(k)||sameCloudValue(a[k],b[k]))continue;
+          const keys=mapped.has(k)?new Set([...Object.keys(a[k]||{}),...Object.keys(b[k]||{})]):[null];
+          for(const sub of keys){
+            const prev=sub===null?a[k]:a[k]?.[sub],next=sub===null?b[k]:b[k]?.[sub];
+            if(!sameCloudValue(prev,next))out.push({k,sub,prev,next});
+          }
+        }
+        return out;
+      }
+      function applyDelta(state,rows,undo=false){
+        const next=reviewCopy(state);
+        for(const {k,sub,prev,next:value} of rows){
+          if(!cloudFields.includes(k)||protectedFields.has(k))throw stale();
+          const obj=sub===null?next:next[k],key=sub===null?k:sub;
+          if(!sameCloudValue(obj[key],undo?value:prev))throw Error("此项目有新修改，已暂停操作，不会覆盖新记录。");
+          const v=undo?prev:value;
+          if(v===undefined)delete obj[key];else Object.defineProperty(obj,key,{value:reviewCopy(v),enumerable:true,configurable:true,writable:true});
+        }
+        return next;
+      }
+      const hasBase=s=>!!(s.base?.planTemplate?.days&&s.base?.dailyLogs);
+      async function inspect(){
+        prepared=null;opened=null;
+        const s=await capture(),receipt=await cloudJournal(receiptKey(s.uid)),pending=await cloudJournal(outbox(s.uid));
+        assertLocal(s);
+        const token=opaque();
+        if(pending?.id){
+          const saved=await cloudJournal(backup(s.uid,pending.id));
+          const matched=s.row.form_json?.__syncRevision===pending.id;
+          const current=readSyncMarker().version===cloudRevision(s.row);
+          if(!saved||saved.uid!==s.uid||saved.id!==pending.id||saved.week!==s.week||
+            (matched&&await proof(s.remote)!==saved.expected)||(!matched&&cloudRevision(s.row)!==saved.previous))
+            return {status:"blocked",message:"回执内容、训练周或云端版本不匹配，无法确认上次操作。没有重试或更新基线。",items:[],changes:[]};
+          if(!matched){
+            opened={s,token,recover:saved,abandon:true};
+            return {status:"needs_review",message:"上一次请求尚未收到写入回执。当前仍是操作前的云端版本。",token,
+              items:[{id:"finish",kind:"other",date:"",title:"重新核对原版本",reason:"不重发原请求",local:"保持原状",cloud:"原版本",actual:"本次仅解除待核实标记，不上传或下载",
+              options:[{value:"finish",label:"返回核对",effect:"保留两端，取消未确认的提交"}]}],changes:[]};
+          }
+          opened={s,token,recover:saved,finalize:current};
+          return {status:"needs_review",message:"云端已确认上次操作，只核验本机剩余步骤。",token,
+            items:[{id:"finish",kind:"other",date:"",title:"核对未完成的操作",reason:"不重复上传",local:"尚待核验",cloud:"已写入",actual:saved.changes.join(" / "),
+              options:[{value:"finish",label:"核对并完成",effect:"只完成尚未保存的步骤"}]}],changes:saved.changes};
+        }
+        if(!hasBase(s)){
+          const dates=reviewDates(s.local);
+          return {status:"missing_baseline",message:"缺少可验证的共同版本，不能自动覆盖任一端。请先保留双方备份。",items:[],
+            changes:dates.flatMap((date,i)=>{
+              const a=snapshotPlanDay(s.local,i),b=snapshotPlanDay(s.remote,i);
+              return sameCloudValue(a,b)&&sameCloudValue(s.local.dailyLogs[date],s.remote.dailyLogs[date])?[]:
+                [date+" · 本机 "+reviewPlanText(a)+" / 云端 "+reviewPlanText(b)];
+            })};
+        }
+        const result=reviewTrainingCopies(s.base,s.local,s.remote,null,true);
+        const {items,changes}=result;
+        if(s.marker.hold&&!items.length)items.push({id:"release",kind:"other",date:"",title:"撤销后的差异",reason:"双方仍保留各自的原值",
+          local:"已恢复",cloud:"已恢复",actual:changes.join(" / ")||"重新核对同步状态",options:[{value:"release",label:"允许继续同步",effect:"按下页的变更预览应用"}]});
+        const different=!sameCloudValue(comparable(s.local),comparable(s.remote));
+        const status=items.length?items.every(it=>it.options.length)?"needs_review":"blocked":different?"safe":"idle";
+        reviewedDates=new Set(items.map(it=>it.date).filter(Boolean));
+        opened={token,s,items};
+        const message=items.length?items.length+" 项待核对。两端各自保留原状，确认前不会写入。":
+          different?"未发现需要选边的变更，请核对摘要后使用立即同步。":"本次检查未写入数据。";
+        return {token,status,message,items,changes,receipt};
+      }
+      function stage(s,local,remote,changes,extra={}){
+        const id=extra.recover?.id||opaque();
+        const token=opaque(),plans=[delta(s.local,local),delta(s.remote,remote)];
+        for(const [i,rows] of plans.entries())if(rows.length)changes.push((i?"云端":"本机")+"受影响范围 · "+summary(Object.fromEntries(rows.map(r=>[r.k,true]))));
+        if(!changes.length)changes.push("仅更新双方核对状态");
+        prepared={token,s,id,plans,local,remote,changes,...extra};
+        return {token,changes:changes.slice()};
+      }
+      async function preview(token,choices){
+        const current=opened;
+        if(!current||current.token!==token||!choices||typeof choices!=="object"||Array.isArray(choices))throw stale();
+        const {s,items,recover,finalize,abandon}=current;
+        await recheck(s);
+        if(current!==opened)throw stale();
+        prepared=null;
+        if(recover){
+          if(choices.finish!=="finish")throw stale();
+          if(abandon)return stage(s,s.local,s.remote,["只取消尚未确认的操作，不写入两端记录。"],{recover,abandon});
+          const local=finalize?s.local:applyDelta(s.local,recover.plans[0]);
+          return stage(s,local,s.remote,[...recover.changes,"云端已写入，本次不再上传"],{recover,finalize,undo:recover.undo});
+        }
+        if(!items.length||items.length!==Object.keys(choices).length||!items.every(it=>Object.hasOwn(choices,it.id)&&it.options.some(o=>o.value===choices[it.id])))throw Error("仍有差异未核对，请检查选择。");
+        const result=reviewTrainingCopies(s.base,s.local,s.remote,items[0].id==="release"?{}:choices,true);
+        if(!result.candidate||(items[0].id!=="release"&&!sameCloudValue(items,result.items)))throw stale();
+        const target=reconcileTrainingSnapshot(result.candidate);
+        return stage(s,{...target,aiSettings:s.local.aiSettings},{...target,aiSettings:s.remote.aiSettings},result.changes);
+      }
+      async function undoPreview(id){
+        const s=await capture(),receipt=await cloudJournal(receiptKey(s.uid));
+        if(!receipt?.canUndo||receipt.id!==id||await cloudJournal(outbox(s.uid)))throw stale();
+        const saved=await cloudJournal(backup(s.uid,id));
+        if(!saved||saved.uid!==s.uid||saved.id!==id)throw Error("这个设备没有可核验的撤销备份。");
+        if(saved.week!==s.week)throw Error("训练周已变更，已暂停撤销，避免把旧打卡带入新的一周。");
+        const local=applyDelta(s.local,saved.plans[0],true),remote=applyDelta(s.remote,saved.plans[1],true);
+        return stage(s,local,remote,["恢复下列操作前两端各自的内容，保留无关的新编辑。",...saved.changes.map(line=>"原操作 · "+line)],{undo:id});
+      }
+      async function submit(p){
+        const {s,id,plans,changes,undo,recover}=p,uid=s.uid;
+        if(autoSyncInFlight||trainingRecords.busy||cloudMarkerFailed)throw Error("记录仍在保存，请稍后重新核对。");
+        await recheck(s);
+        const prior=await cloudJournal(outbox(uid));
+        if(recover?prior?.id!==id:prior?.id)throw stale();
+        if(!recover&&undo&&(await cloudJournal(receiptKey(uid)))?.id!==undo)throw stale();
+        const at=now();
+        let row=s.row;
+        if(p.abandon){
+          await cloudJournal(outbox(uid),null);
+          prepared=opened=null;
+          return {id,changes,canUndo:false,at};
+        }
+        const expected=recover?.expected||await proof(reconcileTrainingSnapshot(normalizeAppStateSnapshot(p.remote)));
+        if(!recover){
+          const data={id,uid,at,plans,undo:undo||null,changes,week:s.week,expected,previous:cloudRevision(s.row)};
+          await cloudJournal(backup(uid,id),data,{keepExisting:true});
+          if(!sameCloudValue(await cloudJournal(backup(uid,id)),data))throw Error("撤销备份校验失败，未执行写入。");
+          await recheck(s);
+          await cloudJournal(outbox(uid),{id});
+          try{
+            assertLocal(s);
+            const stamp=new Date(Math.max(Date.now(),parseTimeMs(row.updated_at)+1)).toISOString();
+            row=(await withCloudOperationTimeout(signal=>adapter.pushSnapshot({userId:uid,snapshot:p.remote,previous:s.row,
+              operationId:id,updatedAt:stamp,signal}),"提交核对结果")).row;
+          }catch(error){
+            if(["CLOUD_CHANGED","STALE"].includes(error?.code)){await cloudJournal(outbox(uid),null);throw stale();}
+            throw Error("未能确认云端回执，请重新核对。不会重复上传。");
+          }
+        }
+        const readBack=await fetchCloudSnapshot(uid);
+        if(!readBack||readBack.form_json?.__syncRevision!==id||cloudRevision(readBack)!==cloudRevision(row)||await auth()!==uid)throw stale();
+        if(await proof(readCloudAdapterSnapshot(adapter,readBack))!==expected)throw Error("云端回读内容不符，已保留本机记录，停止后续写入。");
+        if(!p.finalize){
+          assertLocal(s);
+          const version=cloudRevision(row),slot=s.marker.slot?0:1;
+          const acknowledged=readCloudAdapterSnapshot(adapter,readBack);
+          const base=checkpointContent(acknowledged);
+          await cloudJournal("base:"+uid+":"+slot,{version,base});
+          assertLocal(s);
+          const dirty=undo||!sameCloudValue(comparable(p.local),comparable(acknowledged));
+          const syncMarker={owner:uid,version,slot,dirty:dirty?opaque():"",hold:!!undo};
+          const incoming={...s.local,...cloudContent(p.local),aiSettings:s.local.aiSettings,updatedAt:at,lastCloudSyncAt:at};
+          suppressAutoSync=true;
+          try{
+            cloudSync.restoreSnapshot(incoming,{source:"逐项核对",syncMarker});
+            knownTrainingBase=base;
+          }finally{suppressAutoSync=false;}
+        }
+        const receipt={id,at,changes:recover?.changes||changes,canUndo:!undo};
+        await cloudJournal(receiptKey(uid),receipt);
+        await cloudJournal(outbox(uid),null);
+        last={uid,token:p.token,receipt};prepared=null;opened=null;
+        reviewedDates.clear();pendingTrainingDates.clear();
+        refreshCalendarCloudStatus();
+        if(cloudAccount===uid){
+          try{applyAppStateToUi(appState.load(),{reason:"同步核对",stopTimers:false});}
+          catch{setCloudHint("已保存，重新打开页面即可查看最新记录。");}
+          setCloudStatus(undo?"已撤销，自动同步已暂缓":"已按核对结果保存");
+          setCloudHint(undo?"请重新核对后再继续同步。":"可在同步冲突详情中查看本次回执。");
+        }
+        return receipt;
+      }
+      async function commit(token){
+        if(last?.token===token&&last?.uid===cloudAccount)return last.receipt;
+        if(busy?.token===token)return busy.promise;
+        if(busy||!prepared||token!==prepared.token)throw stale();
+        const p=prepared;prepared=null;
+        const run=()=>submit(p);
+        const promise=navigator.locks?.request?navigator.locks.request("gain-cloud-sync",run):run();
+        busy={token,promise};
+        try{return await promise;}finally{busy=null;}
+      }
+      return Object.freeze({inspect,preview,commit,undoPreview});
+    }
+    if(typeof document!=="undefined")window.TrainingReview=createTrainingReview();
+
+    const deferredCloudSetup=new Set();
     async function syncCloudAccount(user,reason,manual,restoreGuard){
       const uid = user.id, forceRestore=!!restoreGuard;
       const marker = readSyncMarker(forceRestore);
+      if(marker.hold||(await cloudJournal("review-pending:"+uid))?.id){
+        throw Error("有未核实的操作或撤销记录，已暂停同步。请查看同步冲突详情。");
+      }
       if(forceRestore && restoreGuard.marker!==localStorage.getItem(CLOUD_MARKER_KEY)){
         throw new Error("等待恢复期间有新修改，已停止恢复");
       }
@@ -11594,6 +12701,7 @@
       }
       const stored = await cloudJournal("base:"+uid+":"+(marker.slot || 0));
       const checkpoint = marker.owner===uid && stored?.version===marker.version ? stored : null;
+      knownTrainingBase=checkpoint?.base||null;
       if(marker.version && !checkpoint && !forceRestore){
         throw new Error("上次同步版本无法核对，请先备份再恢复");
       }
@@ -11609,7 +12717,16 @@
               usedMarker = readSyncMarker(forceRestore);
               if(usedMarker.owner!==marker.owner || usedMarker.version!==marker.version) throw cloudRace();
               if(forceRestore && (marker.dirty!==usedMarker.dirty || !sameCloudValue(restoreGuard.content,cloudContent(local)))) throw new Error("读取期间有新修改，已停止恢复");
-              return prepareCloudExchange(local,pulled,{marker:usedMarker,checkpoint,firstBase,forceRestore});
+              const decision=prepareCloudExchange(local,pulled,{marker:usedMarker,checkpoint,firstBase,forceRestore});
+              if(!checkpoint&&!forceRestore&&decision.action==="restore"){
+                if((!manual&&deferredCloudSetup.has(uid))||
+                    !confirm("这是此设备首次载入训练数据。本机没有已保存的训练，是否载入当前账号的云端计划和记录？")){
+                  deferredCloudSetup.add(uid);
+                  return {action:"blocked",message:"尚未载入云端存档。可在云同步中点「立即同步」重新确认。"};
+                }
+                deferredCloudSetup.delete(uid);
+              }
+              return decision;
             }
           });
           break;
@@ -11617,7 +12734,13 @@
           if(error.code!=="CLOUD_CHANGED" || attempt===2) throw error;
         }
       }
+      if(result.blocked||result.action==="blocked"){
+        reviewedDates=new Set(result.review?.items.map(i=>i.date).filter(Boolean)||[]);
+        throw Error(result.message||"需要核对双方记录，已暂停写入");
+      }
+      reviewedDates.clear();
       if(result.action==="idle"){
+        pendingTrainingDates.clear();
         if(usedMarker.dirty && readSyncMarker().dirty===usedMarker.dirty){
           localStorage.setItem(CLOUD_MARKER_KEY,JSON.stringify({...usedMarker,dirty:""}));
         }
@@ -11641,13 +12764,17 @@
       const current = appState.load();
       const changed = currentMarker.dirty!==usedMarker.dirty || !sameCloudValue(cloudContent(current),cloudContent(local));
       if(changed && forceRestore) throw new Error("读取期间有新修改，已停止恢复");
-      const applied = changed ? rebaseCloudEdits(checkpointContent(local),current,snapshot) : snapshot;
+      const late = changed && reviewTrainingCopies(checkpointContent(local),current,snapshot,null,true);
+      if(changed&&(!late.candidate||late.items.length))throw Error("同步期间有新改动需要核对，本机内容已保留，请打开同步冲突详情。");
+      const applied = changed ? late.candidate : snapshot;
       const incoming = {...current,...cloudContent(applied),updatedAt,lastCloudSyncAt:updatedAt};
       if(changed || action==="upload") incoming.aiSettings = current.aiSettings;
       suppressAutoSync = true;
       try{
         const syncMarker={owner:uid,version,slot,dirty:changed ? currentMarker.dirty || crypto.randomUUID() : ""};
         const state = cloudSync.restoreSnapshot(incoming,{source:"云端同步",reason,syncMarker});
+        knownTrainingBase=next.base;
+        if(!changed)pendingTrainingDates.clear();
         initialCloudBase = null;
         firstEditBase = null;
         if(changed) scheduleCloudCheck("同步过程中有新修改",0);
@@ -11663,6 +12790,7 @@
 
     function setCloudAccount(uid=""){
       if(cloudAccount===uid)return;
+      knownTrainingBase=null;reviewedDates.clear();pendingTrainingDates.clear();
       window.TrainingEnhancements?.accountChanging?.();
       cloudAccount=uid;
       window.TrainingEnhancements?.accountChanged?.();
@@ -11960,6 +13088,7 @@
       }
       const type=day.moduleType||(getPlanDayType(day)==="note_only"?"rest":"training");
       const module={id,name,type,focus:day.focus,items:day.items.slice(),protein:day.protein,
+        ...planRowFields(day),
         ...(day.exerciseKeys?.length?{exerciseKeys:day.exerciseKeys.slice()}:{}),
         ...(day.equipmentPresets?.length?{equipmentPresets:day.equipmentPresets}:{})};
       modules.push(module);
@@ -11984,6 +13113,7 @@
         const name=match?.name || day.moduleName || day.focus || getPlanItemExerciseName(day.items[0]||"") || "自定义计划";
         const type=day.moduleType || match?.type || (getPlanDayType(day)==="note_only"?"rest":"training");
         return {id,name,type,focus:day.focus,items:day.items.slice(),protein:day.protein,
+          ...planRowFields(day),
           ...(day.exerciseKeys?.length?{exerciseKeys:day.exerciseKeys.slice()}:{}),
           ...(day.equipmentPresets?.length?{equipmentPresets:day.equipmentPresets}:{})};
       });
@@ -12003,14 +13133,14 @@
 
     function applyWeeklyDayContents(contents,{source="week_order"}={},before=getPlanDays()){
       if(contents.length!==before.length)throw new Error('星期数量不匹配');
-      const contentKey=day=>JSON.stringify([day.focus,day.items,day.moduleId,day.moduleName,day.moduleType,day.protein,day.equipmentPresets||[],day.exerciseKeys||[],!!(day.isTemporary||day.customized)]);
+      const contentKey=day=>JSON.stringify([day.focus,day.items,day.moduleId,day.moduleName,day.moduleType,day.protein,day.equipmentPresets||[],day.exerciseKeys||[],day.rowIds,!!(day.isTemporary||day.customized)]);
       const changed=contents.map((day,i)=>i).filter(i=>contentKey(before[i])!==contentKey(contents[i]));
       if(!changed.length)return before;
       // Commit all affected dates together. The reusable template is independent of this week.
       trainingRecords.run(()=>{
         for(const i of changed){
           const target=before[i],next={...contents[i],day:target.day,weekday:target.weekday};
-          persistVisualPlanDay(i,next,source,next.items.map(text=>target.items.indexOf(text)),target);
+          persistVisualPlanDay(i,next,source,scheduledPlanOrigins(target,next),target);
         }
         trainingRecords.after("reload",()=>appState.load());
         queueAutoSync('本周训练模块顺序调整');
@@ -12060,7 +13190,21 @@
 
     function setPlanTemplate(template, clearChecks = false, {keepLibrary=false} = {}){
       const normalized = normalizePlanTemplate(template);
-      if(keepLibrary)includeExistingTrainingLibrary(normalized);
+      if(keepLibrary){
+        const existing=trainingTemplateCatalog().modules;
+        includeExistingTrainingLibrary(normalized);
+        // A newly adopted coach plan can assign a module to a date that is
+        // pinned this week. Allocate on the reusable source, not just the
+        // visible dates, so every future occurrence uses the same row IDs.
+        for(const module of normalized.modules||[]){
+          const old=existing.get(module.id);
+          if(!Array.isArray(module.items)||old&&matchesWeeklyModule(old,module))continue;
+          module.rowIds=editedPlanRowIds(null,module.items.map(()=>-1));
+          for(const day of normalized.days){
+            if(day.moduleId===module.id&&matchesWeeklyModule(day,module))day.rowIds=module.rowIds.slice();
+          }
+        }
+      }
       const previousDays=getPlanDays();
       const keys=[PLAN_TEMPLATE_KEY,TEMP_DAILY_PLAN_OVERRIDES_KEY,PLAN_CHECKS_KEY,PLAN_CHECK_META_KEY,DAILY_LOGS_KEY];
       window.TrainingCore?.persistBackup(trainingRecords.storage,keys,'gain-plan-editor-v1-backup');
@@ -12072,8 +13216,9 @@
           if(!previous || isActivePlanOverride(getTempDailyPlanOverrides()[String(i)]))return;
           // Promoting the visible week can change module ids or property order.
           // Neither is a change to the prescription in a dated training log.
-          if(previous.day===day.day && previous.weekday===day.weekday && matchesWeeklyModule(previous,day))return;
-          persistVisualPlanDay(i,day,'base',day.items.map(text=>previous.items.indexOf(text)),previous);
+          if(previous.day===day.day && previous.weekday===day.weekday && matchesWeeklyModule(previous,day)&&
+             sameCloudValue(previous.exerciseKeys||[],day.exerciseKeys||[])&&sameCloudValue(previous.rowIds,day.rowIds))return;
+          persistVisualPlanDay(i,day,'base',scheduledPlanOrigins(previous,day),previous);
         });
         trainingRecords.after("reload",()=>appState.load());
       });
@@ -12131,6 +13276,7 @@
           const name=String(source?.name||day.moduleName||String(label||'').replace(/^周[一二三四五六日天](?:\s*[·：:]\s*|$)/,'')).trim()||'训练模板 '+(i+1);
           modules.set(id,{id,name,type:day.moduleType||source?.type||(getPlanDayType(day)==='note_only'?'rest':'training'),
             focus:day.focus,items:day.items.slice(),protein:day.protein,
+            ...planRowFields(day),...planLineageFields(day),
             exerciseKeys:Array.isArray(day.exerciseKeys)?day.exerciseKeys.slice():[],
             equipmentPresets:Array.isArray(day.equipmentPresets)?day.equipmentPresets:[]});
         }
@@ -12143,6 +13289,7 @@
           const source=defaults.get(id)||library.get(id);
           if(!source||!Array.isArray(source.items))continue;
           modules.set(id,{id,name:source.name,type:source.type,focus:source.focus||'',items:source.items.slice(),protein:source.protein||'',
+            ...planRowFields(source),...planLineageFields(source),
             exerciseKeys:source.exerciseKeys?.slice()||[],equipmentPresets:source.equipmentPresets||[]});
         }
         for(const [id,m] of defaults)if(!modules.has(id))modules.set(id,m);
@@ -12150,12 +13297,16 @@
       const week=visible.map((day,i)=>{
         if(!day.baseItems)return order[i];
         const ref=String(day.moduleId||'');
-        const matches=[...modules.values()].filter(m=>matchesWeeklyModule(day,m));
-        if(day.isTemporary||day.customized)return modules.has(ref)?ref:'day:'+i;
-        if(modules.has(ref)&&matches.some(m=>m.id===ref))return ref;
-        if(matches.length===1)return matches[0].id;
-        if(modules.has(ref))return ref;
-        return 'day:'+i;
+        // An inferred match is a display hint only. Editing or deleting the
+        // similarly named module cannot modify this independent occurrence.
+        if(!ref)return 'day:'+i;
+        if(!template.libraryIds&&!day.isTemporary&&!day.customized){
+          // Legacy exports sometimes reused one ID for two different default
+          // prescriptions. Keep the catalog's explicit alias disambiguation.
+          const matches=[...modules.values()].filter(m=>matchesWeeklyModule(day,m));
+          if(matches.length===1)return matches[0].id;
+        }
+        return modules.has(ref)?ref:'day:'+i;
       });
       // Repeated uses of one template can have different one-day prescriptions.
       // Keep their sortable identities distinct from their library references.
@@ -12180,34 +13331,43 @@
           const action=reminder?null:spec.action;
           const exerciseKey=action?.exerciseKey||'';
           const saved=C.list(day.equipmentPresets).find(p=>p?.itemIndex===origin&&p.partIndex===partIndex&&p.exerciseKey===exerciseKey);
-          return {text,origin,partIndex,exerciseKey,action,sets:C.list(saved?.sets).slice()};
+          return {text,origin,partIndex,exerciseKey,action,sets:C.list(saved?.sets).slice(),
+            ...(day.rowIds?.[origin]?{rowId:day.rowIds[origin]}:{})};
         });
       });
     }
 
     function trainingTemplateSignature(module){
-      return JSON.stringify([module.id,module.name,module.type,module.focus,module.items,module.protein,module.exerciseKeys,module.equipmentPresets]);
+      return JSON.stringify([module.id,module.name,module.type,module.focus,module.items,module.protein,module.exerciseKeys,module.equipmentPresets,module.rowIds]);
     }
 
     function modulePrescription(module){
       const {focus,items,protein,exerciseKeys,equipmentPresets}=module;
-      return {focus,items:items.slice(),protein,...(exerciseKeys?.some(Boolean)?{exerciseKeys:exerciseKeys.slice()}:{}),
+      return {focus,items:items.slice(),protein,...planRowFields(module),...planLineageFields(module),...(exerciseKeys?.some(Boolean)?{exerciseKeys:exerciseKeys.slice()}:{}),
         ...(equipmentPresets?.length?{equipmentPresets}:{} )};
     }
 
     function assignTrainingTemplate(day,module){
-      const {equipmentPresets,exerciseKeys,...base}=day;
-      return {...base,...modulePrescription(module),moduleId:module.id,moduleName:module.name,moduleType:module.type};
+      const {equipmentPresets,exerciseKeys,rowIds,rowOrigins,rowParts,previousItems,...base}=day;
+      const unchanged=day.moduleId===module.id&&sameCloudValue(rowIds,module.rowIds)&&sameCloudValue(day.items,module.items);
+      const lineage=unchanged&&rowOrigins&&previousItems?{previousItems,rowOrigins,...(rowParts?{rowParts}:{})}:{};
+      return {...base,...modulePrescription(module),...lineage,moduleId:module.id,moduleName:module.name,moduleType:module.type};
     }
 
     function templateRowLinks(day,rows){
       const previous=trainingTemplateRows(day),used=new Set();
       return rows.map(row=>{
         if(row.origin<0)return null;
-        const eligible=p=>!used.has(p)&&p.exerciseKey===row.exerciseKey&&(row.exerciseKey||p.text===row.text);
-        const prior=previous.find(p=>p.origin===row.origin&&(row.partIndex==null||p.partIndex===row.partIndex)&&eligible(p))||
-          previous.find(p=>p.text===row.text&&eligible(p))||previous.find(eligible);
-        if(!prior)return null;
+        const compatible=p=>p.exerciseKey===row.exerciseKey&&(row.exerciseKey||p.text===row.text);
+        const fromIndex=Number.isInteger(row.origin);
+        const byId=!fromIndex&&row.rowId&&day.rowIds;
+        const candidates=previous.filter(p=>compatible(p)&&(fromIndex?p.origin===row.origin:
+          byId?p.rowId===row.rowId:p.text===row.text)&&(row.partIndex==null||row.partIndex===p.partIndex));
+        // Content alone cannot distinguish repeated rows. Never fall through
+        // to another occurrence if the selected row was deleted or replaced.
+        if(candidates.length!==1||(!fromIndex&&!byId&&rows.filter(r=>r.text===row.text).length!==1))return null;
+        const prior=candidates[0];
+        if(used.has(prior))return null;
         used.add(prior);
         return prior;
       });
@@ -12219,7 +13379,7 @@
       const library=new Map((template.modules||[]).map(m=>[m.id,m]));
       if(removedId!=null)library.delete(removedId);
       for(const m of modules.values()){
-        const {exerciseKeys,equipmentPresets,...meta}=library.get(m.id)||{};
+        const {exerciseKeys,equipmentPresets,rowIds,rowOrigins,rowParts,previousItems,...meta}=library.get(m.id)||{};
         library.set(m.id,{...meta,id:m.id,name:m.name,type:m.type,...modulePrescription(m)});
       }
       template.modules=[...library.values()];
@@ -12235,7 +13395,7 @@
       const {modules,order,week}=trainingTemplateCatalog();
       return JSON.stringify([getCurrentWeekRange().start,order,week,
         [...modules.values()].map(trainingTemplateSignature),
-        getPlanDays().map(d=>[d.day,d.weekday,d.moduleId,d.focus,d.items,d.protein,d.exerciseKeys,d.equipmentPresets,d.source,d.updatedAt])]);
+        getPlanDays().map(d=>[d.day,d.weekday,d.moduleId,d.focus,d.items,d.protein,d.exerciseKeys,d.equipmentPresets,d.rowIds,d.source,d.updatedAt])]);
     }
 
     function saveTrainingSchedule(scope,ids,expectedSignature){
@@ -12353,11 +13513,19 @@
             type:type||'training',items:items.slice(),exerciseKeys,equipmentPresets};
           ids.push(localId);
           reserved.add(localId);
-          if(id==null)additions.push(next);
+          if(id==null){
+            next.rowIds=editedPlanRowIds(null,items.map(()=>-1));
+            additions.push(next);
+          }
           else{
             updated.add(id);
             const before=library.get(id);
-            const rows=trainingTemplateRows(next).map(row=>({...row,origin:undefined}));
+            // Foreign IDs never leave the import preview. A replacement with
+            // different rows cannot redirect measurements to the imported rows.
+            const same=sameCloudValue(before.items,items)&&sameCloudValue(before.exerciseKeys||[],exerciseKeys);
+            if(same)Object.assign(next,planRowFields(before));
+            else next.rowIds=editedPlanRowIds(before,items.map(()=>-1));
+            const rows=trainingTemplateRows(next).map(row=>({...row,origin:same?row.origin:-1}));
             saveTrainingTemplate(id,{name,focus:next.focus,protein:next.protein,rows},trainingTemplateSignature(before),next);
           }
         }
@@ -12383,6 +13551,14 @@
       const rowData=rows=>rows.map(r=>[r.origin,r.partIndex,r.exerciseKey,r.text,r.sets]);
       if(!sameCloudValue(rowData(rows),rowData(trainingTemplateRows(before)))){
         next.items=rows.map(row=>row.text.trim());
+        const links=templateRowLinks(before,rows);
+        // A split creates independent child IDs. The edit revision stores
+        // their links to (source row, source part) instead of reusing one ID.
+        next.rowIds=editedPlanRowIds(before,links.map(link=>link&&
+          window.TrainingCore.planGroupParts(before.items[link.origin]).length===1?link.origin:-1));
+        next.previousItems=before.items.slice();
+        next.rowOrigins=links.map(link=>link?.origin??-1);
+        next.rowParts=links.map(link=>link?.partIndex??null);
         next.exerciseKeys=rows.map(row=>row.exerciseKey||null);
         next.equipmentPresets=[];
         rows.forEach((row,itemIndex)=>{
@@ -12403,7 +13579,7 @@
       if(!before||trainingTemplateSignature(before)!==expected)throw Error('此模板已在其他页面更新，请先核对修改');
       const rows=edit.rows,next=imported||buildEditedTrainingTemplate(before,edit);
       const {name}=next;
-      const detailsOnly=next.focus===before.focus&&sameCloudValue(next.items,before.items)&&
+      const detailsOnly=next.focus===before.focus&&sameCloudValue(next.items,before.items)&&sameCloudValue(next.rowIds,before.rowIds)&&
         sameCloudValue(next.exerciseKeys||[],before.exerciseKeys||[])&&sameCloudValue(next.equipmentPresets||[],before.equipmentPresets||[]);
       const now=new Date().toISOString(),weekStart=getCurrentWeekRange().start;
       modules.set(id,next);
@@ -12425,14 +13601,17 @@
           return;
         }
         const original=visible[i],day=assignTrainingTemplate({day:original.day,weekday:original.weekday},next);
-        const links=templateRowLinks(original,rows),origins=links.map(r=>r?.origin??-1);
+        const sameRows=sameCloudValue(original.items,day.items)&&sameCloudValue(original.rowIds,day.rowIds)&&
+          sameCloudValue(original.exerciseKeys||[],day.exerciseKeys||[]);
+        const links=!sameRows&&rows.length===day.items.length?templateRowLinks(original,rows):null;
+        const origins=sameRows?day.items.map((_,i)=>i):links?links.map(r=>r?.origin??-1):day.items.map(()=>-1);
         const date=getDateForPlanDayInCurrentWeek(original.day,i);
         if(isActivePlanOverride(override)){
           overrides[i]={...day,source:isWeeklyOrderSource(override.source)?override.source:'week_order',
             message:'本周顺序调整',weekStart,createdAt:override.createdAt||now,updatedAt:now,
-            ...(!logs[date]?{previousItems:original.items,rowOrigins:origins}:{})};
+            ...(!logs[date]?{previousItems:original.items,rowOrigins:origins,...(links?{rowParts:links.map(r=>r?.partIndex??null)}:{})}:{})};
         }
-        if(JSON.stringify(original.items)===JSON.stringify(day.items)&&original.focus===day.focus)return;
+        if(sameRows&&original.focus===day.focus)return;
         relinkPlanChecks(i,original,day,origins,checks,meta,links);
         if(logs[date]){
           logs[date]=relinkPlanLog(logs[date],i,original,day,origins,checks,now,true,links);
@@ -12453,10 +13632,18 @@
       });
     }
 
+    function scheduledPlanOrigins(before,after){
+      if(before.moduleId&&after.moduleId&&before.moduleId!==after.moduleId)return after.items.map(()=>-1);
+      const ids=planRowFields(before).rowIds,next=planRowFields(after).rowIds;
+      if(ids&&next)return next.map(id=>ids.indexOf(id));
+      return planRowOrigins(before.items,after.items);
+    }
+
     function planRowOrigins(previous,items,recorded){
       const used=new Set();
       return items.map((text,i)=>{
-        const origin=recorded?.length?recorded[i]:previous.findIndex((v,j)=>v===text&&!used.has(j));
+        const origin=recorded?.length?recorded[i]:
+          previous.indexOf(text)===previous.lastIndexOf(text)&&items.indexOf(text)===items.lastIndexOf(text)?previous.indexOf(text):-1;
         if(!Number.isInteger(origin)||origin<0||origin>=previous.length||used.has(origin))return -1;
         used.add(origin);
         return origin;
@@ -12484,23 +13671,38 @@
       const idMap=new Map(),oldProgress=prior.planProgressItems||[],core=window.TrainingCore;
       const changedParts=new Map(),split=new Map();
       const dayType=getPlanDayType(clean);
+      const ids=planRowFields(clean).rowIds;
+      const oldIds=planRowFields(original).rowIds;
+      const date=prior.date||getDateForPlanDayInCurrentWeek(original.day,dayIndex);
       const progress=clean.items.map((text,i)=>{
         if(dayType==="note_only"&&!isTrackablePlanProgressItemText(text))return null;
-        const candidate=oldProgress.find(p=>p.sourcePlanItemIndex===origins[i] || p.planCheckKey===`d${dayIndex}_i${origins[i]}`);
+        const origin=origins[i],oldId=oldIds?.[origin];
+        const matches=origin<0?[]:oldProgress.filter(p=>p.rowId&&oldId?p.rowId===oldId:
+          (p.sourcePlanItemIndex===origin||p.planCheckKey===`d${dayIndex}_i${origin}`)&&
+          (core?.planSourceText?.(prior,p)||p.snapshotItemText)===original.items[origin]);
+        const candidate=matches.length===1?matches[0]:null;
         const source=core?.planSourceText?.(prior,candidate)||candidate?.snapshotItemText;
         const before=core?.planGroupParts?.(source)||[source],after=core?.planGroupParts?.(text)||[text];
         // A compound row can keep one movement while replacing another,
         // even when the new movement has exactly the same sets and reps.
         const compound=candidate?.simpleSetTargets?.length&&source!==text&&(before.length>1||after.length>1);
         const targets=compound?core.planSetTargets(getPlanGroupSpecs(text,{},null,clean.exerciseKeys?.[i]).specs):null;
-        const old=candidate&&(links?.[i]||targets||candidate.exerciseKey===getExerciseActionForPlanItem(text).exerciseKey)?candidate:null;
-        // The editor already verified the row origin before renumbering it.
-        const next=buildPlanProgressItem(dayIndex,i,text,[],checks,old,clean.exerciseKeys?.[i]);
+        const old=candidate&&(links?.[i]||targets||candidate.exerciseKey===(clean.exerciseKeys?.[i]||getExerciseActionForPlanItem(text).exerciseKey))?candidate:null;
+        const separating=links?.[i]&&before.length>1&&after.length===1;
+        const mapped=separating&&old?{...old,itemId:null,rowId:null}:old;
+        const next=buildPlanProgressItem(dayIndex,i,text,[],checks,mapped,clean.exerciseKeys?.[i],ids?.[i],date);
         if(old){
           const changes=after.map((part,j)=>{
             const t=targets?.[j];
             const previous=links?.[i]?.partIndex??(t?old.simpleSetTargets.findIndex(x=>x.exerciseKey===t.exerciseKey&&(x.occurrence||0)===t.occurrence):j);
-            return previous<0||!sameCloudValue(getPlanItemTargetDose(before[previous]),getPlanItemTargetDose(part));
+            if(previous<0)return true;
+            const prevDose=getPlanItemTargetDose(before[previous]),newDose=getPlanItemTargetDose(part);
+            // A different number of groups alone does not alter measured
+            // reps, loads or duration. Recalculate the ratio against the new goal.
+            if(prevDose.unit==='组'&&newDose.unit==='组'&&old.simpleSetTargets?.length){
+              prevDose.targetAmount=newDose.targetAmount;
+            }
+            return !sameCloudValue(prevDose,newDose);
           });
           if(targets){
             next.simpleSetTargets=targets;
@@ -12512,7 +13714,7 @@
             next.completedAmount=0;next.status='active';next.setRecordBaseAmount=0;
             delete next.plannedSetDetails;delete next.doseRevisionSource;delete next.doseRevisionOriginalText;
           }
-          if(links?.[i]&&before.length>1&&after.length===1){
+          if(separating){
             // One old plan item can become several independently sorted cards.
             const part=links[i].partIndex,target=old.simpleSetTargets?.[part];
             const key=target?.exerciseKey||links[i].exerciseKey;
@@ -12541,7 +13743,10 @@
       });
       const nextLog={...prior,dayType,planDay:clean.day,focus:clean.focus,allItems:clean.items,planProgressItems:progress,exerciseEntries:entries,
         planEditedAt:now,updatedAtIso:now,snapshotVersion:Number(prior.snapshotVersion||1)+1,
-        planRevisions:[...(prior.planRevisions||[]),{at:now,allItems:prior.allItems||original.items,planProgressItems:oldProgress,rowOrigins:origins}],
+        planRevisions:[...(prior.planRevisions||[]),{at:now,allItems:prior.allItems||original.items,planProgressItems:oldProgress,rowOrigins:origins,
+          ...(oldIds?{rowIds:oldIds}:{}),...(links?{rowParts:links.map(link=>link?.partIndex??null)}:{}),
+          ...(original.moduleId?{moduleId:original.moduleId}:{}),
+          ...(original.equipmentPresets?.length?{equipmentPresets:original.equipmentPresets}:{})}],
         completedItems:clean.items.filter((_,i)=>checks[`d${dayIndex}_i${i}`]),totalItems:clean.items.length,isTemporaryPlan:!moving,
         ...(moving?{planSource:"weekly_plan",aiAdjustMessage:""}:{})};
       nextLog.completedCount=nextLog.completedItems.length;
@@ -12578,14 +13783,26 @@
       const checks=getPlanChecks(),meta=getPlanCheckMeta();
       const now=new Date().toISOString(),weekStart=getCurrentWeekRange().start;
       const date=getDateForPlanDayInCurrentWeek(original.day,dayIndex),logs=getDailyLogs(),prior=logs[date];
-      const origins=planRowOrigins(original.items,day.items,rowOrigins);
-      relinkPlanChecks(dayIndex,original,day,origins,checks,meta);
       const moving=isWeeklyOrderSource(scope),fallback=moving?{}:original;
-      const equipmentPresets=planEquipmentForRows(original,day,origins,!moving&&scope!=='base'&&day.equipmentPresets===undefined);
+      const replacing=moving||scope==='base'||(day.moduleId&&original.moduleId&&day.moduleId!==original.moduleId);
+      const candidateOrigins=planRowOrigins(original.items,day.items,rowOrigins);
+      const inheritEquipment=!replacing&&(day.equipmentPresets===undefined||sameCloudValue(day.equipmentPresets,original.equipmentPresets));
+      const origins=candidateOrigins.map((origin,i)=>{
+        if(origin<0)return -1;
+        const previous=original.items[origin],next=day.items[i];
+        if(previous===next&&(!replacing||original.exerciseKeys?.[origin]===day.exerciseKeys?.[i]))return origin;
+        if(window.TrainingCore?.planGroupParts(previous).length>1)return origin;
+        const a=original.exerciseKeys?.[origin]||getExerciseActionForPlanItem(previous).exerciseKey;
+        const b=(replacing&&day.exerciseKeys?.[i])||getExerciseActionForPlanItem(next).exerciseKey;
+        return a&&a===b?origin:-1;
+      });
+      relinkPlanChecks(dayIndex,original,day,origins,checks,meta);
+      const equipmentPresets=planEquipmentForRows(original,day,origins,inheritEquipment);
       const mappedKeys=origins.map((origin,i)=>origin>=0&&day.items[i]===original.items[origin]?original.exerciseKeys?.[origin]||null:null);
       const exerciseKeys=Array.isArray(day.exerciseKeys)&&(moving||scope==='base'||day.exerciseKeys!==original.exerciseKeys)&&day.exerciseKeys.length===day.items.length
         ?day.exerciseKeys:!moving&&scope!=='base'?mappedKeys:[];
       const clean={day:day.day,weekday:original.weekday,focus:day.focus,items:day.items.slice(),protein:day.protein,
+        rowIds:replacing&&planRowFields(day).rowIds||editedPlanRowIds(original,origins),
         ...(exerciseKeys.some(Boolean)?{exerciseKeys}:{}),
         ...(equipmentPresets.length?{equipmentPresets}:{}),
         moduleId:day.moduleId??fallback.moduleId??"",moduleName:day.moduleName??fallback.moduleName??"",moduleType:day.moduleType??fallback.moduleType??""};
@@ -12595,13 +13812,14 @@
         // Resolve the pre-edit prescription while its content can still
         // disambiguate a missing or reused legacy id.
         const restoring=day.moduleId!=null && day.moduleId!==original.moduleId;
-        const id=weeklyModuleId(restoring?day:original,modules);
+        const source=restoring?day:original;
+        const id=scope==='week'&&source.baseItems?source.moduleId:weeklyModuleId(source,modules);
         const module=modules.find(m=>m.id===id);
         if(module)Object.assign(clean,{moduleId:id,moduleName:module.name,moduleType:module.type});
         if(scope==='template'){
           const shared=template.days.some((d,i)=>i!==dayIndex && weeklyModuleId(d,modules)===id);
           if(module&&!shared){
-            Object.assign(module,{focus:clean.focus,items:clean.items.slice(),protein:clean.protein});
+            Object.assign(module,{focus:clean.focus,items:clean.items.slice(),protein:clean.protein,rowIds:clean.rowIds.slice()});
             if(clean.exerciseKeys)module.exerciseKeys=clean.exerciseKeys;
             else delete module.exerciseKeys;
             if(equipmentPresets.length)module.equipmentPresets=equipmentPresets;
@@ -12646,7 +13864,8 @@
         const next=isActivePlanOverride(value)?value:getPlanTemplate().days[i];
         if(next && JSON.stringify(old.items)!==JSON.stringify(next.items)){
           const incoming=isActivePlanOverride(value);
-          const saved=persistVisualPlanDay(i,{...old,...next,equipmentPresets:next.equipmentPresets??(incoming?undefined:[])},"week",next.items.map(text=>old.items.indexOf(text)));
+          const saved=persistVisualPlanDay(i,{...old,...next,equipmentPresets:next.equipmentPresets??(incoming?undefined:[])},"week",planRowOrigins(old.items,next.items));
+          if(incoming&&saved.rowIds)value.rowIds=saved.rowIds;
           if(incoming&&saved.exerciseKeys?.length)value.exerciseKeys=saved.exerciseKeys;
           if(incoming&&saved.equipmentPresets?.length)value.equipmentPresets=saved.equipmentPresets;
         }
@@ -12687,7 +13906,7 @@
     }
 
     function buildPlanSummary(checks = getPlanChecks(), days = getPlanDays()){
-      return trainingPlan.buildSummary(checks, days);
+      return weeklyCheckView(checks,days).summaryText;
     }
 
     function normalizeGuideQuery(text){
@@ -13327,8 +14546,9 @@
     function buildAiExerciseCompletedPayload(parsed, day, item, checks = getPlanChecks(), options = {}){
       if(!parsed || !day || !item) return null;
       const dayIndex = Number(parsed.dayIndex) || 0;
-      const completedItems = (day.items || []).filter((_, index) => checks[`d${dayIndex}_i${index}`]);
-      const totalCount = (day.items || []).length;
+      const cards=dayCheckCards(day,dayIndex,checks);
+      const completedItems = cards.filter(c=>c.done).map(c=>c.text);
+      const totalCount = cards.length;
       const completedCount = completedItems.length;
       const progressPercent = totalCount ? Math.round(completedCount / totalCount * 100) : 0;
       return {
@@ -13340,7 +14560,7 @@
         totalCount,
         progressPercent,
         completedItems,
-        allItems: day.items || [],
+        allItems: cards.map(c=>c.text),
         weeklyForm: getForm(),
         encouragementContext: buildAiCoachEncouragementContext(dayIndex, options),
         recentHistoryBrief: getRecentHistoryBrief()
@@ -13350,12 +14570,13 @@
     function buildAiDayCompletePayload(dayIndex, day, checks = getPlanChecks(), options = {}){
       if(!day) return null;
       const safeDayIndex = Number(dayIndex) || 0;
-      const completedItems = (day.items || []).filter((_, index) => checks[`d${safeDayIndex}_i${index}`]);
+      const cards=dayCheckCards(day,safeDayIndex,checks);
+      const completedItems = cards.filter(c=>c.done).map(c=>c.text);
       return {
         dayName: day.day,
         focus: day.focus,
         completedItems,
-        totalCount: (day.items || []).length,
+        totalCount: cards.length,
         weeklyForm: getForm(),
         sleep: getForm().avgSleep || "",
         latestSleep: $("latestSleep")?.value || "",
@@ -14906,13 +16127,16 @@
       let marker;
       try{marker=readSyncMarker();}catch{return "未确认同步";}
       if(cloudMarkerFailed||marker.owner&&cloudAccount&&marker.owner!==cloudAccount)return "未确认同步";
-      if(autoSyncInFlight)return "正在同步";
-      // Another device may have set the last timestamp ahead of this clock.
-      if(marker.dirty)return "本机有修改待同步";
+      if(reviewedDates.has(log?.date))return "有差异待核对";
+      const saved=marker.dirty&&log?.date?getDailyLogs()[log.date]:null;
+      const pending=marker.dirty&&log?.date&&(pendingTrainingDates.has(log.date)||
+        knownTrainingBase&&!sameCloudValue(knownTrainingBase.dailyLogs?.[log.date],saved||undefined));
+      if(pending)return autoSyncInFlight?"正在同步":"本机有修改待同步";
       if(!marker.version)return "未确认同步";
       const lastSync = Date.parse(getLastCloudSyncAt() || "");
       const updated = Date.parse(log?.updatedAtIso || "");
-      if(lastSync && updated && lastSync >= updated){
+      if(lastSync && (updated && lastSync >= updated ||
+          log?.date&&sameCloudValue(knownTrainingBase?.dailyLogs?.[log.date],log))){
         return `已同步（${new Date(lastSync).toLocaleString("zh-CN")}）`;
       }
       return "未确认同步";
@@ -15055,20 +16279,14 @@
     }
 
     function renderEarlierPlanEntries(log){
-      const core=window.TrainingCore;
-      if(!core?.workSets)return '';
-      const rows=core.list(log.exerciseEntries).map(entry=>{
-        if(entry.planItemId||!entry.previousPlanItemId||entry.revoked||entry.deletedAt||entry.deleted)return '';
-        const sets=core.workSets([entry]);
-        if(!sets.length)return '';
-        const name=entry.displayNameSnapshot||entry.planText||entry.exerciseKey||'训练动作';
-        const detail=core.groupDetail(sets,entry);
-        return `<li class="calendar-progress-item">
+      const records=earlierPlanRecords(log);
+      return [true,false].map(confirmed=>{
+        const rows=records.filter(r=>r.historical===confirmed).map(({name,count,detail})=>`<li class="calendar-progress-item">
           <div class="calendar-progress-name">${escapeHtml(name)}</div>
-          <div class="calendar-progress-meta">实际 ${sets.length}组${detail?' · '+escapeHtml(detail):''}</div>
-        </li>`;
+          <div class="calendar-progress-meta">实际 ${count}组${detail?' · '+escapeHtml(detail):''}</div>
+        </li>`).join('');
+        return rows?`<div class="label">${confirmed?'调整前的训练记录':'实际记录 · 归属待核对'}</div><ul class="calendar-items calendar-progress-list">${rows}</ul>`:'';
       }).join('');
-      return rows?`<div class="label">调整前的训练记录</div><ul class="calendar-items calendar-progress-list">${rows}</ul>`:'';
     }
 
     function renderCalendarDetail(){
@@ -15302,10 +16520,7 @@
         data.weight1,data.weight2,data.weight3,data.weight4,data.weight5,data.weight6,data.weight7
       ];
       const avgWeight = calcAverage(weights);
-      const completedCount = countCheckedItems(checks, days);
-      const totalPlanItems = countTotalPlanItems(days);
-      const completionPercent = calcPlanPercent(checks, days);
-      const planSummary = buildPlanSummary(checks, days);
+      const {completedCount,totalItems:totalPlanItems,percent:completionPercent,summaryText:planSummary}=weeklyCheckView(checks,days);
       const list=getHistory();
       const entry = {
         id:Math.max(Date.now(),(Number(list[0]?.id)||0)+1),

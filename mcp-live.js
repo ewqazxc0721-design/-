@@ -62,15 +62,16 @@
       const row='d'+index+'_i'+n,checked=C.list(log.completedItems).includes(text);
       const q=s.contexts.get(row);
       if(!q)return {row,text,checked,unavailable:true};
-      return {row,text,checked:q.p?q.p.status==='completed':checked,alternatives:q.alternatives,parts:q.specs.map((spec,part)=>{
+      return {row,text,checked:q.done,alternatives:q.alternatives,parts:q.specs.map((spec,part)=>{
         const {action,recorded,plannedGroups}=spec;
         return {part,exerciseKey:action.exerciseKey,name:action.displayName,mode:action.recordingMode,side:action.laterality,
-          plannedGroups,recorded,...M.dose(spec),equipmentPresets:C.list(spec.equipmentPresets).map(M.gearView),
+          plannedGroups,recorded,accepted:spec.accepted,...C.mismatchSummary(spec.recordedAs),...M.dose(spec),equipmentPresets:C.list(spec.equipmentPresets).map(M.gearView),
           equipment:M.equipmentFor(action)};
       })};
     });
-    const entries=log.exerciseEntries.map(e=>({name:e.displayNameSnapshot,exerciseKey:e.exerciseKey,row:e.planCheckKey||null,
-      state:e.reconciliationState,mode:e.mode,side:e.laterality,sets:C.trainingSets(e,log).map(set=>({
+    const evidence=C.planEvidence(log,[...s.contexts.values()]);
+    const entries=evidence.entries.map(({entry:e,sets,link})=>({name:e.displayNameSnapshot,exerciseKey:e.exerciseKey,row:e.planCheckKey||null,
+      state:e.reconciliationState,link,mode:e.mode,side:e.laterality,sets:sets.map(set=>({
         setId:set.id,phase:set.phase,reps:set.reps,seconds:set.durationSeconds,kg:set.externalLoadKg,
         gear:M.gearView(set.equipmentSnapshot),quantitySource:set.quantitySource||null,
         planOnly:set.source==='plan_check'&&set.quantitySource!=='entered'&&!set.confirmedByUser,
@@ -78,12 +79,15 @@
       }))})).filter(e=>e.sets.length);
     const matches=search?M.library({search,limit:18}).actions:undefined;
     const totals=C.stats({[date]:log},getExerciseLibrary());
+    const checked=plan.filter(p=>p.checked).map(p=>p.text);
     const muscles=Object.entries(totals.muscles).filter(([,v])=>v.primary||v.secondary)
       .map(([key,{primary,secondary}])=>({key,name:C.REGIONS[key],primary,secondary}));
     const catalog=day&&trainingTemplateCatalog(),binding=catalog?.bindings[index];
     return {date,templateId:binding?.id||null,binding:binding?.kind||null,
       templateName:catalog?.modules.get(binding?.id)?.name||day?.moduleName||null,note:day?.protein??null,
       focus:day?.focus??log.focus??'',plan,entries,matches,localDiffers:s.mismatch,draftOpen:s.busy,
+      checked,completedItems:checked.slice(),progress:C.movementProgress(s.cards,plan.length),
+      ...evidence.counts,
       ...M.estimates(s,{exclude:s.consumed.map(d=>d.id)}),
       stats:{groups:totals.groups,reps:totals.reps,seconds:totals.seconds,volume:totals.volume,muscles}};
   }

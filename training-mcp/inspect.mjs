@@ -30,6 +30,13 @@ const setChanges = z.array(z.strictObject({
 }));
 const syncStatus = z.strictObject({
   status: z.string(),
+  allowAutoApply: z.boolean().optional(),
+  reviewRequired: z.boolean().optional(),
+  affectedDates: z.array(z.iso.date()).optional(),
+  reviewItems: z.array(z.strictObject({
+    kind:z.enum(['plan','set','history','template','schedule','equipment','other']),
+    date:z.iso.date().nullable(),affectedSets:count,
+  })).optional(),
   dirty: z.boolean().optional(),
   automatic: z.boolean().optional(),
   localDiffers: z.boolean().optional(),

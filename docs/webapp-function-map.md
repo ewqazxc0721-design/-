@@ -346,6 +346,18 @@
 
 ### 同步、冲突与备份
 
+#### 逐项核对与历史实练（v2026.12.20-sync-review.1）
+
+| 入口 | 代码 | 核对方法 |
+| --- | --- | --- |
+| 同步前保护 | [prepareCloudExchange、reviewTrainingCopies、compareTrainingSets](../training-app.js) | 同一基线上的独立编辑可合并。即使字段冲突为零，也要核对影响实练的计划替换。两端已有内容却缺少共同版本时暂停。 |
+| 工具 → 云同步 → 查看同步冲突详情 | [inspectCloud、reviewPanel](../training-workout-ui.js) · [窄屏样式](../training-enhancements.css) | 选择只留在当前核对界面。暂不处理不提交，返回修改可重新选。预览区分补填和覆盖。 |
+| 历史实练 | [reviewHistoricalLinks、projectedPlanRows](../training-app.js) · [projectPlanRows、trainingEntries](../training-core.js) · [模板来源](../training-plan-view.js) | 原记录仍计入训练量。未确认前不勾选不同的动作，单位或关联不明确时限制更正。 |
+| 确认与撤销 | [createTrainingReview](../training-app.js) | 按账号保留本机备份及回执。版本过期或回读失败时停止，核对后恢复中断步骤。最近一次提交可在原设备同一训练周撤销，受影响内容已再次修改时停止撤销。 |
+| 只读检查 | [statusReport](../training-inspection-worker.js) · [MCP 2.3.0](../training-mcp/README.md) | 对照 `allowAutoApply`、`reviewRequired`、`affectedDates`、`reviewItems`。MCP 不提供确认历史更正的操作。 |
+
+隔离测试见 [云同步诊断](../.agents/tests/cloud-diagnostics.test.js)、[提交和恢复](../.agents/tests/weekly-plan-ui.test.js)、[卡片交互](../.agents/tests/sync-review-ui.test.js) 和 [只读检查](../training-mcp/test/inspect.test.mjs)。
+
 | 操作 | 源码入口 | 注意事项 |
 | --- | --- | --- |
 | 读取和写入本机数据 | [`createDomainPersistenceAdapter` L1674](../training-app.js#L1674 "training-app.js:1674")、[`createAppState` L2061](../training-app.js#L2061 "training-app.js:2061")、[`readStorageState` L2083](../training-app.js#L2083 "training-app.js:2083")、[`run` L1601](../training-records.js#L1601 "training-records.js:1601") | 用现有存储接口处理快照、批量写入和失败回滚，提交后再刷新页面或排队同步。 |

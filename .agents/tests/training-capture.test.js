@@ -861,22 +861,29 @@ test("an AI record correction survives a peer check and incompatible corrections
   }
 });
 
-test("old device opening with existing checks downloads the newer cloud, with zero writes even if its clock is ahead",async()=>{
+test("an old device with existing checks and no common checkpoint cannot be overwritten",async()=>{
   const db=cloudTable(), a=device(db);
   a.edit({form:{notes:"new"},planChecks:{d3_i2:true}});
   assert.equal(await a.run(),true);
   const b=device(db,{"gain-plan-checks":JSON.stringify({d2_i1:true}),
     "gain-local-state-meta":JSON.stringify({updated_at:"2099-10-10T00:00:00Z"}),
     "gain-ai-settings":JSON.stringify({apiKey:"private",syncApiKeyToCloud:false})});
-  assert.equal(await b.run(),true);
-  assert.equal(b.state().form.notes,"new");
-  assert.deepEqual(Object.keys(b.state().planChecks),["d3_i2"]);
-  assert.equal(b.journal.get("legacy:tester").planChecks.d2_i1,true);
+  assert.equal(await b.run(),false);
+  assert.match(b.api.hint(),/共同版本/);
+  assert.deepEqual(Object.keys(b.state().planChecks),["d2_i1"]);
+  assert.equal(b.journal.size,0);
   assert.ok(!JSON.stringify([...b.journal]).includes("private"));
   assert.equal(b.api.getAiSettings().apiKey,"private");
-  assert.equal(await b.reload().run(),true);
+  assert.equal(await b.reload().run(),false);
   assert.equal(db.attempts,1);
 });
+
+function withCommonVersion(db,values,opts){
+  const marker={owner:"tester",version:"prior",slot:0,dirty:""};
+  const journal=new Map(),b=device(db,{...values,"gain-cloud-marker-v2":JSON.stringify(marker)},journal,opts);
+  journal.set("base:tester:0",{version:"prior",base:b.api.checkpointContent(b.state())});
+  return b;
+}
 
 test("a failed restore rolls back the log, checks and cloud marker together",async()=>{
   const db=cloudTable(),a=device(db);
@@ -889,7 +896,7 @@ test("a failed restore rolls back the log, checks and cloud marker together",asy
     "gain-plan-checks":JSON.stringify({d1_i2:true})
   };
   for(const key of ["gain-plan-checks","gain-ai-settings","gain-cloud-marker-v2"]){
-    const b=device(db,local,new Map(),{throwOnSetKeys:[key]});
+    const b=withCommonVersion(db,local,{throwOnSetKeys:[key]});
     const before=structuredClone(b.localStorage._store);
     assert.equal(await b.run(),false,key);
     assert.deepEqual(b.localStorage._store,before,key);
@@ -897,7 +904,7 @@ test("a failed restore rolls back the log, checks and cloud marker together",asy
     const retry=b.reload();
     assert.ok(await retry.run());
     assert.equal(retry.state().form.notes,"remote");
-    assert.equal(retry.journal.get("legacy:tester").form.notes,"before");
+    assert.equal(retry.journal.get("base:tester:0").base.form.notes,"before");
   }
 });
 
@@ -917,12 +924,12 @@ test("a later saved edit recovers a failed marker and a view error reports the a
   assert.ok(await a.run());
   assert.equal(db.row.form_json.notes,"local only");
   assert.equal(db.row.plan_checks_json.d1_i1,true);
-  const b=device(db,{"gain-tracker-form":JSON.stringify({notes:"before"})});
+  const b=withCommonVersion(db,{"gain-tracker-form":JSON.stringify({notes:"before"})});
   b.context.applyAppStateToUi=()=>{throw Error("render failed");};
   assert.equal(await b.run(),false);
   assert.match(b.api.hint(),/已写入本机.*刷新失败/);
   assert.equal(b.state().form.notes,"local only");
-  assert.equal(b.journal.get("legacy:tester").form.notes,"before");
+  assert.equal(b.journal.get("base:tester:0").base.form.notes,"before");
   assert.ok(await b.reload().run());
   assert.equal(db.attempts,2);
 });
@@ -930,15 +937,18 @@ test("a later saved edit recovers a failed marker and a view error reports the a
 test("the first account backup survives a retry and an export cannot follow an account switch",async()=>{
   const db=cloudTable(),a=device(db);
   a.edit({form:{notes:"remote"}});assert.ok(await a.run());
-  const b=device(db,{"gain-tracker-form":JSON.stringify({notes:"first"})});
+  const b=device(db);
   assert.ok(await b.run());
-  const c=device(db,{"gain-tracker-form":JSON.stringify({notes:"later"})},b.journal);
+  const first=structuredClone(b.journal.get("legacy:tester"));
+  assert.ok(first);
+  const c=device(db,{},b.journal);
   assert.ok(await c.run());
+  assert.deepEqual(c.journal.get("legacy:tester"),first);
   const button=c.context.document.getElementById("cloudLegacyBackupBtn"),files=[];
   c.context.downloadJson=(name,data)=>files.push([name,data.form.notes]);
   assert.equal(button.hidden,false);
   await button.onclick();
-  assert.deepEqual(files,[["首次同步前的本机备份.json","first"]]);
+  assert.deepEqual(files,[["首次同步前的本机备份.json",first.form.notes]]);
   c.context.cloudJournal=async()=>{throw Error("read failed");};
   await button.onclick();assert.match(c.api.hint(),/导出失败/);
   assert.equal(button.disabled,false);
@@ -963,9 +973,9 @@ test("unreadable sync metadata never prevents local recording or starts an autom
     assert.match(b.api.hint(),/标记损坏/);
     assert.equal(b.state().form.notes,"local");assert.ok(b.state().planChecks.d0_i1);
     assert.equal(b.localStorage.getItem("gain-cloud-marker-v2"),value);
-    assert.ok(await b.context.resolveAutoSyncState("restore",{manual:true,forceRestore:true}));
-    assert.equal(b.state().form.notes,"remote");
-    assert.ok(await b.reload().run());
+    assert.equal(await b.context.resolveAutoSyncState("restore",{manual:true,forceRestore:true}),false);
+    assert.equal(b.state().form.notes,"local");
+    assert.equal(await b.reload().run(),false);
   }
   assert.equal(db.writes,1);
 });
@@ -1022,8 +1032,11 @@ test("malformed cloud collections never replace a local record and valid legacy 
   db.row=good;
   delete db.row.daily_logs_json;
   delete db.row.plan_checks_json;
-  assert.ok(await b.run());
-  assert.equal(b.state().dailyLogs["2026-05-12"].note,"remote");
+  assert.equal(await b.run(),false);
+  assert.equal(b.state().dailyLogs["2026-05-12"].note,"mine");
+  const empty=device(db);
+  assert.ok(await empty.run());
+  assert.equal(empty.state().dailyLogs["2026-05-12"].note,"remote");
   assert.equal(db.attempts,1);
 });
 
@@ -1161,8 +1174,9 @@ test("a new check made on the first offline launch does not publish old unrelate
   a.edit({planChecks:{d0_i2:true}});
   assert.ok(await a.run());
   b.edit({planChecks:{d0_i1:true,d1_i0:true}});
-  assert.ok(await b.reload().run());
-  assert.deepEqual(db.row.plan_checks_json,{d1_i0:true,d0_i2:true});
+  assert.equal(await b.reload().run(),false);
+  assert.deepEqual(db.row.plan_checks_json,{d0_i2:true});
+  assert.deepEqual(structuredClone(b.state().planChecks),{d0_i1:true,d1_i0:true});
 });
 
 
@@ -1411,4 +1425,22 @@ test("architecture seam status exposes stable deep-module harness capabilities",
   assert.equal(status.characterChatCaptureOrchestrator, true);
   assert.equal(status.domainPersistence, true);
   assert.equal(status.testEntryPublicApi, true);
+});
+
+test("a new device must consent before initializing from the cloud and can defer without writes",async()=>{
+  const db=cloudTable(),a=device(db);
+  a.edit({form:{notes:"remote"}});assert.ok(await a.run());
+  const b=device(db),before=db.attempts;
+  let prompts=0;
+  b.context.confirm=message=>{assert.match(message,/首次载入/);prompts++;return false;};
+  assert.equal(await b.run(),false);
+  assert.equal(await b.run(),false);
+  assert.equal(prompts,1);
+  assert.equal(b.localStorage.getItem("gain-cloud-marker-v2"),null);
+  assert.notEqual(b.state().form.notes,"remote");
+  assert.equal(db.attempts,before);
+  b.context.confirm=()=>true;
+  assert.ok(await b.context.resolveAutoSyncState("manual",{manual:true}),b.api.hint());
+  assert.equal(b.state().form.notes,"remote");
+  assert.equal(db.attempts,before);
 });

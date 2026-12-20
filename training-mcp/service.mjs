@@ -88,7 +88,7 @@ const edit = z
 
 // Keep validation, serialization and the queue identical for stdio and tests.
 export function createTrainingServer(call) {
-  const server = new McpServer({ name: 'training-local', version: '2.2.1' });
+  const server = new McpServer({ name: 'training-local', version: '2.3.0' });
   let tail = Promise.resolve();
   const run = (name, args) => {
     if (args.source !== undefined) {

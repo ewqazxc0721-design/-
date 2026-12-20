@@ -40,6 +40,7 @@ globalThis.buildMcpTemplateCatalog = function(template, visible){
           const name=String(source?.name||day.moduleName||String(label||'').replace(/^周[一二三四五六日天](?:\s*[·：:]\s*|$)/,'')).trim()||'训练模板 '+(i+1);
           modules.set(id,{id,name,type:day.moduleType||source?.type||(getPlanDayType(day)==='note_only'?'rest':'training'),
             focus:day.focus,items:day.items.slice(),protein:day.protein,
+            ...planRowFields(day),...planLineageFields(day),
             exerciseKeys:Array.isArray(day.exerciseKeys)?day.exerciseKeys.slice():[],
             equipmentPresets:Array.isArray(day.equipmentPresets)?day.equipmentPresets:[]});
         }
@@ -52,6 +53,7 @@ globalThis.buildMcpTemplateCatalog = function(template, visible){
           const source=defaults.get(id)||library.get(id);
           if(!source||!Array.isArray(source.items))continue;
           modules.set(id,{id,name:source.name,type:source.type,focus:source.focus||'',items:source.items.slice(),protein:source.protein||'',
+            ...planRowFields(source),...planLineageFields(source),
             exerciseKeys:source.exerciseKeys?.slice()||[],equipmentPresets:source.equipmentPresets||[]});
         }
         for(const [id,m] of defaults)if(!modules.has(id))modules.set(id,m);
@@ -59,12 +61,16 @@ globalThis.buildMcpTemplateCatalog = function(template, visible){
       const week=visible.map((day,i)=>{
         if(!day.baseItems)return order[i];
         const ref=String(day.moduleId||'');
-        const matches=[...modules.values()].filter(m=>matchesWeeklyModule(day,m));
-        if(day.isTemporary||day.customized)return modules.has(ref)?ref:'day:'+i;
-        if(modules.has(ref)&&matches.some(m=>m.id===ref))return ref;
-        if(matches.length===1)return matches[0].id;
-        if(modules.has(ref))return ref;
-        return 'day:'+i;
+        // An inferred match is a display hint only. Editing or deleting the
+        // similarly named module cannot modify this independent occurrence.
+        if(!ref)return 'day:'+i;
+        if(!template.libraryIds&&!day.isTemporary&&!day.customized){
+          // Legacy exports sometimes reused one ID for two different default
+          // prescriptions. Keep the catalog's explicit alias disambiguation.
+          const matches=[...modules.values()].filter(m=>matchesWeeklyModule(day,m));
+          if(matches.length===1)return matches[0].id;
+        }
+        return modules.has(ref)?ref:'day:'+i;
       });
       // Repeated uses of one template can have different one-day prescriptions.
       // Keep their sortable identities distinct from their library references.
@@ -76,7 +82,7 @@ globalThis.buildMcpTemplateCatalog = function(template, visible){
     }
     return trainingTemplateCatalog(template,visible);
 };
-globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom, describe){
+globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom, describe, date){
     "use strict";
     const window=globalThis;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
@@ -1243,20 +1249,20 @@ globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom, descr
       const exerciseKey = action?.exerciseKey || makeExerciseKey("item", getPlanItemExerciseName(itemText) || itemText);
       return `d${dayIndex}_i${itemIndex}_${exerciseKey}`;
     }
-    function buildPlanProgressItem(dayIndex, itemIndex, itemText, previousItems = [], checks = getPlanChecks(),mappedItem=null,exerciseRef=null){
+    function buildPlanProgressItem(dayIndex, itemIndex, itemText, previousItems = [], checks = getPlanChecks(),mappedItem=null,exerciseRef=null,rowId=null,date=null){
       const selected=exerciseRef&&getExerciseLibrary().find(a=>a.exerciseKey===exerciseRef);
       const checkKey = `d${dayIndex}_i${itemIndex}`;
       // A new alias can improve future prescriptions. Reopening an unchanged
       // dated row must not give its already-linked measurements a new id.
-      const saved=!selected&&!mappedItem&&previousItems.find(p=>p?.planCheckKey===checkKey&&
-        p.snapshotItemText===itemText&&p.exerciseKey&&p.itemId===checkKey+'_'+p.exerciseKey);
+      const saved=!mappedItem&&previousItems.find(p=>p?.itemId&&(rowId?p.rowId===rowId:
+        p.planCheckKey===checkKey&&p.snapshotItemText===itemText));
       const action=selected||(saved&&getExerciseLibrary().find(a=>a.exerciseKey===saved.exerciseKey))||getExerciseActionForPlanItem(itemText);
       const dose = getPlanItemTargetDose(itemText);
-      const itemId = makePlanProgressItemId(dayIndex, itemIndex, itemText, action);
-      const previous = mappedItem || previousItems.find((item) => item?.itemId === itemId)
-        || previousItems.find((item) => item?.exerciseKey === action.exerciseKey && item?.snapshotDisplayName === action.displayName
-          && (item.sourcePlanItemIndex===itemIndex||item.sourcePlanItemIndex==null))
-        || null;
+      // Keep an existing dated ID on a verified move, including old positional
+      // ones. New instances use the actual date even if two days share a template.
+      const itemId = mappedItem?.itemId || saved?.itemId || (rowId&&date ? date+'_'+rowId :
+        makePlanProgressItemId(dayIndex,itemIndex,itemText,action));
+      const previous = mappedItem || saved || (!rowId&&previousItems.find(item=>item?.itemId===itemId&&!item.rowId)) || null;
       const checked = !!checks[checkKey];
       const completedAmount = previous?.setRecordManaged || previous?.recordRevision ? Number(previous.completedAmount || 0) : checked
         ? dose.targetAmount
@@ -1264,6 +1270,7 @@ globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom, descr
       return {
         ...(previous || {}),
         itemId,
+        ...(rowId?{rowId}:{}),
         planCheckKey:checkKey,
         sourcePlanItemIndex:itemIndex,
         ...(selected?{exerciseRef:selected.exerciseKey}:{}),
@@ -1294,10 +1301,10 @@ globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom, descr
     const externalExerciseLibraryActions=library;
     const getCustomExerciseLibraryActions=()=>custom.filter(a=>a?.exerciseKey&&a.displayName).map(a=>({...a,userCreated:true}));
     for(const a of library)if(a.exerciseKey)OFFICIAL_EXERCISE_LIBRARY_KEYS.add(a.exerciseKey);
-    const dayType=getPlanDayType(day),planProgressItems=[];
+    const dayType=getPlanDayType(day),planProgressItems=[],ids=planRowFields(day).rowIds;
     day.items.forEach((text,i)=>{
       if(dayType!=='note_only'||isTrackablePlanProgressItemText(text)){
-        planProgressItems.push(buildPlanProgressItem(dayIndex,i,text,[],{},null,day.exerciseKeys?.[i]));
+        planProgressItems.push(buildPlanProgressItem(dayIndex,i,text,[],{},null,day.exerciseKeys?.[i],ids?.[i],date));
       }
     });
     if(!describe)return {dayType,planProgressItems};

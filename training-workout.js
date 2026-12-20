@@ -158,34 +158,8 @@
     const m=Math.floor(sec/60),s=Math.ceil(sec%60);
     return m?m+' 分'+(s?' '+s+' 秒':'钟'):s+' 秒';
   }
-  // Preserve the source row and slot even when multiple plan lines share a card.
-  function dayGroups(rows,parts){
-    const cards=new Map();
-    rows.forEach(({key,text,source,done,specs})=>{
-      const names=parts(text);
-      if(!specs.length||/^(不进行|不做|避免|禁止|暂停训练)/.test(text)){
-        cards.set(key,{key,text,source,done,items:[],simple:true});
-        return;
-      }
-      specs.forEach((spec,slot)=>{
-        const a=spec.action;
-        const group=JSON.stringify([a.exerciseKey||key,a.recordingMode,a.laterality]);
-        if(!cards.has(group))cards.set(group,{key,group,source,text:specs.length===1?text:names[slot]||a.displayName,items:[],done:true,goal:0,actual:0,simple:true});
-        const card=cards.get(group);
-        card.items.push({key,slot,text,spec,source});
-        card.simple=card.items.length===1&&specs.length===1;
-        card.goal+=spec.plannedGroups;
-        card.actual+=spec.recorded;
-        card.done=card.done&&!!(done||(spec.accepted??spec.recorded)>=spec.plannedGroups);
-        if(card.items.length>1){
-          const doses=card.items.map(({spec:s})=>(s.dose.perSide?'每侧':'')+(s.dose.amount?s.dose.amount+s.dose.unit:''));
-          const same=doses.every(d=>d===doses[0]);
-          card.text=a.displayName+' '+card.goal+' 组'+(same&&doses[0]?' × '+doses[0]:!same?' · '+card.items.map(({spec:s},j)=>s.plannedGroups+' 组'+(doses[j]?' × '+doses[j]:'')).join('，'):'');
-        }
-      });
-    });
-    return Array.from(cards.values());
-  }
+  // The companion renders these same movement groups without loading the UI.
+  const dayGroups=(...args)=>(globalThis.TrainingCore||require('./training-core.js')).dayGroups(...args);
 
   function recordBook(observations,key){
     const byType=new Map(),seen=new Set();

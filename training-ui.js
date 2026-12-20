@@ -172,10 +172,9 @@
     else{
       const noteOnly=getPlanDayType(day)==='note_only';
       const entries=C.list(day?.items)
-        .filter(text=>!C.isReminderText(text)&&!/^\s*热身[：:]/.test(text) && (!noteOnly || isTrackablePlanProgressItemText(text)))
-        .flatMap(text=>String(text).split(/[+＋]/).filter(Boolean))
-        .map((part,i)=>{
-          const action=getExerciseActionForPlanItem(part.split('或')[0]);
+        .flatMap((text,i)=>C.isReminderText(text)||/^\s*热身[：:]/.test(text)||noteOnly&&!isTrackablePlanProgressItemText(text)
+          ?[]:getPlanGroupSpecs(text,{},null,day.exerciseKeys?.[i]).specs)
+        .map(({action},i)=>{
           return {id:'planned_'+i,exerciseKey:action.exerciseKey,displayNameSnapshot:action.displayName,
             sets:[{id:'planned_set_'+i,status:'completed',phase:'work'}]};
         });
@@ -238,7 +237,10 @@
     // A historical snapshot must never inherit a different week's equipment
     // or its exercise keys just because the weekday is the same.
     const current=!snapshotDate||date===getDateForPlanDayInCurrentWeek(day.day,dayIndex)&&day.items?.[itemIndex]===text;
-    const {specs,alternatives}=getPlanGroupSpecs(text,log,p,p.exerciseRef||(current?day.exerciseKeys?.[itemIndex]:null));
+    if(current&&p.rowId&&day.rowIds?.[itemIndex]&&p.rowId!==day.rowIds[itemIndex])throw new Error('计划项目已变化，请先核对');
+    const target=getPlanGroupSpecs(text,{},null,current?day.exerciseKeys?.[itemIndex]:p.exerciseRef);
+    const {specs,unmatched}=C.projectPlanRows([{source:p,specs:target.specs}],log)[0];
+    const alternatives=target.alternatives;
     if(current&&day.equipmentPresets?.length){
       const W=window.TrainingWorkout,inventory=workout.stock();
       specs.forEach((spec,partIndex)=>{
@@ -246,7 +248,7 @@
         spec.equipmentPresets=W.usablePresets(values,W.recordProfile(spec.action),inventory);
       });
     }
-    return {dayIndex,text,date,log,p,specs,alternatives};
+    return {dayIndex,text,date,log,p,specs,unmatched,alternatives};
   }
   let timerHome=null;
   // Move the live tool, including its input state, audio and hold handlers.
@@ -453,7 +455,7 @@
   }
   // Tombstones must remain in storage for sync. Only show actionable rows in history.
   function visibleEntries(log){
-    return C.list(log?.exerciseEntries).filter(e=>C.list(e.sets).some(s=>!s.deletedAt||s.conflictVersions));
+    return C.list(log?.exerciseEntries).filter(e=>C.trainingSets(e,log).length||C.list(e.sets).some(s=>s.conflictVersions));
   }
   function showDay(date){
     const log=getDailyLogs()[date],data=C.stats({[date]:log||{}},lib(),{from:date,to:date});
@@ -652,7 +654,7 @@
   mount();
   if(typeof location!=='undefined' && location.search && new URLSearchParams(location.search).get('mcp')==='1' && window.top===window.self){
     window.TrainingLiveAdapter={planGroupContext,prepareEntry,workout:workout.controls,editing:()=>!!editor||workout.editing()};
-    loadExternalScript('./mcp-workout.js?v=4').then(()=>loadExternalScript('./mcp-live.js?v=9'))
+    loadExternalScript('./mcp-workout.js?v=5').then(()=>loadExternalScript('./mcp-live.js?v=10'))
       .then(()=>loadExternalScript('./mcp-page.js?v=6'))
       .catch(()=>{document.title='MCP 加载失败 · 一周训练记录'});
   }

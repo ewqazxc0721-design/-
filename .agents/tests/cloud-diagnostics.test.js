@@ -148,6 +148,12 @@ test("isolated worker reads training logs, detects conflicts and refuses missing
   const report=query("sync_status");
   // A change to only this device's bubble time needs no upload.
   assert.equal(report.status,"restore");
+  assert.equal(report.allowAutoApply,true);
+  const suspended=query("sync_status",{marker:{version:"old",dirty:"",pendingReview:true}});
+  assert.equal(suspended.status,"needs_review");
+  assert.equal(suspended.allowAutoApply,false);
+  assert.equal(suspended.reviewRequired,true);
+  assert.equal(query("sync_status",{base:null}).allowAutoApply,false);
   assert.deepEqual(report.conflicts,[]);
   assert.deepEqual(report.resolved,["aiPetState.lastBubbleAt"]);
   assert.ok(report.preview.localSetsPreserved&&report.preview.cloudSetsPreserved);
@@ -281,4 +287,41 @@ test("cloud diagnosis follows real merge rules for plans, dates and safe edits",
   right.dailyLogs[dates[1]]={note:"remote change"};
   assert.equal(diagnose(...args).conflicts[0].path,"dailyLogs."+dates[1]);
   assert.throws(()=>merge(...structuredClone(args)),/同一天的训练和删除操作/);
+});
+
+test("historical exercise corrections require approval, preserve measurements and keep original evidence",async()=>{
+  const {setup}=await import("../../training-mcp/test/fixture.mjs");
+  const text="标准深蹲 2组 × 10次",date="2026-12-18";
+  const {run}=setup({items:[text],different:true});
+  const state=structuredClone(run("appState.load()"));
+  const review=run("reviewTrainingCopies");
+  state.dailyLogs[date]={date,allItems:[text],planProgressItems:[{itemId:"p",planCheckKey:"d4_i0",sourcePlanItemIndex:0,
+    snapshotItemText:text,simpleSetTargets:[{exerciseKey:"standard-pushup",groups:2}]}],
+    exerciseEntries:[{id:"e",planItemId:"p",exerciseKey:"standard-pushup",displayNameSnapshot:"俯卧撑",mode:"reps",
+      laterality:"bilateral",reconciliationState:"accepted",sets:[{id:"s",status:"completed",phase:"work",reps:10,effort:7}]}]};
+  const original=JSON.stringify(state);
+  const initial=review(state,state,state,null,true);
+  assert.equal(initial.items[0].kind,"history");
+  assert.match(initial.items[0].actual,/强度 7/);
+  assert.throws(()=>review(state,state,state,{},true),/逐项选择/);
+  for(const choice of ["keep","correct"]){
+    const result=review(state,state,state,{r0:choice},true).candidate;
+    const entry=result.dailyLogs[date].exerciseEntries[0];
+    assert.equal(entry.originalExercise.key,"standard-pushup");
+    assert.equal(entry.sets[0].reps,10);
+    assert.equal(entry.sets[0].effort,7);
+    assert.equal(entry.planItemId,choice==="keep"?null:"p");
+    assert.equal(entry.exerciseKey,choice==="keep"?"standard-pushup":"bodyweight-squat");
+    assert.equal(review(result,result,result,null,true).items.length,0);
+    assert.equal(JSON.stringify(state),original);
+  }
+});
+
+test("a template-only change in focus or notes is visible before approval",async()=>{
+  const {setup}=await import("../../training-mcp/test/fixture.mjs");
+  const {run}=setup({different:true});
+  const show=run("reviewPlanText");
+  const text=show({name:"练腿",focus:"技术",protein:"休息 90 秒",items:["深蹲"]});
+  assert.match(text,/技术/);
+  assert.match(text,/休息 90 秒/);
 });

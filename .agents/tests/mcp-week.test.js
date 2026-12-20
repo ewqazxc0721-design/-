@@ -69,3 +69,16 @@ test('partial, extra, pending and legacy training remain protected even without 
     assert.throws(()=>change(row,w,{...edit,revision:w.revision},now,library),/已有训练/);
   }
 });
+
+test('MCP edits and dated snapshots retain the same row IDs across a reorder',async()=>{
+ const row={form_json:{},daily_logs_json:{[date]:shell}};
+ const w=await week(row,library,now);
+ const first=change(row,w,{...edit,revision:w.revision},now,library).updated;
+ const ids=Array.from(first.form_json.__tempDailyPlanOverrides[5].rowIds);
+ assert.equal(new Set(ids).size,2);
+ assert.deepEqual(Array.from(first.daily_logs_json[date].planProgressItems,p=>p.itemId),ids.map(id=>date+'_'+id));
+ const w2=await week(first,library,now);
+ const second=change(first,w2,{...edit,items:edit.items.slice().reverse(),revision:w2.revision},now,library).updated;
+ assert.deepEqual(Array.from(second.form_json.__tempDailyPlanOverrides[5].rowIds),ids.reverse());
+ assert.deepEqual(Array.from(second.daily_logs_json[date].planProgressItems,p=>p.itemId),ids.map(id=>date+'_'+id));
+});

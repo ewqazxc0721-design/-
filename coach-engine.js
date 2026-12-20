@@ -294,8 +294,9 @@
   function exerciseDetails(rows){
     const entries=new Map(),seen=new Set();
     for(const r of rows){
-      if(seen.has(r.id))continue;
-      seen.add(r.id);
+      const identity=r.id?JSON.stringify([r.date,r.id]):r;
+      if(seen.has(identity))continue;
+      seen.add(identity);
       const key=JSON.stringify([r.date,r.exerciseKey,r.entryId||r.id]);
       if(!entries.has(key))entries.set(key,[]);
       entries.get(key).push(r);
@@ -304,6 +305,7 @@
       const {date,name,exerciseKey,source,mode,repsPerSet}=items[0];
       const {groups,reps,seconds}=aggregate(items);
       const result={date,name,exerciseKey,groups,reps,seconds};
+      if(items[0].link)result.link=items[0].link;
       if(source!=="sets")return {...result,source,repsPerSet};
       const timed=mode==="time";
       result[timed?"setSeconds":"setReps"]=items.map(r=>(timed?r.seconds:r.reps)??null);
@@ -327,7 +329,16 @@
   }
   function analyses(logs,library,today=dayKey(new Date()),parseSleep=Number){
     const now=new Date(today+"T12:00:00"), week=range("week",now),last=range("lastWeek",now);
-    const rows=C.observations(logs,library).filter(r=>r.date<=today&&r.phase!=="warmup").map(r=>({...r,setReps:r.source==="sets"?r.reps:null}));
+    const cards=new Map(),evidence={};
+    if(typeof datedMovementRows==='function'){
+      for(const [date,log] of Object.entries(logs)){
+        if(date<last.from||date>week.to)continue;
+        const projected=datedMovementRows(log);
+        evidence[date]=C.planEvidence(log,projected);
+        cards.set(date,C.dayGroups(projected));
+      }
+    }
+    const rows=C.observations(logs,library,evidence).filter(r=>r.date<=today&&r.phase!=="warmup").map(r=>({...r,setReps:r.source==="sets"?r.reps:null}));
     const grouped=new Map();
     for(const r of rows){
       if(!grouped.has(r.exerciseKey))grouped.set(r.exerciseKey,[]);
@@ -350,9 +361,14 @@
       const effective={...period,to:period.to<today?period.to:today};
       const stats=C.stats(logs,library,effective);
       const byExercise=exerciseDetails(rows.filter(r=>r.date>=effective.from&&r.date<=effective.to));
-      const plans=Object.entries(logs).filter(([date])=>date>=period.from&&date<=period.to).flatMap(([,log])=>list(log.planProgressItems));
+      const plans=Object.entries(logs).filter(([date])=>date>=period.from&&date<=period.to).flatMap(([date,log])=>{
+        if(!cards.has(date))return list(log.planProgressItems).map(p=>({date,done:p.status==='completed'}));
+        return cards.get(date).map(card=>({date,text:card.text,done:card.done,
+          targetGroups:card.goal,recordedGroups:card.actual,
+          ...(card.items.some(x=>x.spec.recordedAs)?{needsReview:true}:{})}));
+      });
       return {...period,days:stats.trainingDays,groups:stats.groups,reps:stats.reps,seconds:stats.seconds,byExercise,volume:stats.volume,conflicts:stats.conflicts,
-        completed:plans.filter(p=>p.status==="completed").length,planned:plans.length,
+        completed:plans.filter(p=>p.done).length,planned:plans.length,plans,
         muscles:Object.entries(stats.muscles).filter(([,m])=>m.rows.length).map(([key,m])=>({name:C.REGIONS[key],primary:m.primary,secondary:m.secondary,unknown:m.unknown}))};
     };
     const body=Object.entries(logs).filter(([d])=>d<=today&&d>=shift(today,-89)).map(([date,l])=>{

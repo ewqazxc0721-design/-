@@ -22,7 +22,7 @@ const code = [
   ...['getPlanItemExerciseName','getPlanDayType','matchesWeeklyModule','trainingTemplateCatalog'].map(fn),
   '    return trainingTemplateCatalog(template,visible);',
   '};',
-  'globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom, describe){',
+  'globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom, describe, date){',
   '    "use strict";',
   '    const window=globalThis;',
   section('const OFFICIAL_EXERCISE_LIBRARY_KEYS','const CUSTOM_EXERCISE_LIBRARY_KEY'),
@@ -37,10 +37,10 @@ const code = [
     const externalExerciseLibraryActions=library;
     const getCustomExerciseLibraryActions=()=>custom.filter(a=>a?.exerciseKey&&a.displayName).map(a=>({...a,userCreated:true}));
     for(const a of library)if(a.exerciseKey)OFFICIAL_EXERCISE_LIBRARY_KEYS.add(a.exerciseKey);
-    const dayType=getPlanDayType(day),planProgressItems=[];
+    const dayType=getPlanDayType(day),planProgressItems=[],ids=planRowFields(day).rowIds;
     day.items.forEach((text,i)=>{
       if(dayType!=='note_only'||isTrackablePlanProgressItemText(text)){
-        planProgressItems.push(buildPlanProgressItem(dayIndex,i,text,[],{},null,day.exerciseKeys?.[i]));
+        planProgressItems.push(buildPlanProgressItem(dayIndex,i,text,[],{},null,day.exerciseKeys?.[i],ids?.[i],date));
       }
     });
     if(!describe)return {dayType,planProgressItems};

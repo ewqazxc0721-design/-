@@ -401,6 +401,19 @@
           ]
         },
         {
+          "testFile": ".agents/tests/sync-review-ui.test.js",
+          "tests": [
+            "directory groups dates, separates equipment, escapes labels and keeps handles out of markup",
+            "every item including history requires a decision and closing leaves no selection behind",
+            "preview must be acknowledged once, double taps do not submit twice and undo uses a separate token",
+            "missing baseline, incomplete decision sets or duplicate IDs do not offer a writable preview",
+            "stale or indeterminate commit drops the preview and only permits a fresh inspection",
+            "late inspection after close or account switch cannot populate a new sheet",
+            "a previous receipt may be previewed after reopening, but a later edit must stop undo",
+            "cancelling an undo from a new receipt restores the receipt without another write"
+          ]
+        },
+        {
           "testFile": ".agents/tests/coach-planner.test.js",
           "tests": [
             "cloud startup restores a personalized template without replaying onboarding or sharing body fields"

@@ -178,6 +178,8 @@ function materializeModuleDays(template){
     const module=modules.find(m=>m.id===id)||modules[0]||{};
     return {day:names[i],weekday:i+1,moduleId:module.id,moduleName:module.name,moduleType:module.type,focus:module.focus||module.name||'',items:module.items||[],protein:module.protein||'',
       ...(Array.isArray(module.exerciseKeys)?{exerciseKeys:module.exerciseKeys.slice()}:{}),
+      ...planRowFields(module),
+      ...planLineageFields(module),
       ...(Array.isArray(module.equipmentPresets)?{equipmentPresets:module.equipmentPresets}:{})};
   });
 }
@@ -233,15 +235,37 @@ function normalizePlanItemText(item){
 
 function normalizePlanItemsList(items){
   const list = Array.isArray(items) ? items : String(items || "").split(/\n|；|;/);
-  const seen = new Set();
-  return list
-    .map((item) => normalizePlanItemText(item))
-    .filter(Boolean)
-    .filter((item) => {
-      if(seen.has(item)) return false;
-      seen.add(item);
-      return true;
-    });
+  // Two identical prescriptions can be separate rounds with distinct loads.
+  return list.map(normalizePlanItemText).filter(Boolean);
+}
+
+// Missing or ambiguous identities are legacy data. Reading a day never mints
+// an ID, and a one-day override must not borrow IDs from the default schedule.
+function planRowFields(day,count=day?.items?.length){
+  const ids=day?.rowIds;
+  return Array.isArray(ids)&&ids.length===count&&new Set(ids).size===ids.length&&
+    ids.every(id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,120}$/.test(id))
+    ?{rowIds:ids.slice()}:{};
+}
+
+function planLineageFields(day){
+  if(!Array.isArray(day?.previousItems)||!Array.isArray(day.rowOrigins)||day.rowOrigins.length!==day.items?.length)return {};
+  return {previousItems:day.previousItems.slice(),rowOrigins:day.rowOrigins.slice(),
+    ...(Array.isArray(day.rowParts)&&day.rowParts.length===day.items.length?{rowParts:day.rowParts.slice()}:{})};
+}
+
+// Called only by explicit editors. Each old row can be consumed at most once.
+function editedPlanRowIds(before,origins){
+  const previous=planRowFields(before).rowIds||[],reserved=new Set(previous),used=new Set();
+  return origins.map(origin=>{
+    const id=previous[origin];
+    if(id&&!used.has(id)){used.add(id);return id;}
+    const fresh='r_'+crypto.randomUUID();
+    let value=fresh,n=1;
+    while(reserved.has(value))value=fresh+'_'+(++n);
+    reserved.add(value);
+    return value;
+  });
 }
 
 function planOverrideWeek(value){
@@ -273,6 +297,7 @@ function normalizeTempDailyPlanOverrides(raw = {}){
       weekday: Number(value.weekday) || dayIndex + 1,
       focus: String(value.focus || "").trim(),
       items,
+      ...planRowFields(value,items.length),
       ...(Array.isArray(value.exerciseKeys)&&value.exerciseKeys.length===items.length?{exerciseKeys:value.exerciseKeys.slice()}:{}),
       ...(Array.isArray(value.equipmentPresets)?{equipmentPresets:value.equipmentPresets}:{}),
       protein: String(value.protein || "").trim(),
@@ -283,7 +308,8 @@ function normalizeTempDailyPlanOverrides(raw = {}){
       createdAt: value.createdAt || new Date().toISOString(),
       updatedAt: value.updatedAt || value.createdAt || "",
       ...(Array.isArray(value.previousItems)&&Array.isArray(value.rowOrigins)&&value.rowOrigins.length===items.length
-        ?{previousItems:normalizePlanItemsList(value.previousItems),rowOrigins:value.rowOrigins.slice()}:{}),
+        ?{previousItems:normalizePlanItemsList(value.previousItems),rowOrigins:value.rowOrigins.slice(),
+          ...(Array.isArray(value.rowParts)&&value.rowParts.length===items.length?{rowParts:value.rowParts.slice()}:{})}:{}),
       weekStart,
       deletedAt: value.deletedAt || ""
     };
@@ -320,8 +346,9 @@ function visibleTemplateBinding(day,defaultId,modules){
 }
 
 function applyPlanDayOverride(day,override){
+  const {rowIds,rowOrigins,rowParts,previousItems,...base}=day;
   return {
-    ...day,
+    ...base,
     ...(day.equipmentPresets?{equipmentPresets:[]}:{}),
     ...(day.exerciseKeys?{exerciseKeys:[]}:{}),
     ...override,

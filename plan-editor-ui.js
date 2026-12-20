@@ -326,10 +326,11 @@
       $('pe-result-count').textContent=found.length?`${found.length} 个动作`:'没有匹配的动作';
       list.innerHTML=found.map(({a,primary,secondary})=>{
         const inPlan=assigned.has(a.exerciseKey);
-        const label=replacing?.exerciseKey===a.exerciseKey?'当前动作':inPlan?'已添加':replacing?'替换':'添加';
+        const currentAction=replacing?.exerciseKey===a.exerciseKey;
+        const label=currentAction?'当前动作':replacing?'替换':inPlan?'再添加':'添加';
         const muscles=primary.map(k=>C.REGIONS[k]||k).join('、')||'未标注';
         return `<div class="pe-result"><div><b>${esc(a.displayName)}</b><small>主要肌群 · ${esc(muscles)}${region&&secondary.includes(region)?' · 辅助参与':''}</small></div>
-          <button type="button" class="btn-outline wo-small" data-add-exercise="${esc(a.exerciseKey)}" aria-label="${label}${esc(a.displayName)}" ${inPlan?'disabled':''}>${label}</button></div>`;
+          <button type="button" class="btn-outline wo-small" data-add-exercise="${esc(a.exerciseKey)}" aria-label="${label}${esc(a.displayName)}" ${currentAction?'disabled':''}>${label}</button></div>`;
       }).join('');
       list.scrollTop=0;
     }
