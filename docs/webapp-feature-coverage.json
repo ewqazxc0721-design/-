@@ -20,7 +20,8 @@
         {
           "testFile": ".agents/tests/coach-planner.test.js",
           "tests": [
-            "first launch animates once after a successful load and recovers on error or timeout"
+            "each document load shows the boot animation even with an old first-load marker",
+            "the boot cover dismisses on error, timeout and reduced motion"
           ]
         },
         {

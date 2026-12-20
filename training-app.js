@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.20-template-library";
+    const APP_VERSION = "v2026.12.20-startup";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",

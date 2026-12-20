@@ -614,13 +614,10 @@ function startTrainingPlanPreview(){
   };
 }
 
-// Keep the first visit independent of the runtime bundle and the cloud login.
-// A timeout only removes the cover. It never marks data as loaded.
+// Start once per document. Navigation and foreground sync reuse the same cover.
 function startTrainingBoot(){
   const cover=$("trainingBoot"),label=$("trainingBootStep");
-  const key="gain-training-first-load-v1";
   if(!cover || !label)return;
-  try{if(localStorage.getItem(key)==="1")return;}catch{}
   const start=Date.now(),reduce=window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
   let done=false;
   cover.hidden=false;
@@ -633,7 +630,6 @@ function startTrainingBoot(){
       done=true;
       clearTimeout(watchdog);
       if(!success){dismiss();return;}
-      try{localStorage.setItem(key,"1");}catch{}
       if(cover.hidden || reduce){dismiss();return;}
       setTimeout(()=>{
         cover.classList.add("leaving");

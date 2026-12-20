@@ -12,7 +12,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="format-detection" content="telephone=no" />
 
-  <link rel="preload" href="./training-app.js?v=57" as="script" fetchpriority="low" />
+  <link rel="preload" href="./training-app.js?v=58" as="script" fetchpriority="low" />
   <script id="trainingRuntimeAssets" type="application/json">
     {
       "styles": ["./training-enhancements.css?v=11","./exercise-media.css?v=5","./plan-editor.css?v=12","./training-app.css?v=20"],
@@ -22,7 +22,7 @@
         "./training-core.js?v=20261220-workout4",
         "./training-records.js?v=3",
         "./training-workout.js?v=4",
-        "./training-app.js?v=57",
+        "./training-app.js?v=58",
         "./training-workout-ui.js?v=9",
         "./training-ui.js?v=31",
         "./coach-engine.js?v=9",
@@ -1363,13 +1363,10 @@ function startTrainingPlanPreview(){
   };
 }
 
-// Keep the first visit independent of the runtime bundle and the cloud login.
-// A timeout only removes the cover. It never marks data as loaded.
+// Start once per document. Navigation and foreground sync reuse the same cover.
 function startTrainingBoot(){
   const cover=$("trainingBoot"),label=$("trainingBootStep");
-  const key="gain-training-first-load-v1";
   if(!cover || !label)return;
-  try{if(localStorage.getItem(key)==="1")return;}catch{}
   const start=Date.now(),reduce=window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
   let done=false;
   cover.hidden=false;
@@ -1382,7 +1379,6 @@ function startTrainingBoot(){
       done=true;
       clearTimeout(watchdog);
       if(!success){dismiss();return;}
-      try{localStorage.setItem(key,"1");}catch{}
       if(cover.hidden || reduce){dismiss();return;}
       setTimeout(()=>{
         cover.classList.add("leaving");

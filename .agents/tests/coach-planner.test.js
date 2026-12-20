@@ -43,24 +43,45 @@ async function app(storage={}){
   return {c,w,el,view,press,input,row,localStorage,panel,skip:handlers.skip,open:()=>panel.show("planner")};
 }
 
-test("first launch animates once after a successful load and recovers on error or timeout",async()=>{
-  const {c,el,localStorage}=await app();
+test("each document load shows the boot animation even with an old first-load marker",async()=>{
+  const key="gain-training-first-load-v1";
+  for(const previous of [null,"1"]){
+    const {c,el,localStorage}=await app(previous===null?{}:{[key]:previous});
+    const timers=new Map();
+    c.setTimeout=(fn,ms)=>{timers.set(ms,fn);return ms;};
+    c.clearTimeout=id=>timers.delete(id);
+    const boot=c.startTrainingBoot(),cover=el("trainingBoot");
+    assert.equal(cover.hidden,false);
+    boot.step("核对云端训练记录");
+    assert.equal(el("trainingBootStep").textContent,"核对云端训练记录");
+    boot.finish();
+    assert.equal(timers.has(6500),false);
+    timers.get(950)();
+    assert.equal(cover.hidden,false);
+    timers.get(230)();
+    assert.equal(cover.hidden,true);
+    timers.clear();
+    boot.step("返回前台");
+    boot.finish();
+    assert.equal(cover.hidden,true);
+    assert.equal(timers.size,0);
+    assert.equal(localStorage.getItem(key),previous);
+  }
+});
+
+test("the boot cover dismisses on error, timeout and reduced motion",async()=>{
+  const {c,el}=await app();
   const timers=new Map();
   c.setTimeout=(fn,ms)=>{timers.set(ms,fn);return ms;};
   c.clearTimeout=id=>timers.delete(id);
   const first=c.startTrainingBoot(),cover=el("trainingBoot");
   assert.equal(cover.hidden,false);
-  first.step("核对云端训练记录");assert.equal(el("trainingBootStep").textContent,"核对云端训练记录");
   first.finish(false);
   assert.equal(cover.hidden,true);
-  assert.equal(localStorage.getItem("gain-training-first-load-v1"),null);
   const retry=c.startTrainingBoot();timers.get(6500)();
   assert.equal(cover.hidden,true);
-  assert.equal(localStorage.getItem("gain-training-first-load-v1"),null);
-  retry.finish(false);
-  const loaded=c.startTrainingBoot();loaded.finish();timers.get(950)();timers.get(230)();
-  assert.equal(cover.hidden,true);assert.equal(c.startTrainingBoot(),undefined);
-  localStorage.removeItem("gain-training-first-load-v1");
+  retry.finish();
+  assert.equal(timers.has(950),false);
   c.window.matchMedia=()=>({matches:true});
   c.startTrainingBoot().finish();assert.equal(cover.hidden,true);
 });
