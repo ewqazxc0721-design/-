@@ -3,6 +3,12 @@ const { chromium } = require("../skills/gstack/node_modules/playwright");
 
 const base = "http://127.0.0.1:8765/";
 
+async function waitForReady(page){
+  await page.waitForSelector("#trainingBoot[hidden]", {state:"attached"});
+  await page.waitForSelector("body:not([data-training-starting]) .wrap:not([inert]) .tabs.ready");
+  assert.equal(await page.locator("#trainingBootProgress").evaluate(el=>el.value),100);
+}
+
 async function verifyLayout(browser){
   for(const width of [320,360,390,430,600,1024]){
     const context = await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block"});
@@ -33,7 +39,7 @@ async function verifyLayout(browser){
       const before = await boxes();
       assert.ok(await titleOffset()<=1, "Misaligned initial heading at "+width);
       release();
-      await page.waitForSelector("body:not([data-training-starting]) .tabs.ready");
+      await waitForReady(page);
       await page.waitForTimeout(200);
       const after = await boxes();
       assert.ok(await titleOffset()<=1, "Misaligned interactive heading at "+width);
@@ -63,7 +69,7 @@ async function verifyLayout(browser){
   }
 }
 
-async function verifyPreview(browser){
+async function verifySlowStartup(browser){
   const context = await browser.newContext({ serviceWorkers:"block" });
   try{
     await context.addInitScript(() => {
@@ -80,6 +86,17 @@ async function verifyPreview(browser){
       localStorage.setItem("gain-plan-checks", JSON.stringify({ d0_i0:true }));
       localStorage.setItem("active-plan-day","0");
       localStorage.setItem("supabase-auto-sync-enabled","0");
+      window.startupClicks = [];
+      document.addEventListener("click",event=>{
+        const target=event.target.closest("[data-plan-tab],[data-check],[data-tab]");
+        if(target) window.startupClicks.push(target.textContent);
+      },true);
+      window.progressSamples = [];
+      new MutationObserver(records=>{
+        for(const record of records){
+          if(record.target.id==="trainingBootProgress") window.progressSamples.push(Number(record.oldValue));
+        }
+      }).observe(document,{subtree:true,attributes:true,attributeFilter:["value"],attributeOldValue:true});
     });
     let releaseRuntime;
     const runtimeGate = new Promise(resolve => { releaseRuntime = resolve; });
@@ -96,20 +113,40 @@ async function verifyPreview(browser){
       await page.goto(base, { waitUntil:"domcontentloaded" });
       assert.match(await page.locator(".day-panel.active").textContent(), /保存的计划 0/);
       assert.equal(await page.locator(".day-panel.active .check-btn").textContent(), "✓");
-      await page.locator('[data-plan-tab="3"]').click();
-      assert.match(await page.locator(".day-panel.active").textContent(), /本周的周四调整/);
-      assert.doesNotMatch(await page.locator(".day-panel.active").textContent(),/网页内编辑|正在使用本周单日调整/);
-      assert.equal(await page.locator('[data-clear-temp-plan="3"]').count(),1);
-      await page.locator(".day-panel.active .check-btn").click();
-      assert.equal(await page.locator("#trainingStartupStatus").isVisible(), true);
-      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("gain-plan-checks")).d3_i0), undefined);
+      const progress = page.locator("progress#trainingBootProgress[max='100']");
+      await progress.waitFor();
+      const initial = await progress.evaluate(el=>el.value);
+      // Hold a required script past the former 6.5 s auto-dismiss timer.
+      await page.waitForTimeout(6700);
+      assert.ok(await page.locator("#trainingBoot").isVisible());
+      assert.ok(await page.locator(".wrap").evaluate(el=>el.inert));
+      assert.ok(await progress.isVisible());
+      const pending = await progress.evaluate(el=>el.value);
+      assert.ok(pending>0 && pending>=initial && pending<100, JSON.stringify({initial,pending}));
+      // Real pointer events must hit the cover. Locator.click would wait for it to disappear.
+      for(const selector of ['[data-plan-tab="3"]',".day-panel.active .check-btn",'[data-tab="tools"]']){
+        const {x,y,width,height}=await page.locator(selector).boundingBox();
+        await page.mouse.click(x+width/2,y+height/2);
+      }
+      assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem("gain-plan-checks"))),{d0_i0:true});
+      assert.equal(await page.evaluate(()=>localStorage.getItem("active-plan-day")),"0");
     }finally{
       releaseRuntime();
     }
-    await page.waitForSelector("body:not([data-training-starting])");
-    assert.equal(await page.locator(".day-panel.active .check-btn").textContent(), "✓");
+    await waitForReady(page);
+    assert.deepEqual(await page.evaluate(()=>window.startupClicks),[]);
+    const samples = await page.evaluate(()=>[...window.progressSamples,document.querySelector("#trainingBootProgress").value]);
+    assert.ok(samples.every((n,i)=>n>=0 && n<=100 && (!i || n>=samples[i-1])),JSON.stringify(samples));
+    assert.equal(await page.locator(".tabs .active").getAttribute("data-tab"), "plan");
+    assert.equal(await page.evaluate(() => activePlanDay), 0);
+    await page.locator('[data-plan-tab="3"]').click();
+    assert.match(await page.locator(".day-panel.active").textContent(), /本周的周四调整/);
     assert.doesNotMatch(await page.locator(".day-panel.active").textContent(),/网页内编辑|正在使用本周单日调整/);
+    assert.equal(await page.locator('[data-clear-temp-plan="3"]').count(),1);
     assert.equal(await page.evaluate(() => activePlanDay), 3);
+    assert.equal(await page.locator(".day-panel.active .check-btn").getAttribute("aria-pressed"),"false");
+    await page.locator(".day-panel.active .check-btn").click();
+    await page.waitForSelector('.day-panel.active .check-btn[aria-pressed="true"]');
     assert.equal(await page.evaluate(() => {
       const date = getDateForPlanDayInCurrentWeek("周四", 3);
       return getDailyLogs()[date].exerciseEntries.flatMap(entry => TrainingCore.activeSets(entry)).length;
@@ -128,25 +165,23 @@ async function verifyPreview(browser){
   }
 }
 
-async function verifyQueuedNavigation(browser){
+async function verifyRetry(browser){
   const context = await browser.newContext({ serviceWorkers:"block", hasTouch:true, isMobile:true, viewport:{width:390,height:844} });
   try{
     await context.addInitScript(() => localStorage.setItem("supabase-auto-sync-enabled","0"));
-    let release;
-    const gate = new Promise(resolve => { release = resolve; });
-    await context.route("**/training-app.js?*", async route => {
-      await gate;
-      await route.continue();
-    });
+    const blocked = "**/training-app.css?*";
+    await context.route(blocked,route=>route.abort());
     const page = await context.newPage();
-    try{
-      await page.goto(base, {waitUntil:"domcontentloaded"});
-      await page.locator('[data-tab="tools"]').tap();
-      assert.ok(await page.locator("#trainingStartupStatus").isVisible());
-    }finally{
-      release();
-    }
-    await page.waitForSelector("body:not([data-training-starting]) #tools.active");
+    await page.goto(base, {waitUntil:"domcontentloaded"});
+    await page.waitForSelector("#trainingBootRetry");
+    assert.ok(await page.locator("#trainingBoot").isVisible());
+    assert.ok(await page.locator(".wrap").evaluate(el=>el.inert));
+    assert.ok(await page.locator("#trainingBootProgress").evaluate(el=>el.value<100));
+    await context.unroute(blocked);
+    await page.locator("#trainingBootRetry").tap();
+    await waitForReady(page);
+    await page.locator('[data-tab="tools"]').tap();
+    await page.waitForSelector("#tools.active");
     assert.equal(await page.locator(".tabs .active").getAttribute("data-tab"), "tools");
     await page.locator("#counterAddBtn").tap();
     assert.equal(await page.locator("#counterValue").textContent(), "1");
@@ -165,7 +200,7 @@ async function verifyOffline(browser){
     await context.setOffline(true);
     for(const entry of ["","index.html","index-liquid-glass-functional.html"]){
       await page.goto(base + entry);
-      await page.waitForSelector("body:not([data-training-starting])");
+      await waitForReady(page);
       const count=await page.evaluate(() => getExerciseLibrary().length);
       assert.ok(count>=100);
       assert.ok(await page.locator(".day-panel.active .day-row").count());
@@ -190,10 +225,10 @@ async function verifyOffline(browser){
   });
   try{
     await verifyLayout(browser);
-    await verifyPreview(browser);
-    await verifyQueuedNavigation(browser);
+    await verifySlowStartup(browser);
+    await verifyRetry(browser);
     await verifyOffline(browser);
-    console.log("Passed local plan preview, queued check and navigation, lazy media and offline entry pages.");
+    console.log("Passed startup progress, interaction lock, retry, check-in, navigation, lazy media and offline entry pages.");
   }finally{
     await browser.close();
   }

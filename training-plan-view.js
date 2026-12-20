@@ -540,121 +540,125 @@ function startTrainingPlanPreview(){
   const savedDay = Number(localStorage.getItem(ACTIVE_PLAN_DAY_KEY));
   let activeDay = isIosDayDockMode() ? getTodayPlanDayIndex(days) : savedDay;
   if(!Number.isInteger(activeDay) || !days[activeDay]) activeDay = 0;
-  let pendingAction;
-
+  // The preview reserves the final layout under the cover. Never queue taps
+  // against a plan that might change once records or cloud data are applied.
   tabs.innerHTML = renderPlanTabs(days, activeDay);
-  function showDay(){
-    const day = days[activeDay];
-    container.innerHTML = renderPlanDay(day, activeDay, {
-      activeDay, checks, openSession,
-      progressItems:getPlanDayProgressItems(day, activeDay, week, logs)
-    });
-    for(const button of tabs.querySelectorAll("[data-plan-tab]")){
-      const selected = Number(button.dataset.planTab) === activeDay;
-      button.classList.toggle("active", selected);
-      button.tabIndex = selected ? 0 : -1;
-      if(selected) button.setAttribute("aria-current", "page");
-      else button.removeAttribute("aria-current");
-    }
-  }
-  showDay();
-  const handleClick = event => {
-    const tab = event.target.closest("[data-plan-tab]");
-    if(tab && tabs.contains(tab)){
-      activeDay = Number(tab.dataset.planTab);
-      const strip = tabs.querySelector(".day-strip");
-      const first = Number(strip.style.getPropertyValue("--day-start"));
-      strip.style.setProperty("--day-start", dayWindowStart(first, 4, activeDay, days.length));
-      localStorage.setItem(ACTIVE_PLAN_DAY_KEY, String(activeDay));
-      pendingAction = null;
-      $("trainingStartupStatus").hidden = true;
-      showDay();
-      return;
-    }
-    const button = event.target.closest("button");
-    const row = event.target.closest("[data-guide-open]");
-    if(!row && !button) return;
-    const target = button || row;
-    const dataKeys = ["check", "item", "tab", "dayComplete",
-      "startTrainingSession", "continueTrainingSession", "finishTrainingSession",
-      "discardTrainingSession", "clearTempPlan"];
-    // Match data attributes without relying on a DOM node that the app will replace.
-    const dataKey = dataKeys.find(key => target.dataset[key] !== undefined);
-    let selector;
-    if(dataKey){
-      const attr = dataKey.replace(/[A-Z]/g, letter => "-" + letter.toLowerCase());
-      selector = `[data-${attr}="${CSS.escape(target.dataset[dataKey])}"]`;
-    }else if(target.id){
-      selector = "#" + CSS.escape(target.id);
-    }else if(row){
-      const item = row.querySelector("[data-check]").dataset.check;
-      selector = `[data-check="${CSS.escape(item)}"]`;
-    }
-    if(!selector) return;
-    pendingAction = { selector, guideItem:row?.dataset.guideItem, openGuide:target === row };
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    $("trainingStartupStatus").hidden = false;
-  };
-  document.addEventListener("click", handleClick, true);
-  window.TrainingPlanPreview = {
-    getActiveDay:() => activeDay,
-    finish(){
-      document.removeEventListener("click", handleClick, true);
-      delete window.TrainingPlanPreview;
-      $("trainingStartupStatus").hidden = true;
-      document.body.removeAttribute("data-training-starting");
-      if(!pendingAction) return;
-      const { selector, guideItem, openGuide } = pendingAction;
-      const target = document.querySelector(selector);
-      const row = target?.closest("[data-guide-open]");
-      if(guideItem !== undefined && row?.dataset.guideItem !== guideItem) return;
-      (openGuide ? row : target)?.click();
-    }
-  };
+  const day = days[activeDay];
+  container.innerHTML = renderPlanDay(day, activeDay, {
+    activeDay, checks, openSession,
+    progressItems:getPlanDayProgressItems(day, activeDay, week, logs)
+  });
+  return activeDay;
 }
 
-// Start once per document. Navigation and foreground sync reuse the same cover.
+// Only the initial runtime can unlock this document. Background sync and
+// navigation never control the cover.
 function startTrainingBoot(){
-  const cover=$("trainingBoot"),label=$("trainingBootStep");
-  if(!cover || !label)return;
-  const start=Date.now(),reduce=window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-  let done=false;
-  cover.hidden=false;
-  const dismiss=()=>{cover.hidden=true;};
-  const watchdog=setTimeout(dismiss,6500);
+  const cover = $("trainingBoot"), title = $("trainingBootTitle");
+  const label = $("trainingBootStep"), retry = $("trainingBootRetry");
+  const progress = $("trainingBootProgress"), percent = $("trainingBootPercent");
+  const wrap = document.querySelector(".wrap");
+  const start = Date.now();
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  let done = false, slowTimer;
+  cover.hidden = false;
+  function offerReload(){
+    retry.textContent = "重新加载";
+    retry.onclick = () => window.location.reload();
+    retry.hidden = false;
+  }
+  function showProgress(value){
+    progress.value = value;
+    percent.textContent = value + "%";
+  }
+  function dismiss(){
+    cover.hidden = true;
+    wrap.removeAttribute("inert");
+    document.body.removeAttribute("data-training-starting");
+  }
+  function step(text, value){
+    if(done) return;
+    if(text) label.textContent = text;
+    if(value !== undefined) showProgress(value);
+    // A slow request can still succeed. Offer a way to retry without
+    // treating elapsed time as progress or allowing a partially loaded app.
+    clearTimeout(slowTimer);
+    retry.hidden = true;
+    slowTimer = setTimeout(offerReload, 12000);
+  }
+  step("读取本机计划和训练记录", 0);
   return {
-    step(text){if(!done && !cover.hidden)label.textContent=text;},
-    finish(success=true){
-      if(done)return;
-      done=true;
-      clearTimeout(watchdog);
-      if(!success){dismiss();return;}
-      if(cover.hidden || reduce){dismiss();return;}
-      setTimeout(()=>{
+    step,
+    waitForCloud(check){
+      // Only available after all local controls are bound. A stalled auth
+      // request or another tab's sync lock must not make local training unusable.
+      clearTimeout(slowTimer);
+      const local = new Promise(resolve => {
+        slowTimer = setTimeout(() => {
+          retry.textContent = "先用本机记录";
+          retry.onclick = () => resolve(false);
+          retry.hidden = false;
+        }, 12000);
+      });
+      return Promise.race([check, local]);
+    },
+    fail(){
+      if(done) return;
+      done = true;
+      clearTimeout(slowTimer);
+      cover.classList.add("failed");
+      title.textContent = "训练操作加载失败";
+      label.textContent = "请检查网络连接后重试";
+      offerReload();
+    },
+    finish(cloudChecked){
+      if(done) return;
+      done = true;
+      clearTimeout(slowTimer);
+      retry.hidden = true;
+      showProgress(100);
+      title.textContent = "训练数据已就绪";
+      label.textContent = cloudChecked === false ? "云端核对未完成，使用本机记录" : "正在打开训练计划";
+      if(reduce){ dismiss(); return; }
+      setTimeout(() => {
         cover.classList.add("leaving");
-        setTimeout(dismiss,230);
-      },Math.max(0,950-(Date.now()-start)));
+        setTimeout(dismiss, 230);
+      }, Math.max(160, 950 - (Date.now() - start)));
     }
   };
 }
 
-async function loadTrainingRuntime(){
+async function loadTrainingRuntime(boot, previewDay){
   const { scripts, styles } = JSON.parse($("trainingRuntimeAssets").textContent);
-  window.TrainingBoot?.step("加载训练动作库");
+  // Count each loaded asset, the catalogue, plan/records, controls and
+  // startup sync decision. Only a fully initialized app can report 100%.
+  const total = scripts.length + styles.length + 4;
+  let completed = 0;
+  const advance = nextStep => boot.step(nextStep, Math.floor(++completed * 100 / total));
+  boot.step("加载训练操作");
   const libraryRequest = fetch(EXERCISE_LIBRARY_FILE, { cache:"no-cache" }).catch(() => null);
   function load(element, url){
     return new Promise((resolve, reject) => {
-      element.onload = resolve;
-      element.onerror = () => reject(new Error(`加载失败 ${url}`));
+      // A script throwing during evaluation can still dispatch 'load'.
+      const fail = () => reject(new Error(`加载失败 ${url}`));
+      const onError = event => { if(event.filename === element.src) fail(); };
+      if(element.src) window.addEventListener("error", onError);
+      element.onload = () => {
+        window.removeEventListener("error", onError);
+        resolve();
+      };
+      element.onerror = () => {
+        window.removeEventListener("error", onError);
+        fail();
+      };
       document.head.appendChild(element);
-    });
+    }).then(() => advance());
   }
   const stylesReady = styles.map(url => {
     const link = document.createElement("link");
     link.rel = "stylesheet";
     link.href = url;
-    return load(link,url);
+    return load(link, url);
   });
   const scriptsReady = scripts.map(url => {
     const script = document.createElement("script");
@@ -662,22 +666,24 @@ async function loadTrainingRuntime(){
     script.src = url;
     return load(script, url);
   });
-  await Promise.all([...scriptsReady,...stylesReady]);
-  await startTrainingApp(libraryRequest);
+  await Promise.all([...scriptsReady, ...stylesReady]);
+  boot.step("读取训练动作库");
+  await startTrainingApp(libraryRequest, previewDay, advance);
+  advance(isAutoSyncEnabled() ? "核对云端训练记录" : "准备训练页面");
+  const cloudChecked = await boot.waitForCloud(checkCloudAtStartup());
+  boot.finish(cloudChecked);
 }
 
 if(typeof window === "object" && document.body?.dataset?.trainingStarting !== undefined){
-  window.TrainingBoot=startTrainingBoot();
-  try{startTrainingPlanPreview();}catch(error){
-    console.warn("训练预览暂不可用",error);
+  const boot = startTrainingBoot();
+  let previewDay;
+  try{ previewDay = startTrainingPlanPreview(); }catch(error){
+    console.warn("训练预览暂不可用", error);
   }
   const start = () => {
-    loadTrainingRuntime().catch(error => {
-      window.TrainingBoot?.finish(false);
+    loadTrainingRuntime(boot, previewDay).catch(error => {
+      boot.fail();
       console.error("训练应用加载失败", error);
-      const status = $("trainingStartupStatus");
-      status.textContent = "训练操作加载失败，请重新打开网页。";
-      status.hidden = false;
     });
   };
   if(document.readyState === "loading"){
@@ -686,4 +692,3 @@ if(typeof window === "object" && document.body?.dataset?.trainingStarting !== un
     start();
   }
 }
-

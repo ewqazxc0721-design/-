@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.20-startup";
+    const APP_VERSION = "v2026.12.20-startup-progress";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -204,16 +204,12 @@
       setTimeout(callback, Math.min(timeout, 1200));
     }
 
-    function scheduleCloudStartupCheck(){
+    async function checkCloudAtStartup(){
       cloudReady = true;
       updateAutoSyncUi();
-      if(isAutoSyncEnabled()){
-        window.TrainingBoot?.step("核对云端训练记录");
-      }else{
-        window.TrainingBoot?.finish();
-        window.CoachPanel?.planner?.ready();
-      }
-      scheduleCloudCheck("打开页面",0);
+      if(isAutoSyncEnabled()) return resolveAutoSyncState("打开页面");
+      window.CoachPanel?.planner?.ready();
+      return true;
     }
 
     const formKeys = [
@@ -11607,7 +11603,6 @@
       }finally{
         setCloudBusy(false);
         autoSyncInFlight = false;
-        window.TrainingBoot?.finish();
         refreshCalendarCloudStatus();
         if(autoSyncQueuedWhileInFlight){
           autoSyncQueuedWhileInFlight = false;
@@ -11634,7 +11629,6 @@
         await resolveAutoSyncState("开启自动同步后检查版本");
       }else{
         clearTimeout(autoSyncTimer);
-        window.TrainingBoot?.finish();
         window.CoachPanel?.planner?.ready();
         setCloudHint("自动同步已关闭，后续请手动点“立即同步”。")
       }
@@ -16505,9 +16499,8 @@
     $("cloudAutoSyncBtn").onclick = toggleAutoSync;
 
 
-    async function startTrainingApp(libraryRequest){
-      const preview = window.TrainingPlanPreview;
-      if(preview) activePlanDay = preview.getActiveDay();
+    async function startTrainingApp(libraryRequest, previewDay, advance){
+      if(Number.isInteger(previewDay)) activePlanDay = previewDay;
       else if(isIosDayDockMode()) activePlanDay = getTodayPlanDayIndex();
       initialCloudBase = checkpointContent(appState.load());
       const libraryReady = loadExerciseLibraryFromFiles(libraryRequest);
@@ -16532,9 +16525,9 @@
         $("appVersionText").textContent = `当前版本：${APP_VERSION}`;
       }
 
-      // Day snapshots and queued record actions use the same catalogue as later actions.
+      // Day snapshots and recording controls must use the same catalogue.
       await libraryReady;
-      window.TrainingBoot?.step("整理训练计划和每日记录");
+      advance("整理训练计划和每日记录");
       // Building today's empty shell and repairing historical display aliases
       // are hydration, not a user edit. Never mark a cold start as dirty.
       suppressAutoSync = true;
@@ -16546,17 +16539,12 @@
         suppressAutoSync = false;
       }
       if(!firstEditBase) initialCloudBase = checkpointContent(appState.load());
-      if(preview){
-        activePlanDay = preview.getActiveDay();
-        if(isIosDayDockMode()) localStorage.setItem(ACTIVE_PLAN_DAY_KEY, String(activePlanDay));
-      }
+      if(isIosDayDockMode()) localStorage.setItem(ACTIVE_PLAN_DAY_KEY, String(activePlanDay));
       renderPlan();
+      advance("启用打卡和训练操作");
       bindPlanSwipeNavigation();
       watchPlanWeek();
-      document.body.removeAttribute("data-training-starting");
       bindNavigation();
-      preview?.finish();
-      scheduleCloudStartupCheck();
       if(isSmokeTestMode()){
         await loadExternalScript("./training-smoke.js?v=6");
       }else if("serviceWorker" in navigator){

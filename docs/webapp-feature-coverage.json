@@ -21,7 +21,9 @@
           "testFile": ".agents/tests/coach-planner.test.js",
           "tests": [
             "each document load shows the boot animation even with an old first-load marker",
-            "the boot cover dismisses on error, timeout and reduced motion"
+            "startup counts actual assets and waits for library, controls and cloud even with reduced motion",
+            "only a stalled cloud check can offer local entry and late sync cannot replay boot",
+            "failed startup keeps the page locked and offers reload without counting late assets"
           ]
         },
         {

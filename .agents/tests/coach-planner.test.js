@@ -43,47 +43,141 @@ async function app(storage={}){
   return {c,w,el,view,press,input,row,localStorage,panel,skip:handlers.skip,open:()=>panel.show("planner")};
 }
 
+function bootFixture({c,el,w}){
+  const timers=new Map(),wrap=el("wrap"),doc=c.document;
+  c.setTimeout=(fn,ms)=>{timers.set(ms,fn);return ms;};
+  c.clearTimeout=id=>timers.delete(id);
+  doc.querySelector=selector=>selector===".wrap"?wrap:null;
+  wrap.inert=true;
+  wrap.removeAttribute=key=>{if(key==="inert")wrap.inert=false;};
+  doc.body.dataset.trainingStarting="";
+  doc.body.removeAttribute=key=>{if(key==="data-training-starting")delete doc.body.dataset.trainingStarting;};
+  const files=[];
+  doc.head={appendChild:node=>files.push(node)};
+  el("trainingRuntimeAssets").textContent=JSON.stringify({scripts:["app.js"],styles:["app.css"]});
+  let reloads=0;
+  w.location={reload:()=>reloads++};
+  return {timers,wrap,files,cover:el("trainingBoot"),progress:el("trainingBootProgress"),
+    retry:el("trainingBootRetry"),reloads:()=>reloads,boot:c.startTrainingBoot()};
+}
+
 test("each document load shows the boot animation even with an old first-load marker",async()=>{
   const key="gain-training-first-load-v1";
   for(const previous of [null,"1"]){
-    const {c,el,localStorage}=await app(previous===null?{}:{[key]:previous});
-    const timers=new Map();
-    c.setTimeout=(fn,ms)=>{timers.set(ms,fn);return ms;};
-    c.clearTimeout=id=>timers.delete(id);
-    const boot=c.startTrainingBoot(),cover=el("trainingBoot");
+    const a=await app(previous===null?{}:{[key]:previous});
+    const {timers,wrap,boot,cover,progress}=bootFixture(a);
     assert.equal(cover.hidden,false);
-    boot.step("核对云端训练记录");
-    assert.equal(el("trainingBootStep").textContent,"核对云端训练记录");
+    assert.equal(progress.value,0);
+    boot.step("核对云端训练记录",96);
+    assert.equal(a.el("trainingBootStep").textContent,"核对云端训练记录");
+    assert.equal(a.el("trainingBootPercent").textContent,"96%");
     boot.finish();
-    assert.equal(timers.has(6500),false);
+    assert.equal(progress.value,100);
+    assert.equal(timers.has(12000),false);
     timers.get(950)();
     assert.equal(cover.hidden,false);
+    assert.equal(wrap.inert,true);
     timers.get(230)();
     assert.equal(cover.hidden,true);
+    assert.equal(wrap.inert,false);
+    assert.equal(a.c.document.body.dataset.trainingStarting,undefined);
     timers.clear();
-    boot.step("返回前台");
+    boot.step("返回前台",0);
     boot.finish();
     assert.equal(cover.hidden,true);
+    assert.equal(progress.value,100);
     assert.equal(timers.size,0);
-    assert.equal(localStorage.getItem(key),previous);
+    assert.equal(a.localStorage.getItem(key),previous);
   }
 });
 
-test("the boot cover dismisses on error, timeout and reduced motion",async()=>{
-  const {c,el}=await app();
-  const timers=new Map();
-  c.setTimeout=(fn,ms)=>{timers.set(ms,fn);return ms;};
-  c.clearTimeout=id=>timers.delete(id);
-  const first=c.startTrainingBoot(),cover=el("trainingBoot");
+test("startup counts actual assets and waits for library, controls and cloud even with reduced motion",async()=>{
+  const a=await app({"supabase-auto-sync-enabled":"1"}),{c,w}=a;
+  w.matchMedia=()=>({matches:true});
+  const {boot,cover,progress,files,timers,wrap,retry}=bootFixture(a);
+  let releaseLibrary,releaseCloud;
+  c.fetch=()=>new Promise(resolve=>{releaseLibrary=resolve;});
+  c.resolveAutoSyncState=()=>new Promise(resolve=>{releaseCloud=resolve;});
+  c.startTrainingApp=async(library,day,advance)=>{
+    assert.equal(day,3);
+    await library;
+    advance("整理训练计划和每日记录");
+    advance("启用打卡和训练操作");
+  };
+  const ready=c.loadTrainingRuntime(boot,3);
+  assert.equal(files.length,2);
+  files[0].onload();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(progress.value,16);
+  assert.equal(timers.has(6500),false);
+  timers.get(12000)();
+  assert.equal(retry.hidden,false);
   assert.equal(cover.hidden,false);
-  first.finish(false);
+  assert.equal(wrap.inert,true);
+  assert.equal(progress.value,16);
+  files[1].onload();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(retry.hidden,true);
+  assert.equal(progress.value,33);
+  releaseLibrary();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(progress.value,83);
+  assert.equal(cover.hidden,false);
+  assert.equal(wrap.inert,true);
+  releaseCloud(false);
+  await ready;
+  assert.equal(progress.value,100);
   assert.equal(cover.hidden,true);
-  const retry=c.startTrainingBoot();timers.get(6500)();
+  assert.equal(wrap.inert,false);
+  assert.match(a.el("trainingBootStep").textContent,/本机记录/);
+});
+
+test("only a stalled cloud check can offer local entry and late sync cannot replay boot",async()=>{
+  const a=await app({"supabase-auto-sync-enabled":"1"}),{c,w}=a;
+  w.matchMedia=()=>({matches:true});
+  const {boot,cover,progress,files,timers,wrap,retry}=bootFixture(a);
+  let completeCloud;
+  c.resolveAutoSyncState=()=>new Promise(resolve=>{completeCloud=resolve;});
+  c.startTrainingApp=async(library,day,advance)=>{await library;advance();advance();};
+  const ready=c.loadTrainingRuntime(boot);
+  timers.get(12000)();
+  assert.equal(retry.textContent,"重新加载");
+  for(const asset of files)asset.onload();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(retry.hidden,true);
+  timers.get(12000)();
+  assert.equal(retry.textContent,"先用本机记录");
+  assert.equal(retry.hidden,false);
+  assert.equal(wrap.inert,true);
+  assert.equal(cover.hidden,false);
+  assert.equal(progress.value,83);
+  retry.onclick();
+  await ready;
   assert.equal(cover.hidden,true);
-  retry.finish();
-  assert.equal(timers.has(950),false);
-  c.window.matchMedia=()=>({matches:true});
-  c.startTrainingBoot().finish();assert.equal(cover.hidden,true);
+  assert.equal(wrap.inert,false);
+  assert.equal(progress.value,100);
+  completeCloud(true);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(cover.hidden,true);
+  assert.equal(progress.value,100);
+});
+
+test("failed startup keeps the page locked and offers reload without counting late assets",async()=>{
+  const a=await app();
+  const {boot,cover,progress,files,wrap,retry,reloads}=bootFixture(a);
+  const pending=a.c.loadTrainingRuntime(boot);
+  files[0].onerror();
+  await assert.rejects(pending,/app.css/);
+  boot.fail();
+  files[1].onload();
+  await new Promise(resolve=>setImmediate(resolve));
+  boot.finish();
+  assert.equal(cover.hidden,false);
+  assert.equal(wrap.inert,true);
+  assert.equal(progress.value,0);
+  assert.equal(retry.hidden,false);
+  retry.onclick();
+  assert.equal(reloads(),1);
 });
 
 test("first-use welcome waits for cloud and ignores empty daily snapshots",async()=>{
