@@ -1,6 +1,6 @@
 {
   "name": "training-local-mcp",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "private": true,
   "description": "本机训练、只读同步诊断、训练记录核对与单独授权的健康摘要 MCP 服务",
   "type": "module",
@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node server.mjs",
     "pair": "node server.mjs pair",
-    "test": "node --test test/week.test.mjs test/live.test.mjs test/controls.test.mjs test/protocol.test.mjs test/inspect.test.mjs && node verify.mjs --list",
+    "test": "node --test test/week.test.mjs test/live.test.mjs test/controls.test.mjs test/protocol.test.mjs test/inspect.test.mjs test/deadline.test.mjs && node verify.mjs --list",
     "test:browser": "node test/browser.mjs",
     "verify": "node verify.mjs"
   },

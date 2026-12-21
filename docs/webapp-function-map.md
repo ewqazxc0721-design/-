@@ -346,6 +346,16 @@
 
 ### 同步、冲突与备份
 
+#### 登录及云端读取（v2026.12.22-cloud-login.1）
+
+| 操作 | 源码入口 | 核对方法 |
+| --- | --- | --- |
+| GitHub 登录 | [云端组件及请求](../training-app.js#L119) · [启动核验](../training-app.js#L252) · [授权回调](../training-app.js#L13238) | 主页面和 [MCP 连接页](../mcp.html) 从同一站点加载固定版本的 SDK。关闭自动同步时仍识别账号，验证失败时可重试。 |
+| 云端版本与慢速下载 | [只读版本核对](../training-app.js#L12863) · [完整读取](../training-app.js#L12030) · [分段下载](../training-app.js#L168) | 仅自动同步的未改动设备可跳过整份下载。读取连接中断可重试一次，上传回执缺失时先核对结果。 |
+| 同步卡住 | [标签页排队](../training-app.js#L2441) · [本机版本库](../training-app.js#L3396) · [检查状态](../training-app.js#L13062) | 先看账号，再看当前步骤的提示。网络失败不会抹掉账号，返回前台时不会叠加相同检查。 |
+
+回归见 [账号与本地 SDK](../.agents/tests/github-account.test.js)、[时限及恢复](../.agents/tests/sync-timeout.test.js) 和 [MCP 超时](../training-mcp/test/deadline.test.mjs)。
+
 #### 逐项核对与历史实练（v2026.12.20-sync-review.1）
 
 | 入口 | 代码 | 核对方法 |
@@ -361,7 +371,7 @@
 | 操作 | 源码入口 | 注意事项 |
 | --- | --- | --- |
 | 读取和写入本机数据 | [`createDomainPersistenceAdapter` L1674](../training-app.js#L1674 "training-app.js:1674")、[`createAppState` L2061](../training-app.js#L2061 "training-app.js:2061")、[`readStorageState` L2083](../training-app.js#L2083 "training-app.js:2083")、[`run` L1601](../training-records.js#L1601 "training-records.js:1601") | 用现有存储接口处理快照、批量写入和失败回滚，提交后再刷新页面或排队同步。 |
-| 登录和自动同步 | [`training-feature-shell.js:220`](../training-feature-shell.js#L220)、[`signInWithGitHub` L11764](../training-app.js#L11764 "training-app.js:11764")、[`scheduleCloudCheck` L11148](../training-app.js#L11148 "training-app.js:11148")、[`resolveAutoSyncState` L11594](../training-app.js#L11594 "training-app.js:11594") | 开启自动同步后，启动、登录、回前台与恢复联网会请求云端读取。手动同步走相同检查。训练存档表见 [`supabase-cloud-sync.sql:4`](../supabase-cloud-sync.sql#L4)，访问策略见 [`supabase-cloud-sync.sql:26`](../supabase-cloud-sync.sql#L26)。 |
+| 登录和自动同步 | [`training-feature-shell.js:220`](../training-feature-shell.js#L220)、[`signInWithGitHub` L13284](../training-app.js#L13284 "training-app.js:13284")、[`scheduleCloudCheck` L11749](../training-app.js#L11749 "training-app.js:11749")、[`resolveAutoSyncState` L13062](../training-app.js#L13062 "training-app.js:13062") | 开启自动同步后，启动、登录、回前台与恢复联网会请求云端读取。手动同步走相同检查。训练存档表见 [`supabase-cloud-sync.sql:4`](../supabase-cloud-sync.sql#L4)，访问策略见 [`supabase-cloud-sync.sql:26`](../supabase-cloud-sync.sql#L26)。 |
 | 三方合并 | [`prepareCloudExchange` L11443](../training-app.js#L11443 "training-app.js:11443")、[`rebaseCloudEdits` L2830](../training-app.js#L2830 "training-app.js:2830")、[`mergeDailyPlanOverrides` L11959](../training-app.js#L11959 "training-app.js:11959")、[`mergeEntries` L161](../training-core.js#L161 "training-core.js:161") | 比较上次共同快照、本机和云端修改。[`mergeCloudDailyLog` L2474](../training-app.js#L2474 "training-app.js:2474") 对同一版计划逐行合并进度，保留各自的勾选及主动取消的提醒。单日调整按日期合并，实练按组版本合并。删除标记由 [`reconcileDeletions` L1476](../training-records.js#L1476 "training-records.js:1476") 处理，避免旧设备恢复已删数据。 |
 | 计划换序与组合动作 | [`alignCloudPlanDays` L2787](../training-app.js#L2787 "training-app.js:2787")、[`planRowOrigins` L12134](../training-app.js#L12134 "training-app.js:12134")、[`relinkPlanLog` L12161](../training-app.js#L12161 "training-app.js:12161")、[`alignPlanEntryIds` L121](../training-core.js#L121 "training-core.js:121") | 两台设备同时改计划和打卡时，按原计划行和动作编号对齐。同名动作分别保留，替换的子动作不继承旧组数。 |
 | 逐组与逐条冲突 | [`mergeConcurrentLog` L2659](../training-app.js#L2659 "training-app.js:2659")、[`mergeTrainingFacts` L2453](../training-app.js#L2453 "training-app.js:2453")、[`mergeSets` L66](../training-core.js#L66 "training-core.js:66")、[`sameSetContent` L48](../training-core.js#L48 "training-core.js:48") | 同一组相同的测量只统计一次，不同组或不同字段分别合并。同一组被填入不同次数、同一条更正与撤回冲突时暂停。删除后重记按新的记录处理。 |

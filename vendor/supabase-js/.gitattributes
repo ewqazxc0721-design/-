@@ -1,0 +1,2 @@
+# Keep the upstream minified browser bundle byte-for-byte.
+supabase-*.js -text -diff

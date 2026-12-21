@@ -39,8 +39,11 @@ function open(key, body) {
 }
 
 // Listen only while a request is pending. Never replay an edit on timeout.
-function call(action, args = {}, pair = false) {
+function call(action, args = {}, pair = false, deadline = Infinity) {
   const live = liveAction(action);
+  const maxAge = pair ? 180000 : action === 'timer' ? 10000 : 45000;
+  const expiresAt = Math.min(deadline,Date.now() + maxAge);
+  const target = live ? main : ['inspect','sync_status','integrity'].includes(action) ? link + '?readonly=1' : link;
   if (!pair && (!existsSync(peer) || !existsSync(secret))) throw Error('请先运行 node server.mjs pair 并在 ' + link + ' 配对');
   const { ec, device, fingerprint } = deviceIdentity(pair);
   if (pair) console.error('本机指纹', fingerprint, link);
@@ -105,7 +108,7 @@ function call(action, args = {}, pair = false) {
         if (job) return send({ busy: true });
         const id = randomBytes(24).toString('hex');
         job = { id, pub, nonce };
-        send({ device, request: seal(key, { kind: 'request', id, nonce, action, args, pair }) });
+        send({ device, request: seal(key, { kind: 'request', id, nonce, action, args, pair, expiresAt }) });
       } catch {
         send({}, 400);
       }
@@ -115,9 +118,11 @@ function call(action, args = {}, pair = false) {
     timer = setTimeout(
       () =>
         done(
-          '请在内置浏览器打开并保持前台 ' + (live ? main : link) + ' 。如提交过写入，请先重新读取确认结果。',
+          (job ? '浏览器已接收请求，但没有及时返回结果。请检查云端网络及登录状态。' :
+            '未收到已配对网页的连接，请在内置浏览器打开并保持前台 ' + target + ' 。') +
+          '如提交过写入，请先重新读取确认结果，勿重复提交。',
         ),
-      pair ? 180000 : action === 'timer' ? 10000 : 45000,
+      Math.max(0,expiresAt-Date.now()),
     );
     server.listen(18379, '127.0.0.1');
   });

@@ -815,6 +815,7 @@ window.createWorkoutUI = function(ui){
     if(!form)return;
     button.focus({preventScroll:true});
     panel('tool-settings',card.querySelector('h2').textContent,form);
+    if(form.id==='cloudSyncBody')void refreshCloudUi();
     if(form.id==='healthBody')window.AppleHealth?.refresh(true);
   }
   // Only choices and opaque review handles live here. The sync layer owns the snapshots,
@@ -1074,7 +1075,9 @@ window.createWorkoutUI = function(ui){
     setClock();
   }
   function accountChanged(){
-    if(view)closeSheet();
+    // Login checks can finish while the user is looking at this same sheet.
+    // Other views may contain account-specific drafts and must still close.
+    if(view&&!(view==='tool-settings'&&$('cloudSyncBody')?.hidden===false))closeSheet();
     expanded.clear();
     if(!cloudAccount)ownTimer(null);else readTimerOwner();
     suspendedSession=!cloudAccount?getTrainingSession()?.id:'';

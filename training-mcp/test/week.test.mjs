@@ -130,7 +130,7 @@ test('training-only adapter writes a guarded patch, reads it back and rejects a 
   };
   const code = readFileSync(join(base, 'mcp-page.js'), 'utf8');
   assert.doesNotMatch(code, /health_daily|health_pair|AppleHealth/);
-  const scope = code.slice(code.indexOf('  async function read()'), code.indexOf('  status(saved?'));
+  const scope = code.slice(code.indexOf('  async function read('), code.indexOf('  status(saved?'));
   const clock = class extends Date {
     constructor(...args) {
       super(...(args.length ? args : [+now]));
@@ -258,7 +258,7 @@ test('the current weekly plan lists custom actions with stable revisions on unda
 
 test('legacy week comparisons use the custom exercise catalogue from each side independently',async()=>{
   const src=readFileSync(join(base,'mcp-page.js'),'utf8');
-  const code=src.slice(src.indexOf('  async function read()'),src.indexOf('  status(saved?'));
+  const code=src.slice(src.indexOf('  async function read('),src.indexOf('  status(saved?'));
   const raw=sample(),custom=[{exerciseKey:'local-only'}];
   raw.form_json.__customExerciseLibrary=[{exerciseKey:'cloud-only'}];
   const calls=[];
@@ -276,7 +276,7 @@ test('legacy week comparisons use the custom exercise catalogue from each side i
 });
 test('legacy pairing needs explicit extended rights and revocation is checked again on submit', async()=>{
   const page=readFileSync(join(base,'mcp-page.js'),'utf8');
-  const code=page.slice(page.indexOf('  async function read()'),page.indexOf('  status(saved?'));
+  const code=page.slice(page.indexOf('  async function read('),page.indexOf('  status(saved?'));
   let version=1, paired=true, served=0;
   const context=vm.createContext({
     live:true,client:{},uid:'fixture',get:()=>({version}),authorised:async()=>paired,

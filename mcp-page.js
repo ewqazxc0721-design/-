@@ -14,7 +14,12 @@
   const fail=msg=>{throw Error(msg)};
   const {week,change}=window.TrainingWeek||{};
   const client=live?await getSupabaseClient():supabase.createClient("https://bzzbdchqrvwdaenydoqm.supabase.co","sb_publishable_NshT086od8vjfXFIhGvrkw_DgqzzXAL",{auth:{detectSessionInUrl:false}});
-  const owner=async()=>(await client.auth.getSession()).data?.session?.user?.id;
+  const {bounded}=window.TrainingInspection;
+  const owner=async(ms=9000)=>{
+    const {data,error}=await bounded(()=>client.auth.getSession(),ms,'登录状态核验超时，请检查网络并刷新连接页。');
+    if(error)fail('暂时无法验证登录状态，请检查网络后刷新连接页。');
+    return data?.session?.user?.id;
+  };
   const uid=await owner();
   if(!uid)return status('请返回训练网页，用 GitHub 登录后再打开此页');
   const bucket='training-local-v1:'+uid;
@@ -48,24 +53,46 @@
     };
   }
   const post=async data=>{
-    const r=await fetch('http://127.0.0.1:18379/'+(live?'training-live-v1':'training-v2'),{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(data),cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(5000)});
-    return r.json();
+    return bounded(async signal=>{
+      const r=await fetch('http://127.0.0.1:18379/'+(live?'training-live-v1':'training-v2'),{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(data),cache:'no-store',credentials:'omit',signal});
+      return r.json();
+    },5000,'本机连接超时。');
   };
-  const authorised=async device=>!stopped&&get()?.device===device&&get()?.pub===pub&&(await owner())===uid;
-  async function read(){
-    const {data,error}=await client.from('app_state').select('*').eq('user_id',uid).limit(2);
-    if(error||data?.length!==1)fail('需要唯一一份已同步的云端存档');
-    return data[0];
+  const paired=device=>!stopped&&get()?.device===device&&get()?.pub===pub;
+  const authorised=async(device,ms)=>paired(device)&&(await owner(ms))===uid&&paired(device);
+  async function read(signal,prior){
+    // Only the version and owner are needed on the final inspection read.
+    // Legacy rows may not have an id or updated_at column.
+    const fields=prior?['user_id',...['id','updated_at'].filter(k=>Object.hasOwn(prior,k)),
+      'form_stamp:form_json->>__updatedAt','sync_revision:form_json->>__syncRevision'].join(','):'*';
+    let query=client.from('app_state').select(fields).eq('user_id',uid).limit(2);
+    if(signal&&query.abortSignal)query=query.abortSignal(signal);
+    const {data,error}=await query;
+    if(error)fail('读取云端存档失败，请检查网络和登录状态。');
+    if(data?.length!==1||data[0]?.user_id!==uid)fail('需要唯一一份当前账号已同步的云端存档');
+    const row=data[0];
+    if(!prior)return row;
+    if(!Object.hasOwn(row,'form_stamp')||!Object.hasOwn(row,'sync_revision'))fail('无法核验云端版本，请重新读取。');
+    return {user_id:row.user_id,id:row.id,updated_at:row.updated_at,
+      form_json:{__updatedAt:row.form_stamp,__syncRevision:row.sync_revision}};
   }
   let library;
-  async function run(job,device){
-    if(!await authorised(device))fail('请重新配对或登录');
+  async function run(job,device,signal,check=()=>{}){
+    const permittedDevice=async()=>{
+      check();
+      const ok=await authorised(device);
+      check();
+      return ok;
+    };
+    if(!await permittedDevice())fail('请重新配对或登录');
     if(!live&&['sync_status','integrity','inspect'].includes(job.action)){
-      const permitted=async()=>await authorised(device)&&get()?.version===2;
+      const permitted=async()=>await permittedDevice()&&get()?.version===2;
       if(!await permitted())fail('请在本机连接页授权新版训练功能');
-      const report=await window.TrainingInspection.query({uid,read,authorised:permitted},job.action,job.args);
+      const report=await window.TrainingInspection.query({uid,read,authorised:permitted,signal},job.action,job.args);
+      check();
       $('summary').textContent=job.action==='sync_status'?
-        (report.complete?'已完成只读核对，发现 '+report.conflicts.length+' 个冲突字段。':'未能完成全部核对，请检查本机共同版本。'):
+        (!report.complete?'未能完成全部核对，请检查本机共同版本。':report.reviewRequired?
+          '已完成只读核对，有变更需本人核对。':'已完成只读核对，发现 '+report.conflicts.length+' 个冲突字段。'):
         '已完成只读查询，未提交任何修改。';
       return report;
     }
@@ -73,23 +100,26 @@
     if(live){
       const basic=['day','health','timer','record'].includes(job.action)&&
         !['check','complete_day'].includes(job.args?.operation)&&!(job.action==='timer'&&job.args?.row);
-      const canWrite=async()=>await authorised(device)&&(basic||get()?.version===2);
+      const canWrite=async()=>await permittedDevice()&&(basic||get()?.version===2);
       if(!await canWrite())fail('请在本机 MCP 连接页授权已配对电脑使用新版训练功能');
-      const result=await window.TrainingLive.run(job,{client,uid,read,canWrite});
+      const result=await window.TrainingLive.run(job,{client,uid,signal,check,read:()=>{check();return read(signal);},canWrite});
+      check();
       if(result.localDiffers&&get()?.version===2&&window.TrainingInspection&&
          (job.action==='day'||['templates','schedule'].includes(job.action)&&['list','get'].includes(job.args?.operation))){
         const {date,id,operation,scope}=job.args||{};
-        const comparison=await window.TrainingInspection.query({uid,read,authorised:canWrite},'inspect',
+        const comparison=await window.TrainingInspection.query({uid,read,authorised:canWrite,signal},'inspect',
           {source:'compare',tool:job.action,date,id,operation,scope});
         return {...result,comparison};
       }
       return result;
     }
-    const row=await read();
-    if(!library)library=(await (await fetch('训练动作库/actions.json')).json()).actions;
+    const row=await read(signal);
+    check();
+    if(!library)library=(await (await fetch('训练动作库/actions.json',{signal})).json()).actions;
+    check();
     const custom=safeJsonParse(localStorage.getItem('gain-exercise-library-custom'),[]);
     const w=await week(row,library);
-    if(!await authorised(device))fail('登录状态已变化');
+    if(!await permittedDevice())fail('登录状态已变化');
     const meta=JSON.parse(localStorage.getItem('gain-local-state-meta')||'{}');
     // Calendar navigation and UI changes also advance the app-wide timestamp.
     // Compare the training content before recommending an upload.
@@ -97,6 +127,7 @@
     const local=await week({form_json:{__tempDailyPlanOverrides:getTempDailyPlanOverrides(),__trainingSession:getTrainingSession(),
       __customExerciseLibrary:custom,__planCheckMeta:safeJsonParse(localStorage.getItem(PLAN_CHECK_META_KEY),{})},
       plan_template_json:getPlanTemplate(),daily_logs_json:getDailyLogs(),plan_checks_json:getPlanChecks()},library);
+    check();
     w.localDifferences=w.days.filter((d,i)=>JSON.stringify(d)!==JSON.stringify(local.days[i])).map(d=>d.date);
     w.localNewer=newer&&w.localDifferences.length>0;
     const dirty=!!JSON.parse(localStorage.getItem('gain-cloud-marker-v2')||'{}').dirty;
@@ -124,14 +155,18 @@
     const {updated,result}=change(row,w,job.args,new Date(),library);
     if(result.preview)return result;
     if(!row.form_json.__updatedAt||!Number.isFinite(Date.parse(w.cloudUpdatedAt))||Date.parse(w.cloudUpdatedAt)>=Date.now())fail('无法确认云端版本，请先同步');
-    if(!await authorised(device)||hasDraft(result.date))fail('授权或本机草稿已变化，请重新读取');
+    if(!await permittedDevice()||hasDraft(result.date))fail('授权或本机草稿已变化，请重新读取');
     let query=client.from('app_state').update(updated).eq('user_id',uid).eq('form_json->>__updatedAt',row.form_json.__updatedAt);
     if(row.updated_at)query=query.eq('updated_at',row.updated_at);
     if(row.form_json.__syncRevision)query=query.eq('form_json->>__syncRevision',row.form_json.__syncRevision);
     if(row.id!=null)query=query.eq('id',row.id);
+    check();
+    if(signal&&query.abortSignal)query=query.abortSignal(signal);
     const {data,error}=await query.select('user_id');
+    check();
     if(error||data?.length!==1)fail('版本冲突或未确认写入，请重新读取');
-    const again=await read();
+    const again=await read(signal);
+    check();
     const day=w.days.find(d=>d.date===result.date);
     const actual=again.form_json.__tempDailyPlanOverrides?.[day.index];
     const expected=updated.form_json.__tempDailyPlanOverrides[day.index];
@@ -166,21 +201,41 @@
     const bytes=decode(msg.request);
     const job=JSON.parse(new TextDecoder().decode(await subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},key,bytes.slice(12))));
     if(job.kind!=='request'||job.nonce!==nonce)return;
+    // Background tabs can resume after the local listener has timed out.
+    // Never treat a timed-out request as permission to start a later write.
+    const maxAge=job.pair?180000:job.action==='timer'?10000:45000;
+    const expires=Math.min(job.expiresAt??Infinity,Date.now()+maxAge);
+    if(!Number.isFinite(expires)||Date.now()>=expires)return status('本机请求已过期，请重新读取。');
     if(!saved){
       if(!job.pair||job.action!=='week')return status('请先运行本机配对');
       $('fp').textContent=hex(await subtle.digest('SHA-256',decode(device))).slice(0,16);
       status('请核对设备指纹');$('pair').hidden=false;
-      await new Promise(resolve=>{$('allow').onclick=resolve});
-      saved={version:2,pub,device,privateKey:await subtle.exportKey('jwk',privateKey)};
+      try{
+        await bounded(()=>new Promise(resolve=>{$('allow').onclick=resolve}),expires-Date.now()-3000,'配对请求已过期。');
+      }finally{$('allow').onclick=null;$('pair').hidden=true;}
+      const exported=await subtle.exportKey('jwk',privateKey);
+      if(await owner()!==uid||Date.now()>=expires||get())return status('登录或配对状态已变化，未保存授权。');
+      saved={version:2,pub,device,privateKey:exported};
       localStorage.setItem(bucket,JSON.stringify(saved));$('pair').hidden=true;$('off').hidden=false;
     }
     status('正在核对云端记录…');
     const response={id:job.id,kind:'result'};
-    try{response.value=await run(job,device)}catch(e){response.error=/^[\u4e00-\u9fff]/.test(e.message)?e.message:'云端读取或校验失败，请检查网络和登录'}
-    if(!await authorised(device))return status('连接已取消');
+    const uncertain=job.args?.preview===false||job.action==='timer'&&job.args?.operation!=='status';
+    const timeout=uncertain?'云端操作超时，结果未确认，请先重新读取，勿重复提交。':'读取训练数据超时，请检查网络并重新读取。';
+    try{
+      response.value=await bounded((signal,check)=>run(job,device,signal,check),
+        Math.min(39000,expires-Date.now()-3000),timeout);
+      if(!await authorised(device,Math.min(8000,expires-Date.now()-900)))fail('连接已取消，未返回任何数据。');
+    }catch(e){
+      delete response.value;
+      response.error=/^[\u4e00-\u9fff]/.test(e.message)?e.message:'云端读取或校验失败，请检查网络和登录';
+      if(uncertain&&!response.error.includes('勿重复提交'))response.error+=' 请先重新读取，勿重复提交。';
+    }
+    if(!paired(device)||Date.now()>=expires)return status(response.error||'连接已取消或请求已过期。');
     const iv=crypto.getRandomValues(new Uint8Array(12));
     const payload=await subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(response)));
     const body=new Uint8Array(12+payload.byteLength);body.set(iv);body.set(new Uint8Array(payload),12);
+    if(!paired(device)||Date.now()>=expires)return status(response.error||'连接已取消或请求已过期。');
     const ack=await post({pub,nonce,answer:encode(body)});
     status(response.error||(ack.received?'已连接 · '+new Date().toLocaleTimeString('zh-CN'):'请求过期，请重新读取'));
   }
@@ -191,4 +246,8 @@
     setTimeout(loop,live?(document.hidden?1000:500):document.hidden?3500:1500);
   }
   loop();
-})().catch(()=>{if(window.TrainingLiveAdapter)document.title='MCP 未连接 · 一周训练记录';else document.getElementById('status').textContent='加载失败，请检查网络后刷新'});
+})().catch(error=>{
+  const message=/^登录状态核验超时|^暂时无法验证登录状态/.test(error.message)?error.message:'加载失败，请检查网络后刷新';
+  if(window.TrainingLiveAdapter)document.title='MCP 未连接 · '+message;
+  else document.getElementById('status').textContent=message;
+});

@@ -503,6 +503,10 @@ pre{
 .tool-settings-body>.tool-row:first-child{margin-top:0}
 .tool-settings-body :is(.btns,.tool-row){grid-template-columns:repeat(2,minmax(0,1fr))}
 .tool-settings-body :is(.grid2,.btns,.tool-row)>*{min-width:0}
+#cloudSyncBody .cloud-auth-row{grid-template-columns:minmax(0,1fr)}
+#cloudSyncBody .cloud-auth-row button[hidden]{display:none}
+#cloudAccountText,#cloudStatusText,#cloudSyncHint{overflow-wrap:anywhere;white-space:normal}
+#cloudAccountText{margin-top:0;font-weight:600;color:var(--text);line-height:1.5}
 #aiSettingsBody>.tool-row.ai-direct-field{grid-template-columns:minmax(0,1fr) auto}
 #aiToggleKeyBtn{min-width:66px}
 @media (max-width:370px){

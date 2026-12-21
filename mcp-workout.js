@@ -139,7 +139,10 @@
     if(f.__syncRevision)query=query.eq('form_json->>__syncRevision',f.__syncRevision);
     if(row.updated_at)query=query.eq('updated_at',row.updated_at);
     if(row.id!=null)query=query.eq('id',row.id);
+    io.check?.();
+    if(io.signal&&query.abortSignal)query=query.abortSignal(io.signal);
     const result=await query.select('user_id');
+    io.check?.();
     if(result.error||result.data?.length!==1)fail('保存存在冲突或失败，请重新读取，勿重复提交');
     const after=await io.read();
     if(after.user_id!==io.uid||after.form_json.__syncRevision!==revision||after.form_json.__updatedAt!==stamp)

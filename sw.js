@@ -1,4 +1,4 @@
-const CACHE_NAME = "gain-tracker-pwa-v100-sync-review";
+const CACHE_NAME = "gain-tracker-pwa-v101-cloud-login";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CORE_ASSETS = [
   "./index.html",
@@ -8,13 +8,14 @@ const CORE_ASSETS = [
   "./training-enhancements.css?v=12",
   "./exercise-media.css?v=5",
   "./plan-editor.css?v=12",
-  "./training-app.css?v=20",
+  "./training-app.css?v=21",
   "./index-liquid-glass-functional.html",
   "./training-controls.js?v=1",
-  "./training-feature-shell.js?v=26",
+  "./vendor/supabase-js/supabase-2.120.1.js",
+  "./training-feature-shell.js?v=27",
   "./training-workout.js?v=5",
-  "./training-app.js?v=65",
-  "./training-inspection.js?v=5",
+  "./training-app.js?v=66",
+  "./training-inspection.js?v=6",
   "./coach-engine.js?v=10",
   "./apple-health.js?v=10",
   "./coach-runtime.js?v=13",
@@ -23,8 +24,8 @@ const CORE_ASSETS = [
   "./coach-panel.js?v=8",
   "./training-core.js?v=20261220-review",
   "./training-records.js?v=3",
-  "./training-workout-ui.js?v=13",
-  "./training-ui.js?v=34",
+  "./training-workout-ui.js?v=14",
+  "./training-ui.js?v=35",
   "./exercise-media.js?v=5",
   "./训练动作库/media-manifest.json?v=20261219-ai2",
   "./training-template-io.js?v=1",

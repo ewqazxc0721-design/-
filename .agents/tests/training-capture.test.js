@@ -986,7 +986,7 @@ test("a confirmed restore stops on edits or account changes while waiting for a 
     a.edit({form:{notes:"remote"}});assert.ok(await a.run());
     const edit=()=>b.edit({form:{notes:"mine"},planChecks:{d1_i1:true}});
     b.context.setCloudAccount("tester");
-    if(stage==="lock")b.context.navigator.locks={request:async(_,run)=>{edit();return run();}};
+    if(stage==="lock")b.context.navigator.locks={request:async(...args)=>{edit();return args.at(-1)();}};
     if(stage==="download")db.onRead=edit;
     db.client.auth.getUser=async()=>{
       if(stage==="login")edit();
@@ -1443,4 +1443,37 @@ test("a new device must consent before initializing from the cloud and can defer
   assert.ok(await b.context.resolveAutoSyncState("manual",{manual:true}),b.api.hint());
   assert.equal(b.state().form.notes,"remote");
   assert.equal(db.attempts,before);
+});
+
+test("clean background sync checks only revision fields, while changed and manual reads check the full snapshot",async()=>{
+  const db=cloudTable(),a=device(db);
+  a.edit({form:{notes:"probe"}});
+  assert.ok(await a.run(),a.api.hint());
+  const original=db.client.from,requests=[];
+  let changed=false;
+  db.client.from=table=>{
+    const q=original(table);
+    q.select=fields=>{
+      requests.push(fields);
+      if(fields!=="*"){
+        q.then=resolve=>resolve({data:[{user_id:"tester",updated_at:db.row.updated_at,
+          form_stamp:db.row.form_json.__updatedAt,sync_revision:changed?"new":db.row.form_json.__syncRevision}]});
+      }
+      return q;
+    };
+    return q;
+  };
+  assert.ok(await a.run(),a.api.hint());
+  assert.equal(requests.length,1);
+  assert.match(requests[0],/sync_revision/);
+  assert.ok(!requests.includes("*"));
+  requests.length=0;
+  changed=true;
+  assert.ok(await a.run(),a.api.hint());
+  assert.equal(requests.length,2);
+  assert.equal(requests[1],"*");
+  requests.length=0;
+  assert.ok(await a.context.resolveAutoSyncState("manual",{manual:true}),a.api.hint());
+  assert.deepEqual(requests,["*"]);
+  assert.equal(db.writes,1);
 });

@@ -88,14 +88,19 @@ const edit = z
 
 // Keep validation, serialization and the queue identical for stdio and tests.
 export function createTrainingServer(call) {
-  const server = new McpServer({ name: 'training-local', version: '2.3.0' });
+  const server = new McpServer({ name: 'training-local', version: '2.3.1' });
   let tail = Promise.resolve();
   const run = (name, args) => {
     if (args.source !== undefined) {
       args = inspectionArgs(name, args);
       name = 'inspect';
     }
-    const next = tail.then(() => call(name, args)).then(value => validateReport(name, args, value));
+    // The browser's deadline includes time queued behind another request.
+    const expiresAt=Date.now()+(name==='timer'?10000:45000);
+    const next = tail.then(() => {
+      if(Date.now()>=expiresAt)throw Error('本机请求排队超时，未转发到网页，请重新读取。');
+      return call(name, args, false, expiresAt);
+    }).then(value => validateReport(name, args, value));
     tail = next.catch(() => {});
     return next.then(
       (value) => ({ content: [{ type: 'text', text: JSON.stringify(value) }] }),

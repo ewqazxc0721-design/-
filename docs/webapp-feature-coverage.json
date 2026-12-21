@@ -388,6 +388,38 @@
       "changeRisk": "Direct storage writes or sync triggers can duplicate writes, skip sync, or corrupt local state.",
       "coverage": [
         {
+          "testFile": ".agents/tests/github-account.test.js",
+          "tests": [
+            "GitHub OAuth return establishes account when automatic sync is off, with no training reads",
+            "GitHub handle wins over email and display name, including identity-only profiles",
+            "an auth network error does not label an existing session as logged out",
+            "a delayed GitHub identity lookup cannot bring back the old account after logout",
+            "a rejected GitHub return removes sensitive callback details without starting an enabled sync",
+            "only the paired control switch survives GitHub redirect construction",
+            "a stored session can be rechecked without automatic sync and an expired session prompts login",
+            "a fresh auth session followed by a stalled network check is retryable and keeps sync details",
+            "automatic sync remains active at startup and its errors do not replace the GitHub account",
+            "the app, service worker and MCP bundle the same working login SDK without jsDelivr"
+          ]
+        },
+        {
+          "testFile": ".agents/tests/sync-timeout.test.js",
+          "tests": [
+            "an expired lock cannot enter sync later, buttons recover, the next manual sync can run",
+            "holding an acquired lock has no queue timeout and releases it on completion",
+            "a stalled auth request releases the browser lock and late verification cannot start sync",
+            "an auth response hanging after headers is cancelled without leaving the SDK promise pending",
+            "blocked or timed-out IndexedDB opens fail closed and late connections cannot write",
+            "expired IndexedDB transaction aborts before a delayed keepExisting insert",
+            "a stalled read gets one bounded fresh SELECT and ignores the late result",
+            "transient transport errors are retried once, but authorization and malformed data never are",
+            "the parent read deadline cancels the second attempt and no late result can initiate a write",
+            "a write timeout stops late schema fallback and cannot automatically submit again",
+            "download progress extends the stall timer but cannot exceed the outer deadline",
+            "focus does not queue another cloud read during sync and stale timeout text is cleared immediately"
+          ]
+        },
+        {
           "testFile": ".agents/tests/cloud-diagnostics.test.js",
           "tests": [
             "concurrent coach replies merge by creation time, preserve both histories and ignore the bubble clock",
@@ -433,7 +465,8 @@
             "an AI record correction survives a peer check and incompatible corrections keep both copies",
             "malformed cloud collections never replace a local record and valid legacy logs still restore",
             "invalid or cancelled backup imports and storage errors leave all existing records untouched",
-            "cloud sync upload preserves remote daily logs when the local snapshot is newer"
+            "cloud sync upload preserves remote daily logs when the local snapshot is newer",
+            "clean background sync checks only revision fields, while changed and manual reads check the full snapshot"
           ]
         },
         {

@@ -221,9 +221,11 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
           <button class="btn-outline" id="cloudSyncCollapseBtn" type="button" data-te="wo-tool-settings" aria-haspopup="dialog" aria-controls="te-overlay" aria-label="云同步（Supabase）">设置</button>
         </div>
         <div id="cloudSyncBody" class="tool-settings-body" hidden>
-          <div class="tool-row">
+          <div class="help" id="cloudAccountText" role="status" aria-live="polite">GitHub 账号待验证</div>
+          <div class="tool-row cloud-auth-row">
             <button class="btn" id="cloudLoginBtn">使用 GitHub 登录</button>
-            <button class="btn-outline" id="cloudLogoutBtn">退出登录</button>
+            <button class="btn-outline" id="cloudLogoutBtn" hidden>退出登录</button>
+            <button class="btn-outline" id="cloudAuthRetryBtn" hidden>重新验证 GitHub 账号</button>
           </div>
           <div class="tool-row">
             <button class="btn" id="cloudSyncBtn">立即同步</button>
@@ -235,7 +237,7 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
             <button class="btn-outline" id="aiSyncKeyBtn" type="button">同步key：开启</button>
           </div>
           <div class="help">同步密钥时，云端存档含 API Key，请勿共享。</div>
-          <div class="help" id="cloudStatusText">云端状态：未登录</div>
+          <div class="help" id="cloudStatusText">云端状态：尚未检查</div>
           <div class="help" id="cloudSyncHint">提示：本地导出 JSON 备份建议继续保留。</div>
           <div class="help" id="cloudAutoSyncHint"></div>
           <button class="btn-outline full" type="button" data-te="wo-cloud-inspect" aria-haspopup="dialog">查看同步冲突详情</button>

@@ -5,6 +5,28 @@
   const markerKey='gain-cloud-marker-v2';
   const changed='核对期间存档或登录发生变化，请重新检查。';
   const requireState=(valid,message)=>{if(!valid)throw Error(message);};
+  // A stalled SDK lock or a fetch that ignores abort must not monopolise the
+  // page's polling loop. Check wall time too, because background timers pause.
+  function bounded(start,ms,message,parent){
+    const controller=new AbortController(),signal=controller.signal,expires=Date.now()+ms;
+    const expired=()=>Error(typeof message==='function'?message():message);
+    const abort=()=>controller.abort(expired());
+    const check=()=>{
+      if(!signal.aborted&&(parent?.aborted||Date.now()>=expires))abort();
+      if(signal.aborted)throw signal.reason||expired();
+    };
+    let timer;
+    const cancelled=new Promise((_,reject)=>{
+      signal.addEventListener('abort',()=>reject(signal.reason||expired()),{once:true});
+      parent?.addEventListener('abort',abort,{once:true});
+      timer=setTimeout(abort,Math.max(0,ms));
+    });
+    const task=Promise.resolve().then(()=>{check();return start(signal,check);});
+    return Promise.race([task,cancelled]).then(value=>{check();return value;}).finally(()=>{
+      clearTimeout(timer);
+      parent?.removeEventListener('abort',abort);
+    });
+  }
   function parseMarker(raw,uid){
     let marker;
     try{marker=JSON.parse(raw??'{}');}catch{}
@@ -16,7 +38,7 @@
   }
 
   // Never create or upgrade a missing store just to inspect a baseline.
-  async function readBase(uid,marker){
+  async function readBase(uid,marker,signal){
     if(!marker.version&&!marker.dirty)return null;
     const key=marker.version?'base:'+uid+':'+(marker.slot||0):'before-first-edit';
     const db=await new Promise((resolve,reject)=>{
@@ -24,48 +46,57 @@
       open.onupgradeneeded=()=>open.transaction.abort();
       open.onerror=()=>open.error?.name==='AbortError'?resolve(null):reject(open.error);
       open.onblocked=()=>reject(Error('本机版本库忙，请稍后检查。'));
-      open.onsuccess=()=>resolve(open.result);
+      open.onsuccess=()=>{if(signal.aborted){open.result.close();resolve(null);}else resolve(open.result);};
     });
     if(!db)return null;
     try{
       if(!db.objectStoreNames.contains('snapshots'))return null;
       const found=await new Promise((resolve,reject)=>{
         const tx=db.transaction('snapshots','readonly');
+        const cancel=()=>{try{tx.abort();}catch{}};
+        signal.addEventListener('abort',cancel,{once:true});
         const store=tx.objectStore('snapshots');
         const request=store.get(key),pending=store.get('review-pending:'+uid);
         tx.oncomplete=()=>{
+          signal.removeEventListener('abort',cancel);
           if(pending.result?.id)marker.pendingReview=true;
           resolve(request.result);
         };
-        tx.onabort=()=>reject(tx.error);
+        tx.onabort=()=>{signal.removeEventListener('abort',cancel);reject(tx.error);};
       });
       return marker.version?(found?.version===marker.version?found.base:null):found||null;
     }finally{db.close();}
   }
 
   const version=row=>JSON.stringify([row.id,row.updated_at,row.form_json?.__updatedAt,row.form_json?.__syncRevision]);
-  async function query({uid,authorised,read},action,args={}){
+  async function query({uid,authorised,read,signal},action,args={}){
     requireState(['sync_status','integrity','inspect'].includes(action),'无此只读操作。');
     if(action==='inspect'){
       requireState(['local','cloud','compare'].includes(args.source)&&['templates','day','schedule','week'].includes(args.tool)&&
         (!args.operation||['list','get'].includes(args.operation)),'只支持查看训练数据。');
     }
-    requireState(uid&&await authorised(),'请先登录并核对本机授权。');
+    const auth=()=>bounded(authorised,8000,'核验登录状态超时，请检查网络后重新核对。',signal);
+    requireState(uid&&await auth(),'请先登录并核对本机授权。');
     const first=localStorage.getItem(markerKey),marker=parseMarker(first,uid);
     const automatic=localStorage.getItem('supabase-auto-sync-enabled')==='1';
     const [raw,base,library]=await Promise.all([
-      read(),action==='sync_status'?readBase(uid,marker):null,
-      fetch('./训练动作库/actions.json',{cache:'no-cache'}).then(r=>r.json()).then(d=>d.actions)
+      bounded(s=>read(s),23000,'读取云端存档超时，未写入数据。',signal),
+      action==='sync_status'?bounded(s=>readBase(uid,marker,s),8000,'读取本机共同版本超时，未写入数据。',signal):null,
+      bounded(async s=>{
+        const response=await fetch('./训练动作库/actions.json',{cache:'no-cache',signal:s});
+        if(response.ok===false)throw Error('动作库加载失败，请检查网络后刷新。');
+        return (await response.json()).actions;
+      },15000,'训练动作库加载超时，请检查网络后刷新。',signal)
     ]);
     requireState(raw?.user_id===uid&&Array.isArray(library)&&library.length,'无法验证当前账号或训练动作库。');
-    requireState(first===localStorage.getItem(markerKey)&&await authorised(),changed);
-    const worker=new Worker('./training-inspection-worker.js?v=5');
-    let timer;
+    requireState(first===localStorage.getItem(markerKey)&&await auth(),changed);
+    let worker,value;
     try{
-      const value=await new Promise((resolve,reject)=>{
-        timer=setTimeout(()=>reject(Error('本机诊断超时，未写入数据。')),15000);
+      value=await bounded(s=>new Promise((resolve,reject)=>{
+        worker=new Worker('./training-inspection-worker.js?v=6');
         worker.onerror=()=>reject(Error('诊断组件未能加载，请联网刷新页面。'));
         worker.onmessage=({data})=>{
+          if(s.aborted)return;
           try{
             if(data.error)throw Error(data.error);
             if(data.keys){
@@ -74,13 +105,13 @@
             }else resolve(data.value);
           }catch(e){reject(e);}
         };
-      });
-      // Discard stale answers instead of mixing accounts or concurrent updates.
-      const after=await read();
-      requireState(after?.user_id===uid&&version(raw)===version(after)&&await authorised()&&
-        localStorage.getItem(markerKey)===first,changed);
-      return value;
-    }finally{clearTimeout(timer);worker.terminate();}
+      }),15000,'本机诊断超时，未写入数据。',signal);
+    }finally{worker?.terminate();}
+    // Discard stale answers instead of mixing accounts or concurrent updates.
+    const after=await bounded(s=>read(s,raw),12000,'核对云端版本超时，已丢弃未确认的结果。',signal);
+    requireState(after?.user_id===uid&&version(raw)===version(after)&&await auth()&&
+      localStorage.getItem(markerKey)===first,changed);
+    return value;
   }
-  window.TrainingInspection=Object.freeze({query});
+  window.TrainingInspection=Object.freeze({query,bounded});
 })();

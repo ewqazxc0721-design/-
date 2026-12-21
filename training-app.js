@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.20-sync-review.1";
+    const APP_VERSION = "v2026.12.22-cloud-login.1";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -116,13 +116,14 @@
     const SUPABASE_URL = "https://bzzbdchqrvwdaenydoqm.supabase.co";
     const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_NshT086od8vjfXFIhGvrkw_DgqzzXAL";
     const SUPABASE_TABLE = "app_state";
-    const SUPABASE_SCRIPT_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
+    const SUPABASE_SCRIPT_URL = "./vendor/supabase-js/supabase-2.120.1.js";
     let sb = null;
     let supabaseClientPromise = null;
     let supabaseAuthStateSubscribed = false;
 
-    function loadExternalScript(src){
+    function loadExternalScript(src,signal){
       return new Promise((resolve, reject) => {
+        if(signal?.aborted)return reject(signal.reason);
         const existing = document.querySelector(`script[data-dynamic-src="${src}"]`);
         if(existing){
           if(existing.dataset.loaded === "1"){
@@ -141,11 +142,19 @@
         script.src = src;
         script.async = true;
         script.dataset.dynamicSrc = src;
+        const cancel=()=>{
+          script.onload=script.onerror=null;
+          script.remove();
+          reject(signal.reason);
+        };
+        signal?.addEventListener("abort",cancel,{once:true});
         script.onload = () => {
+          signal?.removeEventListener("abort",cancel);
           script.dataset.loaded = "1";
           resolve();
         };
         script.onerror = () => {
+          signal?.removeEventListener("abort",cancel);
           script.remove();
           reject(new Error(`Failed to load ${src}`));
         };
@@ -153,16 +162,45 @@
       });
     }
 
+    // Bound the SDK's own auth calls too. A refresh can hold its session lock
+    // even after the UI has stopped waiting for getUser().
+    const cloudReadActivity=new WeakMap();
+    async function cloudTransport(input,init={}){
+      const url=typeof input==="string"?input:input?.url||String(input);
+      const options={...init,cache:"no-store"};
+      const onData=cloudReadActivity.get(init.signal);
+      if(onData){
+        const response=await fetch(input,options);
+        if(!response.ok||!response.body)return response;
+        onData();
+        if(typeof TransformStream!=="function")return response;
+        const stream=response.body.pipeThrough(new TransformStream({
+          transform(chunk,out){if(chunk.byteLength)onData();out.enqueue(chunk);}
+        }));
+        return new Response(stream,{status:response.status,statusText:response.statusText,headers:response.headers});
+      }
+      if(!url.startsWith(SUPABASE_URL+"/auth/v1/"))return fetch(input,options);
+      return withCloudOperationTimeout(async signal=>{
+        const response=await fetch(input,{...options,signal});
+        if(!response.body)return response;
+        // Keep cancellation active if a proxy sends headers and stalls on JSON.
+        return new Response(await response.arrayBuffer(),{status:response.status,
+          statusText:response.statusText,headers:response.headers});
+      },"验证 GitHub 登录",12000,init.signal||input?.signal);
+    }
+
     async function getSupabaseClient(){
       if(sb) return sb;
       if(!supabaseClientPromise){
-        supabaseClientPromise = loadExternalScript(SUPABASE_SCRIPT_URL)
+        supabaseClientPromise = withCloudOperationTimeout(signal=>
+          window.supabase?.createClient?undefined:loadExternalScript(SUPABASE_SCRIPT_URL,signal),
+          "加载云同步组件",8000)
           .then(() => {
             const createClient = window.supabase && window.supabase.createClient;
             if(typeof createClient !== "function"){
               throw new Error("Supabase client unavailable");
             }
-            sb = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+            sb = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY,{global:{fetch:cloudTransport},db:{retry:false}});
             bindSupabaseAuthStateListener();
             return sb;
           })
@@ -177,22 +215,28 @@
     function bindSupabaseAuthStateListener(){
       if(supabaseAuthStateSubscribed || !sb?.auth?.onAuthStateChange) return;
       supabaseAuthStateSubscribed = true;
+      let sessionEventSeen=false;
       sb.auth.onAuthStateChange((event,session) => {
-        window.AppleHealth?.authChanged(session?.user?.id);
-        setCloudAccount(session?.user?.id);
-        // Avoid awaiting auth operations inside Supabase's auth lock.
+        const user=session?.user,uid=user?.id||"";
+        if(!uid&&event!=="SIGNED_OUT"&&event!=="INITIAL_SESSION")return;
+        if(event==="INITIAL_SESSION"&&sessionEventSeen)return;
+        sessionEventSeen=true;
+        const changed=cloudAccount!==uid;
+        if(event==="SIGNED_OUT"&&!changed)cloudAuthRevision++;
+        setCloudAccount(uid,user);
+        const revision=cloudAuthRevision;
+        // The SDK publishes events while holding its auth lock. Do not start
+        // another getUser() from the listener or queue stale work after logout.
         setTimeout(()=>{
-          if(cloudAccount){
-            const uid = cloudAccount;
+          if(revision!==cloudAuthRevision||cloudAccount!==uid)return;
+          window.AppleHealth?.authChanged(uid);
+          if(uid&&(changed||event==="INITIAL_SESSION")){
             cloudJournal("legacy:"+uid).then(saved=>{
-              if(saved && cloudAccount===uid) showCloudBackup(uid);
+              if(saved&&revision===cloudAuthRevision&&cloudAccount===uid)showCloudBackup(uid);
             }).catch(()=>{});
           }
-          if(isAutoSyncEnabled() && cloudAccount){
-            if(!autoSyncInFlight) scheduleCloudCheck("登录后检查版本");
-          }else{
-            refreshCloudUi().catch(()=>{});
-          }
+          if(changed&&uid&&event==="SIGNED_IN"&&isAutoSyncEnabled()&&!autoSyncInFlight)
+            scheduleCloudCheck("登录后检查版本");
         },0);
       });
     }
@@ -208,7 +252,20 @@
     async function checkCloudAtStartup(){
       cloudReady = true;
       updateAutoSyncUi();
-      if(isAutoSyncEnabled()) return resolveAutoSyncState("打开页面");
+      const callback=cloudOAuthResult();
+      if(callback==="error"){
+        clearCloudOAuthResult();
+        cloudLoginNotice="GitHub 授权未完成，请重新登录。";
+        renderCloudAccount();
+      }else if(isAutoSyncEnabled()){
+        return resolveAutoSyncState("打开页面");
+      }else if(callback||cloudSessionSaved()){
+        // OAuth must be consumed on the return page even when auto-sync is off.
+        // Validating the account must not read or upload training records.
+        await refreshCloudUi();
+      }else{
+        renderCloudAccount();
+      }
       window.CoachPanel?.planner?.ready();
       return true;
     }
@@ -2333,24 +2390,80 @@
       return bestValue;
     }
 
-    function withCloudOperationTimeout(task, label, timeoutMs = 20000){
+    function cloudTimeoutError(label,limit){
+      const stage=({"Cloud pull":"读取云端训练数据","Cloud push":"上传训练数据"})[label]||label;
+      const detail=stage+"超时（"+Math.ceil(limit/1000)+" 秒）";
+      // Keep the low-level adapter message for callers that inspect the error.
+      const err=new Error(stage===label?detail:label+" timed out after "+limit+"ms");
+      err.name="TimeoutError";
+      err.cloudMessage=detail+(label==="Cloud push"?"。尚未确认写入结果，请先核对云端记录。":"。请稍后重试。");
+      return err;
+    }
+
+    function withCloudOperationTimeout(task, label, timeoutMs = 20000, parent, idleMs=0){
       const limit = Number(timeoutMs);
+      if(parent?.aborted)return Promise.reject(parent.reason||Error("云端请求已取消"));
       if(!Number.isFinite(limit) || limit <= 0){
-        return Promise.resolve().then(() => task(undefined));
+        return Promise.resolve().then(() => task(parent));
       }
       let timer = 0;
       const controller = typeof AbortController === "function" ? new AbortController() : null;
+      let onCancel;
       return Promise.race([
-        Promise.resolve().then(() => task(controller ? controller.signal : undefined)),
+        Promise.resolve().then(() => {
+          if(parent?.aborted)throw parent.reason||Error("云端请求已取消");
+          return task(controller?.signal||parent);
+        }),
         new Promise((_, reject) => {
-          timer = setTimeout(() => {
-            const err = new Error(`${label} timed out after ${limit}ms`);
-            err.name = "TimeoutError";
+          const cancel=err=>{
             reject(err);
             if(controller) controller.abort(err);
-          }, limit);
+          };
+          onCancel=()=>cancel(parent.reason||Error("云端请求已取消"));
+          parent?.addEventListener("abort",onCancel,{once:true});
+          timer=setTimeout(()=>cancel(cloudTimeoutError(label,limit)),limit);
+          // Slow, progressing downloads use a stall timer within the hard parent deadline.
+          if(controller&&idleMs&&parent)cloudReadActivity.set(controller.signal,()=>{
+            if(!cloudReadActivity.has(controller.signal)||controller.signal.aborted)return;
+            clearTimeout(timer);
+            timer=setTimeout(()=>cancel(cloudTimeoutError("下载训练数据中断",idleMs)),idleMs);
+          });
         })
-      ]).finally(() => clearTimeout(timer));
+      ]).finally(() => {
+        clearTimeout(timer);
+        if(controller&&idleMs)cloudReadActivity.delete(controller.signal);
+        parent?.removeEventListener("abort",onCancel);
+      });
+    }
+
+    // Only time out the wait to acquire the lock. A running write must keep
+    // exclusive access until its own acknowledgement or cancellation.
+    async function withCloudSyncLock(task,limit=6000){
+      if(!navigator.locks?.request)return task();
+      const controller=typeof AbortController==="function"?new AbortController():null;
+      let expired=false,timer;
+      const start=()=>{
+        if(expired)return false;
+        clearTimeout(timer);
+        return task();
+      };
+      try{
+        const wait=new Promise((_,reject)=>{
+          timer=setTimeout(()=>{
+            expired=true;
+            const err=cloudTimeoutError("等待其他页面释放同步锁",limit);
+            err.cloudMessage=err.message+"。请检查其他页面是否还在同步，再点「立即同步」。";
+            reject(err);
+            controller?.abort(err);
+          },limit);
+        });
+        const pending=controller?navigator.locks.request("gain-cloud-sync",{signal:controller.signal},start):
+          navigator.locks.request("gain-cloud-sync",start);
+        return await Promise.race([pending,wait]);
+      }finally{
+        expired=true;
+        clearTimeout(timer);
+      }
     }
 
     function readCloudAdapterSnapshot(cloudAdapter, payload){
@@ -3281,23 +3394,43 @@
     // IndexedDB holds the last common contents without duplicating large images
     // in localStorage. Fail closed if a browser cannot save its checkpoint.
     async function cloudJournal(key, value, {keepExisting=false}={}){
+      if(!window.indexedDB?.open)throw Error("本机版本库不可用，已暂停同步。请检查浏览器存储权限。");
       const db = await new Promise((resolve,reject)=>{
         const request = window.indexedDB.open("gain-cloud-sync",1);
-        request.onupgradeneeded = ()=>request.result.createObjectStore("snapshots");
-        request.onsuccess = ()=>resolve(request.result);
-        request.onerror = ()=>reject(request.error);
+        // IndexedDB open requests cannot be cancelled. A late success must
+        // close its connection and must not start a transaction after a timeout.
+        let stopped=false;
+        const stop=error=>{stopped=true;clearTimeout(timer);reject(error);};
+        const timer=setTimeout(()=>stop(cloudTimeoutError("打开本机同步版本库",8000)),8000);
+        request.onblocked=()=>stop(Error("本机版本库被其他页面占用，请关闭旧版训练页面后重试。"));
+        request.onupgradeneeded=()=>{
+          if(stopped){request.transaction?.abort();return;}
+          request.result.createObjectStore("snapshots");
+        };
+        request.onsuccess=()=>{
+          clearTimeout(timer);
+          if(stopped){request.result.close();return;}
+          resolve(request.result);
+        };
+        request.onerror=()=>stop(request.error||Error("无法打开本机同步版本库"));
       });
       try{
         return await new Promise((resolve,reject)=>{
           const tx = db.transaction("snapshots",value===undefined?"readonly":"readwrite");
           const store = tx.objectStore("snapshots");
           const request = value===undefined||keepExisting ? store.get(key) : store.put(value,key);
+          let stopped=false;
+          const timer=setTimeout(()=>{
+            stopped=true;
+            reject(cloudTimeoutError(value===undefined?"读取本机同步版本":"保存本机同步版本",10000));
+            try{tx.abort();}catch{/* The completion event may already be queued. */}
+          },10000);
           if(keepExisting&&value!==undefined){
             // The read and optional insert share one transaction across tabs.
-            request.onsuccess=()=>{if(request.result===undefined)store.put(value,key);};
+            request.onsuccess=()=>{if(!stopped&&request.result===undefined)store.put(value,key);};
           }
-          tx.oncomplete = ()=>resolve(request.result);
-          tx.onabort = ()=>reject(tx.error || new Error("无法保存同步版本"));
+          tx.oncomplete = ()=>{clearTimeout(timer);if(!stopped)resolve(request.result);};
+          tx.onabort = ()=>{clearTimeout(timer);reject(tx.error || new Error("无法保存同步版本"));};
         });
       }finally{
         db.close();
@@ -3345,7 +3478,7 @@
           const remote = await withCloudOperationTimeout(
             (signal) => cloudAdapter.pullSnapshot({ userId, reason, signal }),
             "Cloud pull",
-            operationTimeoutMs
+            options.pullTimeoutMs||operationTimeoutMs
           );
           if(!remote){
             setStatus({ phase:"missing", error:"", blocked:false });
@@ -11505,17 +11638,28 @@
     }
 
     function getCloudUserLabel(user){
-      return (
-        user?.email ||
-        user?.user_metadata?.user_name ||
-        user?.user_metadata?.preferred_username ||
-        user?.user_metadata?.full_name ||
-        "当前账号"
-      );
+      const meta=user?.user_metadata,github=user?.identities?.find?.(id=>id.provider==="github")?.identity_data;
+      const first=(...values)=>values.find(v=>typeof v==="string"&&v.trim())?.trim();
+      const handle=first(github?.user_name,github?.preferred_username,github?.login,
+        meta?.user_name,meta?.preferred_username,meta?.login);
+      return handle?"@"+handle.replace(/^@+/,""):first(github?.full_name,meta?.full_name,meta?.name,user?.email)||"当前账号";
+    }
+
+    function renderCloudAccount(mode="",message=""){
+      const busy=mode==="busy",retry=mode==="retry";
+      const name=cloudAccountLabel?" "+cloudAccountLabel:"";
+      const label=$("cloudAccountText");
+      if(label)label.textContent=message||(cloudAccount?"GitHub 已登录"+name:
+        cloudLoginNotice||"GitHub 未登录");
+      const visible=busy?"":retry?"cloudAuthRetryBtn":cloudAccount?"cloudLogoutBtn":"cloudLoginBtn";
+      for(const id of ["cloudLoginBtn","cloudLogoutBtn","cloudAuthRetryBtn"]){
+        const el=$(id);
+        if(el)el.hidden=visible!==id;
+      }
     }
 
     function setCloudBusy(isBusy){
-      ["cloudLoginBtn","cloudLogoutBtn","cloudSyncBtn","cloudRestoreBtn","cloudAutoSyncBtn","aiSyncKeyBtn"].forEach((id) => {
+      ["cloudLoginBtn","cloudLogoutBtn","cloudAuthRetryBtn","cloudSyncBtn","cloudRestoreBtn","cloudAutoSyncBtn","aiSyncKeyBtn"].forEach((id) => {
         const el = $(id);
         if(el) el.disabled = !!isBusy;
       });
@@ -11544,6 +11688,7 @@
     const CLOUD_MARKER_KEY = "gain-cloud-marker-v2";
     let cloudReady = false;
     let cloudAccount = "";
+    let cloudAccountLabel="",cloudLoginNotice="",cloudAuthRevision=0,cloudAuthRequest=0;
     let cloudMarkerFailed = false;
     let firstEditBase = null;
     let initialCloudBase = null;
@@ -11600,10 +11745,15 @@
       });
     }
 
+    let lastCloudCheckFinished=0;
     function scheduleCloudCheck(reason, delay = 120){
       if(!cloudReady || !isAutoSyncEnabled()) return;
+      // Opening the browser, restoring a tab and returning focus can all fire
+      // together. Never let a focus event replace a queued local edit.
+      if((reason==="返回页面"||reason==="返回前台")&&
+        (autoSyncInFlight||autoSyncTimer||Date.now()-lastCloudCheckFinished<5000))return;
       clearTimeout(autoSyncTimer);
-      autoSyncTimer = setTimeout(()=>resolveAutoSyncState(reason),delay);
+      autoSyncTimer = setTimeout(()=>{autoSyncTimer=null;resolveAutoSyncState(reason);},delay);
     }
 
     function readSyncMarker(forceRestore=false){
@@ -11654,6 +11804,7 @@
 
     function getCloudErrorMessage(err){
       if(!err) return "未知错误";
+      if(err.name==="TimeoutError"&&err.cloudMessage)return err.cloudMessage;
       const parts = [err.code, err.message, err.details, err.hint]
         .filter(Boolean)
         .map((x) => String(x).trim())
@@ -11828,6 +11979,7 @@
         },
         async pushSnapshot({userId,snapshot,updatedAt,previous,signal,operationId}){
           const client = await getSupabaseClient();
+          if(signal?.aborted)throw signal.reason||Error("上传已取消");
           const rows = createSupabaseRowsFromAppStateSnapshot(userId,snapshot,updatedAt);
           const revision = operationId||crypto.randomUUID();
           for(const row of rows){
@@ -11847,6 +11999,7 @@
               query = client.from(SUPABASE_TABLE).insert(row);
             }
             const {data,error} = await applySupabaseAbortSignal(query.select("*"),signal);
+            if(signal?.aborted)throw signal.reason||Error("上传已取消");
             if(error){
               if(error.code==="23505") throw cloudRace();
               const next=legacySupabaseRow(row,error);
@@ -11870,15 +12023,35 @@
     }
 
     function applySupabaseAbortSignal(query, signal){
+      if(signal?.aborted)throw signal.reason||Error("云端请求已取消");
       return signal && query && typeof query.abortSignal === "function" ? query.abortSignal(signal) : query;
     }
 
     async function fetchCloudSnapshot(userId, signal){
       const client = await getSupabaseClient();
-      // Read optional legacy columns together. Never treat a malformed response as an empty account.
-      const {data,error} = await applySupabaseAbortSignal(
-        client.from(SUPABASE_TABLE).select("*").eq("user_id",userId).limit(2),signal);
-      if(error) throw error;
+      // Only retry the SELECT. The parent deadline covers both requests. Never
+      // turn a failed read into an empty account or retry an uncertain write.
+      const read=async attemptSignal=>{
+        const {data,error,status}=await applySupabaseAbortSignal(
+          client.from(SUPABASE_TABLE).select("*").eq("user_id",userId).limit(2),attemptSignal);
+        if(error){
+          if(status&&error.status===undefined)throw Object.assign(Error(error.message),error,{status});
+          throw error;
+        }
+        return data;
+      };
+      let data;
+      try{
+        data=await withCloudOperationTimeout(read,"读取云端训练数据",8000,signal,15000);
+      }catch(error){
+        const transient=[408,502,503,504].includes(Number(error.status))||(!error.status&&(
+          error.name==="TimeoutError"||/failed to fetch|networkerror|load failed|fetch failed|econnreset|network request failed|timed out/i.test(error.message||"")
+        ));
+        if(!transient||signal?.aborted||navigator.onLine===false)throw error;
+        if(autoSyncInFlight)setCloudHint("首次读取中断，正在重新读取一次。");
+        data=await withCloudOperationTimeout(read,"重新读取云端训练数据",24000,signal,15000);
+      }
+      if(signal?.aborted)throw signal.reason||Error("读取云端已取消");
       if(!Array.isArray(data) || data.length>1) throw new Error("无法确定唯一的云端存档，已暂停同步");
       if(!data.length) return null;
       const row = data[0];
@@ -12475,7 +12648,7 @@
       async function capture(){
         const uid=await auth(),marker=readSyncMarker();
         if(marker.owner&&marker.owner!==uid)throw Error("本机记录属于其他账号，已停止核对。");
-        const row=await withCloudOperationTimeout(signal=>fetchCloudSnapshot(uid,signal),"读取云端");
+        const row=await withCloudOperationTimeout(signal=>fetchCloudSnapshot(uid,signal),"读取云端",60000);
         if(!row)throw Error("云端暂无存档，请先使用立即同步建立初始版本。");
         const stored=marker.owner===uid&&marker.version?await cloudJournal("base:"+uid+":"+(marker.slot||0)):null;
         const base=stored&&stored.version===marker.version?stored.base:null;
@@ -12638,7 +12811,7 @@
             throw Error("未能确认云端回执，请重新核对。不会重复上传。");
           }
         }
-        const readBack=await fetchCloudSnapshot(uid);
+        const readBack=await withCloudOperationTimeout(signal=>fetchCloudSnapshot(uid,signal),"回读云端提交结果",60000);
         if(!readBack||readBack.form_json?.__syncRevision!==id||cloudRevision(readBack)!==cloudRevision(row)||await auth()!==uid)throw stale();
         if(await proof(readCloudAdapterSnapshot(adapter,readBack))!==expected)throw Error("云端回读内容不符，已保留本机记录，停止后续写入。");
         if(!p.finalize){
@@ -12677,13 +12850,38 @@
         if(busy||!prepared||token!==prepared.token)throw stale();
         const p=prepared;prepared=null;
         const run=()=>submit(p);
-        const promise=navigator.locks?.request?navigator.locks.request("gain-cloud-sync",run):run();
+        const promise=withCloudSyncLock(run);
         busy={token,promise};
         try{return await promise;}finally{busy=null;}
       }
       return Object.freeze({inspect,preview,commit,undoPreview});
     }
     if(typeof document!=="undefined")window.TrainingReview=createTrainingReview();
+
+    // A version probe can only skip a download. It never authorises an upload,
+    // advances a checkpoint or replaces an explicit comparison.
+    async function matchesCloudVersion(uid,version){
+      const expected=safeJsonParse(version,null);
+      if(!Array.isArray(expected)||expected.length!==4||!expected[3]||!expected[2])return false;
+      const fields=["user_id",...(expected[0]!=null?["id"]:[]),...(expected[1]?["updated_at"]:[]),
+        "form_stamp:form_json->>__updatedAt","sync_revision:form_json->>__syncRevision"].join(",");
+      const client=await getSupabaseClient();
+      try{
+        const {data,error,status}=await withCloudOperationTimeout(signal=>applySupabaseAbortSignal(
+          client.from(SUPABASE_TABLE).select(fields).eq("user_id",uid).limit(2),signal),"核对云端版本",5000);
+        if(error){
+          if(status===401||status===403)throw Error("无法验证云端访问权限，请重新验证 GitHub 账号。");
+          return false;
+        }
+        if(!Array.isArray(data)||data.length!==1)return false;
+        const row=data[0];
+        return row?.user_id===uid&&row.sync_revision===expected[3]&&row.form_stamp===expected[2]&&
+          (row.id??null)===expected[0]&&(row.updated_at||"")===expected[1];
+      }catch(error){
+        if(error?.name==="TimeoutError"||error?.name==="TypeError")return false;
+        throw error;
+      }
+    }
 
     const deferredCloudSetup=new Set();
     async function syncCloudAccount(user,reason,manual,restoreGuard){
@@ -12705,9 +12903,19 @@
       if(marker.version && !checkpoint && !forceRestore){
         throw new Error("上次同步版本无法核对，请先备份再恢复");
       }
-      if(!forceRestore && firstEditBase && (await firstEditBase)===false) throw new Error("无法保存本机初始版本，已暂停同步");
+      if(!forceRestore&&!checkpoint&&firstEditBase&&(await firstEditBase)===false){
+        if(initialCloudBase)firstEditBase=cloudJournal("before-first-edit",initialCloudBase,{keepExisting:true}).catch(()=>false);
+        if((await firstEditBase)===false)throw new Error("无法保存本机初始版本，已暂停同步");
+      }
       const firstBase = !checkpoint && (marker.dirty ? await cloudJournal("before-first-edit") : initialCloudBase);
       const stillCurrent = ()=> (manual || isAutoSyncEnabled()) && cloudAccount===uid;
+      if(!manual&&!forceRestore&&!marker.dirty&&checkpoint?.base?.dailyLogs&&checkpoint.base.planTemplate?.days&&
+        sameCloudValue(checkpointContent(appState.load()),checkpoint.base)&&await matchesCloudVersion(uid,marker.version)){
+        if(!stillCurrent())throw Error("账号或同步状态已变更，已停止同步。");
+        if(sameCloudValue(readSyncMarker(),marker)&&sameCloudValue(checkpointContent(appState.load()),checkpoint.base))
+          return "本机与云端版本一致";
+      }
+      setCloudHint("正在读取云端训练数据。");
       let result, usedMarker;
       for(let attempt=0;attempt<3;attempt++){
         try{
@@ -12788,11 +12996,24 @@
       return action==="restore" ? "已下载云端最新记录" : action==="merge" ? "已合并并同步两台设备的修改" : "已同步到云端";
     }
 
-    function setCloudAccount(uid=""){
-      if(cloudAccount===uid)return;
+    function setCloudAccount(uid="",user=null){
+      if(cloudAccount!==uid){
+        cloudAuthRevision++;
+        cloudAccountLabel="";
+        if(!autoSyncInFlight){
+          setCloudStatus("云端状态：尚未检查");
+          setCloudHint(uid?"可在下方核对本机和云端记录。":"登录后可核对本机和云端记录。");
+        }
+      }
+      if(uid&&user?.id===uid){
+        cloudAccountLabel=getCloudUserLabel(user);
+        cloudLoginNotice="";
+      }
+      if(cloudAccount===uid){renderCloudAccount();return;}
       knownTrainingBase=null;reviewedDates.clear();pendingTrainingDates.clear();
       window.TrainingEnhancements?.accountChanging?.();
       cloudAccount=uid;
+      renderCloudAccount();
       window.TrainingEnhancements?.accountChanged?.();
       window.PlanEditor?.accountChanged?.();
       window.CoachPanel?.planner?.accountChanged();
@@ -12848,8 +13069,10 @@
       autoSyncInFlight = true;
       refreshCalendarCloudStatus();
       clearTimeout(autoSyncTimer);
+      autoSyncTimer=null;
       setCloudBusy(true);
       setCloudStatus("云端状态：正在检查版本…");
+      setCloudHint("正在等待同步并核验 GitHub 账号。");
       try{
         // Capture the confirmed state before waiting for another tab or auth.
         const requestedAccount=cloudAccount;
@@ -12858,19 +13081,20 @@
         }:null;
         const run = async ()=>{
           const user = await getCurrentUser();
-          if(!user) throw new Error("未能确认登录状态，请检查网络或登录 GitHub");
+          if(!user) throw new Error("请先使用 GitHub 登录。");
           if((requestedAccount && requestedAccount!==cloudAccount) || (cloudAccount && cloudAccount!==user.id)){
             throw new Error("等待期间登录账号已变更，已停止同步");
           }
           setCloudAccount(user.id);
+          setCloudHint("正在核对本机和云端版本。");
           const message = await syncCloudAccount(user,reason,manual,restoreGuard);
           window.CoachPanel?.planner?.ready();
-          setCloudStatus("云端状态：" + message + "（" + getCloudUserLabel(user) + "）");
+          setCloudStatus("云端状态：" + message);
           setCloudHint("下次同步会先检查云端版本。");
           if(manual) alert(message);
           return true;
         };
-        return navigator.locks?.request ? await navigator.locks.request("gain-cloud-sync",run) : await run();
+        return await withCloudSyncLock(run);
       }catch(error){
         const message = getCloudErrorMessage(error);
         setCloudStatus("云端状态：同步已暂停");
@@ -12880,6 +13104,7 @@
       }finally{
         setCloudBusy(false);
         autoSyncInFlight = false;
+        lastCloudCheckFinished=Date.now();
         refreshCalendarCloudStatus();
         if(autoSyncQueuedWhileInFlight){
           autoSyncQueuedWhileInFlight = false;
@@ -12906,6 +13131,7 @@
         await resolveAutoSyncState("开启自动同步后检查版本");
       }else{
         clearTimeout(autoSyncTimer);
+        autoSyncTimer=null;
         window.CoachPanel?.planner?.ready();
         setCloudHint("自动同步已关闭，后续请手动点“立即同步”。")
       }
@@ -12983,46 +13209,93 @@
       }
     }
 
+    function cloudSessionSaved(){
+      try{return !!localStorage.getItem("sb-"+new URL(SUPABASE_URL).hostname.split(".")[0]+"-auth-token");}
+      catch{return false;}
+    }
+
+    function cloudOAuthResult(){
+      const {hash="",search=""}=window.location||{};
+      if(/[?#&](error|error_code|error_description)=/.test(hash+search))return "error";
+      return /[#&]access_token=/.test(hash)||/[?&]code=/.test(search)?"callback":"";
+    }
+
+    function clearCloudOAuthResult(){
+      if(!cloudOAuthResult())return;
+      try{
+        const next=new URL(window.location.href);
+        if(/[#&](access_token|error|error_code|error_description)=/.test(next.hash))next.hash="";
+        for(const key of ["code","error","error_code","error_description"])next.searchParams.delete(key);
+        window.history.replaceState(window.history.state,"",next.href);
+      }catch{/* Some standalone browsers disallow history changes. */}
+    }
+
+    function cloudAuthError(err){
+      return err?.name==="TimeoutError"||/timed out|timeout|超时/i.test(err?.message||"")
+        ?"验证 GitHub 登录超时，请重试。":"暂时无法验证 GitHub 账号，请检查网络后重试。";
+    }
+
     async function getCurrentUser(){
-      const client = await getSupabaseClient();
-      const { data, error } = await client.auth.getUser();
-      if(error) return null;
-      return data.user || null;
+      const revision=cloudAuthRevision,owner=cloudAccount,request=++cloudAuthRequest;
+      const callback=cloudOAuthResult();
+      if(!owner)renderCloudAccount("busy","正在验证 GitHub 账号…");
+      let user=null,error;
+      try{
+        const client=await getSupabaseClient();
+        const result=await withCloudOperationTimeout(()=>client.auth.getUser(),"验证 GitHub 登录",14000);
+        if(!result.error&&result.data?.user!==null&&!result.data?.user?.id)throw Error("无有效的账号信息");
+        user=result.data?.user||null;
+        error=result.error;
+      }catch(err){error=err;}
+      // INITIAL_SESSION can legitimately arrive during the very first lookup.
+      // A later sign-out/account replacement must invalidate the old response.
+      const missing=error?.name==="AuthSessionMissingError"||error?.code==="session_not_found";
+      const expired=error?.status===401||["bad_jwt","invalid_jwt","jwt_expired","session_expired",
+        "refresh_token_not_found","refresh_token_already_used","user_not_found"].includes(error?.code);
+      const transient=error&&!missing&&!expired;
+      const initial=!owner&&cloudAccount&&revision+1===cloudAuthRevision&&(user?.id===cloudAccount||transient);
+      if(revision!==cloudAuthRevision&&!initial)throw Error("等待期间登录账号已变更，请重新核对。");
+      if(transient){
+        const message=cloudAuthError(error);
+        if(request===cloudAuthRequest)renderCloudAccount("retry",[cloudAccountLabel,message].filter(Boolean).join(" · "));
+        throw Error(message);
+      }
+      if(callback)clearCloudOAuthResult();
+      if(!user?.id||error){
+        if(request===cloudAuthRequest){
+          if(callback)cloudLoginNotice="GitHub 授权未完成，请重新登录。";
+          else if(expired||owner)cloudLoginNotice="GitHub 登录已过期，请重新登录。";
+          setCloudAccount("");
+        }
+        return null;
+      }
+      if(request===cloudAuthRequest)setCloudAccount(user.id,user);
+      return user;
     }
 
     async function refreshCloudUi(){
-      const user = await getCurrentUser();
-      if(user){
-        setCloudStatus(`云端状态：已登录 ${getCloudUserLabel(user)}`.trim());
-        setCloudHint(isAutoSyncEnabled()
-          ? "自动同步已开启，每次写入前会先核对云端版本。"
-          : "现在可以手动同步到云端，或从云端恢复到本机。");
-      }else{
-        setCloudStatus("云端状态：未登录");
-        setCloudHint(isAutoSyncEnabled()
-          ? "自动同步已开启，但当前未登录；请先使用 GitHub 登录。"
-          : "首次使用：点“使用 GitHub 登录”，登录成功后再同步。");
-      }
       updateAutoSyncUi();
+      if(autoSyncInFlight)return;
+      if(cloudAccount)renderCloudAccount("busy","正在验证 GitHub 账号 "+cloudAccountLabel+"…");
+      try{return !!await getCurrentUser();}
+      catch{return false;} // The request or a newer auth event has already rendered its state.
     }
 
     async function signInWithGitHub(){
       setCloudBusy(true);
+      renderCloudAccount("busy","正在连接 GitHub…");
       try{
         const client = await getSupabaseClient();
-        const { error } = await client.auth.signInWithOAuth({
+        const {origin,pathname,search}=window.location;
+        const redirectTo=origin+pathname+(new URLSearchParams(search).get("mcp")==="1"?"?mcp=1":"");
+        const { error } = await withCloudOperationTimeout(()=>client.auth.signInWithOAuth({
           provider: "github",
-          options: {
-            redirectTo: window.location.origin + window.location.pathname
-          }
-        });
+          options:{redirectTo}
+        }),"GitHub 登录",14000);
         if(error) throw error;
-        setCloudStatus("云端状态：正在跳转 GitHub 登录...");
-        setCloudHint("完成 GitHub 授权后，会自动回到当前网页。")
+        renderCloudAccount("","正在跳转 GitHub，授权后会回到训练网页。");
       }catch(err){
-        console.error(err);
-        alert("GitHub 登录失败：" + (err.message || "未知错误"));
-        setCloudStatus("云端状态：登录失败");
+        renderCloudAccount("","GitHub 登录失败，请检查网络后重试。");
       }finally{
         setCloudBusy(false);
       }
@@ -13030,15 +13303,17 @@
 
     async function signOutCloud(){
       setCloudBusy(true);
+      cloudAuthRevision++;
+      renderCloudAccount("busy","正在退出 GitHub 登录…");
       try{
         const client = await getSupabaseClient();
-        const { error } = await client.auth.signOut();
+        const { error } = await withCloudOperationTimeout(()=>client.auth.signOut(),"退出登录",14000);
         if(error) throw error;
-        await refreshCloudUi();
+        cloudLoginNotice="";
+        setCloudAccount("");
         alert("已退出云端登录");
       }catch(err){
-        console.error(err);
-        alert("退出登录失败：" + (err.message || "未知错误"));
+        renderCloudAccount("retry","无法确认是否已退出，请重新验证 GitHub 账号。");
       }finally{
         setCloudBusy(false);
       }
@@ -16057,6 +16332,7 @@
     const cloudSync = createCloudSync({
       appState,
       cloudAdapter: createSupabaseCloudAdapter(),
+      pullTimeoutMs:60000,
       now: () => new Date()
     });
 
@@ -17864,6 +18140,7 @@
 
     $("cloudLoginBtn").onclick = signInWithGitHub;
     $("cloudLogoutBtn").onclick = signOutCloud;
+    $("cloudAuthRetryBtn").onclick = refreshCloudUi;
     $("cloudSyncBtn").onclick = () => syncToCloud(true);
     $("cloudRestoreBtn").onclick = restoreFromCloud;
     $("cloudAutoSyncBtn").onclick = toggleAutoSync;
