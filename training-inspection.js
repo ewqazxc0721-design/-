@@ -56,7 +56,8 @@
         const cancel=()=>{try{tx.abort();}catch{}};
         signal.addEventListener('abort',cancel,{once:true});
         const store=tx.objectStore('snapshots');
-        const request=store.get(key),pending=store.get('review-pending:'+uid);
+        const scoped=k=>window.TrainingVault?.journalKey(k)??k;
+        const request=store.get(scoped(key)),pending=store.get(scoped('review-pending:'+uid));
         tx.oncomplete=()=>{
           signal.removeEventListener('abort',cancel);
           if(pending.result?.id)marker.pendingReview=true;
@@ -78,6 +79,7 @@
     const auth=()=>bounded(authorised,8000,'核验登录状态超时，请检查网络后重新核对。',signal);
     requireState(uid&&await auth(),'请先登录并核对本机授权。');
     const first=localStorage.getItem(markerKey),marker=parseMarker(first,uid);
+    if(window.TrainingVault){requireState(window.TrainingVault.active(uid),changed);marker.vault=true;}
     const automatic=localStorage.getItem('supabase-auto-sync-enabled')==='1';
     const [raw,base,library]=await Promise.all([
       bounded(s=>read(s),23000,'读取云端存档超时，未写入数据。',signal),
@@ -90,10 +92,11 @@
     ]);
     requireState(raw?.user_id===uid&&Array.isArray(library)&&library.length,'无法验证当前账号或训练动作库。');
     requireState(first===localStorage.getItem(markerKey)&&await auth(),changed);
+    if(marker.vault&&action==='sync_status')marker.legacyMismatch=!!window.TrainingCloudTransport?.legacyDifferences?.(raw)?.length;
     let worker,value;
     try{
       value=await bounded(s=>new Promise((resolve,reject)=>{
-        worker=new Worker('./training-inspection-worker.js?v=6');
+        worker=new Worker('./training-inspection-worker.js?v=7');
         worker.onerror=()=>reject(Error('诊断组件未能加载，请联网刷新页面。'));
         worker.onmessage=({data})=>{
           if(s.aborted)return;

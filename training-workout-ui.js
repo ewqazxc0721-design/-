@@ -902,7 +902,11 @@ window.createWorkoutUI = function(ui){
       reviewBox('操作编号',receipt.id)+reviewLines(receipt.changes)+'</details>'+
       (reviewUndoable()?btn('wo-cloud-undo','预览撤销','btn-outline full'):''):'';
     const foot=editable?reviewHold()+reviewPreview():btn('close','关闭')+btn('wo-cloud-inspect','重新核对','btn');
-    reviewPanel('list','同步冲突详情',banner+count+directory+reviewLines(report.changes)+last,foot,
+    const bulk=editable&&report.bulk?reviewNote('仅统一处理下方冲突。两端独立新增和修改仍会合并。')+
+      '<div class="tool-row">'+btn('wo-cloud-local','以本机为准')+btn('wo-cloud-remote','以云端为准')+'</div>':'';
+    const recovery=['missing_baseline','blocked'].includes(status)&&window.TrainingReview.replacementPreview?
+      btn('wo-cloud-download','下载云端副本','btn-outline full')+btn('wo-cloud-backups','备份与恢复','btn-outline full'):'';
+    reviewPanel('list','同步冲突详情',banner+bulk+recovery+count+directory+reviewLines(report.changes)+last,foot,
       reviewBack('wo-cloud-back','返回云同步'));
     if(review.index!=null)$('wo-cloud-report').querySelector('[data-index="'+review.index+'"]')?.focus();
   }
@@ -962,6 +966,7 @@ window.createWorkoutUI = function(ui){
   }
   function reviewCommit(){
     if(!review.ack||!review.preview?.token)return;
+    if(review.replace&&!confirm(['server','upload'].includes(review.replace)?'再次确认，确定完整替换云端存档吗？':'再次确认，确定替换本机存档吗？不会上传本机内容。'))return;
     const {undo,preview}=review;
     review.preview=null;review.ack=false;
     return reviewRequest(undo?'正在撤销':'正在应用',()=>window.TrainingReview.commit(preview.token),
@@ -975,13 +980,145 @@ window.createWorkoutUI = function(ui){
       (receipt.canUndo?reviewNote('已保存本次备份。撤销前会核对后续修改。'):''),
       (receipt.canUndo?btn('wo-cloud-undo','预览撤销'):'')+btn('close','完成','btn'));
   }
+  async function removeDeviceCopy(){
+    const uid=cloudAccount;
+    if(!uid||!window.TrainingVault.active(uid))return;
+    if(readSyncMarker().dirty){
+      if(!confirm('此设备还有未上传的修改。先导出本机备份吗？取消将保留原件。'))return;
+      downloadJson('移除本机副本前的训练记录.json',checkpointContent(appState.load()));
+    }
+    if(!confirm('将移除此账号在本机的副本、草稿和备份。云端内容不会改变。确认已妥善保存需要的内容吗？'))return;
+    try{
+      await withCloudSyncLock(async()=>{
+        if(cloudAccount!==uid||!window.TrainingVault.active(uid)||autoSyncInFlight)throw Error('账号或同步状态已变化。');
+        await window.TrainingVault.removeLocal(uid);
+        location.reload();
+      });
+    }catch{alert('移除未完整完成，请刷新并重新检查。');}
+  }
+  function showSource(kind,id){
+    review={choices:new Map()};
+    const title=kind==='legacy'?'旧版待认领存档':'本机游客训练';
+    return reviewRequest(title,()=>window.TrainingCopies.list(kind,id),result=>{
+      review.source=result;review.selected=new Set();review.sameSession=new Set();review.sourceTitle=title;
+      sourceList();
+    });
+  }
+  function sourceList(){
+    const {source,selected,sourceTitle}=review;
+    const options=source.guests.length>1?source.guests.map((id,i)=>btn('wo-cloud-source','游客存档 '+(i+1),
+      'btn-outline wo-small','data-index="'+i+'" aria-pressed="'+(id===source.id)+'"')).join(''):'';
+    const rows=source.items.map((item,i)=>{
+      if(item.comparison){
+        const same=review.sameSession.has(i),both=selected.has(i);
+        return '<div class="wo-item"><div><strong>'+esc(item.title)+'</strong><small>'+esc(item.comparison)+'</small>'+
+          '<div class="wo-review-options">'+
+          btn('wo-cloud-same','同一次',(same?'btn':'btn-outline')+' wo-small','aria-pressed="'+same+'" data-index="'+i+'"')+
+          btn('wo-cloud-select','两次都做了',(both?'btn':'btn-outline')+' wo-small','aria-pressed="'+both+'" data-index="'+i+'"')+
+          '</div><small>'+(same?'保留账号原记录，本次跳过。':both?'将来源训练追加到这一天。':'同日有记录，未选择时跳过。')+'</small></div></div>';
+      }
+      return btn('wo-cloud-select','<span><strong>'+esc(item.title)+'</strong><small>'+
+      esc(item.blocked||item.update||(item.changed?'来源已更新 · ':'')+(item.overlap?(item.type==='date'?'同日有记录，仅当两次都做了才追加':'可能重复，请核对'):'可复制'))+
+      '</small></span>'+icon(selected.has(i)?'check':'plus',18),'wo-item wo-review-link',(item.blocked?'disabled ':'')+'aria-pressed="'+selected.has(i)+'" data-index="'+i+'"');
+    }).join('');
+    const note=source.kind==='legacy'?'请只选择确认属于当前账号的数据。':'可返回游客存档继续训练。';
+    reviewPanel('source',sourceTitle,options+reviewBox('复制到 '+source.account,note+' 原件保留，默认顺序和本周安排不变。')+
+      (rows?'<div class="wo-list">'+rows+'</div>':reviewNote('暂无未复制的训练内容。'))+
+      (source.kind==='guest'?btn('wo-cloud-continue','继续使用此游客存档','btn-outline full'):''),
+      reviewHold()+btn('wo-cloud-copy','复制所选（'+selected.size+'）','btn',selected.size?'':'disabled'),reviewBack('wo-cloud-back','返回云同步'));
+  }
+  function copySource(){
+    const {source,selected}=review;
+    if(!selected.size)return;
+    const note=[...selected].map(i=>source.items[i]);
+    if(!confirm('确认将所选 '+selected.size+' 项复制到 '+source.account+'？会带入所需的自定义动作，保留原件。'+
+      (note.some(r=>r.update)?'更新选中且未被修改的原副本，保留当前账号其他训练。':'')+
+      (note.some(r=>r.overlap)?'已选疑似重复内容。同日训练按追加处理，现有体重和睡眠优先，重名模板另存。':'')+
+      (isAutoSyncEnabled()?'复制后按当前账号的自动同步设置上传。':'复制后留在当前账号本机副本。')))return;
+    return reviewRequest('复制所选数据',()=>window.TrainingCopies.commit(source.token,[...selected]),count=>{
+      reviewPanel('copied','已复制到本机',reviewBox(source.account,'已复制 '+count+' 项，原件仍然保留。'),btn('close','完成','btn'));
+    },true);
+  }
+  function showBackups(){
+    review={choices:new Map()};
+    return reviewRequest('备份与恢复',()=>window.TrainingReview.backups(),rows=>{
+      review.backups=rows;
+      const versions=rows.map((r,i)=>btn('wo-cloud-version',
+        esc((r.kind==='device'?'本机':'云端')+' · '+new Date(r.at).toLocaleString('zh-CN')),
+        'btn-outline full','data-index="'+i+'"')).join('');
+      reviewPanel('backups','备份与恢复',
+        reviewNote('选择备份后先预览差异。本机备份恢复后会暂停上传。')+
+        (versions||reviewBox('还没有可恢复的备份','替换前会保存当前版本。'))+
+        '<h3 class="wo-caption">高级操作</h3>'+
+        reviewNote('以下操作会完整替换目标存档。只想处理冲突时，请返回同步冲突详情。')+
+        btn('wo-cloud-upload','强制上传本机全部数据','btn-outline full')+
+        btn('wo-cloud-download','强制下载云端全部数据','btn-outline full')+
+        btn('wo-cloud-remove','移除此账号的本机副本','btn-outline full'),
+        btn('wo-cloud-back','返回云同步'),reviewBack('wo-cloud-back','返回云同步'));
+    });
+  }
+  function replacePreview(mode,id){
+    const title={download:'下载云端副本',upload:'强制上传本机全部数据',server:'恢复云端备份',device:'恢复本机备份'}[mode];
+    review={choices:new Map(),replace:mode};
+    return reviewRequest(title,()=>window.TrainingReview.replacementPreview(mode,id),preview=>{
+      review.preview=preview;review.ack=false;
+      reviewPanel('preview',title,
+        reviewBox('完整替换 · 请核对目标账号',preview.changes[0],'wo-review-warn')+
+        reviewLines(preview.changes.slice(1))+
+        reviewNote('会先验证备份和双方版本。备份失败或预览过期将取消替换。')+
+        btn('wo-cloud-ack','我已核对替换方向和影响','btn-outline full','aria-pressed="false"'),
+        reviewHold()+btn('wo-cloud-commit','确认替换','btn','disabled'),reviewBack('wo-cloud-back','返回云同步'));
+    });
+  }
+  function bulkPreview(side){
+    if(!review?.editable||!review.report.bulk||!['local','cloud'].includes(side))return;
+    const choices=new Map();
+    for(const item of review.report.items){
+      const value=item.kind==='credentials'?'preserve':side;
+      if(item.kind==='history'||!item.options.some(o=>o.value===value))return;
+      choices.set(item.id,value);
+    }
+    review.choices=choices;
+    return reviewBeforeWrite(false);
+  }
   function cloudClick(cmd,b){
     if(cmd==='wo-cloud-inspect'&&view!=='cloud-wait')return inspectCloud();
     if(cmd==='wo-cloud-back'){
       review=null;
       return toolSettings($('cloudSyncCollapseBtn'));
     }
+    if(view==='cloud-wait')return;
+    if(cmd==='wo-cloud-backups')return showBackups();
+    if(cmd==='wo-cloud-download')return replacePreview('download');
+    if(cmd==='wo-cloud-guest'||cmd==='wo-cloud-legacy')return showSource(cmd==='wo-cloud-legacy'?'legacy':'guest');
     if(!review)return;
+    if(view==='cloud-source'){
+      const i=Number(b.dataset.index);
+      if(cmd==='wo-cloud-source')return showSource('guest',review.source.guests[i]);
+      if((cmd==='wo-cloud-select'||cmd==='wo-cloud-same'&&review.source.items[i]?.comparison)&&review.source.items[i]&&!review.source.items[i].blocked){
+        const top=$('te-overlay').querySelector('.te-sheet-body').scrollTop;
+        if(cmd==='wo-cloud-same'){
+          review.selected.delete(i);
+          review.sameSession.add(i);
+        }else{
+          review.sameSession.delete(i);
+          if(review.selected.has(i))review.selected.delete(i);else review.selected.add(i);
+        }
+        sourceList();
+        $('te-overlay').querySelector('.te-sheet-body').scrollTop=top;
+        return;
+      }
+      if(cmd==='wo-cloud-copy')return copySource();
+      if(cmd==='wo-cloud-continue')return window.TrainingVault.continueGuest(review.source.id);
+    }
+    if(cmd==='wo-cloud-version'&&view==='cloud-backups'){
+      const entry=review.backups[Number(b.dataset.index)];
+      if(entry)return replacePreview(entry.kind,entry.id);
+    }
+    if(cmd==='wo-cloud-upload'&&view==='cloud-backups')return replacePreview('upload');
+    if(cmd==='wo-cloud-remove'&&view==='cloud-backups')return removeDeviceCopy();
+    if(view==='cloud-list'&&cmd==='wo-cloud-local')return bulkPreview('local');
+    if(view==='cloud-list'&&cmd==='wo-cloud-remote')return bulkPreview('cloud');
     if(cmd==='wo-cloud-list'&&['cloud-detail','cloud-preview'].includes(view))return reviewList();
     if(cmd==='wo-cloud-item'&&view==='cloud-list')return reviewDetail(Number(b.dataset.index));
     if(cmd==='wo-cloud-pick'&&view==='cloud-detail')return reviewPick(Number(b.dataset.index));

@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.22-cloud-login.1";
+    const APP_VERSION = "v2026.12.23-cloud-vault.1";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -191,6 +191,11 @@
 
     async function getSupabaseClient(){
       if(sb) return sb;
+      if(window.TrainingVault?.client){
+        sb=window.TrainingVault.client;
+        bindSupabaseAuthStateListener();
+        return sb;
+      }
       if(!supabaseClientPromise){
         supabaseClientPromise = withCloudOperationTimeout(signal=>
           window.supabase?.createClient?undefined:loadExternalScript(SUPABASE_SCRIPT_URL,signal),
@@ -200,7 +205,7 @@
             if(typeof createClient !== "function"){
               throw new Error("Supabase client unavailable");
             }
-            sb = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY,{global:{fetch:cloudTransport},db:{retry:false}});
+            sb = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY,{global:{fetch:cloudTransport},db:{retry:false},...(window.TrainingVault?{auth:{storage:window.TrainingVault.authStorage}}:{})});
             bindSupabaseAuthStateListener();
             return sb;
           })
@@ -222,6 +227,11 @@
         if(event==="INITIAL_SESSION"&&sessionEventSeen)return;
         sessionEventSeen=true;
         const changed=cloudAccount!==uid;
+        if(window.TrainingVault && !window.TrainingVault.active(uid)){
+          // An SDK event can only invalidate a page. The next boot verifies its owner.
+          if(changed||event==="SIGNED_OUT"||uid)window.TrainingVault.switchTo(uid);
+          return;
+        }
         if(event==="SIGNED_OUT"&&!changed)cloudAuthRevision++;
         setCloudAccount(uid,user);
         const revision=cloudAuthRevision;
@@ -249,10 +259,70 @@
       setTimeout(callback, Math.min(timeout, 1200));
     }
 
+    const VAULT_READY="gain-account-loaded-v2";
+    function needsFirstCloudRead(){
+      return !!window.TrainingVault?.uid&&!localStorage.getItem(VAULT_READY)&&!localStorage.getItem(CLOUD_MARKER_KEY)&&!localStorage.getItem(LAST_CLOUD_SYNC_AT_KEY);
+    }
+    async function firstCloudRead(){
+      const vault=window.TrainingVault,uid=vault.uid;
+      return withCloudSyncLock(async()=>{
+        if(!needsFirstCloudRead())return;
+        if((await getCurrentUser())?.id!==uid||!vault.active(uid))throw Error("登录已变更，请重新载入。");
+        const current=appState.load();
+        if(hasUserTraining(current)){
+          // Interrupted upgrade or an offline edit with no marker: keep it for comparison.
+          return;
+        }
+        const row=await withCloudOperationTimeout(signal=>fetchCloudSnapshot(uid,signal),"首次下载云端记录",60000);
+        const valid=()=>vault.active(uid)&&cloudAccount===uid&&needsFirstCloudRead()&&sameCloudValue(cloudContent(current),cloudContent(appState.load()));
+        if(!valid())throw Error("账号或本机内容已变，请重新载入。");
+        if(!row){
+          // This checkpoint proves that the authenticated user actually observed
+          // an empty account before either device made its first offline edit.
+          await cloudJournal("empty:"+uid,{owner:uid,base:checkpointContent(current)});
+          if(!valid())throw Error("首次载入时存档已变化，请重新检查。");
+          localStorage.setItem(VAULT_READY,"empty");
+          setCloudStatus("云端尚未建档。记录训练后可同步。");
+          return;
+        }
+        const incoming=readCloudAdapterSnapshot(createSupabaseCloudAdapter(),row);
+        const base=checkpointContent(incoming),version=cloudRevision(row),epoch=row.cloud_v2?.epoch;
+        await cloudJournal("base:"+uid+":0",{version,base,epoch});
+        if(!valid())throw Error("本机记录已变化，未替换。");
+        suppressAutoSync=true;
+        try{
+          const state=cloudSync.restoreSnapshot({...current,...cloudContent(incoming),lastCloudSyncAt:row.updated_at,updatedAt:row.updated_at},
+            {source:"首次下载",syncMarker:{vault:true,owner:uid,slot:0,version,epoch,dirty:""}});
+          knownTrainingBase=base; initialCloudBase=null;
+          applyAppStateToUi(state,{reason:"首次下载",stopTimers:false});
+        }finally{suppressAutoSync=false;}
+        setCloudStatus("已载入 "+(base.planTemplate?.modules?.length||0)+" 个模板、"+Object.keys(base.dailyLogs).length+" 天记录");
+        const issues=cloudColumnDifferences(row);
+        if(issues.length)setCloudHint("旧档存在两份不同的"+issues.join("、")+"，已保留云端原件，请核对。");
+        else if(!row.cloud_v2)setCloudHint("云端尚未升级，当前仅可下载。");
+      });
+    }
+
     async function checkCloudAtStartup(){
       cloudReady = true;
       updateAutoSyncUi();
       const callback=cloudOAuthResult();
+      if(window.TrainingVault){
+        const vault=window.TrainingVault;
+        if(vault.uid){
+          const user=vault.user||{id:vault.uid};
+          setCloudAccount(vault.uid,user);
+          if(needsFirstCloudRead()){
+            await firstCloudRead();
+            window.CoachPanel?.planner?.ready();
+            return true;
+          }
+        }else if(vault.temporary){
+          renderCloudAccount("","正在使用临时游客存档。");
+          window.CoachPanel?.planner?.ready();
+          return true;
+        }
+      }
       if(callback==="error"){
         clearCloudOAuthResult();
         cloudLoginNotice="GitHub 授权未完成，请重新登录。";
@@ -3394,6 +3464,7 @@
     // IndexedDB holds the last common contents without duplicating large images
     // in localStorage. Fail closed if a browser cannot save its checkpoint.
     async function cloudJournal(key, value, {keepExisting=false}={}){
+      key=window.TrainingVault?.journalKey(key)??key;
       if(!window.indexedDB?.open)throw Error("本机版本库不可用，已暂停同步。请检查浏览器存储权限。");
       const db = await new Promise((resolve,reject)=>{
         const request = window.indexedDB.open("gain-cloud-sync",1);
@@ -3527,7 +3598,7 @@
             return {ok:false,blocked:true,action:"blocked",message:decision.message,review:decision.review,remote:previous};
           }
           if(decision.action==="restore" || decision.action==="idle"){
-            return {...pulled,action:decision.action,local};
+            return {...pulled,action:decision.action,local,partial:decision.partial};
           }
           setStatus({phase:"pushing",error:"",blocked:false});
           const stamp = new Date(Math.max(now().getTime(),parseTimeMs(pulled.updatedAt)+1)).toISOString();
@@ -3549,7 +3620,7 @@
           },{source:"cloudSync.pushSnapshot",reason});
           setStatus({phase:"pushed",lastSyncedAt:stamp,error:"",blocked:false});
           return {
-            ok:true,action:decision.action,snapshot:prepare?outgoing:state,local,
+            ok:true,action:decision.action,snapshot:prepare?outgoing:state,local,partial:decision.partial,
             updatedAt:stamp,remote:receipt?.row || previous,needsResync:changed
           };
         }catch(err){
@@ -3776,6 +3847,7 @@
 
     function saveAiSettings(settings, options = {}){
       const normalized=normalizeAiSettings(settings);
+      const prior=window.TrainingVault?getAiSettings():null;
       if(!normalized.autoTrainingCapture)trainingRecords.cancel();
       domainPersistence.setJson(AI_SETTINGS_KEY, normalized);
       if(localStorage.getItem(ACTIVE_RECORD_PROTOCOL_ID_KEY)===RECORD_PROTOCOL_DISABLED_ID){
@@ -3784,6 +3856,7 @@
       updateAiSettingsUi();
       updateAiPetVisibility();
       queueAutoSync("AI 设置更新");
+      if(prior)rememberKeySyncIntent(prior,normalized,options.keyIntent);
       if(options.bubble){
         showCoachBubble("AI 教练设置已保存。", "normal", 2600, { force:true });
       }
@@ -11649,6 +11722,15 @@
       const busy=mode==="busy",retry=mode==="retry";
       const name=cloudAccountLabel?" "+cloudAccountLabel:"";
       const label=$("cloudAccountText");
+      if(window.TrainingVault){
+        const vault=window.TrainingVault;
+        const show=(id,yes)=>{if($(id))$(id).hidden=!yes;};
+        show("cloudResumeBtn",!!vault.temporary);
+        show("cloudGuestBtn",!!cloudAccount&&!!vault.guest());
+        show("cloudOldBtn",!!cloudAccount&&!!vault.legacy());
+        show("cloudFirstHint",!cloudAccount);
+        show("cloudSwitchBtn",!!cloudAccount&&!busy&&!retry);
+      }
       if(label)label.textContent=message||(cloudAccount?"GitHub 已登录"+name:
         cloudLoginNotice||"GitHub 未登录");
       const visible=busy?"":retry?"cloudAuthRetryBtn":cloudAccount?"cloudLogoutBtn":"cloudLoginBtn";
@@ -11747,7 +11829,7 @@
 
     let lastCloudCheckFinished=0;
     function scheduleCloudCheck(reason, delay = 120){
-      if(!cloudReady || !isAutoSyncEnabled()) return;
+      if(!cloudReady || !isAutoSyncEnabled() || needsFirstCloudRead() || (window.TrainingVault&&!window.TrainingVault.uid)) return;
       // Opening the browser, restoring a tab and returning focus can all fire
       // together. Never let a focus event replace a queued local edit.
       if((reason==="返回页面"||reason==="返回前台")&&
@@ -11817,6 +11899,9 @@
       return /could not find the .+ column|column .+ does not exist/i.test(err?.message||"");
     }
 
+    function cloudColumnDifferences(row){
+      return row&&window.TrainingCloudTransport?.legacyDifferences?.(row)||[];
+    }
     function normalizeCloudSnapshot(row){
       if(!row) return null;
       const rawForm = row.form_json && typeof row.form_json === "object" ? row.form_json : {};
@@ -11838,6 +11923,7 @@
       const embeddedTrainingSession = rawForm.__trainingSession && typeof rawForm.__trainingSession === "object" ? rawForm.__trainingSession : null;
       return {
         id: row.id ?? null,
+        ...(row.cloud_v2?{cloud_v2:row.cloud_v2}:{}),
         columnUpdatedAt:row.updated_at || "",
         user_id: row.user_id || "",
         form_json: rawForm,
@@ -11977,11 +12063,22 @@
         async pullSnapshot({userId,signal}){
           return fetchCloudSnapshot(userId,signal);
         },
-        async pushSnapshot({userId,snapshot,updatedAt,previous,signal,operationId}){
+        async pushSnapshot({userId,snapshot,updatedAt,previous,signal,operationId,replace=false}){
           const client = await getSupabaseClient();
           if(signal?.aborted)throw signal.reason||Error("上传已取消");
           const rows = createSupabaseRowsFromAppStateSnapshot(userId,snapshot,updatedAt);
           const revision = operationId||crypto.randomUUID();
+          if(window.TrainingVault){
+            if(!window.TrainingVault.active(userId)||cloudAccount!==userId)throw Error("登录已切换，已取消本次提交。");
+            if(!window.TrainingCloudTransport||previous&&!previous.cloud_v2)throw Error("云端尚未完成升级，本机修改已保留，暂时只允许下载。");
+            const row=rows[0];
+            row.form_json.__syncRevision=revision;
+            const saved=await window.TrainingCloudTransport.push({client,userId,row,previous,signal,operationId:revision,replace});
+            if(signal?.aborted||!window.TrainingVault.active(userId)||cloudAccount!==userId)throw Error("本次提交结果待核对。");
+            if(!saved?.row?.cloud_v2||saved.row.form_json?.__syncRevision!==revision)throw Error("未取得云端版本回执。");
+            verifyCloudTrainingWrite(row,saved.row);
+            return {...saved,row:normalizeCloudSnapshot(saved.row)};
+          }
           for(const row of rows){
             row.form_json.__syncRevision = revision;
             let query;
@@ -12032,6 +12129,12 @@
       // Only retry the SELECT. The parent deadline covers both requests. Never
       // turn a failed read into an empty account or retry an uncertain write.
       const read=async attemptSignal=>{
+        if(window.TrainingVault){
+          if(!window.TrainingVault.active(userId))throw Error("请重新登录并验证存档所属账号。");
+          if(!window.TrainingCloudTransport)throw Error("云同步组件未能加载，请刷新网页。");
+          const v2=await window.TrainingCloudTransport.pull({client,userId,signal:attemptSignal});
+          if(v2.supported)return v2.row?[v2.row]:[];
+        }
         const {data,error,status}=await applySupabaseAbortSignal(
           client.from(SUPABASE_TABLE).select("*").eq("user_id",userId).limit(2),attemptSignal);
         if(error){
@@ -12201,11 +12304,248 @@
       return [day.moduleName||day.name,day.focus&&"重点 · "+day.focus,...names,
         (day.protein||day.note)&&"备注 · "+(day.protein||day.note)].filter(Boolean).join("\n");
     }
-    function reviewTrainingCopies(base,local,remote,answers=null,includeHistory=false){
+    function sameCoachConnection(settings,peer){
+      return ["apiMode","apiBaseUrl","proxyUrl","provider"].every(k=>settings?.[k]===peer?.[k]);
+    }
+    // Only UI actions create intent. A backup, login, or a boolean restored by
+    // another device must never grant permission to send this device's key.
+    // Keep secrets and endpoint values out of sync markers and checkpoints.
+    function rememberKeySyncIntent(before,after,action){
+      if(!window.TrainingVault?.uid||suppressAutoSync)return;
+      try{
+        const marker=readSyncMarker();
+        if(!marker.version||!marker.dirty||marker.owner!==window.TrainingVault.uid)return;
+        const enabled=!!after.syncApiKeyToCloud;
+        if(action==="toggle"||enabled&&["clear","save"].includes(action)){
+          marker.keyIntent={owner:marker.owner,version:marker.version,enabled,clear:!enabled||action==="clear"};
+        }else if(marker.keyIntent&&(!sameCoachConnection(before,after)||before.apiKey!==after.apiKey||
+          before.syncApiKeyToCloud!==after.syncApiKeyToCloud)){
+          delete marker.keyIntent;
+        }else return;
+        localStorage.setItem(CLOUD_MARKER_KEY,JSON.stringify(marker));
+      }catch{
+        setCloudHint("连接设置已留在本机，未能保存本次密钥同步选择，请重新确认。");
+      }
+    }
+    function canSyncCoachKey(marker,base,local,remote,row){
+      const intent=marker?.keyIntent;
+      if(!intent||!marker.dirty||!marker.version||!marker.owner||intent.version!==marker.version||
+          marker.owner!==intent.owner||row?.user_id!==marker.owner||cloudRevision(row)!==intent.version||
+          marker.owner!==window.TrainingVault?.uid||!base?.aiSettings)return false;
+      const settings=local.aiSettings;
+      if(!sameCoachConnection(settings,base.aiSettings)||!sameCoachConnection(settings,remote.aiSettings)||
+         settings.syncApiKeyToCloud!==intent.enabled)return false;
+      return intent.clear?(!intent.enabled||!settings.apiKey):intent.enabled&&!!settings.apiKey;
+    }
+    // Direction only applies to contested values. No bulk answer can confirm
+    // what an old exercise really was, or acknowledge a failed transaction.
+    function reviewBulkChoices(items,side){
+      if(side==="remote")side="cloud";
+      if(!["local","cloud"].includes(side)||!items?.length||items.every(item=>item.kind==="credentials"))return null;
+      const choices={};
+      for(const item of items){
+        const value=item.kind==="credentials"?"preserve":side;
+        if(item.kind==="history"||!item.options?.some(o=>o.value===value))return null;
+        choices[item.id]=value;
+      }
+      return choices;
+    }
+
+    // Advance the common checkpoint only where both proposals agree. In
+    // particular the remote side of a deferred conflict must not become its
+    // new ancestor: doing so would upload the local value on the next poll.
+    function acknowledgedReviewBase(old,a,b,key=""){
+      if(sameCloudValue(a,b))return reviewCopy(a);
+      const object=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
+      // A day may have been created independently on both devices. Preserve
+      // the newly acknowledged sibling groups without inventing an ancestor
+      // for an unconfirmed measurement.
+      if(old===undefined&&object(a)&&object(b)&&
+        (/^\d{4}-\d{2}-\d{2}$/.test(key)||Array.isArray(a.sets)&&Array.isArray(b.sets)))old={};
+      if(old===undefined&&Array.isArray(a)&&Array.isArray(b))old=[];
+      if(object(a)&&object(b)&&object(old)){
+        const merged=[];
+        for(const name of new Set([...Object.keys(a),...Object.keys(b)])){
+          const next=acknowledgedReviewBase(old[name],a[name],b[name],name);
+          if(next!==undefined)merged.push([name,next]);
+        }
+        return Object.fromEntries(merged);
+      }
+      // Weekday assignments have a fixed key, unlike a variable-length list.
+      if(["days","moduleOrder"].includes(key)&&[old,a,b].every(v=>Array.isArray(v)&&v.length===7)){
+        return old.map((v,i)=>reviewCopy(sameCloudValue(a[i],b[i])?a[i]:v));
+      }
+      // Only an immutable identity can align variable-length lists.
+      if(["exerciseEntries","sets","history","characterChatHistory","customExerciseLibrary","modules"].includes(key)
+        &&[old,a,b].every(Array.isArray)){
+        const [before,left,right]=[old,a,b].map(arr=>new Map(arr.map(row=>[row?.id,row])));
+        if([before,left,right].every((map,i)=>map.size===[old,a,b][i].length&&[...map.keys()].every(Boolean))){
+          return [...new Set([...before.keys(),...left.keys(),...right.keys()])].map(id=>
+            acknowledgedReviewBase(before.get(id),left.get(id),right.get(id))).filter(v=>v!==undefined);
+        }
+      }
+      return reviewCopy(old);
+    }
+
+    function reviewPartialTrainingCopies(base,local,remote,review,syncKey=false){
+      if(!base?.dailyLogs||!base.planTemplate?.days||!review?.items?.length)return null;
+      // A historical question can wait. Never convert it to "correct" or
+      // "keep" behind the user's back. The original measurements remain.
+      if(review.items.every(i=>i.kind==="history")&&review.candidate){
+        const state=review.candidate;
+        return {local:reviewCopy(state),remote:state,base:checkpointContent(state),items:review.items};
+      }
+      const pending=review.items,cache=new Map();
+      const blockedDates=new Set(pending.filter(it=>!it.options.length&&it.date).map(it=>it.date));
+      const dates=reviewDates(local);
+      const draft=side=>{
+        let before=base,a=local,b=remote,expected=pending;
+        if(blockedDates.size){
+          // Missing provenance keeps the original date on each side. No
+          // fabricated answer is supplied to a question with no safe options.
+          [before,a,b]=[base,local,remote].map(reviewCopy);
+          const original=side==="local"?local:remote;
+          for(const date of blockedDates){
+            const slot=dates.indexOf(date);
+            for(const state of [before,a,b]){
+              if(slot>=0&&!sameCloudValue(snapshotPlanDay(state,slot),snapshotPlanDay(original,slot)))return;
+              const copyKey=(field,name)=>{
+                if(Object.hasOwn(original[field],name))state[field][name]=reviewCopy(original[field][name]);
+                else delete state[field][name];
+              };
+              copyKey("dailyLogs",date);copyKey("recordDeletions","day:"+date);
+              if(slot>=0)for(const field of ["planChecks","planCheckMeta"]){
+                for(const k of new Set([...Object.keys(state[field]),...Object.keys(original[field])])){
+                  if(k.startsWith("d"+slot+"_i"))copyKey(field,k);
+                }
+              }
+            }
+          }
+          expected=pending.filter(it=>!blockedDates.has(it.date)).map((item,i)=>({...item,id:"r"+i}));
+        }
+        const answers=Object.fromEntries(expected.map(it=>[it.id,it.kind==="credentials"?"preserve":side]));
+        const part=reviewTrainingCopies(before,a,b,answers,false,{incremental:true,defer:true,side,cache,syncKey});
+        if(sameCloudValue(part.items,expected))return part.candidate;
+      };
+      try{
+        const nextLocal=draft("local"),nextRemote=draft("cloud");
+        if(!nextLocal||!nextRemote)return null;
+        const common=acknowledgedReviewBase(base,checkpointContent(nextLocal),checkpointContent(nextRemote));
+        const again=reviewTrainingCopies(common,nextLocal,nextRemote,null,false,{incremental:true});
+        if(!sameCloudValue(again.items.map(i=>[i.kind,i.date,i.title]),pending.map(i=>[i.kind,i.date,i.title])))return null;
+        return {local:nextLocal,remote:nextRemote,base:common,items:pending};
+      }catch{
+        // A dependency we cannot replay safely stays pending with both copies.
+        return null;
+      }
+    }
+
+    // A swap changing Tuesday and Friday is one operation. A competing swap
+    // on Friday and Saturday makes the whole three-day component indivisible.
+    function reviewScheduleGroups([before,left,right],protectedSlot){
+      const changed=[...before.keys()].filter(i=>before[i]&&left[i]&&right[i]&&(before[i]!==left[i]||before[i]!==right[i]));
+      const pool=new Set(changed),groups=[];
+      const ids=i=>[before[i],left[i],right[i]];
+      while(pool.size){
+        const group=[pool.values().next().value];
+        pool.delete(group[0]);
+        for(const i of group){
+          const moves=ids(i);
+          for(const j of pool){
+            if(!ids(j).some(id=>moves.includes(id)))continue;
+            group.push(j);pool.delete(j);
+          }
+        }
+        if(group.some(i=>contested(before[i],left[i],right[i]))||
+           group.length>1&&group.some(i=>left[i]!==right[i]&&protectedSlot?.(i)))groups.push(group.sort((a,b)=>a-b));
+      }
+      return groups;
+    }
+
+    // A direction is a tiebreaker for a conflicting template row only. Resolve
+    // the contested cells, then let the normal row merger order all additions.
+    function reviewMergePrescription(old,a,b,side){
+      const prefer=side==="local"?a:b;
+      if(!old?.items||!a?.items||!b?.items||old.deletedAt||a.deletedAt||b.deletedAt)return prefer;
+      const split=commonPlanParts(old,a,b),views=split?.views||[old,a,b];
+      const {keys,permanent}=planMergeKeys(views);
+      const [origin,x,y]=views.map((v,i)=>indexedPlanRows(v,keys[i]));
+      const merge=(prior,l,r)=>{
+        if(sameCloudValue(l,r)||sameCloudValue(prior,r))return l;
+        if(sameCloudValue(prior,l))return r;
+        return side==="local"?l:r;
+      };
+      const rows=Object.create(null);
+      for(const id of new Set([...Object.keys(x),...Object.keys(y)])){
+        const u=x[id],v=y[id],prev=origin[id];
+        if(!u||!v||!prev||u.key&&v.key&&u.key!==v.key){
+          const row=merge(prev,u,v);
+          if(row)rows[id]=row;
+        }else rows[id]=Object.fromEntries(["text","key","stock"].map(k=>[k,merge(prev[k],u[k],v[k])]));
+      }
+      let order;
+      try{order=orderedPlanKeys(keys,rows);}
+      catch(e){
+        if(!e.cloudConflict)throw e;
+        // Treat only the block spanning the removed rows as a competing
+        // replacement. Preserve insertions elsewhere on the other device.
+        const chosen=keys[side==="local"?1:2],other=keys[side==="local"?2:1];
+        order=chosen.filter(k=>Object.hasOwn(rows,k));
+        const original=keys[0],retained=k=>original.includes(k)&&chosen.includes(k)&&other.includes(k);
+        const ambiguous=new Set();
+        for(const [i,id] of other.entries()){
+          if(!Object.hasOwn(rows,id)||order.includes(id))continue;
+          const before=other.slice(0,i).reverse().find(retained),after=other.slice(i+1).find(retained);
+          if(e.cloudConflict==="同一训练项目替换"&&!original.includes(id)){
+            const start=before===undefined?0:original.indexOf(before)+1;
+            const end=after===undefined?original.length:original.indexOf(after);
+            if(start>end)cloudConflict("替换与新增动作的位置不明确");
+            if(original.slice(start,end).some(k=>!chosen.includes(k)&&!other.includes(k))){
+              const block=JSON.stringify([before,after]);
+              if(ambiguous.has(block))cloudConflict("多项新增与替换动作的来源不明确");
+              ambiguous.add(block);
+              continue;
+            }
+          }
+          if(after!==undefined)order.splice(order.indexOf(after),0,id);else order.push(id);
+        }
+      }
+      const ids=order.map(permanent),out={};
+      const omit=new Set(["items","exerciseKeys","rowIds","equipmentPresets","rowOrigins","rowParts","previousItems"]);
+      for(const field of new Set([...Object.keys(a),...Object.keys(b)])){
+        if(omit.has(field))continue;
+        const value=merge(old[field],a[field],b[field]);
+        if(value!==undefined)Object.defineProperty(out,field,{value,enumerable:true,writable:true,configurable:true});
+      }
+      out.items=order.map(id=>rows[id].text);
+      if(ids.some(Boolean)){
+        if(!ids.every(Boolean)||new Set(ids).size!==ids.length)cloudConflict("计划项目编号");
+        out.rowIds=ids;
+      }
+      if(views.some(d=>d.exerciseKeys))out.exerciseKeys=order.map(id=>rows[id].key||null);
+      if(views.some(d=>d.equipmentPresets))out.equipmentPresets=order.flatMap((id,itemIndex)=>rows[id].stock.map(s=>({...s,itemIndex})));
+      if([a,b].some(v=>v.rowOrigins||v.previousItems)){
+        out.previousItems=old.items.slice();
+        out.rowOrigins=order.map(id=>keys[0].indexOf(id));
+        if(split){
+          out.rowParts=out.rowOrigins.map(i=>split.parts[i]?.partIndex??-1);
+          out.rowOrigins=out.rowOrigins.map(i=>split.parts[i]?.origin??-1);
+        }
+      }
+      return out;
+    }
+
+    function reviewTrainingCopies(base,local,remote,answers=null,includeHistory=false,settings={}){
+      if(!base?.dailyLogs||!base.planTemplate?.days){
+        if(answers)throw Error("缺少共同版本，无法判断哪些修改曾被删除。请先核对独立副本。");
+        return {items:[{kind:"other",date:"",id:"r0",title:"缺少共同版本",reason:"本机和云端均保留原件，可先下载独立副本。",
+          local:"保留",cloud:"保留",actual:"未执行合并",options:[]}],diagnostic:{conflicts:[],truncated:false,resolved:[]},changes:[],sets:{},dates:[]};
+      }
+      const incremental=settings.incremental??!!window.TrainingVault;
       const [ancestor,left,right]=[base,local,remote].map(reviewCopy);
       const dates=reviewDates(left),items=[],changes=[],impact=new Set(),approved=new Set();
       const options=[{value:"local",label:"保留本机"},{value:"cloud",label:"保留云端"}];
-      const ask=(item,opts=options)=>{
+      const ask=(item,opts=options,describeResult)=>{
         const id="r"+items.length;
         if(item.date)impact.add(item.date);
         const choices=opts.map(o=>({...o,effect:o.effect||"两端采用"+o.label.slice(2)+"的这一项"}));
@@ -12213,7 +12553,11 @@
         if(!answers)return null;
         const choice=choices.find(o=>o.value===answers[id]);
         if(!choice)throw Error("仍有差异未核对，请逐项选择。");
-        const after=choice.value==="local"?item.local:choice.value==="cloud"?item.cloud:choice.effect;
+        if(choice.value==="preserve"&&item.kind==="credentials"){
+          changes.push("AI 连接设置 · 各自保留原连接和密钥");
+          return settings.side||"local";
+        }
+        const after=describeResult?describeResult(choice.value):choice.value==="local"?item.local:choice.value==="cloud"?item.cloud:choice.effect;
         const describe=(name,prior)=>{
           if(prior===after&&item.local===item.cloud&&["local","cloud"].includes(choice.value))
             return name+" · 显示内容相同，其他字段采用"+choice.label.slice(2)+"版本";
@@ -12230,34 +12574,143 @@
         if(v===undefined)delete map[key];
         else Object.defineProperty(map,key,{value:reviewCopy(v),enumerable:true,configurable:true,writable:true});
       };
-      const chooseMap=(field,kind,label,describe)=>{
+      const chooseMap=(field,kind,label,describe,display=k=>k)=>{
         const a=left[field],b=right[field],old=ancestor[field];
         for(const k of new Set([...Object.keys(a),...Object.keys(b)])){
           if(!contested(old?.[k],a[k],b[k]))continue;
-          const choice=ask({kind,date:"",title:label+" · "+k,reason:"双方修改了同一项",local:describe(a[k]),cloud:describe(b[k]),actual:"保留其他独立修改"});
+          const choice=ask({kind,date:"",title:label+" · "+display(k),reason:"双方修改了同一项",local:describe(a[k],k),cloud:describe(b[k],k),actual:"保留其他独立修改"});
           if(choice)write(choice==="local"?b:a,k,choice==="local"?a[k]:b[k]);
         }
       };
       chooseMap("personalEquipment","equipment","器材规格",n=>n==null?"已删除":String(n)+" 件");
+      if(incremental){
+        const names={weekLabel:"训练周",avgSleep:"平均睡眠",latestSleep:"最近睡眠",trainingDays:"训练天数",
+          pushupBest:"俯卧撑最高一组",pullupBest:"引体最高一组",pullupTotal:"引体总量",diet:"饮食",status:"状态",notes:"备注"};
+        const describe=(v,key)=>!formKeys.includes(key)?"有改动":v==null||v===""?"已清空":String(v);
+        chooseMap("form","other","本周反馈",describe,k=>/^weight[1-7]$/.test(k)?
+          "周"+"一二三四五六日"[Number(k.slice(-1))-1]+"体重":Object.hasOwn(names,k)?names[k]:"其他字段");
+        for(const [field,label] of [["history","已保存周记录"],["customExerciseLibrary","自定义动作"],["exerciseTemplateDrafts","动作草稿"]]){
+          const indexes=[ancestor,left,right].map(s=>new Map(asArray(s[field]).filter(r=>r?.id).map(r=>[r.id,r])));
+          let n=0;
+          for(const id of new Set([...indexes[1].keys(),...indexes[2].keys()])){
+            const [original,a,b]=indexes.map(map=>map.get(id));
+            const key="week:"+id;
+            const removed=field==="history"&&!!(left.recordDeletions[key]||right.recordDeletions[key]);
+            if(!contested(original,a,b)&&!(removed&&(a||b)&&!sameCloudValue(original,a||b)))continue;
+            const desc=x=>x?"已修改 "+String(x.updatedAt||x.createdAt||"").slice(0,19):"已删除";
+            const choice=ask({date:"",kind:"other",title:label+" "+(++n),reason:"同一项出现不同修改或删除",
+              local:desc(a),cloud:desc(b),actual:"仅处理这一项"});
+            if(!choice)continue;
+            const [from,to]=choice==="local"?[left,right]:[right,left];
+            const selected=choice==="local"?a:b;
+            to[field]=asArray(to[field]).filter(r=>r?.id!==id);
+            if(selected)to[field].push(reviewCopy(selected));
+            if(removed)write(to.recordDeletions,key,from.recordDeletions[key]);
+          }
+        }
+        // One side can edit the model while the other changes the role. Do
+        // not place any values from settings (especially keys) in a report.
+        const connection=["apiMode","apiBaseUrl","proxyUrl","provider","syncApiKeyToCloud"];
+        if(settings.syncKey){
+          right.aiSettings.syncApiKeyToCloud=left.aiSettings.syncApiKeyToCloud;
+          right.aiSettings.apiKey=left.aiSettings.syncApiKeyToCloud?left.aiSettings.apiKey:"";
+        }else if(connection.some(k=>!sameCloudValue(left.aiSettings?.[k],right.aiSettings?.[k]))||
+           left.aiSettings?.syncApiKeyToCloud&&left.aiSettings.apiKey!==right.aiSettings?.apiKey){
+          const choice=ask({kind:"credentials",date:"",title:"AI 连接设置",reason:"不同连接之间不移动密钥",
+            local:"保留本机连接",cloud:"保留云端连接",actual:"可在教练设置中单独调整"},
+            [{value:"preserve",label:"各自保留",effect:"保留每端原来的连接和密钥"}]);
+          if(choice){
+            const [from,to]=choice==="local"?[left,right]:[right,left];
+            for(const k of [...connection,"apiKey"])write(to.aiSettings,k,from.aiSettings[k]);
+          }
+        }
+        for(const field of ["aiSettings","aiPetState"]){
+          if(!left[field]||!right[field])continue;
+          for(const k of new Set([...Object.keys(left[field]),...Object.keys(right[field])])){
+            if(k==="apiKey"||k==="lastBubbleAt"||connection.includes(k))continue;
+            const a=left[field][k],b=right[field][k],old=ancestor[field]?.[k];
+            if(sameCloudValue(a,b))continue;
+            const allowed=field==="aiSettings"?Object.hasOwn(getDefaultAiSettings(),k):["muted","visible","position","collapsed"].includes(k);
+            const choice=contested(old,a,b)?ask({kind:"other",date:"",title:allowed?"教练设置 · "+k:"教练设置",reason:"同一项设置有不同修改",
+              local:"本机设置",cloud:"云端设置",actual:"不会显示设置值或密钥"}):sameCloudValue(a,old)?"cloud":"local";
+            if(choice)write(choice==="local"?right[field]:left[field],k,choice==="local"?a:b);
+          }
+        }
+      }
       const leftTemplate=left.planTemplate,rightTemplate=right.planTemplate;
       const t0=ancestor.planTemplate;
       const index=t=>new Map(asArray(t.modules).map(m=>[m.id,m]));
       const maps=[t0,leftTemplate,rightTemplate].map(index);
+      const touchedModules=new Set(),linkedDates=new Map(),fixedDefaults=new Set();
+      const moduleAt=(t,i)=>t.schedule?.moduleOrder?.[i]??t.days[i]?.moduleId;
+      const setDefault=(from,to,i)=>{
+        if(to.schedule?.moduleOrder)to.schedule.moduleOrder[i]=moduleAt(from,i);
+        to.days[i]=reviewCopy(from.days[i]);
+      };
       if(maps.some((m,i)=>m.size!==asArray([t0,leftTemplate,rightTemplate][i].modules).length))throw Error("训练模板编号重复，请核对模板来源。");
       for(const id of new Set([...maps[1].keys(),...maps[2].keys()])){
         const [old,a,b]=maps.map(m=>m.get(id));
-        if(!contested(old,a,b))continue;
-        try{combinePlanRows(a,b,old);continue;}catch(e){if(!e.cloudConflict)throw e;}
+        const affected=incremental&&old&&(!a||!b)?[...dates.keys()].filter(i=>
+          moduleAt(a?leftTemplate:rightTemplate,i)===id&&moduleAt(t0,i)!==id):[];
+        if(!contested(old,a,b)&&!affected.length)continue;
+        if(!affected.length)try{combinePlanRows(a,b,old);continue;}catch(e){if(!e.cloudConflict)throw e;}
+        touchedModules.add(id);
+        let projections={local:a,cloud:b},unsupported="";
+        if(incremental)try{
+          projections={local:reviewMergePrescription(old,a,b,"local"),cloud:reviewMergePrescription(old,a,b,"cloud")};
+        }catch(e){
+          if(!e.cloudConflict)throw e;
+          unsupported=e.cloudConflict+"，需先核对模板来源";
+        }
         const value=ask({date:"",kind:"template",title:"训练模板 · "+(old?.name||a?.name||b?.name||"未命名"),
-          reason:"同一模板出现不同修改或删除",local:reviewPlanText(a),cloud:reviewPlanText(b),actual:"单日实练另行核对"});
+          reason:unsupported||(affected.length?"模板删除与新排期冲突":"同一模板出现不同修改或删除"),local:reviewPlanText(a),cloud:reviewPlanText(b),
+          actual:affected.length?"关联排期 · "+affected.map(i=>t0.days[i].day).join("、"):"单日实练另行核对"},
+          unsupported?[]:options,choice=>reviewPlanText(projections[choice]));
         if(value){
-          const t=value==="local"?rightTemplate:leftTemplate,chosen=value==="local"?a:b;
-          t.modules=asArray(t.modules).filter(m=>m.id!==id);
-          if(chosen)t.modules.push(reviewCopy(chosen));
-          if(t.libraryIds)t.libraryIds=[...t.libraryIds.filter(k=>k!==id),...(chosen?[id]:[])];
+          const [from,to]=value==="local"?[leftTemplate,rightTemplate]:[rightTemplate,leftTemplate];
+          const chosen=projections[value];
+          for(const t of [from,to]){
+            const prior=maps[t===leftTemplate?1:2].get(id);
+            if(chosen&&prior&&incremental)t.days=t.days.map(day=>day.moduleId===id&&matchesWeeklyModule(day,prior)?assignTrainingTemplate(day,chosen):day);
+            const n=asArray(t.modules).findIndex(m=>m.id===id);
+            if(n>=0&&chosen)t.modules[n]=reviewCopy(chosen);
+            else if(n>=0)t.modules.splice(n,1);
+            else if(chosen)(t.modules??=[]).push(reviewCopy(chosen));
+            if(t.libraryIds&&!chosen)t.libraryIds=t.libraryIds.filter(k=>k!==id);
+            if(t.libraryIds&&chosen&&!t.libraryIds.includes(id))t.libraryIds.push(id);
+          }
+          for(const i of affected)setDefault(from,to,i);
+        }
+      }
+      if(incremental){
+        const originals=[base,local,remote];
+        for(const weekly of [false,true]){
+          const levels=originals.map(s=>dates.map((_,i)=>weekly?snapshotPlanDay(s,i):s.planTemplate.days[i]));
+          const sequences=levels.map((list,n)=>list.map((day,i)=>weekly?day?.moduleId:moduleAt(originals[n].planTemplate,i)));
+          const pinned=i=>originals.some(s=>isActivePlanOverride(s.tempDailyPlanOverrides[i]));
+          const worked=i=>[local,remote].some((s,n)=>sequences[2-n][i]!==sequences[0][i]&&
+            [...reviewFacts(s.dailyLogs[dates[i]]).values()].some(f=>f.active));
+          for(const group of reviewScheduleGroups(sequences,i=>(weekly||!pinned(i))&&worked(i))){
+            if(weekly&&group.every(i=>fixedDefaults.has(i)&&!originals.some(s=>isActivePlanOverride(s.tempDailyPlanOverrides[i]))))continue;
+            const show=days=>group.map(i=>t0.days[i].day+" · "+(days[i].moduleName||days[i].focus||days[i].moduleId)).join("\n");
+            const which=group.map(i=>dates[i]);
+            const protectedDates=group.filter(i=>(weekly||!pinned(i))&&worked(i)).map(i=>dates[i]);
+            const value=ask({date:weekly?which[0]:protectedDates[0]||"",kind:"schedule",title:(weekly?"本周安排":"每周默认")+" · "+group.map(i=>t0.days[i].day).join("、"),
+              reason:"关联日期需要一起调整",local:show(levels[1]),cloud:show(levels[2]),actual:protectedDates.length?
+                "已有实练保留在原日期 · "+protectedDates.join("、"):weekly?"实际训练保留在原日期":"只调整默认排期，不移动实练"});
+            for(const i of group){
+              if(weekly||!pinned(i)){linkedDates.set(i,value);impact.add(dates[i]);}
+              if(!weekly)fixedDefaults.add(i);
+              if(!value)continue;
+              const [from,to]=value==="local"?[left,right]:[right,left];
+              if(weekly)write(to.tempDailyPlanOverrides,i,from.tempDailyPlanOverrides[i]);
+              else setDefault(from.planTemplate,to.planTemplate,i);
+            }
+          }
         }
       }
       for(const [i,date] of dates.entries()){
+        if(fixedDefaults.has(i))continue;
         const order=t=>t.schedule?.moduleOrder?.[i]??t.days[i]?.moduleId;
         const [prev,a,b]=[t0,leftTemplate,rightTemplate].map(order);
         if(!contested(prev,a,b))continue;
@@ -12307,6 +12760,23 @@
           }
           continue;
         }
+        if(incremental&&a&&b){
+          const body=[old||{},a,b].map(logBodyFields);
+          const resolve=(title,key,prior,l,r,bodyField)=>{
+            if(!contested(prior,l,r))return;
+            const label=v=>v==null||v===""?"已清空":String(v);
+            const choice=ask({kind:"other",date,title,reason:"双方修改了同一天的这一项",local:label(l),cloud:label(r),actual:"其他信息与实练组照常保留"});
+            if(!choice)return;
+            const target=(choice==="local"?right:left).dailyLogs[date],value=choice==="local"?l:r;
+            if(bodyField)write(target.bodyState??={},key,value);
+            if(!bodyField||["weight","sleep"].includes(key))write(target,key,value);
+          };
+          resolve("训练备注","note",old?.note||"",a.note||"",b.note||"",false);
+          for(const k of new Set([...Object.keys(body[1]),...Object.keys(body[2])])){
+            const label=k==="weight"?"体重":k==="sleep"?"睡眠":"身体状态";
+            resolve(label,k,body[0][k],body[1][k],body[2][k],true);
+          }
+        }
         const samePlan=i<0?sameCloudValue(a?.allItems,b?.allItems):sameCloudValue(snapshotPlanDay(local,i)?.items,snapshotPlanDay(remote,i)?.items);
         let ambiguous=false;
         for(const [id,f] of before){
@@ -12340,24 +12810,74 @@
             if(!entryRemoved(peer))continue; // independent addition, unless its whole entry was cancelled
           }
           const fill=(u,v)=>u?.active&&v?.active&&u.fields.every((n,j)=>n==null||sameCloudValue(n,v.fields[j]));
-          if((fill(l,r)&&sameCloudValue(o?.fields,l.fields))||(fill(r,l)&&sameCloudValue(o?.fields,r.fields)))continue;
+          if(!incremental&&((fill(l,r)&&sameCloudValue(o?.fields,l.fields))||(fill(r,l)&&sameCloudValue(o?.fields,r.fields))))continue;
           const f=l||r;
           const line=asArray((l?a:b)?.planProgressItems).findIndex(p=>p.itemId===f.entry.planItemId);
-          const ans=ask({date,kind:"set",title:(line>=0?"项目 "+(line+1)+" · ":"")+(f.entry.displayNameSnapshot||f.entry.exerciseKey)+" · 第 "+(f.entry.sets.indexOf(f.set)+1)+" 组",
-            reason:!l?.active||!r?.active?"该组被删除或取消":"同一组训练的已有值会改变",
-            local:reviewFactText(l),cloud:reviewFactText(r),actual:"只处理这一组，保留其他组",affectedSets:1});
+          // Each unit is internally coupled (e.g. two dumbbells and the
+          // external load). A choice on one unit cannot erase the other's
+          // independent changes to the same set.
+          let localFact=l,remoteFact=r,automatic="",combined=false;
+          const conflicts=[];
+          if(incremental&&l?.active&&r?.active&&o?.active&&o.entry.exerciseKey===l.entry.exerciseKey&&
+             o.entry.mode===l.entry.mode&&o.entry.laterality===l.entry.laterality){
+            const units=[
+              ["次数或时长",["reps","durationSeconds","leftReps","rightReps","leftSeconds","rightSeconds","countOnly","quantitySource"]],
+              ["器材及重量",["externalLoadKg","equipmentSnapshot","loadInputMode","loadInputKg"]],
+              ["强度",["effort"]],["组类型",["phase"]]
+            ];
+            localFact={...l,set:reviewCopy(l.set)};remoteFact={...r,set:reviewCopy(r.set)};
+            let keptLeft=false,keptRight=false;
+            for(const [name,keys] of units){
+              const values=fact=>keys.map(key=>key==="phase"?fact.set[key]||"work":fact.set[key]??null);
+              const [old,u,v]=[o,l,r].map(values);
+              if(sameCloudValue(u,v))continue;
+              if(contested(old,u,v)){
+                conflicts.push(name);continue;
+              }
+              const fromLeft=sameCloudValue(old,v);
+              if(fromLeft)keptLeft=true;else keptRight=true;
+              const [src,dest]=fromLeft?[l,remoteFact]:[r,localFact];
+              for(const key of keys)write(dest.set,key,src.set[key]);
+            }
+            combined=keptLeft&&keptRight;
+            if(!conflicts.length)automatic=keptRight?"cloud":"local";
+          }else if(incremental&&o?.active&&l&&r&&
+            ((!l.active&&l.set.deletedAt&&sameCloudValue(o.fields,r.fields))||
+             (!r.active&&r.set.deletedAt&&sameCloudValue(o.fields,l.fields)))){
+            // Only explicit per-set tombstones can establish cancellation.
+            automatic=l.active?"cloud":"local";
+          }
+          const ans=automatic||ask({date,kind:"set",title:(line>=0?"项目 "+(line+1)+" · ":"")+(f.entry.displayNameSnapshot||f.entry.exerciseKey)+" · 第 "+(f.entry.sets.indexOf(f.set)+1)+" 组",
+            reason:!l?.active||!r?.active?"该组被删除或取消":conflicts.length?"双方都修改了"+conflicts.join("、"):"同一组训练的已有值会改变",
+            local:reviewFactText(localFact),cloud:reviewFactText(remoteFact),actual:(o?.active?"上次同步 "+reviewFactText(o)+"。":"")+"只处理这一组，保留其他组",affectedSets:1});
           if(!ans)continue;
-          const chosen=ans==="local"?l:r;
+          const chosen=ans==="local"?localFact:remoteFact;
           const discarded=ans==="local"?r:l;
-          const chosenSet=chosen?.active?chosen.set:{...f.set,deletedAt:new Date().toISOString()};
-          const next=window.TrainingCore.editSet(chosenSet,{deletedAt:chosen?.active?null:chosenSet.deletedAt,
-            resolvedRevisionIds:[...new Set([l?.set.revisionId,r?.set.revisionId,...asArray(l?.set.resolvedRevisionIds),
-              ...asArray(r?.set.resolvedRevisionIds)].filter(Boolean))]});
+          const chosenSet=chosen?.active||chosen?.set.deletedAt?chosen.set:
+            {...f.set,deletedAt:chosen?.entry.deletedAt||new Date().toISOString()};
+          let next=chosenSet;
+          if((combined&&automatic)||!automatic&&!settings.defer){
+            const cacheId=JSON.stringify([date,id]);
+            next=settings.cache?.get(cacheId)||window.TrainingCore.editSet(chosenSet,{deletedAt:chosen?.active?null:chosenSet.deletedAt,
+              resolvedRevisionIds:[...new Set([l?.set.revisionId,r?.set.revisionId,...asArray(l?.set.resolvedRevisionIds),
+                ...asArray(r?.set.resolvedRevisionIds)].filter(Boolean))]});
+            settings.cache?.set(cacheId,next);
+          }
           if(chosen?.active&&discarded?.entry.exerciseKey&&chosen.entry.exerciseKey!==discarded.entry.exerciseKey)throw Error("这一组的动作编号不一致，请先核对原记录。");
           for(const state of [left,right]){
             const log=state.dailyLogs[date];
             if(!log)throw Error("一端缺少整天日志，无法仅覆盖这一组。");
             let entry=log.exerciseEntries?.find(e=>e.id===f.entry.id);
+            if(settings.defer&&!automatic&&!chosen?.active){
+              // Preserve the exact cancellation evidence while the item is
+              // pending. A fresh tombstone here would trigger endless writes.
+              if(!entry)continue;
+              const at=entry.sets.findIndex(s=>s.id===f.set.id);
+              if(!chosen){if(at>=0)entry.sets.splice(at,1);continue;}
+              for(const k of ["deleted","deletedAt","revoked"])write(entry,k,chosen.entry[k]);
+              if(at>=0)entry.sets[at]=reviewCopy(chosen.set);else entry.sets.push(reviewCopy(chosen.set));
+              continue;
+            }
             if(!entry){
               entry={...reviewCopy(f.entry),sets:[]};(log.exerciseEntries??=[]).push(entry);
             }
@@ -12396,20 +12916,24 @@
           !sameCloudValue(d?.equipmentPresets||[],prior?.equipmentPresets||[]);
         const risky=(work(x).length&&diff(d2)||work(y).length&&diff(d1))&&!equal&&
           (!reorder||d1.moduleId!==d2.moduleId||!sameCloudValue(d1.equipmentPresets||[],d2.equipmentPresets||[]));
-        if(!risky&&(!(both||edited)||compatible||sameCloudValue(d1,d2)))continue;
-        const ans=ask({date,kind:"plan",title:"当天训练计划",affectedSets:count,
+        const materialized=touchedModules.has(d1?.moduleId)&&d1.moduleId===d2?.moduleId&&
+          ![local,remote].some(s=>isActivePlanOverride(s.tempDailyPlanOverrides[i]));
+        if(!risky&&(fixedDefaults.has(i)||materialized||!(both||edited)||compatible||sameCloudValue(d1,d2)))continue;
+        const ans=linkedDates.has(i)?linkedDates.get(i):ask({date,kind:"plan",title:"当天训练计划",affectedSets:count,
           reason:count?"调整会影响有实练的计划，不能直接替换":"同一天的训练计划有不同修改",
           local:reviewPlanText(d1),cloud:reviewPlanText(d2),
           actual:count?(sameCloudValue(summary(x),summary(y))?summary(x):"本机 "+summary(x)+" / 云端 "+summary(y)):"尚无正式组"});
         if(!ans)continue;
-        const [from,to,selected,original]=ans==="local"?[left,right,d1,d2]:[right,left,d2,d1];
+        const [from,to,preferred,original]=ans==="local"?[left,right,d1,d2]:[right,left,d2,d1];
+        const combineRows=incremental&&!count&&d1?.moduleId===d2?.moduleId&&prior?.moduleId===d1?.moduleId;
+        const selected=combineRows?reviewMergePrescription(prior,d1,d2,ans):preferred;
         // Resolve only this date. The default schedule remains a separate choice.
         const active=from.tempDailyPlanOverrides[i];
-        const pin=active&&isActivePlanOverride(active)?active:{
+        const pin=active&&isActivePlanOverride(active)?(combineRows?{...active,...selected}:active):{
           ...selected,weekStart:getCurrentWeekRange().start,source:"week_order",pinned:true,
           createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()
         };
-        for(const state of [left,right])write(state.tempDailyPlanOverrides,i,pin);
+        for(const state of [left,right])write(state.tempDailyPlanOverrides,i,settings.defer?active:pin);
         const priorLog=to.dailyLogs[date],selectedLog=from.dailyLogs[date];
         if(priorLog){
           // Project the chosen plan while retaining both sides' actual sets. A missing
@@ -12448,7 +12972,11 @@
             if(k.startsWith("d"+i+"_i")&&selectedLog)write(to[s],k,from[s][k]);
           }
         }
-        if(contested(t0.days[i],leftTemplate.days[i],rightTemplate.days[i]))to.planTemplate.days[i]=reviewCopy(from.planTemplate.days[i]);
+        if(contested(t0.days[i],leftTemplate.days[i],rightTemplate.days[i])){
+          if(combineRows&&![local,remote].some(s=>isActivePlanOverride(s.tempDailyPlanOverrides[i]))){
+            leftTemplate.days[i]=reviewCopy(selected);rightTemplate.days[i]=reviewCopy(selected);
+          }else to.planTemplate.days[i]=reviewCopy(from.planTemplate.days[i]);
+        }
       }
       // Resolve conflicts on messages by immutable ID without putting message text in a report.
       const chats=[ancestor,left,right].map(s=>asArray(s.characterChatHistory));
@@ -12478,10 +13006,15 @@
       if(candidate){
         // A decision authorises exactly the resolved sets. A second changed,
         // removed or unmatched set on the same date must still stop the batch.
-        if(answers){
+        if(answers||incremental){
           for(const copy of [left,right]){
-            if(compareTrainingSets(copy,candidate).some(c=>c.changed||c.removed||c.unmatched))
-              throw Error("结果仍会改变未选中的训练组，已暂停提交。请核对原记录。");
+            if(compareTrainingSets(copy,candidate).some(c=>c.changed||c.removed||c.unmatched)){
+              if(answers)throw Error("结果仍会改变未选中的训练组，已暂停提交。请核对原记录。");
+              for(const c of compareTrainingSets(copy,candidate))if((c.changed||c.removed||c.unmatched)&&
+                  !items.some(it=>it.date===c.date&&it.kind==="set")){
+                ask({date:c.date,kind:"set",title:"实练组无法唯一匹配",reason:"需要先核对原组编号",local:"保留",cloud:"保留",actual:"实练记录未改变"},[]);
+              }
+            }
           }
           for(const date of daily){
             const max=new Set();
@@ -12576,15 +13109,28 @@
       core.projectWeek(state.dailyLogs,state.planChecks,state.planCheckMeta,dates);
     }
 
+    // Recognise only generated shells. Unknown legacy fields, manual notes,
+    // deleted items and zero-valued measurements are still personal data.
+    function isInitialTrainingShell(log){
+      if(!log?.date||log.schemaVersion!==DAILY_LOG_SCHEMA_VERSION||!Array.isArray(log.planProgressItems)||
+          log.planSource!=="weekly_plan"||log.snapshotVersion!==1)return false;
+      const allowed=new Set("date schemaVersion dayType snapshotVersion planDay focus allItems baseItems planProgressItems totalItems createdAt updatedAt updatedAtIso planSource bodyState legacyCompatibility".split(" "));
+      const empty=(v)=>v==null||v===""||v===false||(Array.isArray(v)&&!v.length);
+      const blank=new Set("exerciseEntries planEditedAt planRevisions isTemporaryPlan aiAdjustMessage extraTrainingEvents feedbackEvents temporaryPlanContext completedItems weight sleep note records aiCaptureRecords aiDailySummary".split(" "));
+      const progress=new Set("itemId planCheckKey sourcePlanItemIndex exerciseKey snapshotDisplayName snapshotItemText snapshotAliases snapshotTags targetAmount unit completedAmount plannedRepsText plannedDurationText status updatedAt".split(" "));
+      return Object.entries(log).every(([k,v])=>allowed.has(k)||(k==="completedCount"&&v===0)||(blank.has(k)&&empty(v)))&&
+        Object.entries(log.bodyState||{}).every(([k,v])=>["weight","sleep"].includes(k)&&empty(v))&&
+        Object.entries(log.legacyCompatibility||{}).every(([k,v])=>["allItemsMigrated","completedItemsMigrated","aiCaptureRecords","removedPlanItems"].includes(k)&&empty(v))&&
+        log.planProgressItems.every(p=>p?.status==="active"&&p.completedAmount===0&&!p.updatedAt&&Object.keys(p).every(k=>progress.has(k)));
+    }
+
     // The dirty bit is a hint, never evidence of a shared ancestor.
     function hasUserTraining(s){
       if(!s)return false;
       const defaults=normalizeAppStateSnapshot({});
-      return ["dailyLogs","recordDeletions","planChecks","planCheckMeta","tempDailyPlanOverrides","personalEquipment",
-        "history","customExerciseLibrary","exerciseTemplateDrafts","trainingSession","characterChatHistory"].some(k=>!sameCloudValue(s[k],defaults[k]))
-        ||!sameCloudValue(s.planTemplate?.days,defaults.planTemplate.days)
-        ||!sameCloudValue(s.planTemplate?.modules,defaults.planTemplate.modules)
-        ||!sameCloudValue(s.form,defaults.form);
+      const content=cloudContent(s),initial=cloudContent(defaults);
+      return Object.values(s.dailyLogs||{}).some(log=>!isInitialTrainingShell(log))||
+        cloudFields.some(k=>k!=="dailyLogs"&&!sameCloudValue(content[k],initial[k]));
     }
     let reviewedDates=new Set(),pendingTrainingDates=new Set(),knownTrainingBase=null;
     function prepareCloudExchange(local,pulled,context){
@@ -12596,17 +13142,38 @@
       });
       const block=(message,review)=>({action:"blocked",message,review});
       const remote=pulled.snapshot;
+      const scoped=!!window.TrainingVault||!!marker.vault;
+      if(scoped&&cloudColumnDifferences(pulled.remote).length)
+        return block("旧存档的 "+cloudColumnDifferences(pulled.remote).join("、")+" 有不同版本，请查看同步冲突详情。");
+      if(scoped&&(checkpoint?.epoch||marker.epoch)&&(checkpoint?.epoch||marker.epoch)!==pulled.remote?.cloud_v2?.epoch)
+        return block("云端存档已被替换，请先查看差异，再决定是否下载或保留本机副本。");
+      if(scoped&&pulled.missing&&!marker.version&&!local.lastCloudSyncAt&&!marker.dirty&&!hasUserTraining(local))
+        return {action:"idle"};
       if(forceRestore&&pulled.missing)throw Error("云端还没有记录");
       if(action==="blocked")return block("之前的云端存档无法读取，已暂停上传");
       if(pulled.missing)return {action:"upload",snapshot:local};
-      const base=checkpoint?.base;
-      if(!base||!checkpoint.version||!base.planTemplate?.days||!base.dailyLogs){
+      const first=!!(scoped&&context.emptyBase&&!marker.version&&marker.dirty&&!local.lastCloudSyncAt&&
+        pulled.remote?.cloud_v2?.version===1&&!checkpoint);
+      const base=first?context.emptyBase:checkpoint?.base;
+      if(!base||(!first&&!checkpoint.version)||!base.planTemplate?.days||!base.dailyLogs){
         if(!marker.version&&!marker.dirty&&!local.lastCloudSyncAt&&!hasUserTraining(local))return {action:"restore"};
+        if(scoped&&sameCloudValue(cloudContent(local),cloudContent(remote)))return {action:"restore"};
         return block("缺少可验证的共同版本。两端记录均已保留，请查看同步冲突详情。");
       }
-      if(sameVersion&&sameCloudValue(checkpointContent(local),checkpointContent(remote))&&!forceRestore)return {action:"idle"};
-      const review=reviewTrainingCopies(base,local,remote,null,true);
+      const syncKey=scoped&&!forceRestore&&sameVersion&&canSyncCoachKey(marker,base,local,remote,pulled.remote);
+      if(!marker.unresolved&&sameVersion&&sameCloudValue(scoped?cloudContent(local):checkpointContent(local),
+          scoped?cloudContent(remote):checkpointContent(remote))&&!forceRestore)return {action:"idle"};
+      const review=reviewTrainingCopies(base,local,remote,null,true,{incremental:scoped,syncKey});
       if(review.items.length||!review.candidate){
+        if(scoped&&!forceRestore&&review.items.length){
+          const partial=reviewPartialTrainingCopies(base,local,remote,review,syncKey);
+          if(partial){
+            const writes=!sameCloudValue(cloudContent(remote),cloudContent(partial.remote));
+            if(writes||!sameCloudValue(checkpointContent(local),checkpointContent(partial.local))){
+              return {action:writes?"merge":"restore",snapshot:partial.remote,partial,review};
+            }
+          }
+        }
         const reason=review.diagnostic.conflicts[0]?.reason||review.items[0]?.reason||"训练记录待核对";
         return block(reason+"。已保留本机和云端，请查看同步冲突详情。",review);
       }
@@ -12627,7 +13194,7 @@
       const opaque=()=>crypto.randomUUID();
       const stale=()=>Object.assign(Error("两端版本、账号或日期已变，预览已过期，请重新核对。"),{code:"STALE"});
       const adapter=createSupabaseCloudAdapter();
-      const protectedFields=new Set(["aiSettings","recordProtocolDebug"]);
+      const protectedFields=new Set(window.TrainingVault?[]:["aiSettings","recordProtocolDebug"]);
       const outbox=uid=>"review-pending:"+uid;
       const backup=(uid,id)=>"review-backup:"+uid+":"+id;
       const receiptKey=uid=>"review-receipt:"+uid;
@@ -12663,7 +13230,7 @@
       async function recheck(s){
         assertLocal(s);
         const fresh=await capture();
-        if(s.uid!==fresh.uid||cloudRevision(s.row)!==cloudRevision(fresh.row)||
+        if(s.uid!==fresh.uid||cloudRevision(s.row)!==cloudRevision(fresh.row)||!sameCloudValue(s.row.cloud_v2,fresh.row.cloud_v2)||
             !sameCloudValue(s.base,fresh.base)||!sameCloudValue(cloudContent(s.remote),cloudContent(fresh.remote)))throw stale();
         assertLocal(s);
       }
@@ -12693,8 +13260,9 @@
         for(const {k,sub,prev,next:value} of rows){
           if(!cloudFields.includes(k)||protectedFields.has(k))throw stale();
           const obj=sub===null?next:next[k],key=sub===null?k:sub;
-          if(!sameCloudValue(obj[key],undo?value:prev))throw Error("此项目有新修改，已暂停操作，不会覆盖新记录。");
+          if(!sameCloudValue(k==="aiSettings"?comparable(next).aiSettings:obj[key],undo?value:prev))throw Error("此项目有新修改，已暂停操作，不会覆盖新记录。");
           const v=undo?prev:value;
+          if(k==="aiSettings"){next.aiSettings=credentials({aiSettings:v},state).aiSettings;continue;}
           if(v===undefined)delete obj[key];else Object.defineProperty(obj,key,{value:reviewCopy(v),enumerable:true,configurable:true,writable:true});
         }
         return next;
@@ -12723,7 +13291,9 @@
             items:[{id:"finish",kind:"other",date:"",title:"核对未完成的操作",reason:"不重复上传",local:"尚待核验",cloud:"已写入",actual:saved.changes.join(" / "),
               options:[{value:"finish",label:"核对并完成",effect:"只完成尚未保存的步骤"}]}],changes:saved.changes};
         }
-        if(!hasBase(s)){
+        const issues=cloudColumnDifferences(s.row);
+        if(issues.length)return {status:"blocked",message:"旧存档有两份不同的"+issues.join("、")+"。下载将采用独立数据列，云端原件保留。",items:[],changes:["请先核对备份，再决定是否整库替换。"]};
+        if(!hasBase(s)||(s.marker.epoch&&s.marker.epoch!==s.row.cloud_v2?.epoch)){
           const dates=reviewDates(s.local);
           return {status:"missing_baseline",message:"缺少可验证的共同版本，不能自动覆盖任一端。请先保留双方备份。",items:[],
             changes:dates.flatMap((date,i)=>{
@@ -12742,7 +13312,7 @@
         opened={token,s,items};
         const message=items.length?items.length+" 项待核对。两端各自保留原状，确认前不会写入。":
           different?"未发现需要选边的变更，请核对摘要后使用立即同步。":"本次检查未写入数据。";
-        return {token,status,message,items,changes,receipt};
+        return {token,status,message,items,changes,receipt,bulk:!!(window.TrainingVault&&reviewBulkChoices(items,"local"))};
       }
       function stage(s,local,remote,changes,extra={}){
         const id=extra.recover?.id||opaque();
@@ -12763,13 +13333,110 @@
           if(choices.finish!=="finish")throw stale();
           if(abandon)return stage(s,s.local,s.remote,["只取消尚未确认的操作，不写入两端记录。"],{recover,abandon});
           const local=finalize?s.local:applyDelta(s.local,recover.plans[0]);
-          return stage(s,local,s.remote,[...recover.changes,"云端已写入，本次不再上传"],{recover,finalize,undo:recover.undo});
+          return stage(s,local,s.remote,[...recover.changes,"云端已写入，本次不再上传"],{recover,finalize,undo:recover.undo,undoBase:recover.undoBase,full:recover.full});
         }
         if(!items.length||items.length!==Object.keys(choices).length||!items.every(it=>Object.hasOwn(choices,it.id)&&it.options.some(o=>o.value===choices[it.id])))throw Error("仍有差异未核对，请检查选择。");
         const result=reviewTrainingCopies(s.base,s.local,s.remote,items[0].id==="release"?{}:choices,true);
         if(!result.candidate||(items[0].id!=="release"&&!sameCloudValue(items,result.items)))throw stale();
         const target=reconcileTrainingSnapshot(result.candidate);
+        if(window.TrainingVault)return stage(s,credentials(target,s.local),credentials(target,s.remote),result.changes);
         return stage(s,{...target,aiSettings:s.local.aiSettings},{...target,aiSettings:s.remote.aiSettings},result.changes);
+      }
+      // Replacements are separate operations. Bulk choices always go through
+      // the normal merge and can never become a wholesale upload by accident.
+      const credentials=(target,owner)=>{
+        const copy={...target.aiSettings};
+        for(const k of ["apiBaseUrl","proxyUrl","provider","apiMode","syncApiKeyToCloud","apiKey"]){
+          if(Object.hasOwn(owner.aiSettings||{},k))copy[k]=owner.aiSettings[k];
+          else delete copy[k];
+        }
+        return {...target,aiSettings:copy};
+      };
+      function impact(before,after){
+        const entries=delta(before,after);
+        const counts={add:0,remove:0,change:0};
+        for(const r of entries)counts[r.prev===undefined?"add":r.next===undefined?"remove":"change"]++;
+        const days=compareWeekPlan(before,after).map(row=>row.date);
+        const logs=entries.filter(r=>r.k==="dailyLogs").map(r=>r.sub);
+        const dates=[...new Set([...days,...logs])].sort();
+        return ["存档条目 · 新增 "+counts.add+"，修改 "+counts.change+"，移除 "+counts.remove,
+          ...(dates.length?["涉及日期 · "+dates.join("、")]:[]),
+          ...compareTrainingSets(before,after).map(r=>r.date+" · 新增 "+r.added+" 组，改值 "+r.changed+" 组，补填 "+r.filled+" 组，移除 "+r.removed+" 组，无法匹配 "+r.unmatched+" 组")];
+      }
+      const recoveryIndex=uid=>"replacements:"+uid;
+      async function backups(){
+        const uid=await auth(),client=await getSupabaseClient();
+        const local=await cloudJournal(recoveryIndex(uid))||[];
+        const rows=await withCloudOperationTimeout(signal=>window.TrainingCloudTransport.backups({client,userId:uid,signal}),"查询备份",15000)
+          .catch(e=>{if(e.code==="CLOUD_UPGRADE_REQUIRED")return [];throw e;});
+        if(uid!==cloudAccount)throw stale();
+        return [...local.map(({id,at})=>({id,at,kind:"device"})),...rows.map(r=>({id:r.id,at:r.createdAt,kind:"server"}))];
+      }
+      async function replacementPreview(mode,backupId){
+        prepared=opened=null;
+        if(!window.TrainingVault||!["upload","download","server","device"].includes(mode))throw stale();
+        const s=await capture(),uid=s.uid;
+        if(!window.TrainingVault.active(uid)||(await cloudJournal(outbox(uid)))?.id)throw Error("仍有未确认的操作，请先查看同步冲突详情。");
+        const upload=mode==="upload"||mode==="server";
+        if(upload&&!s.row.cloud_v2)throw Error("云端还未升级，暂不允许整库写入。");
+        let target=upload?s.local:s.remote;
+        if(mode==="server"){
+          const client=await getSupabaseClient();
+          const row=await withCloudOperationTimeout(signal=>window.TrainingCloudTransport.backup({client,userId:uid,id:backupId,signal}),"下载云端备份",60000);
+          if(!row||row.user_id!==uid)throw stale();
+          target=readCloudAdapterSnapshot(adapter,normalizeCloudSnapshot(row));
+        }else if(mode==="device"){
+          const saved=await cloudJournal("copy:"+uid+":"+backupId);
+          if(!saved||saved.uid!==uid||saved.id!==backupId||!saved.local||await proof(saved.local)!==saved.digest)throw stale();
+          target=saved.local;
+        }
+        assertLocal(s);
+        const local=credentials(target,s.local),remote=upload?credentials(target,s.remote):s.remote;
+        const changes=["目标账号 · "+(cloudAccountLabel||uid),
+          {upload:"用本机内容替换云端，不合并独有记录。",download:"用云端内容替换本机，保留本机备份。不会上传数据。",
+            device:"恢复本机备份，暂停自动同步，保留现有云端。",server:"用所选备份替换云端并下载到本机。"}[mode],
+          "不会替换设备的登录、API 连接或计时器。"];
+        const issues=cloudColumnDifferences(s.row);
+        if(issues.length)changes.push("旧存档存在差异 · "+issues.join("、")+"。预览采用独立数据列，原始两份内容保留在备份中。");
+        if(upload)changes.push("云端变更",...impact(s.remote,remote));
+        if(!upload||mode==="server")changes.push("本机变更",...impact(s.local,local));
+        return stage(s,local,remote,changes,{replace:upload,full:true,downloadOnly:!upload,hold:mode==="device"});
+      }
+      async function saveDeviceCopy(s,id,at){
+        const uid=s.uid,local=comparable(s.local),digest=await proof(s.local);
+        const data={id,uid,at,local,digest},key="copy:"+uid+":"+id;
+        await cloudJournal(key,data,{keepExisting:true});
+        const saved=await cloudJournal(key);
+        if(!sameCloudValue(saved,data)||await proof(saved.local)!==digest)throw Error("本机备份校验失败，未替换任何数据。");
+        const index=recoveryIndex(uid);
+        const entries=[{id,at},...(await cloudJournal(index)||[]).filter(r=>r.id!==id)];
+        await cloudJournal(index,entries);
+        if(!sameCloudValue(await cloudJournal(index),entries))throw Error("备份目录保存失败，已取消。");
+        for(const old of entries.slice(5))await cloudJournal("copy:"+uid+":"+old.id,null);
+        if(entries.length>5)await cloudJournal(index,entries.slice(0,5));
+      }
+      async function downloadOnly(p){
+        const {id,s,local,changes,hold}=p,uid=s.uid,at=now();
+        await saveDeviceCopy(s,id,at);
+        await recheck(s);
+        const version=cloudRevision(s.row),epoch=s.row.cloud_v2?.epoch,slot=s.marker.slot?0:1;
+        const base=checkpointContent(s.remote);
+        await cloudJournal("base:"+uid+":"+slot,{base,version,epoch});
+        await recheck(s);
+        const syncMarker={owner:uid,vault:true,slot,version,epoch,dirty:hold?opaque():"",hold:!!hold};
+        const incoming={...s.local,...cloudContent(local),aiSettings:local.aiSettings,updatedAt:at,lastCloudSyncAt:at};
+        suppressAutoSync=true;
+        try{
+          cloudSync.restoreSnapshot(incoming,{source:"已核对的本机替换",syncMarker});
+          knownTrainingBase=base;reviewedDates.clear();pendingTrainingDates.clear();
+        }finally{suppressAutoSync=false;}
+        const receipt={id,at,changes,canUndo:false};
+        last={uid,token:p.token,receipt};prepared=null;opened=null;
+        await cloudJournal(receiptKey(uid),receipt).catch(()=>setCloudHint("记录已载入，请在备份与恢复中核对。"));
+        try{applyAppStateToUi(appState.load(),{reason:"恢复本机副本",stopTimers:false});}
+        catch{setCloudHint("记录已载入，请刷新网页查看。");}
+        setCloudStatus(hold?"已恢复本机备份，自动同步已暂缓":"已下载云端副本");
+        return receipt;
       }
       async function undoPreview(id){
         const s=await capture(),receipt=await cloudJournal(receiptKey(s.uid));
@@ -12778,7 +13445,7 @@
         if(!saved||saved.uid!==s.uid||saved.id!==id)throw Error("这个设备没有可核验的撤销备份。");
         if(saved.week!==s.week)throw Error("训练周已变更，已暂停撤销，避免把旧打卡带入新的一周。");
         const local=applyDelta(s.local,saved.plans[0],true),remote=applyDelta(s.remote,saved.plans[1],true);
-        return stage(s,local,remote,["恢复下列操作前两端各自的内容，保留无关的新编辑。",...saved.changes.map(line=>"原操作 · "+line)],{undo:id});
+        return stage(s,local,remote,["恢复下列操作前两端各自的内容，保留无关的新编辑。",...saved.changes.map(line=>"原操作 · "+line)],{undo:id,undoBase:saved.ancestor});
       }
       async function submit(p){
         const {s,id,plans,changes,undo,recover}=p,uid=s.uid;
@@ -12787,7 +13454,9 @@
         const prior=await cloudJournal(outbox(uid));
         if(recover?prior?.id!==id:prior?.id)throw stale();
         if(!recover&&undo&&(await cloudJournal(receiptKey(uid)))?.id!==undo)throw stale();
+        if(p.downloadOnly)return downloadOnly(p);
         const at=now();
+        if(p.full&&!recover){await saveDeviceCopy(s,id,at);await recheck(s);}
         let row=s.row;
         if(p.abandon){
           await cloudJournal(outbox(uid),null);
@@ -12797,6 +13466,14 @@
         const expected=recover?.expected||await proof(reconcileTrainingSnapshot(normalizeAppStateSnapshot(p.remote)));
         if(!recover){
           const data={id,uid,at,plans,undo:undo||null,changes,week:s.week,expected,previous:cloudRevision(s.row)};
+          if(window.TrainingVault){
+            // An undo restores the old disagreement as well as both values.
+            // Treating the restored cloud as a common ancestor would incorrectly
+            // classify the old local proposal as an uncontested offline edit.
+            data.full=!!p.full;
+            if(undo&&p.undoBase)data.undoBase=p.undoBase;
+            else if(!p.full&&hasBase(s))data.ancestor=comparable(s.base);
+          }
           await cloudJournal(backup(uid,id),data,{keepExisting:true});
           if(!sameCloudValue(await cloudJournal(backup(uid,id)),data))throw Error("撤销备份校验失败，未执行写入。");
           await recheck(s);
@@ -12805,7 +13482,7 @@
             assertLocal(s);
             const stamp=new Date(Math.max(Date.now(),parseTimeMs(row.updated_at)+1)).toISOString();
             row=(await withCloudOperationTimeout(signal=>adapter.pushSnapshot({userId:uid,snapshot:p.remote,previous:s.row,
-              operationId:id,updatedAt:stamp,signal}),"提交核对结果")).row;
+              operationId:id,updatedAt:stamp,signal,replace:!!p.replace}),"提交核对结果")).row;
           }catch(error){
             if(["CLOUD_CHANGED","STALE"].includes(error?.code)){await cloudJournal(outbox(uid),null);throw stale();}
             throw Error("未能确认云端回执，请重新核对。不会重复上传。");
@@ -12818,19 +13495,21 @@
           assertLocal(s);
           const version=cloudRevision(row),slot=s.marker.slot?0:1;
           const acknowledged=readCloudAdapterSnapshot(adapter,readBack);
-          const base=checkpointContent(acknowledged);
-          await cloudJournal("base:"+uid+":"+slot,{version,base});
+          const base=undo&&p.undoBase?
+            acknowledgedReviewBase(p.undoBase,comparable(p.local),comparable(acknowledged)):
+            checkpointContent(acknowledged);
+          await cloudJournal("base:"+uid+":"+slot,{version,base,epoch:row.cloud_v2?.epoch});
           assertLocal(s);
           const dirty=undo||!sameCloudValue(comparable(p.local),comparable(acknowledged));
-          const syncMarker={owner:uid,version,slot,dirty:dirty?opaque():"",hold:!!undo};
-          const incoming={...s.local,...cloudContent(p.local),aiSettings:s.local.aiSettings,updatedAt:at,lastCloudSyncAt:at};
+          const syncMarker={owner:uid,version,slot,dirty:dirty?opaque():"",hold:!!undo,...(window.TrainingVault?{vault:true,epoch:row.cloud_v2?.epoch}:{})};
+          const incoming={...s.local,...cloudContent(p.local),aiSettings:window.TrainingVault?p.local.aiSettings:s.local.aiSettings,updatedAt:at,lastCloudSyncAt:at};
           suppressAutoSync=true;
           try{
             cloudSync.restoreSnapshot(incoming,{source:"逐项核对",syncMarker});
             knownTrainingBase=base;
           }finally{suppressAutoSync=false;}
         }
-        const receipt={id,at,changes:recover?.changes||changes,canUndo:!undo};
+        const receipt={id,at,changes:recover?.changes||changes,canUndo:!undo&&!p.full};
         await cloudJournal(receiptKey(uid),receipt);
         await cloudJournal(outbox(uid),null);
         last={uid,token:p.token,receipt};prepared=null;opened=null;
@@ -12854,7 +13533,7 @@
         busy={token,promise};
         try{return await promise;}finally{busy=null;}
       }
-      return Object.freeze({inspect,preview,commit,undoPreview});
+      return Object.freeze({inspect,preview,commit,undoPreview,replacementPreview,backups});
     }
     if(typeof document!=="undefined")window.TrainingReview=createTrainingReview();
 
@@ -12900,16 +13579,18 @@
       const stored = await cloudJournal("base:"+uid+":"+(marker.slot || 0));
       const checkpoint = marker.owner===uid && stored?.version===marker.version ? stored : null;
       knownTrainingBase=checkpoint?.base||null;
-      if(marker.version && !checkpoint && !forceRestore){
+      if(marker.version && !checkpoint && !forceRestore && !window.TrainingVault){
         throw new Error("上次同步版本无法核对，请先备份再恢复");
       }
       if(!forceRestore&&!checkpoint&&firstEditBase&&(await firstEditBase)===false){
         if(initialCloudBase)firstEditBase=cloudJournal("before-first-edit",initialCloudBase,{keepExisting:true}).catch(()=>false);
         if((await firstEditBase)===false)throw new Error("无法保存本机初始版本，已暂停同步");
       }
+      const empty=window.TrainingVault&&!checkpoint&&!marker.version&&localStorage.getItem(VAULT_READY)==="empty"?
+        await cloudJournal("empty:"+uid):null;
       const firstBase = !checkpoint && (marker.dirty ? await cloudJournal("before-first-edit") : initialCloudBase);
-      const stillCurrent = ()=> (manual || isAutoSyncEnabled()) && cloudAccount===uid;
-      if(!manual&&!forceRestore&&!marker.dirty&&checkpoint?.base?.dailyLogs&&checkpoint.base.planTemplate?.days&&
+      const stillCurrent = ()=> (manual || isAutoSyncEnabled()) && cloudAccount===uid && (!window.TrainingVault||window.TrainingVault.active(uid));
+      if(!window.TrainingVault&&!manual&&!forceRestore&&!marker.dirty&&checkpoint?.base?.dailyLogs&&checkpoint.base.planTemplate?.days&&
         sameCloudValue(checkpointContent(appState.load()),checkpoint.base)&&await matchesCloudVersion(uid,marker.version)){
         if(!stillCurrent())throw Error("账号或同步状态已变更，已停止同步。");
         if(sameCloudValue(readSyncMarker(),marker)&&sameCloudValue(checkpointContent(appState.load()),checkpoint.base))
@@ -12925,8 +13606,8 @@
               usedMarker = readSyncMarker(forceRestore);
               if(usedMarker.owner!==marker.owner || usedMarker.version!==marker.version) throw cloudRace();
               if(forceRestore && (marker.dirty!==usedMarker.dirty || !sameCloudValue(restoreGuard.content,cloudContent(local)))) throw new Error("读取期间有新修改，已停止恢复");
-              const decision=prepareCloudExchange(local,pulled,{marker:usedMarker,checkpoint,firstBase,forceRestore});
-              if(!checkpoint&&!forceRestore&&decision.action==="restore"){
+              const decision=prepareCloudExchange(local,pulled,{marker:usedMarker,checkpoint,firstBase,forceRestore,emptyBase:empty?.owner===uid?empty.base:null});
+              if(!window.TrainingVault&&!checkpoint&&!forceRestore&&decision.action==="restore"){
                 if((!manual&&deferredCloudSetup.has(uid))||
                     !confirm("这是此设备首次载入训练数据。本机没有已保存的训练，是否载入当前账号的云端计划和记录？")){
                   deferredCloudSetup.add(uid);
@@ -12949,20 +13630,22 @@
       reviewedDates.clear();
       if(result.action==="idle"){
         pendingTrainingDates.clear();
-        if(usedMarker.dirty && readSyncMarker().dirty===usedMarker.dirty){
-          localStorage.setItem(CLOUD_MARKER_KEY,JSON.stringify({...usedMarker,dirty:""}));
+        if(usedMarker?.dirty && readSyncMarker().dirty===usedMarker.dirty){
+          localStorage.setItem(CLOUD_MARKER_KEY,JSON.stringify({...usedMarker,dirty:"",keyIntent:undefined,unresolved:0}));
         }
         return "本机与云端版本一致";
       }
       const {snapshot,local,updatedAt,action} = result;
-      if(!checkpoint && !forceRestore && action!=="upload" && !stored){
+      if(!window.TrainingVault && !checkpoint && !forceRestore && action!=="upload" && !stored){
         // Legacy clients had no durable edit marker. Keep an exportable recovery
         // copy before the first download instead of publishing guessed changes.
         await cloudJournal("legacy:"+uid,{...local,aiSettings:{...local.aiSettings,apiKey:""}},{keepExisting:true});
         showCloudBackup(uid);
       }
       const version = cloudRevision(result.remote);
-      const next = {version,base:checkpointContent(snapshot)};
+      const partial=result.partial;
+      const next = {version,base:checkpointContent(partial?.base||snapshot),epoch:result.remote?.cloud_v2?.epoch};
+      if(partial)reviewedDates=new Set(partial.items.map(it=>it.date).filter(Boolean));
       // Keep the previous common ancestor until all local writes succeed.
       const slot = marker.slot ? 0 : 1;
       await cloudJournal("base:"+uid+":"+slot,next);
@@ -12972,14 +13655,14 @@
       const current = appState.load();
       const changed = currentMarker.dirty!==usedMarker.dirty || !sameCloudValue(cloudContent(current),cloudContent(local));
       if(changed && forceRestore) throw new Error("读取期间有新修改，已停止恢复");
-      const late = changed && reviewTrainingCopies(checkpointContent(local),current,snapshot,null,true);
+      const late = changed && reviewTrainingCopies(checkpointContent(local),current,partial?.local||snapshot,null,true);
       if(changed&&(!late.candidate||late.items.length))throw Error("同步期间有新改动需要核对，本机内容已保留，请打开同步冲突详情。");
-      const applied = changed ? late.candidate : snapshot;
+      const applied = changed ? late.candidate : partial?.local||snapshot;
       const incoming = {...current,...cloudContent(applied),updatedAt,lastCloudSyncAt:updatedAt};
-      if(changed || action==="upload") incoming.aiSettings = current.aiSettings;
+      if(changed || (action==="upload"&&!window.TrainingVault)) incoming.aiSettings = current.aiSettings;
       suppressAutoSync = true;
       try{
-        const syncMarker={owner:uid,version,slot,dirty:changed ? currentMarker.dirty || crypto.randomUUID() : ""};
+        const syncMarker={owner:uid,version,slot,dirty:changed||partial ? currentMarker.dirty || crypto.randomUUID() : "",...(window.TrainingVault?{vault:true,epoch:next.epoch,unresolved:partial?.items.length||0}:{})};
         const state = cloudSync.restoreSnapshot(incoming,{source:"云端同步",reason,syncMarker});
         knownTrainingBase=next.base;
         if(!changed)pendingTrainingDates.clear();
@@ -12993,6 +13676,7 @@
       }finally{
         suppressAutoSync = false;
       }
+      if(partial)return "独立修改已同步，"+partial.items.length+" 项待核对";
       return action==="restore" ? "已下载云端最新记录" : action==="merge" ? "已合并并同步两台设备的修改" : "已同步到云端";
     }
 
@@ -13118,6 +13802,7 @@
     }
 
     function restoreFromCloud(){
+      if(window.TrainingVault)return window.TrainingEnhancements?.downloadCloudCopy?.();
       if(!confirm("确定用云端记录覆盖当前本机记录吗？建议先导出 JSON 备份。")) return;
       return resolveAutoSyncState("从云端恢复到本机",{manual:true,forceRestore:true});
     }
@@ -13262,6 +13947,7 @@
       }
       if(callback)clearCloudOAuthResult();
       if(!user?.id||error){
+        if(window.TrainingVault?.uid && request===cloudAuthRequest){window.TrainingVault.switchTo("");return null;}
         if(request===cloudAuthRequest){
           if(callback)cloudLoginNotice="GitHub 授权未完成，请重新登录。";
           else if(expired||owner)cloudLoginNotice="GitHub 登录已过期，请重新登录。";
@@ -13269,13 +13955,17 @@
         }
         return null;
       }
+      if(window.TrainingVault&&!window.TrainingVault.active(user.id)){
+        window.TrainingVault.switchTo(user.id);
+        throw Error("账号已变化，正在切换存档。");
+      }
       if(request===cloudAuthRequest)setCloudAccount(user.id,user);
       return user;
     }
 
     async function refreshCloudUi(){
       updateAutoSyncUi();
-      if(autoSyncInFlight)return;
+      if(autoSyncInFlight||window.TrainingVault?.temporary)return;
       if(cloudAccount)renderCloudAccount("busy","正在验证 GitHub 账号 "+cloudAccountLabel+"…");
       try{return !!await getCurrentUser();}
       catch{return false;} // The request or a newer auth event has already rendered its state.
@@ -13286,6 +13976,7 @@
       renderCloudAccount("busy","正在连接 GitHub…");
       try{
         const client = await getSupabaseClient();
+        window.TrainingVault?.rememberGuest();
         const {origin,pathname,search}=window.location;
         const redirectTo=origin+pathname+(new URLSearchParams(search).get("mcp")==="1"?"?mcp=1":"");
         const { error } = await withCloudOperationTimeout(()=>client.auth.signInWithOAuth({
@@ -13302,16 +13993,19 @@
     }
 
     async function signOutCloud(){
+      if(window.TrainingVault?.uid && readSyncMarker().dirty &&
+        !confirm("有修改尚未上传。退出后仅保留在这个账号的本机存档，重新登录可继续。确定退出吗？"))return;
       setCloudBusy(true);
       cloudAuthRevision++;
       renderCloudAccount("busy","正在退出 GitHub 登录…");
       try{
         const client = await getSupabaseClient();
-        const { error } = await withCloudOperationTimeout(()=>client.auth.signOut(),"退出登录",14000);
+        const { error } = await withCloudOperationTimeout(()=>client.auth.signOut({scope:"local"}),"退出登录",14000);
         if(error) throw error;
         cloudLoginNotice="";
         setCloudAccount("");
-        alert("已退出云端登录");
+        if(window.TrainingVault)window.TrainingVault.switchTo("");
+        else alert("已退出云端登录");
       }catch(err){
         renderCloudAccount("retry","无法确认是否已退出，请重新验证 GitHub 账号。");
       }finally{
@@ -17897,9 +18591,11 @@
 
     function bindAiSettingsControls(){
       const toggle = (field) => {
-        const settings = collectAiSettingsFromUi();
+        // The key switch lives on the cloud card. A hidden, uninitialised
+        // coach input must never clear or replace a saved credential.
+        const settings = field==="syncApiKeyToCloud"?getAiSettings():collectAiSettingsFromUi();
         settings[field] = !settings[field];
-        saveAiSettings(settings);
+        saveAiSettings(settings,{keyIntent:field==="syncApiKeyToCloud"?"toggle":""});
       };
       if($("aiEnabledBtn")) $("aiEnabledBtn").onclick = () => toggle("enabled");
       if($("aiPetEnabledBtn")) $("aiPetEnabledBtn").onclick = () => toggle("deskPetEnabled");
@@ -17907,7 +18603,7 @@
       if($("aiQuietModeBtn")) $("aiQuietModeBtn").onclick = () => toggle("quietMode");
       if($("aiAutoTrainingCaptureBtn")) $("aiAutoTrainingCaptureBtn").onclick = () => toggle("autoTrainingCapture");
       if($("aiSyncKeyBtn")) $("aiSyncKeyBtn").onclick = () => toggle("syncApiKeyToCloud");
-      if($("aiSaveSettingsBtn")) $("aiSaveSettingsBtn").onclick = () => saveAiSettings(collectAiSettingsFromUi(), { bubble:true });
+      if($("aiSaveSettingsBtn")) $("aiSaveSettingsBtn").onclick = () => saveAiSettings(collectAiSettingsFromUi(), { bubble:true,keyIntent:"save" });
       if($("aiTestBtn")) $("aiTestBtn").onclick = () => testAiConnection().catch((err) => {
         console.error(err);
         alert("连接失败，请检查 API Key、Base URL 或代理接口。");
@@ -17915,7 +18611,7 @@
       if($("aiClearKeyBtn")) $("aiClearKeyBtn").onclick = () => {
         const settings = collectAiSettingsFromUi();
         settings.apiKey = "";
-        saveAiSettings(settings);
+        saveAiSettings(settings,{keyIntent:"clear"});
         updateAiSettingsUi();
         syncToCloud(false).catch(() => {});
       };
@@ -18139,6 +18835,15 @@
     });
 
     $("cloudLoginBtn").onclick = signInWithGitHub;
+    if($("cloudResumeBtn"))$("cloudResumeBtn").onclick=()=>window.TrainingVault.resume();
+    if($("cloudSwitchBtn"))$("cloudSwitchBtn").onclick=async()=>{
+      if(readSyncMarker().dirty){
+        if(confirm("当前账号有待上传记录。确定先同步再切换吗？取消后可选择仅保留在本机。")){
+          if(!await syncToCloud(true)||readSyncMarker().dirty)return;
+        }else if(!confirm("待上传内容仅留在当前账号，切回后再同步。确定切换吗？"))return;
+      }
+      return signInWithGitHub();
+    };
     $("cloudLogoutBtn").onclick = signOutCloud;
     $("cloudAuthRetryBtn").onclick = refreshCloudUi;
     $("cloudSyncBtn").onclick = () => syncToCloud(true);
@@ -18182,7 +18887,7 @@
       try{
         repairFalseGuideAliasTrainingRecords();
         repairLocalTrainingViews();
-        ensureTodayDailyLogSnapshot(new Date());
+        if(!window.TrainingVault||getDailyLogs()[formatDateKey(new Date())])ensureTodayDailyLogSnapshot(new Date());
       }finally{
         suppressAutoSync = false;
       }

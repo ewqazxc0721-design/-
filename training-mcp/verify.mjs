@@ -11,6 +11,9 @@ await client.connect(
   }),
 );
 try {
+  const version=client.getServerVersion();
+  assert.equal(version.name,'training-local');
+  console.log(version.name,version.version);
   const tools = await client.listTools();
   console.log(tools.tools.map((t) => t.name));
   assert.deepEqual(tools.tools.map((t) => t.name).sort(), [

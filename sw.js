@@ -1,4 +1,4 @@
-const CACHE_NAME = "gain-tracker-pwa-v101-cloud-login";
+const CACHE_NAME = "gain-tracker-pwa-v102-cloud-vault";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CORE_ASSETS = [
   "./index.html",
@@ -10,12 +10,15 @@ const CORE_ASSETS = [
   "./plan-editor.css?v=12",
   "./training-app.css?v=21",
   "./index-liquid-glass-functional.html",
+  "./training-vault.js?v=1",
+  "./training-cloud-transport.js?v=1",
   "./training-controls.js?v=1",
   "./vendor/supabase-js/supabase-2.120.1.js",
-  "./training-feature-shell.js?v=27",
+  "./training-feature-shell.js?v=28",
   "./training-workout.js?v=5",
-  "./training-app.js?v=66",
-  "./training-inspection.js?v=6",
+  "./training-app.js?v=67",
+  "./training-copies.js?v=1",
+  "./training-inspection.js?v=7",
   "./coach-engine.js?v=10",
   "./apple-health.js?v=10",
   "./coach-runtime.js?v=13",
@@ -24,8 +27,8 @@ const CORE_ASSETS = [
   "./coach-panel.js?v=8",
   "./training-core.js?v=20261220-review",
   "./training-records.js?v=3",
-  "./training-workout-ui.js?v=14",
-  "./training-ui.js?v=35",
+  "./training-workout-ui.js?v=15",
+  "./training-ui.js?v=36",
   "./exercise-media.js?v=5",
   "./训练动作库/media-manifest.json?v=20261219-ai2",
   "./training-template-io.js?v=1",
@@ -92,6 +95,9 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
+  // Never retain OAuth codes or route a read-only check into the main app.
+  if(url.pathname.endsWith("/cloud-check.html")||url.pathname.endsWith("/cloud-check.js")||
+      ["code","error","error_code"].some(name=>url.searchParams.has(name)))return;
   // An offline MCP connection must never fall back to the auto-syncing app.
   if (/\/(?:TrainingHealth\.(?:shortcut|zip)|mcp\.html)$/.test(url.pathname)) return;
 

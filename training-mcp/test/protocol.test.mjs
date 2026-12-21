@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {InMemoryTransport} from '@modelcontextprotocol/sdk/inMemory.js';
 import {createTrainingServer, liveAction} from '../service.mjs';
-import {setup} from './fixture.mjs';
+import {setup,read} from './fixture.mjs';
 
 async function connection(t, responder) {
   const home = setup({items:['哑铃平板卧推 3组 × 10次','平板支撑 2组 × 30秒'],planner:true,different:true});
@@ -31,6 +31,7 @@ async function connection(t, responder) {
 
 test('MCP SDK dispatches the public schemas and defaults without logging in or touching a real device', async t => {
   const { client, request, events, home } = await connection(t);
+  assert.equal(client.getServerVersion().version,JSON.parse(read('training-mcp/package.json')).version);
   const list = (await client.listTools()).tools;
   assert.equal(list.length,16);
   const readOnly = list.filter(e=>e.annotations.readOnlyHint).map(e=>e.name).sort();
@@ -133,6 +134,23 @@ test('merge forecast accepts only fixed plan fields and per-date counts, with no
   delete preview.localSetChanges[0].reps;
   preview.localPlanFields[0].fields=['private'];
   await assert.rejects(request('sync_status'),/隐私校验/);
+});
+
+test('V2 reports connection differences as a flag and never returns their values', async t=>{
+  const item={kind:'credentials',date:null,affectedSets:0};
+  const report={status:'needs_review',conflicts:[],reviewItems:[item],allowAutoApply:false,reviewRequired:true,complete:true};
+  const {request}=await connection(t,()=>report);
+  assert.deepEqual(await request('sync_status'),report);
+  for(const field of ['apiKey','apiBaseUrl','proxyUrl','provider','value','local','cloud','credentials','token']){
+    report.reviewItems=[{...item,[field]:'must-not-appear'}];
+    await assert.rejects(request('sync_status'),e=>e.message.includes('隐私校验')&&!e.message.includes('must-not-appear'));
+  }
+  for(const change of [{date:'2026-12-20'},{affectedSets:1},{kind:'apiKey'}]){
+    report.reviewItems=[{...item,...change}];
+    await assert.rejects(request('sync_status'),/隐私校验/);
+  }
+  report.reviewItems=[item];
+  assert.deepEqual(await request('sync_status'),report);
 });
 
 test('private diagnostic payloads and mismatched sources are blocked without echoing values', async t => {

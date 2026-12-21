@@ -224,12 +224,17 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
           <div class="help" id="cloudAccountText" role="status" aria-live="polite">GitHub 账号待验证</div>
           <div class="tool-row cloud-auth-row">
             <button class="btn" id="cloudLoginBtn">使用 GitHub 登录</button>
+            <button class="btn-outline" id="cloudSwitchBtn" type="button" hidden>切换账号</button>
             <button class="btn-outline" id="cloudLogoutBtn" hidden>退出登录</button>
             <button class="btn-outline" id="cloudAuthRetryBtn" hidden>重新验证 GitHub 账号</button>
           </div>
+          <div class="help" id="cloudFirstHint">首次登录会下载该账号的云端存档。游客训练另存，登录后可选择复制。</div>
+          <button class="btn-outline full" type="button" id="cloudResumeBtn" hidden>重新验证原账号</button>
+          <button class="btn-outline full" type="button" id="cloudGuestBtn" data-te="wo-cloud-guest" hidden>查看本机游客训练</button>
+          <button class="btn-outline full" type="button" id="cloudOldBtn" data-te="wo-cloud-legacy" hidden>查看旧版待认领存档</button>
           <div class="tool-row">
             <button class="btn" id="cloudSyncBtn">立即同步</button>
-            <button class="btn-outline" id="cloudRestoreBtn">从云端恢复到本机</button>
+            <button class="btn-outline" id="cloudRestoreBtn">下载云端副本</button>
           </div>
           <button class="btn-outline full" id="cloudLegacyBackupBtn" type="button" hidden>导出首次同步前的本机备份</button>
           <div class="tool-row">
@@ -241,6 +246,7 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
           <div class="help" id="cloudSyncHint">提示：本地导出 JSON 备份建议继续保留。</div>
           <div class="help" id="cloudAutoSyncHint"></div>
           <button class="btn-outline full" type="button" data-te="wo-cloud-inspect" aria-haspopup="dialog">查看同步冲突详情</button>
+          <button class="btn-outline full" type="button" data-te="wo-cloud-backups" aria-haspopup="dialog">备份与恢复</button>
         </div>
       </div>
 

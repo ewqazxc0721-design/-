@@ -554,7 +554,7 @@
 
   const workout=window.createWorkoutUI({$,esc,openSheet,closeSheet,planGroupContext,attachTimer,notify,showDay,
     editorEntry:()=>editor?.entry,applyEditorLoad,renderEditor,savePlanChecks});
-  window.TrainingEnhancements={finishWithSets,checkBatch,refresh,refreshPlan(){renderPlanMap();workout.sessionChanged();},
+  window.TrainingEnhancements={downloadCloudCopy:()=>workout.click('wo-cloud-download'),finishWithSets,checkBatch,refresh,refreshPlan(){renderPlanMap();workout.sessionChanged();},
     refreshHistory,filterLibrary,showGuide,guardIntent,openEditor,openPlan,openDetailedPlan,
     togglePlanCheck:toggleQuickPlanCheck,completeDay:completeQuickDay,checkCard:workout.checkCard,planCards:workout.planCards,
     sessionChanged:workout.sessionChanged,refreshEstimate:workout.refreshEstimate,accountChanging:workout.persist,
@@ -654,8 +654,8 @@
   mount();
   if(typeof location!=='undefined' && location.search && new URLSearchParams(location.search).get('mcp')==='1' && window.top===window.self){
     window.TrainingLiveAdapter={planGroupContext,prepareEntry,workout:workout.controls,editing:()=>!!editor||workout.editing()};
-    loadExternalScript('./mcp-workout.js?v=6').then(()=>loadExternalScript('./mcp-live.js?v=10'))
-      .then(()=>loadExternalScript('./mcp-page.js?v=7'))
+    loadExternalScript('./mcp-workout.js?v=7').then(()=>loadExternalScript('./mcp-live.js?v=10'))
+      .then(()=>loadExternalScript('./mcp-page.js?v=8'))
       .catch(()=>{document.title='MCP 加载失败 · 一周训练记录'});
   }
 })();

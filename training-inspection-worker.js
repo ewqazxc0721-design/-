@@ -2,10 +2,10 @@
 'use strict';
 const memory = new Map();
 const localStorage = Object.freeze({getItem:key=>memory.get(key)??null});
-importScripts('./training-plan-view.js?v=20261220-review');
+importScripts('./training-plan-view.js?v=20261223-vault');
 self.window=self;
 importScripts('./training-core.js?v=20261220-review','./training-workout.js?v=5',
-  './training-records.js?v=3','./training-app.js?v=66','./mcp-inspect.js?v=4');
+  './training-records.js?v=3','./training-app.js?v=67','./mcp-inspect.js?v=4');
 
 const fields=createAppStateSchema();
 const keys=[...cloudFields,'lastCloudSyncAt','localStateMeta'].map(name=>fields[name].key);
@@ -27,14 +27,14 @@ function selectSide(s){
 function previewExchange(local,remote,row,marker,base){
   const [left,right,ancestor]=structuredClone([local,remote,base]);
   const exchange=prepareCloudExchange(left,{snapshot:right,remote:row,missing:false},{
-    marker,checkpoint:marker.version?{version:marker.version,base:ancestor}:null,firstBase:ancestor});
+    marker,checkpoint:marker.version?{version:marker.version,epoch:marker.epoch,base:ancestor}:null,firstBase:ancestor});
   if(exchange.action==='blocked'){
     if(!exchange.review?.candidate)return undefined;
     exchange.snapshot=exchange.review.candidate;
     exchange.action=marker.dirty?'merge':'restore';
   }
   const side=(prefix,state)=>{
-    const next=exchange.snapshot||(exchange.action==='idle'?state:remote);
+    const next=(exchange.partial&&exchange.partial[prefix==='local'?'local':'remote'])||exchange.snapshot||(exchange.action==='idle'?state:remote);
     const plans=compareWeekPlan(state,next),sets=compareTrainingSets(state,next);
     return {
       [prefix+'PlanChanges']:plans.map(p=>p.date),[prefix+'PlanFields']:plans,
@@ -55,9 +55,19 @@ function statusReport(local,remote,row,marker,base,automatic,legacyPet){
   const report={dirty:!!marker.dirty,automatic,baseline:base?(marker.version?'checkpoint':'before-first-edit'):'missing',
     sameVersion,cloudUpdatedAt:row.updated_at||null,localDiffers:differences.length>0,
     differences,weekDates,conflicts:[],complete:true};
+  if(marker.vault&&marker.legacyMismatch)
+    return {...report,status:'conflict',complete:false,allowAutoApply:false,reviewRequired:true,affectedDates:weekDates,
+      reviewItems:[{kind:'other',date:null,affectedSets:0}]};
+  if(marker.vault&&marker.epoch&&marker.epoch!==row.cloud_v2?.epoch)
+    return {...report,status:'missing_baseline',complete:false,allowAutoApply:false,reviewRequired:true,affectedDates:weekDates};
+  if(marker.vault&&(!base?.dailyLogs||!base.planTemplate?.days||!marker.version)&&!marker.pendingReview&&!marker.hold){
+    const exchange=prepareCloudExchange(local,{snapshot:remote,remote:row,missing:false},{marker,checkpoint:null});
+    if(exchange.action==='restore')return {...report,status:'restore',complete:true,
+      allowAutoApply:true,reviewRequired:false,affectedDates:weekDates,preview:previewExchange(local,remote,row,marker,null)};
+  }
   if(!base?.dailyLogs||!base.planTemplate?.days||!marker.version)return {...report,status:'missing_baseline',complete:false,
     allowAutoApply:false,reviewRequired:true,affectedDates:weekDates};
-  const review=reviewTrainingCopies(base,local,remote,null,true);
+  const review=reviewTrainingCopies(base,local,remote,null,true,{incremental:!!marker.vault});
   const diagnosis=review.diagnostic;
   if(legacyPet?.lastBubbleAt!==row.ai_pet_state_json?.lastBubbleAt)diagnosis.resolved.push('aiPetState.lastBubbleAt');
   const preview=diagnosis.conflicts.length?undefined:previewExchange(local,remote,row,marker,base);

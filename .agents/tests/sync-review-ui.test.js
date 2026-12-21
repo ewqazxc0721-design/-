@@ -185,3 +185,46 @@ test('releasing an unconfirmed submission only acknowledges the review, with no 
   assert.match(a.html.body,/不写入两端记录.*重新核对/s);
   assert.doesNotMatch(a.html.foot,/预览撤销/);
 });
+
+test('direction shortcut selects only contested items and still requires the preview confirmation',async()=>{
+  for(const [cmd,choice] of [['local','local'],['remote','cloud']]){
+    const a=fixture({bulk:true});
+    await a.fire('inspect');assert.match(a.html.body,/以本机为准.*以云端为准/s);
+    await a.fire(cmd);
+    assert.deepEqual(a.calls.at(-1),['preview','read-only-token',{p:choice}]);
+    assert.equal(a.page(),'cloud-preview');assert.equal(a.button.disabled,true);
+    await a.fire('commit');assert.equal(a.calls.length,2);
+    a.fire('ack');await a.fire('commit');assert.equal(a.calls.filter(r=>r[0]==='commit').length,1);
+  }
+});
+test('an unavailable baseline offers a download, not a silent upload or auto-selection',async()=>{
+  const a=fixture({status:'missing_baseline',items:[],changes:[]},{
+    replacementPreview:async mode=>({token:'replace-token',changes:['目标为当前测试账号',mode]})
+  });
+  await a.fire('inspect');assert.match(a.html.body,/下载云端副本/);
+  assert.doesNotMatch(a.html.body,/以本机为准|以云端为准/);
+  await a.fire('download');assert.match(a.html.body,/download/);assert.equal(a.button.disabled,true);
+  a.app.confirm=()=>false;a.fire('ack');await a.fire('commit');
+  assert.equal(a.calls.length,1);
+  a.app.confirm=()=>true;await a.fire('commit');assert.equal(a.calls.length,2);
+});
+
+test('same-day guest training requires an explicit choice and the same session never appends',async()=>{
+  const a=fixture(),committed=[];
+  a.app.window.TrainingCopies={
+    async list(){return {guests:[],kind:'guest',account:'演示账号',token:'demo',items:[
+      {type:'date',title:'同日训练',overlap:true,comparison:'当前账号 · 10次\n来源 · 12次'}
+    ]};},
+    async commit(token,selected){committed.push([token,...selected]);return selected.length;}
+  };
+  a.app.confirm=()=>true;
+  a.app.isAutoSyncEnabled=()=>false;
+  await a.fire('guest');
+  assert.match(a.html.body,/当前账号 · 10次.*来源 · 12次.*同一次.*两次都做了/s);
+  assert.match(a.html.foot,/复制所选（0）/);
+  a.fire('select');assert.match(a.html.foot,/复制所选（1）/);
+  a.fire('same');assert.match(a.html.body,/保留账号原记录/);
+  await a.fire('copy');assert.deepEqual(committed,[]);
+  a.fire('select');await a.fire('copy');
+  assert.deepEqual(committed,[['demo',0]]);
+});

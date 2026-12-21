@@ -718,25 +718,33 @@ async function loadTrainingRuntime(boot, previewDay){
   boot.step("读取训练动作库");
   await startTrainingApp(libraryRequest, previewDay, advance);
   advance(isAutoSyncEnabled() ? "核对云端训练记录" : "准备训练页面");
-  const cloudChecked = await boot.waitForCloud(checkCloudAtStartup());
+  const first=typeof needsFirstCloudRead==="function"&&needsFirstCloudRead();
+  if(first)boot.step("首次载入当前账号的云端记录");
+  const cloudChecked = first?await checkCloudAtStartup():await boot.waitForCloud(checkCloudAtStartup());
   boot.finish(cloudChecked);
 }
 
-if(typeof window === "object" && document.body?.dataset?.trainingStarting !== undefined){
+if(typeof window === "object" && !window.trainingCheckRedirect && document.body?.dataset?.trainingStarting !== undefined){
   const boot = startTrainingBoot();
-  let previewDay;
-  try{ previewDay = startTrainingPlanPreview(); }catch(error){
-    console.warn("训练预览暂不可用", error);
-  }
-  const start = () => {
-    loadTrainingRuntime(boot, previewDay).catch(error => {
+  const start = async () => {
+    try{
+      // No early preview from an unverified account, even for one animation frame.
+      if(!window.TrainingVault)throw Error("本机存档组件未能加载，请刷新。");
+      boot.step("确认本机存档");
+      await window.TrainingVault.bootstrap();
+      let previewDay;
+      try{previewDay=startTrainingPlanPreview();}catch{ /* The full view retries after loading the catalogue. */ }
+      await loadTrainingRuntime(boot,previewDay);
+    }catch(error){
       boot.fail();
-      console.error("训练应用加载失败", error);
-    });
+      if(window.TrainingVault){
+        $("trainingBootTitle").textContent="尚未载入训练数据";
+        $("trainingBootStep").textContent=/^[\u4e00-\u9fff]/.test(error?.message)?error.message:"请检查网络后重试";
+        const guest=$("trainingGuestStart");
+        if(guest){guest.hidden=false;guest.onclick=()=>window.TrainingVault.newGuest();}
+      }
+    }
   };
-  if(document.readyState === "loading"){
-    document.addEventListener("DOMContentLoaded", start, { once:true });
-  }else{
-    start();
-  }
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});
+  else start();
 }

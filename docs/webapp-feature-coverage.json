@@ -442,7 +442,11 @@
             "stale or indeterminate commit drops the preview and only permits a fresh inspection",
             "late inspection after close or account switch cannot populate a new sheet",
             "a previous receipt may be previewed after reopening, but a later edit must stop undo",
-            "cancelling an undo from a new receipt restores the receipt without another write"
+            "cancelling an undo from a new receipt restores the receipt without another write",
+            "releasing an unconfirmed submission only acknowledges the review, with no undo action",
+            "direction shortcut selects only contested items and still requires the preview confirmation",
+            "an unavailable baseline offers a download, not a silent upload or auto-selection",
+            "same-day guest training requires an explicit choice and the same session never appends"
           ]
         },
         {
@@ -473,6 +477,83 @@
           "testFile": ".agents/tests/ui-regression.test.js",
           "tests": [
             "the first cloud backup is a single full-width button between paired rows"
+          ]
+        },
+        {
+          "testFile": ".agents/tests/training-vault.test.js",
+          "tests": [
+            "guest and two accounts keep isolated records, drafts, session timers, checkpoints and pairing access",
+            "a failed login never mounts a cached profile, and temporary guest recovery requires authentication",
+            "legacy ownership is never guessed, private credentials and other UID drafts cannot enter the migration view",
+            "logout opens an empty guest, clearing a local profile rotates only its own ID",
+            "read-only MCP pages attach to an active UID only and cannot create, mutate, clear, or switch its archive",
+            "the vendored SDK verifies the current account before mounting and never contacts a real project",
+            "delayed account verification cannot expose a stale copy or adopt a different account",
+            "new MCP writes preserve untouched columns, enforce the owner/receipt and stop before direct updates on an old database",
+            "vendored browser OAuth consumes the callback once, binds the verified guest source and leaves old global data untouched",
+            "read-only MCP boot uses only a verified existing profile and makes no pairing, cloud writes or training changes"
+          ]
+        },
+        {
+          "testFile": ".agents/tests/cloud-transport-v2.test.js",
+          "tests": [
+            "cloud v2 SQL migration, Supabase RPC and two independent devices",
+            "v2 read fails closed on timeouts, malformed values or wrong owner",
+            "v2 snapshot cache never accepts a malformed delta or unsafe patch segment",
+            "lost ack is checked before the next upload. Read-only preview emits no commit",
+            "unacknowledged request is fenced before upload, never during preview",
+            "scope changes and quota failures prevent cross-account writes",
+            "wire delta skips equal records after JSONB key reordering",
+            "legacy missing columns, overlapping versions and pre-v2 baselines stay distinct"
+          ]
+        },
+        {
+          "testFile": ".agents/tests/cloud-vault-flow.test.js",
+          "tests": [
+            "first read after startup tolerates only generated empty shells and never pushes",
+            "a failed initial read cannot create an empty cloud or a successful checkpoint",
+            "missing baseline allows a checked download with a recoverable copy and zero cloud writes",
+            "full replacement is version guarded, aborts on backup failure and submits only once",
+            "controller partially syncs independent edits, preserving conflict after reload and bulk choice",
+            "guest transfer never reads other settings, remaps object IDs and protects existing order",
+            "two first devices share a confirmed empty ancestor only after an authenticated empty read",
+            "a changed epoch and a lost ancestor never authorize automatic replacement",
+            "a stale preview or different owner cannot change either side",
+            "transferring an ID collision never overwrites the original target or the source",
+            "edited guest sets update only their linked copies once and stop when a target changed"
+          ]
+        },
+        {
+          "testFile": ".agents/tests/partial-review-v2.test.js",
+          "tests": [
+            "V2 compares actual sets by stable IDs and merges changes to separate groups and fields",
+            "bulk answers preserve independent insertions on both sides, including extra fields on a conflicting set",
+            "53 groups, one conflict: partial sync keeps both proposals reproducible without inventing a resolution",
+            "explicit cancellation versus a competing edit can be resolved without dropping another set",
+            "missing common version, historical mismatch and unknown IDs cannot be answered with a direction",
+            "a replacement conflict only involves the original row, retaining a separate insertion after the next row",
+            "the key toggle and save require user intent bound to the current account, endpoint and revision",
+            "an explicit disable clears only the cloud copy and a saved rotation updates the key even when all nonsecret fields match",
+            "an entirely new date retains the identity of each acknowledged sibling in a partial checkpoint",
+            "a mixed decision never assigns the other side's endpoint to a stored key",
+            "a deferred set deletion does not generate new tombstones on each retry",
+            "a one-sided two-day swap involving actual work cannot be accepted halfway",
+            "deferred unknown IDs do not prevent an independent equipment addition",
+            "simultaneous daily note edits leave independent sets and separate measurements alone",
+            "two intersecting default and weekly swaps can only be accepted as a whole",
+            "a template dose tiebreak retains a separate row added on the other device",
+            "a deferred change to a trained day cannot silently replace the local plan",
+            "a different provider connection keeps settings isolated and never leaks the secret in the review"
+          ]
+        },
+        {
+          "testFile": ".agents/tests/cloud-check.test.js",
+          "tests": [
+            "cloud check verifies the existing GitHub identity before full and incremental reads with zero app writes",
+            "cloud check OAuth exchanges a tab-bound proof and never persists or replaces the app session",
+            "cloud check stops before cloud reads on mismatched identity and exposes no raw errors",
+            "cloud check bounds stalled reads and rejects an unexpected write at the HTTP boundary",
+            "OAuth callback fallback routes only check-page logins away from normal startup"
           ]
         }
       ]

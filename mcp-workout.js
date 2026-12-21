@@ -124,8 +124,8 @@
     window.TrainingEnhancements?.refresh?.();
     if(['__planTemplate','__tempDailyPlanOverrides','__personalEquipment'].some(k=>k in fields))window.PlanEditor?.refresh?.();
   }
-  // Both the counter and the management tools use the original conditional
-  // update. A timeout is never treated as permission to send a second write.
+  // The control page and standalone editor share the authenticated upload
+  // path. A timeout is never permission to issue a second write.
   async function commit({row,io,fields,columns={},backup,guard,apply,stamp}){
     const f=row.form_json;
     if(!f.__updatedAt||!(Date.parse(f.__updatedAt)<Date.parse(stamp)))fail('无法核对存档版本，请先同步');
@@ -134,16 +134,23 @@
     if('updated_at' in row)patch.updated_at=stamp;
     const valid=async()=>await io.canWrite()&&io.uid===cloudAccount&&guard()&&!ui.editing()&&!trainingRecords.busy&&!autoSyncInFlight;
     if(!await valid())fail('登录或训练内容已变化，请重新读取');
+    const scoped=typeof window!=='undefined'&&window.TrainingVault;
+    if(scoped&&(!row.cloud_v2||!io.saveRevision))fail('云端尚未完成升级，暂时只允许读取。');
     C.persistBackup(localStorage,new Set([...batchKeys(),...backup]),'training-before-mcp-v2');
-    let query=io.client.from('app_state').update(patch).eq('user_id',io.uid).eq('form_json->>__updatedAt',f.__updatedAt);
-    if(f.__syncRevision)query=query.eq('form_json->>__syncRevision',f.__syncRevision);
-    if(row.updated_at)query=query.eq('updated_at',row.updated_at);
-    if(row.id!=null)query=query.eq('id',row.id);
+    if(scoped){
+      io.check?.();
+      await io.saveRevision(io.client,io.uid,row,patch,io.signal);
+    }else{
+      let query=io.client.from('app_state').update(patch).eq('user_id',io.uid).eq('form_json->>__updatedAt',f.__updatedAt);
+      if(f.__syncRevision)query=query.eq('form_json->>__syncRevision',f.__syncRevision);
+      if(row.updated_at)query=query.eq('updated_at',row.updated_at);
+      if(row.id!=null)query=query.eq('id',row.id);
+      io.check?.();
+      if(io.signal&&query.abortSignal)query=query.abortSignal(io.signal);
+      const result=await query.select('user_id');
+      if(result.error||result.data?.length!==1)fail('保存存在冲突或失败，请重新读取，勿重复提交');
+    }
     io.check?.();
-    if(io.signal&&query.abortSignal)query=query.abortSignal(io.signal);
-    const result=await query.select('user_id');
-    io.check?.();
-    if(result.error||result.data?.length!==1)fail('保存存在冲突或失败，请重新读取，勿重复提交');
     const after=await io.read();
     if(after.user_id!==io.uid||after.form_json.__syncRevision!==revision||after.form_json.__updatedAt!==stamp)
       fail('云端结果未确认，请重新读取，勿重复提交');

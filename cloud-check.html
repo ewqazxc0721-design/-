@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src https://bzzbdchqrvwdaenydoqm.supabase.co">
+  <title>只读核验 · 云同步</title>
+  <link rel="stylesheet" href="./training-plan.css?v=6">
+  <link rel="stylesheet" href="./training-app.css?v=21">
+  <style>
+    [hidden]{display:none!important}
+    .wrap{max-width:560px;padding-top:max(5vh,env(safe-area-inset-top))}
+    .title,dl>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+    h1{font-size:22px;margin:0}
+    p{font-size:14px;color:var(--muted);line-height:1.65}
+    dl{font-size:14px;margin:16px 0}
+    dl>div{border-bottom:1px solid var(--line);padding:11px 2px}
+    dd{margin:0;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+    .actions{margin-top:16px;display:grid;gap:12px}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="card">
+      <div class="title"><h1>登录与云同步</h1><span class="badge">只读核验</span></div>
+      <p>核验 GitHub 身份，下载云端存档并再次核对版本。只显示检查结果，不上传、不恢复，也不更改训练网页的登录状态。</p>
+      <dl>
+        <div><dt>GitHub 登录</dt><dd id="identity">待核验</dd></div>
+        <div><dt>首次下载</dt><dd id="first">待核验</dd></div>
+        <div><dt>再次核对</dt><dd id="second">待核验</dd></div>
+      </dl>
+      <div id="status" role="status" class="softbox">正在准备核验组件…</div>
+      <div class="actions">
+        <button type="button" class="btn" id="check" disabled>核验当前登录与云端</button>
+        <button type="button" class="btn-outline" id="login" disabled>使用 GitHub 临时登录</button>
+      </div>
+      <p>临时登录仅在此页有效。核验完成后可直接关闭本页。</p>
+      <noscript>请允许 JavaScript 后重试。</noscript>
+    </section>
+  </main>
+  <script src="./vendor/supabase-js/supabase-2.120.1.js"></script>
+  <script src="./training-cloud-transport.js?v=1"></script>
+  <script src="./cloud-check.js?v=1"></script>
+</body>
+</html>

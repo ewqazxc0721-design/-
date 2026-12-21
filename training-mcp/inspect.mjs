@@ -33,10 +33,14 @@ const syncStatus = z.strictObject({
   allowAutoApply: z.boolean().optional(),
   reviewRequired: z.boolean().optional(),
   affectedDates: z.array(z.iso.date()).optional(),
-  reviewItems: z.array(z.strictObject({
-    kind:z.enum(['plan','set','history','template','schedule','equipment','other']),
-    date:z.iso.date().nullable(),affectedSets:count,
-  })).optional(),
+  reviewItems: z.array(z.discriminatedUnion('kind', [
+    z.strictObject({
+      kind:z.enum(['plan','set','history','template','schedule','equipment','other']),
+      date:z.iso.date().nullable(),affectedSets:count,
+    }),
+    // A connection mismatch is a flag, never a setting, URL or credential value.
+    z.strictObject({kind:z.literal('credentials'),date:z.null(),affectedSets:z.literal(0)}),
+  ])).optional(),
   dirty: z.boolean().optional(),
   automatic: z.boolean().optional(),
   localDiffers: z.boolean().optional(),

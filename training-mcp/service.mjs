@@ -88,7 +88,7 @@ const edit = z
 
 // Keep validation, serialization and the queue identical for stdio and tests.
 export function createTrainingServer(call) {
-  const server = new McpServer({ name: 'training-local', version: '2.3.1' });
+  const server = new McpServer({ name: 'training-local', version: '2.4.0' });
   let tail = Promise.resolve();
   const run = (name, args) => {
     if (args.source !== undefined) {
@@ -112,7 +112,7 @@ export function createTrainingServer(call) {
   const sourceHint = '仅核对数据时请传 source=compare 分别查看本机和云端，或 local、cloud 单独读取。' +
     readHint + '诊断结果不用于写入。省略 source 时沿用原接口。';
   for (const [action, description] of [
-    ['sync_status', '只读检查同步状态、共同版本、冲突字段及内存预演。resolved 表示可自动处理，preview 按日期列出计划字段及逐组补填、改值、删除、未匹配、新增数量。缺少共同版本时不能认定冲突。不会触发同步、恢复或修复。'],
+    ['sync_status', '只读检查同步状态、共同版本和冲突。结合 complete、allowAutoApply、reviewRequired、reviewItems 判断。credentials 仅标记 AI 连接设置需核对，不提供密钥。preview 按日期列出计划字段及逐组补填、改值、删除、未匹配、新增数量。缺少共同版本时不能认定冲突。不会触发同步、恢复或修复。'],
     ['integrity', '只读核对本周模板关联、未关联训练组、提醒误计和统计差异。列出待核对项，不改训练数据。'],
   ]) {
     server.registerTool('training_' + action, {

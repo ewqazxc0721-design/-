@@ -346,6 +346,20 @@
 
 ### 同步、冲突与备份
 
+#### 账号存档和云同步 V2（v2026.12.23-cloud-vault.1）
+
+| 功能 | 源码入口 | 核对方法 |
+| --- | --- | --- |
+| [只读登录验收](../cloud-check.html) | [认证和两次读取](../cloud-check.js) · [验收回归](../.agents/tests/cloud-check.test.js) | 可核对当前会话或使用临时 GitHub 授权。仅查询本人主档，核对两次读取版本，不启用训练主页和写入队列。 |
+| 登录、游客隔离、切换账号 | [TrainingVault](../training-vault.js) · [网页入口](../index.html) · [MCP 连接](../mcp-page.js) | 登录身份经过核验后才能打开对应 UID 的存档。换账号后旧标签页不得再读写新账号。旧版公共键留作待认领来源。 |
+| 首次下载和后续同步 | [firstCloudRead 与 prepareCloudExchange](../training-app.js) · [增量传输](../training-cloud-transport.js) | 默认模板与自动生成的空日志不影响首次下载。未建档必须由服务端明确确认。读失败不会创建空档。 |
+| 复制游客或旧版记录 | [TrainingCopies](../training-copies.js) · [showSource](../training-workout-ui.js) | 选择后再确认。来源 ID 与目标 ID 分开。重复复制相同内容会跳过。训练组有新版本时比对原副本，双方都调整过则暂停更新，避免重复计算。 |
+| 逐项选择、批量选边、撤销 | [reviewPartialTrainingCopies、reviewBulkChoices、createTrainingReview](../training-app.js) · [冲突卡片](../training-workout-ui.js) | 批量选择只处理有争议的内容。撤销后仍能对同一冲突重新选边。 |
+| 备份与恢复 | [replacementPreview](../training-app.js) · [showBackups](../training-workout-ui.js) | 上传替换和下载启用分别预览。整库替换重新核对账号、存档版本和备份，其他设备发现存档代次变化时暂停上传。 |
+| 部署和回滚 | [数据库脚本](../supabase-cloud-v2.sql) · [升级说明](cloud-transport-v2.md) | 启用前先检查重复主档和旧列差异。新客户端连接旧服务端时只读云端。 |
+
+回归见 [存档身份](../.agents/tests/training-vault.test.js)、[同步流程与游客复制](../.agents/tests/cloud-vault-flow.test.js)、[部分合并](../.agents/tests/partial-review-v2.test.js) 和 [数据库与传输](../.agents/tests/cloud-transport-v2.test.js)。
+
 #### 登录及云端读取（v2026.12.22-cloud-login.1）
 
 | 操作 | 源码入口 | 核对方法 |
@@ -360,11 +374,11 @@
 
 | 入口 | 代码 | 核对方法 |
 | --- | --- | --- |
-| 同步前保护 | [prepareCloudExchange、reviewTrainingCopies、compareTrainingSets](../training-app.js) | 同一基线上的独立编辑可合并。即使字段冲突为零，也要核对影响实练的计划替换。两端已有内容却缺少共同版本时暂停。 |
+| 同步前保护 | [prepareCloudExchange、reviewTrainingCopies、compareTrainingSets](../training-app.js) | 同一基线上的独立编辑可合并。即使字段冲突为零，也要核对影响实练的计划替换。两端都有内容且缺少共同版本时暂停自动合并，仍可预览并下载云端副本。 |
 | 工具 → 云同步 → 查看同步冲突详情 | [inspectCloud、reviewPanel](../training-workout-ui.js) · [窄屏样式](../training-enhancements.css) | 选择只留在当前核对界面。暂不处理不提交，返回修改可重新选。预览区分补填和覆盖。 |
 | 历史实练 | [reviewHistoricalLinks、projectedPlanRows](../training-app.js) · [projectPlanRows、trainingEntries](../training-core.js) · [模板来源](../training-plan-view.js) | 原记录仍计入训练量。未确认前不勾选不同的动作，单位或关联不明确时限制更正。 |
 | 确认与撤销 | [createTrainingReview](../training-app.js) | 按账号保留本机备份及回执。版本过期或回读失败时停止，核对后恢复中断步骤。最近一次提交可在原设备同一训练周撤销，受影响内容已再次修改时停止撤销。 |
-| 只读检查 | [statusReport](../training-inspection-worker.js) · [MCP 2.3.0](../training-mcp/README.md) | 对照 `allowAutoApply`、`reviewRequired`、`affectedDates`、`reviewItems`。MCP 不提供确认历史更正的操作。 |
+| 只读检查 | [statusReport](../training-inspection-worker.js) · [MCP 2.4.0](../training-mcp/README.md) | 对照 `allowAutoApply`、`reviewRequired`、`affectedDates`、`reviewItems`。MCP 不提供确认历史更正的操作。 |
 
 隔离测试见 [云同步诊断](../.agents/tests/cloud-diagnostics.test.js)、[提交和恢复](../.agents/tests/weekly-plan-ui.test.js)、[卡片交互](../.agents/tests/sync-review-ui.test.js) 和 [只读检查](../training-mcp/test/inspect.test.mjs)。
 
@@ -377,7 +391,7 @@
 | 逐组与逐条冲突 | [`mergeConcurrentLog` L2659](../training-app.js#L2659 "training-app.js:2659")、[`mergeTrainingFacts` L2453](../training-app.js#L2453 "training-app.js:2453")、[`mergeSets` L66](../training-core.js#L66 "training-core.js:66")、[`sameSetContent` L48](../training-core.js#L48 "training-core.js:48") | 同一组相同的测量只统计一次，不同组或不同字段分别合并。同一组被填入不同次数、同一条更正与撤回冲突时暂停。删除后重记按新的记录处理。 |
 | 启动、恢复和导入 | [`repairLocalTrainingViews` L2776](../training-app.js#L2776 "training-app.js:2776")、[`reconcileTrainingSnapshot` L2723](../training-app.js#L2723 "training-app.js:2723")、[`buildWeeklyDraft` L6097](../training-app.js#L6097 "training-app.js:6097") | 从尚有效的组数重建当周勾选、当日日志和自动摘要。保留手动填写的总结文字。 |
 | 条件写入 | [`readSyncMarker` L11154](../training-app.js#L11154 "training-app.js:11154")、[`cloudRevision` L2889](../training-app.js#L2889 "training-app.js:2889")、[`createSupabaseCloudAdapter` L11369](../training-app.js#L11369 "training-app.js:11369")、[`syncCloudAccount` L11466](../training-app.js#L11466 "training-app.js:11466") | 通过时间戳与 `form_json.__syncRevision` 核对修订。条件更新须匹配一行并取得新版本，竞争时最多尝试三次。账号不符或无法解决的冲突会暂停同步。 |
-| 兼容旧表与回读 | [`legacySupabaseRow` L11341](../training-app.js#L11341 "training-app.js:11341")、[`verifyCloudTrainingWrite` L11355](../training-app.js#L11355 "training-app.js:11355") | 只移除服务端明确报告缺少的可选列。周记录列缺失时写入 `form_json.__history`，核对回执中的日志、计划、勾选、周记录和总结。 |
+| 兼容旧表与回读 | [`legacySupabaseRow` L11341](../training-app.js#L11341 "training-app.js:11341")、[`verifyCloudTrainingWrite` L11355](../training-app.js#L11355 "training-app.js:11355") | 以下为旧版写入流程。新版对未升级的云端仅提供读取。旧版只移除服务端明确报告缺少的可选列。周记录列缺失时写入 `form_json.__history`，核对回执中的日志、计划、勾选、周记录和总结。 |
 | 从云端恢复 | [`restoreFromCloud` L11649](../training-app.js#L11649 "training-app.js:11649")、[`fetchCloudSnapshot` L11421](../training-app.js#L11421 "training-app.js:11421")、[`validRecordCollections` L1731](../training-app.js#L1731 "training-app.js:1731")、[`importSnapshot` L2224](../training-app.js#L2224 "training-app.js:2224") | 从点击确认开始核对账号和本机内容。遇到新修改或损坏的存档时停止恢复。记录和同步标记一起写入，写入失败时一并回滚。 |
 | 导出首次同步前的本机备份 | [`training-feature-shell.js:232`](../training-feature-shell.js#L232)、[`training-app.css:504`](../training-app.css#L504)、[`cloudJournal` L2903](../training-app.js#L2903 "training-app.js:2903")、[`setCloudAccount` L11545](../training-app.js#L11545 "training-app.js:11545")、[`showCloudBackup` L11560](../training-app.js#L11560 "training-app.js:11560") | 云同步卡片内的整行按钮仅在本机有对应账号的备份时可用。IndexedDB 的 `gain-cloud-sync` 按账号保存首次迁移前的副本和同步基线，[`checkpointContent` L2709](../training-app.js#L2709 "training-app.js:2709") 移除 API Key。切换账号会取消进行中的导出。 |
 | 导出、导入与清空 | [`training-feature-shell.js:301`](../training-feature-shell.js#L301)、[`exportData` L15332](../training-app.js#L15332 "training-app.js:15332")、[`parseRecordBackup` L15343](../training-app.js#L15343 "training-app.js:15343")、[`importData` L15358](../training-app.js#L15358 "training-app.js:15358")、[`resetAll` L15386](../training-app.js#L15386 "training-app.js:15386") | 导入时检查文件结构，提示日志天数和周记录条数，误选计划模板会指向计划管理入口。[`getAiSettingsForBackup` L3257](../training-app.js#L3257 "training-app.js:3257") 受同步 Key 开关影响，导出文件可能含密钥。清空本机记录会关闭自动同步，保留云端存档。 |

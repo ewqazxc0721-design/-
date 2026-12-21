@@ -12,20 +12,35 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="format-detection" content="telephone=no" />
 
-  <link rel="preload" href="./training-app.js?v=66" as="script" fetchpriority="high" />
+  <script id="trainingCheckRedirect">
+    // Supabase may send an authorized return to the site root instead of the
+    // requested page. Keep the check flow completely outside the training UI.
+    (()=>{
+      const here=new URL(location.href);
+      if(!["code","error","error_code"].some(k=>here.searchParams.has(k))&&!/^#error[=_]/.test(here.hash))return;
+      if(!window.sessionStorage.getItem("training-cloud-check-pending-v1"))return;
+      window.trainingCheckRedirect=true;
+      // The isolated receiver validates the age and single-use verifier.
+      location.replace(new URL("./cloud-check.html"+here.search+here.hash,here).href);
+    })();
+  </script>
+  <script src="./training-vault.js?v=1"></script>
+  <link rel="preload" href="./training-app.js?v=67" as="script" fetchpriority="high" />
   <script id="trainingRuntimeAssets" type="application/json">
     {
       "styles": ["./training-enhancements.css?v=12","./exercise-media.css?v=5","./plan-editor.css?v=12","./training-app.css?v=21"],
       "scripts": [
         "./training-controls.js?v=1",
-        "./training-feature-shell.js?v=27",
+        "./training-feature-shell.js?v=28",
         "./training-core.js?v=20261220-review",
         "./training-records.js?v=3",
         "./training-workout.js?v=5",
-        "./training-app.js?v=66",
-        "./training-inspection.js?v=6",
-        "./training-workout-ui.js?v=14",
-        "./training-ui.js?v=35",
+        "./training-cloud-transport.js?v=1",
+        "./training-app.js?v=67",
+        "./training-copies.js?v=1",
+        "./training-inspection.js?v=7",
+        "./training-workout-ui.js?v=15",
+        "./training-ui.js?v=36",
         "./coach-engine.js?v=10",
         "./apple-health.js?v=10",
         "./coach-runtime.js?v=13",
@@ -708,6 +723,7 @@ white-space:normal;
         <span id="trainingBootStep" role="status">读取本机计划和训练记录</span>
         <span id="trainingBootPercent" aria-hidden="true">0%</span>
       </div>
+      <button id="trainingGuestStart" type="button" class="btn-outline" hidden>暂用新游客存档</button>
       <button id="trainingBootRetry" type="button" hidden>重新加载</button>
     </div>
   </div>
@@ -1485,27 +1501,35 @@ async function loadTrainingRuntime(boot, previewDay){
   boot.step("读取训练动作库");
   await startTrainingApp(libraryRequest, previewDay, advance);
   advance(isAutoSyncEnabled() ? "核对云端训练记录" : "准备训练页面");
-  const cloudChecked = await boot.waitForCloud(checkCloudAtStartup());
+  const first=typeof needsFirstCloudRead==="function"&&needsFirstCloudRead();
+  if(first)boot.step("首次载入当前账号的云端记录");
+  const cloudChecked = first?await checkCloudAtStartup():await boot.waitForCloud(checkCloudAtStartup());
   boot.finish(cloudChecked);
 }
 
-if(typeof window === "object" && document.body?.dataset?.trainingStarting !== undefined){
+if(typeof window === "object" && !window.trainingCheckRedirect && document.body?.dataset?.trainingStarting !== undefined){
   const boot = startTrainingBoot();
-  let previewDay;
-  try{ previewDay = startTrainingPlanPreview(); }catch(error){
-    console.warn("训练预览暂不可用", error);
-  }
-  const start = () => {
-    loadTrainingRuntime(boot, previewDay).catch(error => {
+  const start = async () => {
+    try{
+      // No early preview from an unverified account, even for one animation frame.
+      if(!window.TrainingVault)throw Error("本机存档组件未能加载，请刷新。");
+      boot.step("确认本机存档");
+      await window.TrainingVault.bootstrap();
+      let previewDay;
+      try{previewDay=startTrainingPlanPreview();}catch{ /* The full view retries after loading the catalogue. */ }
+      await loadTrainingRuntime(boot,previewDay);
+    }catch(error){
       boot.fail();
-      console.error("训练应用加载失败", error);
-    });
+      if(window.TrainingVault){
+        $("trainingBootTitle").textContent="尚未载入训练数据";
+        $("trainingBootStep").textContent=/^[\u4e00-\u9fff]/.test(error?.message)?error.message:"请检查网络后重试";
+        const guest=$("trainingGuestStart");
+        if(guest){guest.hidden=false;guest.onclick=()=>window.TrainingVault.newGuest();}
+      }
+    }
   };
-  if(document.readyState === "loading"){
-    document.addEventListener("DOMContentLoaded", start, { once:true });
-  }else{
-    start();
-  }
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});
+  else start();
 }
         </script>
       </div>

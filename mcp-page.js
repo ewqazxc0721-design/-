@@ -13,15 +13,28 @@
   const status=s=>{if(!live)$('status').textContent=s;else document.title='一周训练记录 · MCP '+s};
   const fail=msg=>{throw Error(msg)};
   const {week,change}=window.TrainingWeek||{};
-  const client=live?await getSupabaseClient():supabase.createClient("https://bzzbdchqrvwdaenydoqm.supabase.co","sb_publishable_NshT086od8vjfXFIhGvrkw_DgqzzXAL",{auth:{detectSessionInUrl:false}});
+  const vault=window.TrainingVault;
+  if(!vault)return status('存档组件未就绪，请刷新页面。');
+  // A connection page must never refresh a user's session, create a local
+  // profile or silently switch to a different one. Validate the current
+  // access token once and lock this page to it until the next refresh.
+  const credential=vault.credential();
+  if(!credential)return status('请返回训练网页，用 GitHub 登录后再打开此页');
+  const client=live?await getSupabaseClient():supabase.createClient("https://bzzbdchqrvwdaenydoqm.supabase.co","sb_publishable_NshT086od8vjfXFIhGvrkw_DgqzzXAL",{
+    auth:{detectSessionInUrl:false,autoRefreshToken:false,persistSession:false},
+    global:{headers:{Authorization:'Bearer '+credential.access_token}},db:{retry:false}});
   const {bounded}=window.TrainingInspection;
-  const owner=async(ms=9000)=>{
-    const {data,error}=await bounded(()=>client.auth.getSession(),ms,'登录状态核验超时，请检查网络并刷新连接页。');
-    if(error)fail('暂时无法验证登录状态，请检查网络后刷新连接页。');
-    return data?.session?.user?.id;
+  const verified=await bounded(()=>client.auth.getUser(credential.access_token),9000,'登录状态核验超时，请检查网络并刷新连接页。');
+  const uid=verified.data?.user?.id;
+  if(verified.error||!uid||uid!==credential.user.id)return status('请返回训练网页重新验证 GitHub 登录。');
+  if(!live)vault.mount(uid,{attach:true,readOnly});
+  const signedIn=()=>{
+    const session=vault.credential();
+    return vault.active(uid)&&session?.user?.id===uid&&(live||session.access_token===credential.access_token)&&
+      (!session.expires_at||Date.now()<session.expires_at*1000);
   };
-  const uid=await owner();
-  if(!uid)return status('请返回训练网页，用 GitHub 登录后再打开此页');
+  const owner=async()=>signedIn()?uid:null;
+  if(!signedIn())return status('账号已切换，请刷新页面。');
   const bucket='training-local-v1:'+uid;
   const get=()=>JSON.parse(localStorage.getItem(bucket)||'null');
   const subtle=crypto.subtle,ec={name:'ECDH',namedCurve:'P-256'};
@@ -58,9 +71,20 @@
       return r.json();
     },5000,'本机连接超时。');
   };
-  const paired=device=>!stopped&&get()?.device===device&&get()?.pub===pub;
+  const paired=device=>!stopped&&signedIn()&&get()?.device===device&&get()?.pub===pub;
   const authorised=async(device,ms)=>paired(device)&&(await owner(ms))===uid&&paired(device);
   async function read(signal,prior){
+    if(typeof window!=='undefined'&&window.TrainingVault){
+      if(!signedIn())fail('登录已变化，请重新打开连接页。');
+      if(!window.TrainingCloudTransport)fail('云端组件尚未就绪，请刷新页面。');
+      const result=await window.TrainingCloudTransport.pull({client,userId:uid,signal});
+      if(!signedIn())fail('登录已变化，请重新打开连接页。');
+      if(result.supported){
+        if(result.row?.user_id!==uid)fail('未找到当前账号的云端存档。');
+        return result.row;
+      }
+      if(prior?.cloud_v2)fail('核对期间云端服务已变化，请重试。');
+    }
     // Only the version and owner are needed on the final inspection read.
     // Legacy rows may not have an id or updated_at column.
     const fields=prior?['user_id',...['id','updated_at'].filter(k=>Object.hasOwn(prior,k)),
@@ -102,7 +126,8 @@
         !['check','complete_day'].includes(job.args?.operation)&&!(job.action==='timer'&&job.args?.row);
       const canWrite=async()=>await permittedDevice()&&(basic||get()?.version===2);
       if(!await canWrite())fail('请在本机 MCP 连接页授权已配对电脑使用新版训练功能');
-      const result=await window.TrainingLive.run(job,{client,uid,signal,check,read:()=>{check();return read(signal);},canWrite});
+      const result=await window.TrainingLive.run(job,{client,uid,signal,check,read:()=>{check();return read(signal);},
+        saveRevision:window.TrainingVault?saveRevision:undefined,canWrite});
       check();
       if(result.localDiffers&&get()?.version===2&&window.TrainingInspection&&
          (job.action==='day'||['templates','schedule'].includes(job.action)&&['list','get'].includes(job.args?.operation))){
@@ -156,15 +181,21 @@
     if(result.preview)return result;
     if(!row.form_json.__updatedAt||!Number.isFinite(Date.parse(w.cloudUpdatedAt))||Date.parse(w.cloudUpdatedAt)>=Date.now())fail('无法确认云端版本，请先同步');
     if(!await permittedDevice()||hasDraft(result.date))fail('授权或本机草稿已变化，请重新读取');
-    let query=client.from('app_state').update(updated).eq('user_id',uid).eq('form_json->>__updatedAt',row.form_json.__updatedAt);
-    if(row.updated_at)query=query.eq('updated_at',row.updated_at);
-    if(row.form_json.__syncRevision)query=query.eq('form_json->>__syncRevision',row.form_json.__syncRevision);
-    if(row.id!=null)query=query.eq('id',row.id);
+    if(typeof window!=='undefined'&&window.TrainingVault){
+      if(!row.cloud_v2)fail('云端尚未完成升级，暂时只允许读取。');
+      await saveRevision(client,uid,row,updated,signal);
+    }else{
+      let query=client.from('app_state').update(updated).eq('user_id',uid).eq('form_json->>__updatedAt',row.form_json.__updatedAt);
+      if(row.updated_at)query=query.eq('updated_at',row.updated_at);
+      if(row.form_json.__syncRevision)query=query.eq('form_json->>__syncRevision',row.form_json.__syncRevision);
+      if(row.id!=null)query=query.eq('id',row.id);
+      check();
+      if(signal&&query.abortSignal)query=query.abortSignal(signal);
+      const {data,error}=await query.select('user_id');
+      check();
+      if(error||data?.length!==1)fail('版本冲突或未确认写入，请重新读取');
+    }
     check();
-    if(signal&&query.abortSignal)query=query.abortSignal(signal);
-    const {data,error}=await query.select('user_id');
-    check();
-    if(error||data?.length!==1)fail('版本冲突或未确认写入，请重新读取');
     const again=await read(signal);
     check();
     const day=w.days.find(d=>d.date===result.date);
@@ -185,6 +216,22 @@
     }
     $('summary').textContent=result.date+' 的计划已保存到云端。返回训练页同步后查看。';
     return {...result,verified:true};
+  }
+  async function saveRevision(client,userId,previous,patch,signal){
+    if(readOnly||!signedIn()||uid!==userId)fail('登录或授权已变化，未提交。');
+    // A fresh cloud read alone cannot authorize a stale local profile after
+    // the user has replaced or recovered a different generation of the file.
+    const marker=JSON.parse(localStorage.getItem('gain-cloud-marker-v2')||'{}');
+    if(marker?.owner!==uid||!marker.version||!marker.epoch||marker.epoch!==previous.cloud_v2?.epoch)
+      fail('云端存档代次已变化或尚未载入，请先在训练页核对同步。');
+    const row={user_id:userId};
+    for(const key of ['form_json','history_json','daily_logs_json','plan_checks_json','plan_template_json','updated_at']){
+      row[key]=Object.hasOwn(patch,key)?patch[key]:previous[key];
+    }
+    const operationId=row.form_json.__syncRevision;
+    const result=await window.TrainingCloudTransport.push({client,userId,row,previous,signal,operationId});
+    if(!signedIn()||!result.ok||result.receipt?.operationId!==operationId)
+      fail('云端结果未确认，请重新读取，勿重复提交');
   }
   status(saved?'已配对，等待本机请求':'请在本机启动配对');
   async function poll(){
@@ -241,13 +288,14 @@
   }
   async function loop(){
     if(stopped)return;
+    if(!signedIn())return status('登录已变化，请刷新页面。');
     if(live&&get()?.pub!==pub)return status('已断开');
     try{await poll()}catch{status('连接未确认，请检查本机服务与浏览器权限')}
     setTimeout(loop,live?(document.hidden?1000:500):document.hidden?3500:1500);
   }
   loop();
 })().catch(error=>{
-  const message=/^登录状态核验超时|^暂时无法验证登录状态/.test(error.message)?error.message:'加载失败，请检查网络后刷新';
+  const message=/^登录状态核验超时|^暂时无法验证登录状态|^存档或登录已变化/.test(error.message)?error.message:'加载失败，请检查网络后刷新';
   if(window.TrainingLiveAdapter)document.title='MCP 未连接 · '+message;
   else document.getElementById('status').textContent=message;
 });

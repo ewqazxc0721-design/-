@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import vm from 'node:vm';
+import { validateReport } from '../inspect.mjs';
 import { read, setup } from './fixture.mjs';
 
 const date='2026-12-19', weekStart='2026-12-14';
@@ -22,6 +24,37 @@ function freeze(x){
   }
   return x;
 }
+
+test('V2 worker and MCP agree on connection review, changed epoch and conflicting legacy copies',()=>{
+  const worker=vm.createContext({crypto,TextEncoder,TextDecoder,URL,URLSearchParams,structuredClone,setTimeout,clearTimeout});
+  worker.self=worker;
+  worker.importScripts=(...paths)=>paths.forEach(p=>vm.runInContext(read(p.split('?')[0]),worker,{filename:p}));
+  let reply;
+  worker.postMessage=message=>{reply=structuredClone(message);};
+  worker.importScripts('training-inspection-worker.js');
+  const raw=structuredClone(setup({different:true}).row());
+  raw.cloud_v2={epoch:'current',version:2};
+  raw.form_json.__aiSettings={apiBaseUrl:'https://fiction.invalid',apiKey:'never-export',syncApiKeyToCloud:true};
+  const input={action:'sync_status',raw,library:JSON.parse(read('训练动作库/actions.json')).actions,
+    values:{},automatic:true,base:vm.runInContext('checkpointContent(appState.load())',worker)};
+  function inspect(overrides={}){
+    const marker={version:'old',dirty:'demo',vault:true,epoch:'current',...overrides};
+    worker.onmessage({data:structuredClone({...input,marker})});
+    assert.ifError(reply.error);
+    const report=validateReport('sync_status',{},reply.value);
+    assert.doesNotMatch(JSON.stringify(report),/never-export|fiction\.invalid/);
+    assert.equal(report.allowAutoApply,false);
+    assert.equal(report.reviewRequired,true);
+    return report;
+  }
+  const review=inspect();
+  assert.equal(review.status,'needs_review');
+  assert.deepEqual(review.reviewItems,[{kind:'credentials',date:null,affectedSets:0}]);
+  assert.equal(inspect({epoch:'replaced'}).status,'missing_baseline');
+  const legacy=inspect({legacyMismatch:true});
+  assert.equal(legacy.status,'conflict');
+  assert.equal(legacy.complete,false);
+});
 
 test('inspection keeps temporary positions separate from confirmed template references',()=>{
   const {snapshot,view,integrity}=inspect();

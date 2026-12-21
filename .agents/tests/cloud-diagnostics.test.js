@@ -149,6 +149,10 @@ test("isolated worker reads training logs, detects conflicts and refuses missing
   // A change to only this device's bubble time needs no upload.
   assert.equal(report.status,"restore");
   assert.equal(report.allowAutoApply,true);
+  const duplicate=query("sync_status",{marker:{vault:true,version:"old",legacyMismatch:true}});
+  assert.equal(duplicate.status,"conflict");
+  assert.equal(duplicate.allowAutoApply,false);
+  assert.equal(duplicate.reviewRequired,true);
   const suspended=query("sync_status",{marker:{version:"old",dirty:"",pendingReview:true}});
   assert.equal(suspended.status,"needs_review");
   assert.equal(suspended.allowAutoApply,false);
