@@ -237,6 +237,27 @@ test("download progress extends the stall timer but cannot exceed the outer dead
   delayed.finish("late");
 });
 
+test("foreground polling respects automatic sync, connectivity and pending local edits",async()=>{
+  const {c,run,timers}=await fixture();
+  let checks=0;
+  c.check=()=>{checks++;};
+  run("cloudReady=true;resolveAutoSyncState=check");
+  c.document.visibilityState="hidden";
+  run("pollCloudVersion()");
+  c.document.visibilityState="visible";
+  c.navigator.onLine=false;
+  run("pollCloudVersion()");
+  c.navigator.onLine=true;
+  run("setAutoSyncEnabled(false);pollCloudVersion()");
+  run("setAutoSyncEnabled(true);autoSyncInFlight=true;pollCloudVersion();autoSyncInFlight=false");
+  assert.equal(checks,0);
+  run("pollCloudVersion()");
+  assert.equal(checks,1);
+  run('scheduleCloudCheck("本机修改",1500);pollCloudVersion()');
+  assert.equal(checks,1);
+  assert.ok(Array.from(timers.values()).some(t=>t.ms===1500));
+});
+
 test("focus does not queue another cloud read during sync and stale timeout text is cleared immediately",async()=>{
   const {c,run,el,timers}=await fixture();
   const wait=pending();

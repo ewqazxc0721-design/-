@@ -64,6 +64,20 @@ test('first read after startup tolerates only generated empty shells and never p
   await d.load();assert.equal(d.state().form.notes,'云端内容');assert.equal(d.db.writes,0);
   await d.load();assert.equal(d.db.reads,1);
 });
+test('foreground poll imports a remote change without writing back',async()=>{
+  const d=await device(),s=d.state();
+  s.form.notes='初始记录';
+  d.seed(s);
+  await d.load();
+  d.c.document.visibilityState='visible';
+  d.run('cloudReady=true;setAutoSyncEnabled(true)');
+  const remote=d.state();
+  remote.form.notes='另一台设备的记录';
+  d.seed(remote);
+  assert.equal(await d.run('pollCloudVersion()'),true);
+  assert.equal(d.state().form.notes,remote.form.notes);
+  assert.equal(d.db.writes,0);
+});
 test('a failed initial read cannot create an empty cloud or a successful checkpoint',async()=>{
   const d=await device();d.db.error=true;
   await assert.rejects(d.load());assert.equal(d.run('needsFirstCloudRead()'),true);assert.equal(d.db.writes,0);

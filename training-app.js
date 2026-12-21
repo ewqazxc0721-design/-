@@ -11761,7 +11761,7 @@
       const hint = $("cloudAutoSyncHint");
       if(hint){
         hint.textContent = isAutoSyncEnabled()
-          ? "登录、返回页面或恢复联网时先检查云端，有本机修改才上传。"
+          ? "前台每 30 秒检查云端，登录、返回页面或恢复联网时也会检查。有本机修改才上传。"
           : "当前仅手动同步。";
       }
     }
@@ -11828,6 +11828,15 @@
     }
 
     let lastCloudCheckFinished=0;
+    function pollCloudVersion(){
+      if(document.visibilityState!=="visible" || navigator.onLine===false || !cloudAccount) return;
+      if(!cloudReady || !isAutoSyncEnabled() || needsFirstCloudRead()) return;
+      if(window.TrainingVault && !window.TrainingVault.active(cloudAccount)) return;
+      // Leave pending edits on their own timer and avoid overlapping a manual sync.
+      if(autoSyncTimer || autoSyncInFlight || trainingRecords.busy || suppressAutoSync) return;
+      return resolveAutoSyncState("定时检查云端版本");
+    }
+
     function scheduleCloudCheck(reason, delay = 120){
       if(!cloudReady || !isAutoSyncEnabled() || needsFirstCloudRead() || (window.TrainingVault&&!window.TrainingVault.uid)) return;
       // Opening the browser, restoring a tab and returning focus can all fire
@@ -18927,6 +18936,7 @@
       updateSummary();
     });
 
+    setInterval(pollCloudVersion, 30000);
     window.addEventListener("online",()=>scheduleCloudCheck("网络已恢复"));
     document.addEventListener("visibilitychange", () => {
       if(document.visibilityState === "hidden"){
