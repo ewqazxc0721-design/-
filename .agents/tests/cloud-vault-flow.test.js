@@ -78,6 +78,29 @@ test('foreground poll imports a remote change without writing back',async()=>{
   assert.equal(d.state().form.notes,remote.form.notes);
   assert.equal(d.db.writes,0);
 });
+test('local startup survives a failed verification and only syncs after recovery',async()=>{
+  const d=await device(),s=d.state();
+  s.form.notes='已保存';
+  d.seed(s);
+  await d.load();
+  d.c.window.TrainingVault.localStartup=true;
+  d.c.document.visibilityState='visible';
+  d.c.navigator.onLine=false;
+  d.run('setAutoSyncEnabled(true)');
+  assert.equal(await d.run('checkCloudAtStartup()'),true);
+  assert.equal(d.db.reads,1);
+  d.c.navigator.onLine=true;
+  const auth=d.c.client.auth;
+  const verify=auth.getUser;
+  auth.getUser=async()=>({error:{status:503}});
+  assert.equal(await d.run('pollCloudVersion()'),false);
+  assert.equal(d.db.reads,1);
+  assert.equal(d.state().form.notes,'已保存');
+  auth.getUser=verify;
+  assert.equal(await d.run('pollCloudVersion()'),true);
+  assert.equal(d.db.reads,2);
+  assert.equal(d.db.writes,0);
+});
 test('a failed initial read cannot create an empty cloud or a successful checkpoint',async()=>{
   const d=await device();d.db.error=true;
   await assert.rejects(d.load());assert.equal(d.run('needsFirstCloudRead()'),true);assert.equal(d.db.writes,0);

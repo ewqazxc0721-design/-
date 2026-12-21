@@ -24,8 +24,8 @@
       location.replace(new URL("./cloud-check.html"+here.search+here.hash,here).href);
     })();
   </script>
-  <script src="./training-vault.js?v=1"></script>
-  <link rel="preload" href="./training-app.js?v=69" as="script" fetchpriority="high" />
+  <script src="./training-vault.js?v=2"></script>
+  <link rel="preload" href="./training-app.js?v=70" as="script" fetchpriority="high" />
   <script id="trainingRuntimeAssets" type="application/json">
     {
       "styles": ["./training-enhancements.css?v=12","./exercise-media.css?v=5","./plan-editor.css?v=12","./training-app.css?v=21"],
@@ -36,7 +36,7 @@
         "./training-records.js?v=3",
         "./training-workout.js?v=5",
         "./training-cloud-transport.js?v=1",
-        "./training-app.js?v=69",
+        "./training-app.js?v=70",
         "./training-copies.js?v=1",
         "./training-inspection.js?v=7",
         "./training-workout-ui.js?v=15",
@@ -1480,10 +1480,10 @@ if(typeof window === "object" && window.trainingCheckRedirect !== true && docume
   const boot = startTrainingBoot();
   const start = async () => {
     try{
-      // No early preview from an unverified account, even for one animation frame.
+      // Preview only after the vault has selected the correct local profile.
       if(!window.TrainingVault)throw Error("本机存档组件未能加载，请刷新。");
       boot.step("确认本机存档");
-      await window.TrainingVault.bootstrap();
+      await window.TrainingVault.bootstrap({preferLocal:true});
       let previewDay;
       try{previewDay=startTrainingPlanPreview();}catch{ /* The full view retries after loading the catalogue. */ }
       await loadTrainingRuntime(boot,previewDay);

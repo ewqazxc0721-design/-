@@ -85,6 +85,31 @@ test("guest and two accounts keep isolated records, drafts, session timers, chec
   assert.equal(again.v.journalKey("before-first-edit"),base);
   assert.equal(a.v.active("A"),false,"A -> B -> A rejects the first login's callbacks");
 });
+test("local startup only reopens the initialized current account outside OAuth",async()=>{
+  const disk=memory(),tab=memory();
+  login(disk,"A");
+  const a=page(disk,tab);
+  await a.v.bootstrap();
+  const unavailable=async()=>({error:{status:503}});
+  const boot=p=>p.v.bootstrap({preferLocal:true});
+  await assert.rejects(boot(page(disk,tab,unavailable)),/验证账号/);
+  a.v.storage.setItem("gain-cloud-marker-v2",JSON.stringify({vault:true,owner:"A",version:"saved"}));
+  a.v.storage.setItem("notes","本机训练");
+  const offline=page(disk,tab,unavailable);
+  await boot(offline);
+  assert.equal(offline.v.localStartup,true);
+  assert.equal(offline.v.storage.getItem("notes"),"本机训练");
+  offline.v.storage.setItem("notes","离线修改");
+  const callback=page(disk,tab,unavailable);
+  callback.context.location.search="?code=test";
+  await assert.rejects(boot(callback),/验证账号/);
+  const again=page(disk,tab,unavailable);
+  await boot(again);
+  assert.equal(again.v.storage.getItem("notes"),"离线修改");
+  login(disk,"B");
+  assert.equal(again.v.storage.getItem("notes"),null);
+  await assert.rejects(boot(page(disk,tab,unavailable)),/验证账号/);
+});
 test("a failed login never mounts a cached profile, and temporary guest recovery requires authentication",async()=>{
   const disk=memory(),tab=memory();
   login(disk,"A");

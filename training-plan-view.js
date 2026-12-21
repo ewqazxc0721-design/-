@@ -729,10 +729,10 @@ if(typeof window === "object" && window.trainingCheckRedirect !== true && docume
   const boot = startTrainingBoot();
   const start = async () => {
     try{
-      // No early preview from an unverified account, even for one animation frame.
+      // Preview only after the vault has selected the correct local profile.
       if(!window.TrainingVault)throw Error("本机存档组件未能加载，请刷新。");
       boot.step("确认本机存档");
-      await window.TrainingVault.bootstrap();
+      await window.TrainingVault.bootstrap({preferLocal:true});
       let previewDay;
       try{previewDay=startTrainingPlanPreview();}catch{ /* The full view retries after loading the catalogue. */ }
       await loadTrainingRuntime(boot,previewDay);

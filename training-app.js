@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.23-cloud-vault.2";
+    const APP_VERSION = "v2026.12.23-local-start";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -225,6 +225,9 @@
         const user=session?.user,uid=user?.id||"";
         if(!uid&&event!=="SIGNED_OUT"&&event!=="INITIAL_SESSION")return;
         if(event==="INITIAL_SESSION"&&sessionEventSeen)return;
+        // A failed token refresh can produce a null initial event while the
+        // stored session is still intact. Let getUser classify the failure.
+        if(event==="INITIAL_SESSION"&&!uid&&window.TrainingVault?.localStartup&&window.TrainingVault.active())return;
         sessionEventSeen=true;
         const changed=cloudAccount!==uid;
         if(window.TrainingVault && !window.TrainingVault.active(uid)){
@@ -303,6 +306,7 @@
       });
     }
 
+    let localAuthPending=false;
     async function checkCloudAtStartup(){
       cloudReady = true;
       updateAutoSyncUi();
@@ -310,11 +314,21 @@
       if(window.TrainingVault){
         const vault=window.TrainingVault;
         if(vault.uid){
+          localAuthPending=!!vault.localStartup;
           const user=vault.user||{id:vault.uid};
           setCloudAccount(vault.uid,user);
           if(needsFirstCloudRead()){
             await firstCloudRead();
             window.CoachPanel?.planner?.ready();
+            return true;
+          }
+          if(vault.localStartup){
+            setCloudHint("已打开本机记录，联网验证账号后可同步。");
+            window.CoachPanel?.planner?.ready();
+            if(navigator.onLine!==false){
+              if(isAutoSyncEnabled())scheduleCloudCheck("打开本机存档");
+              else void refreshCloudUi();
+            }
             return true;
           }
         }else if(vault.temporary){
@@ -11731,7 +11745,7 @@
         show("cloudFirstHint",!cloudAccount);
         show("cloudSwitchBtn",!!cloudAccount&&!busy&&!retry);
       }
-      if(label)label.textContent=message||(cloudAccount?"GitHub 已登录"+name:
+      if(label)label.textContent=message||(localAuthPending&&cloudAccount?"使用本机记录，账号待验证":cloudAccount?"GitHub 已登录"+name:
         cloudLoginNotice||"GitHub 未登录");
       const visible=busy?"":retry?"cloudAuthRetryBtn":cloudAccount?"cloudLogoutBtn":"cloudLoginBtn";
       for(const id of ["cloudLoginBtn","cloudLogoutBtn","cloudAuthRetryBtn"]){
@@ -11830,10 +11844,14 @@
     let lastCloudCheckFinished=0;
     function pollCloudVersion(){
       if(document.visibilityState!=="visible" || navigator.onLine===false || !cloudAccount) return;
-      if(!cloudReady || !isAutoSyncEnabled() || needsFirstCloudRead()) return;
+      if(!cloudReady || needsFirstCloudRead()) return;
       if(window.TrainingVault && !window.TrainingVault.active(cloudAccount)) return;
       // Leave pending edits on their own timer and avoid overlapping a manual sync.
       if(autoSyncTimer || autoSyncInFlight || trainingRecords.busy || suppressAutoSync) return;
+      if(!isAutoSyncEnabled()){
+        if(localAuthPending)return refreshCloudUi();
+        return;
+      }
       return resolveAutoSyncState("定时检查云端版本");
     }
 
@@ -13968,7 +13986,10 @@
         window.TrainingVault.switchTo(user.id);
         throw Error("账号已变化，正在切换存档。");
       }
-      if(request===cloudAuthRequest)setCloudAccount(user.id,user);
+      if(request===cloudAuthRequest){
+        localAuthPending=false;
+        setCloudAccount(user.id,user);
+      }
       return user;
     }
 
@@ -18933,12 +18954,17 @@
 
     if(typeof document !== "undefined"){
     window.addEventListener("pagehide", () => {
+      if(window.TrainingVault&&!window.TrainingVault.active())return;
       updateSummary();
     });
 
     setInterval(pollCloudVersion, 30000);
-    window.addEventListener("online",()=>scheduleCloudCheck("网络已恢复"));
+    window.addEventListener("online",()=>{
+      if(localAuthPending&&!isAutoSyncEnabled())void refreshCloudUi();
+      else scheduleCloudCheck("网络已恢复");
+    });
     document.addEventListener("visibilitychange", () => {
+      if(window.TrainingVault&&!window.TrainingVault.active())return;
       if(document.visibilityState === "hidden"){
         updateSummary();
       }else{

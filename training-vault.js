@@ -373,13 +373,29 @@ window.TrainingVault = (() => {
     const session=parse(disk.getItem(tokenKey));
     return session?.access_token&&session.user?.id?session:null;
   }
-  async function bootstrap(){
+  function reopenLocalAccount(){
+    const uid=credential()?.user.id,prior=activeRecord();
+    if(!uid||prior?.uid!==uid||prior.temporary||!prior.epoch||account(uid)?.id!==prior.id)return false;
+    // Only reopen the last selected, previously initialized profile. An account
+    // mapping alone can also exist after an interrupted first download.
+    const key=keyPrefix(prior.id);
+    const marker=parse(disk.getItem(key+'gain-cloud-marker-v2'));
+    if(marker?.owner&&marker.owner!==uid)return false;
+    const loaded=marker?.vault&&marker.owner===uid&&marker.version;
+    if(!loaded&&disk.getItem(key+'gain-account-loaded-v2')!=='empty')return false;
+    mount(uid,{attach:true});
+    return true;
+  }
+  async function bootstrap({preferLocal=false}={}){
     const {hash='',search=''}=window.location;
     const callback=/[#&]access_token=/.test(hash)||/[?&]code=/.test(search);
     temporary=!!activeRecord()?.temporary&&!callback;
     if(!callback&&!authStorage.getItem(tokenKey)){
       mount();
       return {client:null,user:null};
+    }
+    if(preferLocal&&!callback&&!temporary&&!/[?#&](error|error_code|error_description)=/.test(hash+search)&&reopenLocalAccount()){
+      return {client:null,user:null,local:true};
     }
     await sdk();
     boundary();
@@ -418,6 +434,7 @@ window.TrainingVault = (() => {
     storage,session,authStorage,mount,active,journalKey,bootstrap,switchTo,newGuest,resume,removeLocal,
     guest,guests,legacy,rememberGuest,forgetGuest,continueGuest,credential,
     get user(){return user;},
+    get localStartup(){return !!current?.uid&&!user&&!readOnly;},
     get client(){return client;},get uid(){return current?.uid??'';},get id(){return current?.id;},
     get temporary(){return temporary;}
   });

@@ -352,7 +352,7 @@
 | --- | --- | --- |
 | 首页启动与登录回调 | [回调分流](../index.html) · [启动入口](../training-plan-view.js) · [入口回归](../.agents/tests/cloud-check.test.js) | 普通访问和正常登录回调均应进入存档检查。仅在专用验收回调明确设置了跳转标记时跳过启动。浏览器将同名元素挂到 window 时仍应正常启动。 |
 | [只读登录验收](../cloud-check.html) | [认证和两次读取](../cloud-check.js) · [验收回归](../.agents/tests/cloud-check.test.js) | 可核对当前会话或使用临时 GitHub 授权。仅查询本人主档，核对两次读取版本，不启用训练主页和写入队列。 |
-| 登录、游客隔离、切换账号 | [TrainingVault](../training-vault.js) · [网页入口](../index.html) · [MCP 连接](../mcp-page.js) | 登录身份经过核验后才能打开对应 UID 的存档。换账号后旧标签页不得再读写新账号。旧版公共键留作待认领来源。 |
+| 登录、游客隔离、切换账号 | [TrainingVault](../training-vault.js) · [网页入口](../index.html) · [MCP 连接](../mcp-page.js) | 首页仅可离线重开当前凭据、账号和存档一致且已初始化的本机记录。首次登录、切换账号和授权回调先验证。后台验证成功后才能同步，换账号后旧页面停止读写。 |
 | 首次下载和后续同步 | [firstCloudRead 与 prepareCloudExchange](../training-app.js) · [增量传输](../training-cloud-transport.js) | 默认模板与自动生成的空日志不影响首次下载。未建档必须由服务端明确确认。读失败不会创建空档。 |
 | 复制游客或旧版记录 | [TrainingCopies](../training-copies.js) · [showSource](../training-workout-ui.js) | 选择后再确认。来源 ID 与目标 ID 分开。重复复制相同内容会跳过。训练组有新版本时比对原副本，双方都调整过则暂停更新，避免重复计算。 |
 | 逐项选择、批量选边、撤销 | [reviewPartialTrainingCopies、reviewBulkChoices、createTrainingReview](../training-app.js) · [冲突卡片](../training-workout-ui.js) | 批量选择只处理有争议的内容。撤销后仍能对同一冲突重新选边。 |
