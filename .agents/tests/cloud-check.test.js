@@ -113,14 +113,37 @@ test("cloud check bounds stalled reads and rejects an unexpected write at the HT
   assert.equal(q.writes.length,0);
 });
 
-test("OAuth callback fallback routes only check-page logins away from normal startup",()=>{
-  const redirect=code("index.html").split('<script id="trainingCheckRedirect">')[1].split('</script>')[0];
-  for(const [active,query,expected] of [[true,"?code=fixture",true],[true,"?error=fixture",true],[true,"#error=fixture",true],[false,"?code=fixture",false],[true,"",false]]){
-    let next;
-    const window={sessionStorage:{getItem:k=>active&&k===pending?"1":null}};
-    vm.runInNewContext(redirect,{window,URL,location:{href:"https://example.test/-/"+query,replace:url=>next=url}});
-    assert.equal(!!window.trainingCheckRedirect,expected);
-    assert.equal(next,expected?root+query:undefined);
+function checkStartup(file){
+  const html=code(file);
+  const redirect=html.split("<script data-training-check-redirect>")[1].split("</script>")[0];
+  const entry=html.split("<script data-training-plan-view>")[1].split("</script>")[0];
+  for(const [active,query,divert] of [[false,"",false],[true,"",false],[false,"?code=fixture",false],
+      [false,"#access_token=fixture",false],[true,"?code=fixture",true],[true,"?error=fixture",true],
+      [true,"?error_code=fixture",true],[true,"#error=fixture",true]]){
+    const target=[],listeners=[],nodes=new Map();
+    let mounts=0;
+    // A browser exposes elements with IDs through named access on Window.
+    for(const [,id] of html.matchAll(/\sid="([^"]+)"/g))nodes.set(id,{id,hidden:true});
+    const ctx=vm.createContext({
+      trainingCheckRedirect:{tagName:"SCRIPT"},...Object.fromEntries(nodes),URL,
+      sessionStorage:{getItem:k=>active&&k===pending?"1":null},
+      location:{href:"https://example.test/-/"+query,replace:url=>target.push(url)},
+      document:{body:{dataset:{trainingStarting:""}},readyState:"loading",
+        querySelector:()=>null,getElementById:id=>nodes.get(id),
+        addEventListener:(name,fn)=>{if(name==="DOMContentLoaded")listeners.push(fn);}},
+      TrainingVault:{bootstrap(){mounts++;return new Promise(()=>{});}},
+      setTimeout(){},clearTimeout(){}
+    });
+    ctx.window=ctx;
+    vm.runInContext(redirect,ctx);
+    vm.runInContext(entry,ctx);
+    assert.deepEqual(target,divert?[root+query]:[]);
+    assert.equal(listeners.length,divert?0:1,"startup listener for "+(query||"normal visit"));
+    for(const start of listeners)start();
+    assert.equal(mounts,divert?0:1);
+    if(!divert)assert.equal(nodes.get("trainingBootStep").textContent,"确认本机存档");
   }
-  assert.match(code("training-plan-view.js"),/!window.trainingCheckRedirect/);
-});
+}
+
+test("OAuth callback fallback routes only check-page logins away from normal startup",()=>checkStartup("index.html"));
+test("functional homepage starts with browser named properties and honors isolated OAuth redirects",()=>checkStartup("index-liquid-glass-functional.html"));

@@ -1,4 +1,4 @@
-const CACHE_NAME = "gain-tracker-pwa-v102-cloud-vault";
+const CACHE_NAME = "gain-tracker-pwa-v103-cloud-vault";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CORE_ASSETS = [
   "./index.html",
@@ -16,7 +16,7 @@ const CORE_ASSETS = [
   "./vendor/supabase-js/supabase-2.120.1.js",
   "./training-feature-shell.js?v=28",
   "./training-workout.js?v=5",
-  "./training-app.js?v=67",
+  "./training-app.js?v=68",
   "./training-copies.js?v=1",
   "./training-inspection.js?v=7",
   "./coach-engine.js?v=10",

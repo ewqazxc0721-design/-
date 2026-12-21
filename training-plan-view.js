@@ -724,7 +724,8 @@ async function loadTrainingRuntime(boot, previewDay){
   boot.finish(cloudChecked);
 }
 
-if(typeof window === "object" && !window.trainingCheckRedirect && document.body?.dataset?.trainingStarting !== undefined){
+// Window also exposes DOM elements by id. Only an explicit redirect may skip boot.
+if(typeof window === "object" && window.trainingCheckRedirect !== true && document.body?.dataset?.trainingStarting !== undefined){
   const boot = startTrainingBoot();
   const start = async () => {
     try{

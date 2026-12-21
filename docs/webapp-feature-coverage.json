@@ -553,7 +553,8 @@
             "cloud check OAuth exchanges a tab-bound proof and never persists or replaces the app session",
             "cloud check stops before cloud reads on mismatched identity and exposes no raw errors",
             "cloud check bounds stalled reads and rejects an unexpected write at the HTTP boundary",
-            "OAuth callback fallback routes only check-page logins away from normal startup"
+            "OAuth callback fallback routes only check-page logins away from normal startup",
+            "functional homepage starts with browser named properties and honors isolated OAuth redirects"
           ]
         }
       ]

@@ -12,7 +12,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="format-detection" content="telephone=no" />
 
-  <script id="trainingCheckRedirect">
+  <script data-training-check-redirect>
     // Supabase may send an authorized return to the site root instead of the
     // requested page. Keep the check flow completely outside the training UI.
     (()=>{
@@ -25,7 +25,7 @@
     })();
   </script>
   <script src="./training-vault.js?v=1"></script>
-  <link rel="preload" href="./training-app.js?v=67" as="script" fetchpriority="high" />
+  <link rel="preload" href="./training-app.js?v=68" as="script" fetchpriority="high" />
   <script id="trainingRuntimeAssets" type="application/json">
     {
       "styles": ["./training-enhancements.css?v=12","./exercise-media.css?v=5","./plan-editor.css?v=12","./training-app.css?v=21"],
@@ -36,7 +36,7 @@
         "./training-records.js?v=3",
         "./training-workout.js?v=5",
         "./training-cloud-transport.js?v=1",
-        "./training-app.js?v=67",
+        "./training-app.js?v=68",
         "./training-copies.js?v=1",
         "./training-inspection.js?v=7",
         "./training-workout-ui.js?v=15",
@@ -1507,7 +1507,8 @@ async function loadTrainingRuntime(boot, previewDay){
   boot.finish(cloudChecked);
 }
 
-if(typeof window === "object" && !window.trainingCheckRedirect && document.body?.dataset?.trainingStarting !== undefined){
+// Window also exposes DOM elements by id. Only an explicit redirect may skip boot.
+if(typeof window === "object" && window.trainingCheckRedirect !== true && document.body?.dataset?.trainingStarting !== undefined){
   const boot = startTrainingBoot();
   const start = async () => {
     try{
