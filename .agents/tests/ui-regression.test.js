@@ -138,6 +138,14 @@ test("weekly plan day dock does not double-subtract side padding from tab geomet
   assert.equal(result.first,3);
   assert.equal(result.visible,4);
   result.boxes.forEach((box,i) => assert.ok(Math.abs(box.center - boxes[i].center)<.01));
+  strip.style.getPropertyValue=()=>"NaN";
+  assert.equal(dockGeometry(root, ".day-tab").first,0);
+  const width=boxes[0].width;
+  boxes[0].width=0;
+  assert.equal(dockGeometry(root, ".day-tab"),null);
+  boxes[0].width=width;
+  strip.parentElement.getBoundingClientRect=()=>({left:17.5,width:0});
+  assert.equal(dockGeometry(root, ".day-tab"),null);
 });
 
 test("weekday drag follows fractional movement with no easing or layout reads", () => {

@@ -1,16 +1,18 @@
 # @moerat/liquid-glass 0.1.0
 
-[Upstream](https://github.com/unzoid/liquid-glass) · [Demos](https://moerat.dev/liquid-glass) · [MIT license](./LICENSE)
+[Source at b9844c3](https://github.com/unzoid/liquid-glass/tree/b9844c349a5412d02c7441ccaad6e849eb98bf07/packages/liquid-glass) · [Showcase](https://moerat.dev/liquid-glass) · [MIT](./LICENSE)
 
-The training app uses `createPressMachine` and `createLensMachine`. Only the motion code is bundled. The browser renders the original controls, text and solid fills. No React, WebGL worker or DOM capture is included.
+The app imports the complete DOM renderer, including DOM capture, the inline WebGL2 worker, frost, refraction, lighting, and motion. The entry also exports the upstream menu, search ring and iOS playback helpers. All runtime imports are local. React is unnecessary on this page.
 
-To reproduce `motion.js` in an empty directory, use the published npm package and Rollup.
+[build.mjs](./build.mjs) documents the full delta against the pinned source. Both texture dimensions round up within the GPU limit so a fractional device pixel cannot invalidate the last row of frost tiles. An explicit selection tint bypasses the shader's vertical brightening. The app supplies the existing dark CSS token as that tint.
+
+## Rebuild
+
+From this directory, give the script an upstream checkout at the linked revision and an empty temporary build directory. Use Node 24.18 and npm 11.16 or compatible.
 
 ```sh
-npm pack @moerat/liquid-glass@0.1.0 --ignore-scripts
-tar -xzf moerat-liquid-glass-0.1.0.tgz
-echo 'export { createPressMachine, createLensMachine } from "./package/dist/index.js"' > motion-entry.js
-npx --yes rollup@4.52.5 motion-entry.js --format es --file motion.js --no-treeshake.moduleSideEffects
+npm install --prefix ./tmp --legacy-peer-deps --ignore-scripts --no-save vite@8.4.5
+node build.mjs /path/to/liquid-glass/packages/liquid-glass ./tmp
 ```
 
-Keep the package LICENSE alongside the result. Update the versioned path in the import, offline cache and tests together.
+Publish only `tmp/dist/index.js` and `tmp/dist/chunks/*.js` alongside this README, the builder and license. Replace the filenames in `sw.js`, bump the shell cache, then run `node --test .agents/tests/liquid-glass-functional-ui.test.js` at the app root. The tests follow the complete module graph, including lazy imports.

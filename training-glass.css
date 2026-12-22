@@ -1,3 +1,6 @@
+@import "./glass-fields.css";
+@import "./glass-switch.css";
+
 /* Solid controls. training-plan.css owns the palette and the dark primary
    fill. Glass belongs to the surrounding rail, sheet and floating surfaces. */
 :root {
@@ -76,8 +79,7 @@ a[href]:where(:not(.btn,.btn-outline)):is(:hover,:active,:focus-visible) {
   background-color:var(--soft,#eef3f8); text-decoration:underline;
 }
 
-/* Native labels remain above the solid travelling pill. Only its scale is
-   animated here. The app owns the horizontal offset and hit testing. */
+/* The native indicator remains available before the first painted frame. */
 body :is(.tabs,.view-switch,.ai-coach-bubble) {
   box-shadow:var(--glass-rim),0 0 0 .75px #283b5421,var(--control-float);
   -webkit-backdrop-filter:blur(18px) saturate(155%);
@@ -107,13 +109,49 @@ body :is(.tabs,.day-tabs,.view-switch).tracking > [data-lens] {
   body .tracking > [data-lens] { scale:1.035 1.08 }
   body .tracking .day-tab.preview .day-tab-content { transform:scale(1.05) }
   body .tabs.tracking .tab.preview .tab-content { transform:scale(1.07) }
-  body .tabs > [data-lens][data-glass-press] { scale:var(--press-scale,1); transition-property:transform }
   body button:where(:not(.tab,.day-tab,.view-tab,.pe-grip,.pe-remove,.wo-switch,[data-glass-press])):enabled:active,
   body a:is(.btn,.btn-outline):not([data-glass-press]):active { scale:1.035 }
-  body [data-glass-press]:is(button,summary,a,[role="button"]) {
-    scale:var(--press-scale,1); transition-property:background-color,color,box-shadow;
+  body [data-glass-press][data-glass-press] {
+    scale:var(--press-scale,1) !important; translate:var(--press-offset,0 0);
+    transition-property:background-color,color,box-shadow;
   }
 }
+
+/* The worker takes ownership only after its first frame. The text
+   capture must never sample the middle of a CSS fade to transparent. */
+body :is(.tabs,.day-tabs,.view-switch)[data-lg-surface] :is(.tab,.view-tab,.day-tab) {
+  transition:none;
+  background-color:transparent;
+}
+body :is(.tabs,.day-tabs,.view-switch)[data-lg-surface] :is(.tab-content,.day-tab-content,.view-tab>span) {
+  transform:none;
+  transition:none;
+}
+body :is(.tabs,.day-tabs,.view-switch)[data-lg-labels] > [data-lens] { visibility:hidden }
+body :is(.tabs,.day-tabs,.view-switch)[data-lg-entered]:not([data-lg-fallback]),
+body :is(.te-sheet,.ai-coach-panel-card,.record-dialog:has(> canvas[data-lg-canvas]),#planGuideModal>div,#timerDoneModal>div,.ai-coach-bubble)[data-lg-entered]:not([data-lg-fallback]) {
+  background:transparent !important;
+  box-shadow:none !important;
+  -webkit-backdrop-filter:none !important;
+  backdrop-filter:none !important;
+}
+/* Native modal dialogs live in the browser's top layer. A sibling
+   canvas would sit behind ::backdrop. Their content already scrolls
+   independently, so keep the glass inside the dialog itself. */
+body .record-dialog[open],body .day-tabs[data-lg-surface] { overflow:visible }
+/* A 320px window can include a 15px scrollbar. Keep even its narrowest
+   column at least as wide as the pill is tall. */
+@media (max-width:324px) {
+  :root { --dock-edge:8px; --dock-gap:6px }
+}
+body canvas[data-lg-canvas] { pointer-events:none; position:absolute; margin:0; max-width:none; max-height:none }
+
+body [data-glass-opening] {
+  opacity:var(--glass-panel-alpha,0);
+  scale:var(--glass-panel-scale,1);
+  translate:0 var(--glass-panel-shift,0);
+}
+body svg [data-muscle][data-glass-press] { transform-box:fill-box; transform-origin:center }
 
 /* Keep field dimensions and validation colors, including the large set
    counter, date pickers, existing select arrows and read-only totals. */

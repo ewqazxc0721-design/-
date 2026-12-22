@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.23-liquid-glass";
+    const APP_VERSION = "v2026.12.23-glass-engine";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -15167,9 +15167,12 @@
         const left = rect.left - bounds.left + shift;
         return { left, width:rect.width, center:left + rect.width / 2 };
       });
-      const visible = strip ? Math.round(viewport.width / boxes[0].width) : boxes.length;
+      // A resize can briefly leave the inner week strip with zero width.
+      // Keep the last valid offset until the next measurement.
+      if(!boxes[0].width || (strip && !viewport.width)) return null;
+      const visible = strip ? Math.max(1, Math.round(viewport.width / boxes[0].width)) : boxes.length;
       const limit = Math.max(0, boxes.length - visible);
-      const first = limit ? Math.round(Number(strip.style.getPropertyValue("--day-start"))) : 0;
+      const first = limit ? Math.round(Number(strip.style.getPropertyValue("--day-start")) || 0) : 0;
       return { buttons, boxes, indicator, strip, visible, limit, first,
         left:bounds.left, width:bounds.width, top:bounds.top, bottom:bounds.bottom };
     }

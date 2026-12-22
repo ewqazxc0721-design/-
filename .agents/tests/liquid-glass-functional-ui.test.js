@@ -65,8 +65,33 @@ test("liquid glass functional UI copy preserves the production feature surface",
   assert.match(liquid, /#tools\.section\.active\s*\{[\s\S]*grid-template-columns:1fr/);
 });
 
-const glassStyle = "./training-glass.css?v=1";
-const glassModule = "./training-glass.js?v=1";
+const glassStyle = "./training-glass.css?v=2";
+const glassModule = "./training-glass.js?v=2";
+const vendor = "./vendor/moerat-0.1.0/";
+
+// Follow the emitted files, including the lazy capture and worker imports.
+// Preserve query strings because the offline cache matches the entire URL.
+function glassAssets(entry) {
+  const assets = new Map();
+  const base = "https://local.invalid/training/";
+  function visit(url) {
+    if (assets.has(url)) return;
+    const file = url.split("?")[0];
+    const css = file.endsWith(".css");
+    const source = fs.readFileSync(path.join(ROOT, file), "utf8");
+    assets.set(url, source);
+    const imports = css
+      ? /@import\s+(?:url\(\s*)?["']?([^"'\s)]+)/g
+      : /\b(?:from\s+|import\s*(?:\(\s*)?)["']([^"'\s]+)["']/g;
+    for (const [, specifier] of source.matchAll(imports)) {
+      const asset = new URL(specifier, new URL(url, base));
+      assert.ok(asset.href.startsWith(base), url + " must load a local dependency: " + specifier);
+      visit("./" + asset.href.slice(base.length));
+    }
+  }
+  visit(entry);
+  return assets;
+}
 
 test("both entry points share the glass stylesheet and keep the optional module outside the startup queue", () => {
   for (const file of [INDEX_HTML, LIQUID_GLASS_FUNCTIONAL_HTML]) {
@@ -79,25 +104,28 @@ test("both entry points share the glass stylesheet and keep the optional module 
   }
 });
 
-test("support pages load the same glass stylesheet directly", () => {
+test("support pages load the same glass stylesheet and module directly", () => {
   for (const file of ["apple-health.html", "cloud-check.html", "mcp.html"]) {
     const html = fs.readFileSync(path.join(ROOT, file), "utf8");
     const links = html.match(/<link\b[^>]*\brel="stylesheet"[^>]*>/g) || [];
     assert.ok(links.some(tag => tag.includes('href="' + glassStyle + '"')), file + " must load " + glassStyle);
+    const modules = html.match(/<script\b[^>]*\btype="module"[^>]*>/g) || [];
+    assert.ok(modules.some(tag => tag.includes('src="' + glassModule + '"')), file + " must load " + glassModule);
   }
 });
 
 test("control enhancements use solid fills and preserve the plan's dark primary buttons", () => {
-  const css = file => fs.readFileSync(path.join(ROOT, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  const glass = css("training-glass.css");
-  const plan = css("training-plan.css");
+  const glass = [...glassAssets(glassStyle).values()].join("\n").replace(/\/\*[\s\S]*?\*\//g, "");
+  const plan = fs.readFileSync(path.join(ROOT, "training-plan.css"), "utf8");
   assert.doesNotMatch(glass, /gradient\s*\(/i, "control enhancements must not introduce gradients");
+  assert.match(glass, /\bbutton\b[^{}]*\{[^{}]*background-image\s*:\s*none\s*!important/);
   assert.doesNotMatch(glass, /--dark-glass-surface\s*:/, "the shared palette belongs to training-plan.css");
-  assert.match(plan, /--dark-glass-surface\s*:/);
+  const dark = Array.from(plan.matchAll(/--dark-glass-surface\s*:\s*([^;}]+)/g), m => m[1].replace(/\s/g, ""));
+  assert.deepEqual(dark, ["rgba(31,41,55,.88)", "#1f2937"], "preserve both normal and reduced-transparency colors");
   assert.match(plan, /\.btn\s*(?:,[^{}]*)?\{[^{}]*--surface\s*:\s*var\(\s*--dark-glass-surface\s*\)/);
 });
 
-test("the service worker precaches the control enhancements and local motion module for offline use", async () => {
+test("the service worker precaches every local glass dependency, including lazy chunks", async () => {
   const cached = new Set();
   const handlers = {};
   const self = { addEventListener: (name, fn) => { handlers[name] = fn; }, skipWaiting() {} };
@@ -107,12 +135,101 @@ test("the service worker precaches the control enhancements and local motion mod
   handlers.install({ waitUntil: promise => pending.push(promise) });
   await Promise.all(pending);
 
-  const vendor = "./vendor/moerat-0.1.0/";
-  const expected = [glassStyle, glassModule, vendor + "motion.js"];
-  const installed = [...cached].filter(url => url.startsWith("./training-glass.") || url.startsWith(vendor));
-  assert.deepEqual(installed.sort(), expected.sort(), "precache only the control styles and motion files");
-  for (const url of installed) {
-    assert.ok(fs.statSync(path.join(ROOT, url.split("?")[0])).isFile(), "missing asset " + url);
-  }
+  const modules = glassAssets(glassModule);
+  assert.ok(modules.has(vendor + "index.js"), "the app must import the full engine");
+  const expected = [...glassAssets(glassStyle).keys(), ...modules.keys()];
+  const installed = [...cached].filter(url => /^\.\/(?:training-glass\.|glass-)/.test(url) || url.startsWith(vendor));
+  assert.deepEqual(installed.sort(), expected.sort(), "precache must match actual imports, including their versions");
   assert.match(fs.readFileSync(path.join(ROOT, vendor, "LICENSE"), "utf8"), /MIT License/i);
+});
+
+test("the shipped WebGL worker covers fractional viewport edges and keeps custom pills flat", () => {
+  const modules = glassAssets(vendor + "index.js");
+  const worker = [...modules.values()].find(source => source.includes("new Worker("));
+  assert.ok(worker && worker.includes("webgl2") && worker.includes("OffscreenCanvas"), "missing WebGL2 worker");
+  assert.ok([...modules.keys()].some(url => url.startsWith(vendor + "chunks/capture-")), "missing DOM capture");
+  // Rounding either dimension down leaves the last frost tiles unpainted at fractional DPR.
+  const dimensions = worker.match(/\.viewport;[^;]*;[^;]*this\.maxTexture\/[^;]+;/)?.[0] || "";
+  assert.equal(dimensions.match(/Math\.ceil\(/g)?.length, 2, "round both texture dimensions up");
+  assert.match(worker, /\(uShapeTint\[i\]\.a>0\.0\|\|uOptics\.x>0\.5\)\?1\.0:/,
+    "skip the vertical lighting gradient for an explicit pill tint");
+});
+
+function mockDom(t, dom) {
+  for (const [name, value] of Object.entries(dom)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { value, configurable: true });
+    t.after(() => previous ? Object.defineProperty(globalThis, name, previous) : delete globalThis[name]);
+  }
+}
+
+test("the browser entry links all adapter exports without starting capture on the pairing page", async t => {
+  const document = Object.assign(new EventTarget(), {
+    body: { hasAttribute: () => false },
+    querySelector: selector => selector.includes("#summary") ? {} : null
+  });
+  mockDom(t, { document, window: new EventTarget(), matchMedia: () => new EventTarget() });
+  await import("../../training-glass.js");
+});
+
+test("dock gestures lift a clear lens above the dark pill and respect cancellation", async t => {
+  const { mountDock } = await import("../../glass-docks.js");
+  // Give the real adapter and spring engine fixed DOM measurements. Record the
+  // shapes sent to the renderer without requiring a GPU in the Node test suite.
+  class Observer { observe() {} disconnect() {} }
+  mockDom(t, {
+    window: new EventTarget(), devicePixelRatio: 1.25, ResizeObserver: Observer, MutationObserver: Observer,
+    getComputedStyle: () => ({ getPropertyValue: key => key === "--dark-glass-surface" ? "rgba(31,41,55,.88)" : "" })
+  });
+  for (const tabBar of [true, false]) {
+    let active = 0, draw, shapes;
+    const buttons = [5, 105, 205].map((left, i) => ({
+      classList: { contains: name => name === "active" && i === active },
+      getBoundingClientRect: () => ({ left, top: 5, width: 90, height: 50 })
+    }));
+    const events = {};
+    const nav = {
+      setAttribute() {}, removeAttribute() {},
+      matches: selector => selector === ".tabs" && tabBar, offsetWidth: 300, offsetHeight: 60,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 300, height: 60 }),
+      querySelectorAll: () => buttons, querySelector: selector => selector === "[data-lens]" ? {} : null,
+      addEventListener: (type, handler) => { events[type] = handler; }
+    };
+    const unmount = mountDock(nav, {
+      addSurface: () => ({ update() {}, remove() {}, setShapes(next) { shapes = next; } }),
+      animate(fn) { draw = fn; return () => {}; }, requestFrame() {}
+    });
+    const send = (type, clientX) => events[type]({
+      target: { closest: () => buttons[0] }, pointerId: 1, isPrimary: true, button: 0, clientX, clientY: 30
+    });
+    let now = performance.now();
+    function advance() {
+      for (let i = 0; i < 90; i++) draw(now += 1000 / 60, 1 / 60);
+      return Object.fromEntries(shapes.map(shape => [shape.role, shape]));
+    }
+    function checkCorners(edge) {
+      const { body, pill } = advance();
+      const side = edge === "left" ? pill.rect.x : body.rect.width - pill.rect.x - pill.rect.width;
+      const top = pill.rect.y, bottom = body.rect.height - pill.rect.y - pill.rect.height;
+      for (const inset of [side,top,bottom]) assert.ok(Math.abs(inset - 5) < .01, edge + " inset " + inset);
+      assert.ok(Math.abs(body.radii[0] - pill.radii[0] - top) < .01, "concentric capsule ends");
+    }
+    checkCorners("left");
+    send("pointerdown", 50);
+    send("pointermove", 250);
+    const { body, pill, lens } = advance();
+    assert.ok(lens.lift > 0 && lens.magnify > 1 && lens.rect.x > 150);
+    assert.equal(lens.tint, null, "the lens must not tint the white labels");
+    assert.deepEqual(body.selectionColor, [1, 1, 1, 1]);
+    assert.deepEqual(pill.tint, [31 / 255, 41 / 255, 55 / 255, .88]);
+    send("pointercancel", 250);
+    assert.ok(advance().pill.rect.x < 10, "cancel must restore the previous selection");
+    send("pointerdown", 50);
+    send("pointermove", 250);
+    active = 2; // Navigation is committed by the application, not by the renderer.
+    send("pointerup", 250);
+    assert.ok(advance().pill.rect.x > 190, "the lens must settle over the newly active tab");
+    checkCorners("right");
+    unmount();
+  }
 });

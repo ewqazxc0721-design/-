@@ -1,108 +1,155 @@
-// Optional motion only. Keep solid fills, labels and native hit areas in
-// the DOM. The app remains the sole owner of clicks, drags and selection.
-import { createLensMachine, createPressMachine } from "./vendor/moerat-0.1.0/motion.js";
+// Optional enhancement, independent of the vault, sync and startup queue.
+import { createGlassScene, solveSpring } from "./vendor/moerat-0.1.0/index.js";
+import { mountDock } from "./glass-docks.js";
+import { installPress } from "./glass-press.js";
+import { mountField } from "./glass-fields.js";
+import { mountSwitch } from "./glass-switch.js";
 
-const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-const passive = { capture: true, passive: true };
-const animated = new WeakMap();
-let held;
+const docks = ".tabs,.day-tabs,.view-switch";
+const panels = ".te-sheet,.ai-coach-panel-card,.record-dialog,#planGuideModal>div,#timerDoneModal>div,.ai-coach-bubble";
+const fields = "input:not([type=file],[type=hidden]),textarea,select";
+const controls = [docks, panels, fields, ".wo-switch"].join(",");
+const privateContent = "input,textarea,select,[contenteditable],[data-lens],.character-chat-log,#aiCoachPanelContent,#summary,video,iframe,img[src^='http']";
+const contrast = matchMedia("(forced-colors:active),(prefers-contrast:more),(prefers-reduced-transparency:reduce)");
+let engine;
+const resetPress = installPress(() => engine?.scene);
 
-// Only animate the pressed control and its release. No polling, canvas,
-// element replacement or per-row listeners on the exercise catalogue.
-function animate(el, sample) {
-  animated.get(el)?.stop();
-  let last = performance.now();
-  let frame;
-  function stop() {
-    cancelAnimationFrame(frame);
-    el.removeAttribute("data-glass-press");
-    el.style.removeProperty("--press-scale");
-    animated.delete(el);
+function mountPanel(el, scene) {
+  const surface = scene.addSurface(el, {
+    floating:true, shadowLift:1, specular:false, overhang:28, steady:true, tintAmount:"tinted"
+  });
+  let stop;
+  // Upstream dialog.tsx uses the alert spring for centered panels and a
+  // separate shift and fade for bottom sheets. Keep the original content
+  // and its focus trap together. Closing remains synchronous in the app.
+  if (!scene.reducedMotion && !el.matches(".ai-coach-bubble")) {
+    const sheet = el.matches(".te-sheet") && getComputedStyle(el.parentElement).alignItems === "flex-end";
+    const travel = sheet ? el.offsetHeight + 40 : 0;
+    const alert = { dampingRatio:1, response:2 * Math.PI * .404 / 9.233413476 };
+    const shift = { dampingRatio:.82, response:.32 };
+    const fade = { dampingRatio:1, response:.16 };
+    const start = performance.now();
+    const clear = () => {
+      el.style.removeProperty("--glass-panel-scale");
+      el.style.removeProperty("--glass-panel-shift");
+      el.style.removeProperty("--glass-panel-alpha");
+      el.removeAttribute("data-glass-opening");
+    };
+    el.setAttribute("data-glass-opening", "");
+    const cancel = scene.animate(now => {
+      const t = Math.max(0, now - start) / 1000;
+      if (t >= .404 || scene.reducedMotion || !el.isConnected) {
+        stop();
+        return false;
+      }
+      const residual = solveSpring(sheet ? fade : alert, 1, 0, t).offset;
+      el.style.setProperty("--glass-panel-alpha", 1 - residual);
+      if (sheet) el.style.setProperty("--glass-panel-shift", solveSpring(shift, travel, 0, t).offset + "px");
+      else el.style.setProperty("--glass-panel-scale", 1 + .2 * residual);
+      return true;
+    });
+    stop = () => { cancel(); clear(); stop = null; };
   }
-  function draw(now) {
-    frame = 0;
-    if (!el.isConnected || reduced.matches) return stop();
-    const state = sample(Math.max(0, Math.min(.05, (now - last) / 1000)), now);
-    last = now;
-    if (!state.moving && !state.pressed) return stop();
-    el.style.setProperty("--press-scale", state.scale);
-    if (state.moving) frame = requestAnimationFrame(draw);
-  }
-  function run() {
-    if (frame) return;
-    last = performance.now();
-    frame = requestAnimationFrame(draw);
-  }
-  el.setAttribute("data-glass-press", "");
-  animated.set(el, { stop });
-  run();
-  return run;
+  return () => { stop?.(); surface.remove(); };
 }
 
-function pressButton(el) {
-  const { width, height } = el.getBoundingClientRect();
-  if (!width || !height) return;
-  const spring = createPressMachine({ scale: 1 + Math.min(.06, 5 / width) });
-  spring.size(width, height);
-  spring.press();
-  const run = animate(el, dt => {
-    const state = spring.advance(dt);
-    return { scale: state.scale.toFixed(4), moving: state.moving, pressed: spring.pressed };
-  });
-  return { release() { spring.release(); run(); } };
-}
+function start() {
+  const tracked = new Map();
+  function visit(root, selector, apply) {
+    if (root.matches(selector)) apply(root);
+    root.querySelectorAll(selector).forEach(apply);
+  }
+  const protect = el => el.setAttribute("data-lg-ignore", "");
+  visit(document.body, privateContent, protect);
+  const scene = createGlassScene({ root:document.body, appearance:"light", adaptive:false, specular:true });
 
-function pressTab(tab, event) {
-  const nav = tab.closest(".tabs");
-  const indicator = nav?.querySelector("[data-lens]");
-  if (!indicator) return;
-  const tabs = Array.from(nav.querySelectorAll(".tab"));
-  const rect = nav.getBoundingClientRect();
-  // Only read layout on contact. createLiquidDock positions the pill;
-  // moerat's motion drives the change of shape independently.
-  const segments = tabs.map(item => {
-    const box = item.getBoundingClientRect();
-    return { x:box.left - rect.left, y:box.top - rect.top, width:box.width, height:box.height };
+  function hide(el) {
+    tracked.get(el)?.();
+    tracked.set(el, null);
+  }
+  function show(el) {
+    if (tracked.get(el) || !el.isConnected || scene.error) return;
+    const dock = el.matches(docks);
+    if (dock && !el.querySelector("[data-lens]")) return;
+    const mount = dock ? mountDock : el.matches(fields) ? mountField :
+      el.matches(".wo-switch") ? mountSwitch : mountPanel;
+    try {
+      tracked.set(el, mount(el, scene));
+    } catch (err) {
+      scene.surfaceOf(el)?.remove();
+      console.warn("Glass control unavailable", err.name);
+    }
+  }
+  // The catalogue and hidden tabs share one renderer. The number of live
+  // surfaces follows the viewport, including sheets inserted after boot.
+  const viewport = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      if (!tracked.has(target)) continue;
+      if (isIntersecting) show(target);
+      else hide(target);
+    }
+  }, { rootMargin:"60px" });
+  function watch(el) {
+    if (tracked.has(el)) return;
+    tracked.set(el, null);
+    viewport.observe(el);
+  }
+  const changes = new MutationObserver(records => {
+    let prune = false;
+    const rebuilt = new Set();
+    for (const { addedNodes, removedNodes, target } of records) {
+      if (removedNodes.length) prune = true;
+      for (const node of addedNodes) {
+        if (node.nodeType !== 1 || node.hasAttribute("data-lg-canvas")) continue;
+        visit(node, privateContent, protect);
+        visit(node, controls, watch);
+        if (target.matches(docks) && node.matches("[data-lens]")) rebuilt.add(target);
+      }
+    }
+    if (prune) for (const el of tracked.keys()) {
+      if (el.isConnected) continue;
+      viewport.unobserve(el);
+      hide(el);
+      tracked.delete(el);
+    }
+    // The app replaces the entire week strip when editing plans.
+    for (const el of rebuilt) {
+      hide(el);
+      if (el.offsetWidth) show(el);
+    }
   });
-  const index = tabs.indexOf(tab);
-  const { width, height } = segments[index];
-  if (!width || !height) return;
-  const lens = createLensMachine({
-    bar:{ x:0, y:0, width:rect.width, height:rect.height }, segments, dpr:devicePixelRatio || 1
-  }, Math.max(0, tabs.findIndex(item => item.classList.contains("active"))));
-  const point = e => ({ x:e.clientX - rect.left, y:e.clientY - rect.top });
-  lens.press(index, point(event));
-  const run = animate(indicator, (dt, now) => {
-    const state = lens.advance(dt, now);
-    // Limit expansion to the rail inset, including at the screen edges.
-    const x = Math.min(width + 8, state.lens.width) / width;
-    const y = Math.min(height + 8, state.lens.height) / height;
-    return { scale:x.toFixed(4) + " " + y.toFixed(4), moving:state.moving, pressed:lens.touching };
-  });
+  changes.observe(document.body, { childList:true, subtree:true });
+  visit(document.body, controls, watch);
   return {
-    move(e) { lens.move(point(e)); run(); },
-    release(commit) { lens.release(commit); run(); }
+    scene,
+    stop() {
+      resetPress();
+      changes.disconnect();
+      viewport.disconnect();
+      for (const dispose of tracked.values()) dispose?.();
+      tracked.clear();
+      scene.destroy();
+    }
   };
 }
 
-function release(event) {
-  if (!held || (event.pointerId != null && held.id !== event.pointerId)) return;
-  held.motion.release(event.type === "pointerup");
-  held = null;
+function refresh() {
+  if (contrast.matches) { engine?.stop(); engine = null; }
+  // The standalone connection and diagnostic pages use native controls
+  // and solid actions. Never capture their pairing codes or open a worker.
+  else if (!engine && !document.querySelector("meta[http-equiv='Content-Security-Policy' i],#summary")) {
+    engine = start();
+  }
 }
-
-document.addEventListener("pointerdown", event => {
-  if (!event.isPrimary || event.button !== 0 || reduced.matches) return;
-  release({ type:"cancel" });
-  const el = event.target.closest("button, a.btn, a.btn-outline, summary, [role=button]:not(svg *)");
-  if (!el || el.matches(":disabled,[aria-disabled=true],.day-tab,.view-tab,.pe-grip,.pe-remove,.wo-switch")) return;
-  const motion = el.matches(".tab") ? pressTab(el, event) : pressButton(el);
-  if (motion) held = { id:event.pointerId, motion };
-}, passive);
-document.addEventListener("pointermove", event => {
-  if (held?.id === event.pointerId) held.motion.move?.(event);
-}, passive);
-for (const type of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) {
-  window.addEventListener(type, release, type === "blur" ? false : passive);
+function ready() {
+  refresh();
+  contrast.addEventListener("change", refresh);
 }
-reduced.addEventListener("change", release);
+if (document.body.hasAttribute("data-training-starting")) {
+  const boot = new MutationObserver(() => {
+    if (document.body.hasAttribute("data-training-starting")) return;
+    boot.disconnect();
+    ready();
+  });
+  boot.observe(document.body, { attributeFilter:["data-training-starting"] });
+} else ready();

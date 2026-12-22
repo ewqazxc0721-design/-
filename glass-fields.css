@@ -1,0 +1,96 @@
+/* The scene supplies the menu rows and glass. Keep its portal above the
+   training sheets, with the existing text and focus colors. */
+body [data-lg-select-popup] {
+  position:fixed;
+  z-index:12010;
+  border-radius:28px;
+  --lg-menu-radius:28px;
+  --lg-row-tint:#1678de18;
+  color:var(--text,#14223b);
+}
+body [data-lg-select-popup] [data-lg-menu-label] {
+  overflow:hidden;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+}
+body [data-lg-select-popup] [aria-disabled=true] { cursor:default }
+body select[data-field-open] { opacity:var(--field-face,1) }
+body [data-field-backdrop] { position:absolute; pointer-events:none }
+body :is(input,select,textarea)[data-field-focus],
+body input[data-field-search] {
+  position:relative;
+  background-color:transparent !important;
+}
+
+/* Keep the search input in its original grid, including the compact plan
+   editor. Its text never enters the scene's capture or its canvas. */
+body :is([data-lg-field=search],[data-field-search],[data-field-clear]) {
+  grid-area:1 / 1;
+  min-width:0;
+}
+.pe-filters label > :is([data-lg-field=search],[data-field-search],[data-field-clear]) {
+  grid-row:2;
+}
+body [data-lg-field=search] {
+  align-self:stretch;
+  min-height:0;
+  padding-inline:12px;
+  pointer-events:none;
+  color:var(--text,#14223b);
+}
+body [data-lg-field=search] > svg:not([data-lg-search-ring]),
+body button[data-field-clear] > svg {
+  width:19px;
+  height:19px;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:2;
+  stroke-linecap:round;
+}
+@media (forced-colors:none) {
+  body [data-lg-field=search]:has(+ input:focus-visible) > [data-lg-search-ring] {
+    opacity:1;
+    stroke:var(--control-focus,#1678de);
+  }
+  body input[data-field-search]:focus-visible { outline:none !important }
+}
+body input[data-field-search] {
+  width:100%;
+  border-radius:999px !important;
+  padding-inline:38px 40px !important;
+}
+body input[data-field-search]::-webkit-search-cancel-button { appearance:none }
+body button[data-field-clear] {
+  position:relative;
+  display:grid;
+  place-items:center;
+  width:34px;
+  height:34px;
+  min-width:0;
+  min-height:0;
+  margin-inline-end:4px;
+  place-self:center end;
+  padding:0;
+  border:0;
+  border-radius:50%;
+  color:var(--muted,#4a5b72);
+  background-color:#edf1f6;
+  box-shadow:none;
+  cursor:pointer;
+}
+body input:is(:placeholder-shown,:disabled,[readonly]) + [data-field-clear] {
+  opacity:0;
+  visibility:hidden;
+  pointer-events:none;
+  scale:.75;
+}
+@media (prefers-reduced-motion:no-preference) {
+  body button[data-field-clear] {
+    transition:opacity .14s,scale .24s var(--control-spring),visibility .14s;
+  }
+}
+@media (max-width:480px) {
+  .pe-filters [data-lg-field=search] { padding-inline:8px }
+  .pe-filters input[data-field-search] { padding-inline:30px 37px !important }
+  .pe-filters input[data-field-search]:placeholder-shown { padding-inline-end:9px !important }
+}
