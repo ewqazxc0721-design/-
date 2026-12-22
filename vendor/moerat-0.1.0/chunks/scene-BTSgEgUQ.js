@@ -1913,6 +1913,7 @@ function eu(e = {}) {
 				size: e.size,
 				opacity: e.opacity,
 				bleed: e.bleed,
+				copyByRegion: e.options.labelsInGlass,
 				labelsInGlass: h
 			}, E = rs(e);
 			E !== e.sentShapes && (g.shapes = e.sentShapes = E), i !== e.sentMaterial && (g.material = e.sentMaterial = i), _.push(g);
@@ -2216,7 +2217,7 @@ function eu(e = {}) {
 			}
 		}
 	};
-	return Y.wake(), dl ? dr(dl.createRenderClient, dl.createCapture) : Promise.all([import("./client-Bv5vA49W.js"), import("./capture-Db1Wj_mq.js")]).then(([e, t]) => {
+	return Y.wake(), dl ? dr(dl.createRenderClient, dl.createCapture) : Promise.all([import("./client-Cg-XbVQU.js"), import("./capture-BTDr_pyG.js")]).then(([e, t]) => {
 		(function(e, t) {
 			dl = {
 				createRenderClient: e,

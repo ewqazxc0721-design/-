@@ -65,8 +65,8 @@ test("liquid glass functional UI copy preserves the production feature surface",
   assert.match(liquid, /#tools\.section\.active\s*\{[\s\S]*grid-template-columns:1fr/);
 });
 
-const glassStyle = "./training-glass.css?v=2";
-const glassModule = "./training-glass.js?v=2";
+const glassStyle = "./training-glass.css?v=3";
+const glassModule = "./training-glass.js?v=3";
 const vendor = "./vendor/moerat-0.1.0/";
 
 // Follow the emitted files, including the lazy capture and worker imports.
@@ -136,7 +136,7 @@ test("the service worker precaches every local glass dependency, including lazy 
   await Promise.all(pending);
 
   const modules = glassAssets(glassModule);
-  assert.ok(modules.has(vendor + "index.js"), "the app must import the full engine");
+  assert.ok(modules.has(vendor + "index.js?v=2"), "the app must import the full engine");
   const expected = [...glassAssets(glassStyle).keys(), ...modules.keys()];
   const installed = [...cached].filter(url => /^\.\/(?:training-glass\.|glass-)/.test(url) || url.startsWith(vendor));
   assert.deepEqual(installed.sort(), expected.sort(), "precache must match actual imports, including their versions");
@@ -153,6 +153,51 @@ test("the shipped WebGL worker covers fractional viewport edges and keeps custom
   assert.equal(dimensions.match(/Math\.ceil\(/g)?.length, 2, "round both texture dimensions up");
   assert.match(worker, /\(uShapeTint\[i\]\.a>0\.0\|\|uOptics\.x>0\.5\)\?1\.0:/,
     "skip the vertical lighting gradient for an explicit pill tint");
+});
+
+test("iOS rails present separate regions even before the first label capture is ready", () => {
+  const graph = glassAssets(glassModule);
+  const scene = [...graph.values()].find(source => source.includes("copyByRegion:"));
+  assert.match(scene, /copyByRegion:\s*\w+\.options\.labelsInGlass/);
+  const bundle = [...graph.values()].find(source => source.includes("new Worker("));
+  assert.match(bundle, /this\.open\([^)]*\.surface\.copyByRegion\)/);
+  // Run the actual worker's presentation methods, without a GPU. The two
+  // rails exceed the iOS direct-transfer threshold and share one snapshot.
+  const methods = [["open","detach"],["present","discard"],["copy","resize"]].map(([name,next]) => {
+    const start = bundle.indexOf("}" + name + "(") + 1;
+    const end = bundle.indexOf("}" + next + "(", start) + 1;
+    assert.ok(start && end > start, "missing renderer method " + name);
+    return bundle.slice(start, end);
+  });
+  const renderer = vm.runInNewContext("({" + methods.join(",") + "})", { performance });
+  renderer.desynchronized = true;
+  const draws = [];
+  const rail = (name, width, y) => {
+    const canvas = {
+      getContext(type, opts) {
+        assert.equal(type, "2d", name + " must never take another rail's entire bitmap");
+        assert.equal(opts.desynchronized, false);
+        return { drawImage(image, ...args) { draws.push([name, image.id, ...args]); } };
+      }
+    };
+    const slot = { canvas };
+    renderer.open(slot, width * 300, true);
+    return { slot, width, height:300, x:0, y, dx:0, dy:0, canvasWidth:width, canvasHeight:300 };
+  };
+  let closed = 0;
+  const copies = [rail("plan", 1040, 0), rail("tabs", 930, 300)];
+  for (const id of [1, 2]) {
+    renderer.pictures = [{ bitmap:{ id, close() { closed++; } }, copies }];
+    renderer.present();
+    assert.deepEqual(draws.splice(0), [
+      ["plan", id, 0,0,1040,300,0,0,1040,300],
+      ["tabs", id, 0,300,930,300,0,0,930,300]
+    ]);
+  }
+  assert.equal(closed, 2);
+  const panel = { canvas:{ getContext(type) { return { type }; } } };
+  renderer.open(panel, 1040 * 900, false);
+  assert.equal(panel.direct.type, "bitmaprenderer", "preserve fast presentation for large panels");
 });
 
 function mockDom(t, dom) {

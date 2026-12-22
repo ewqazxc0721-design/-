@@ -1,6 +1,6 @@
 // DOM equivalent of upstream useActionPress. Preserve native click targets,
 // form semantics, author transforms and solid fills for custom surfaces.
-import { createPressMachine, forecast, lookAhead, press } from "./vendor/moerat-0.1.0/index.js";
+import { createPressMachine, forecast, lookAhead, press } from "./vendor/moerat-0.1.0/index.js?v=2";
 
 const quiet = matchMedia("(prefers-reduced-motion: reduce)");
 const passive = { capture:true, passive:true };

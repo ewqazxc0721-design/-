@@ -1,6 +1,6 @@
 // Adapt Moerat's segmented control and floating tab bar to createLiquidDock.
 // The app owns navigation, keyboard focus, haptics and the sliding week window.
-import { createLensMachine, lensRoom, lensShapes, sameShapes, resolveColor } from "./vendor/moerat-0.1.0/index.js";
+import { createLensMachine, lensRoom, lensShapes, sameShapes, resolveColor } from "./vendor/moerat-0.1.0/index.js?v=2";
 
 const items = ".tab,.day-tab,.view-tab";
 const white = [1, 1, 1, 1];

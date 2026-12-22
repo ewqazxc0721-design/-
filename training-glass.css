@@ -127,8 +127,14 @@ body :is(.tabs,.day-tabs,.view-switch)[data-lg-surface] :is(.tab-content,.day-ta
   transform:none;
   transition:none;
 }
-body :is(.tabs,.day-tabs,.view-switch)[data-lg-labels] > [data-lens] { visibility:hidden }
-body :is(.tabs,.day-tabs,.view-switch)[data-lg-entered]:not([data-lg-fallback]),
+/* On touch devices the engine can signal "entered" several frames before
+   the labels are ready. Switch the rail, ink and pill as one unit. */
+body [data-lg-segmented]:not([data-lg-labels],[data-lg-lifted]) > canvas[data-lg-canvas] {
+  opacity:0;
+}
+body [data-lg-segmented]:is([data-lg-labels],[data-lg-lifted]) > [data-lens] { visibility:hidden }
+body [data-lg-segmented][data-lg-lifted] :is(.tab,.day-tab,.view-tab) { color:#263447 }
+body :is(.tabs,.day-tabs,.view-switch)[data-lg-entered]:is([data-lg-labels],[data-lg-lifted]):not([data-lg-fallback]),
 body :is(.te-sheet,.ai-coach-panel-card,.record-dialog:has(> canvas[data-lg-canvas]),#planGuideModal>div,#timerDoneModal>div,.ai-coach-bubble)[data-lg-entered]:not([data-lg-fallback]) {
   background:transparent !important;
   box-shadow:none !important;

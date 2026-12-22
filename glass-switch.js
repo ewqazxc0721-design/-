@@ -1,4 +1,4 @@
-import { createSwitchMachine, forecast, lookAhead, sameShapes, thumbShapes } from './vendor/moerat-0.1.0/index.js';
+import { createSwitchMachine, forecast, lookAhead, sameShapes, thumbShapes } from './vendor/moerat-0.1.0/index.js?v=2';
 
 function decoration(name, value = '') {
   const node = document.createElement('i');

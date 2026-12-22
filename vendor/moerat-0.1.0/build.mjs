@@ -29,11 +29,29 @@ patch("src/index.ts", [['export * from "./motion/index";', [
   'export * from "./react/search-ring";',
   'export { resolveColor } from "./core/color";',
 ].join("\n")]]);
-// Keep the last frost tile when the CSS viewport ends between device pixels.
-patch("src/render/renderer.ts", ["vw", "vh"].map(axis => [
-  "Math.round(" + axis + " * scale)",
-  "Math.min(this.maxTexture, Math.ceil(" + axis + " * scale))",
-]));
+// The first frame chooses a permanent canvas context. Use the requested
+// label mode, even while the first glyph capture is still pending.
+patch("src/protocol.ts", [
+  ["export interface SurfaceFrame {", "export interface SurfaceFrame {\n  readonly copyByRegion?: boolean;"],
+]);
+patch("src/scene/scene.ts", [
+  ["bleed: record.bleed,\n        labelsInGlass,", "bleed: record.bleed,\n        copyByRegion: record.options.labelsInGlass,\n        labelsInGlass,"],
+]);
+patch("src/render/renderer.ts", [
+  // Keep the last frost tile when the CSS viewport ends between device pixels.
+  ...["vw", "vh"].map(axis => [
+    "Math.round(" + axis + " * scale)",
+    "Math.min(this.maxTexture, Math.ceil(" + axis + " * scale))",
+  ]),
+  // iOS can show another rail's whole frame when multiple same-size
+  // snapshots are transferred in one scroll tick. Use the existing packed
+  // WebGL pass and synchronized, per-slot copies for labeled surfaces.
+  ["this.open(slot, plan.width * plan.height);", "this.open(slot, plan.width * plan.height, plan.surface.copyByRegion);"],
+  ["private open(slot: Slot, area: number): void {", "private open(slot: Slot, area: number, copyByRegion = false): void {"],
+  ["if (this.desynchronized && area >= DIRECT_AREA", "const fast = this.desynchronized && !copyByRegion;\n    if (fast && area >= DIRECT_AREA"],
+  ["desynchronized: this.desynchronized });", "desynchronized: fast });"],
+  ["slot.context || (this.desynchronized && direct())", "slot.context || (fast && direct())"],
+]);
 // A custom pill tint is an exact solid color, including in light appearance.
 patch("src/render/shaders/glass.frag.glsl", [
   ["float lift = uOptics.x > 0.5 ?", "float lift = (uShapeTint[i].a > 0.0 || uOptics.x > 0.5) ?"],

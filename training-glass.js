@@ -1,9 +1,9 @@
 // Optional enhancement, independent of the vault, sync and startup queue.
-import { createGlassScene, solveSpring } from "./vendor/moerat-0.1.0/index.js";
-import { mountDock } from "./glass-docks.js";
-import { installPress } from "./glass-press.js";
-import { mountField } from "./glass-fields.js";
-import { mountSwitch } from "./glass-switch.js";
+import { createGlassScene, solveSpring } from "./vendor/moerat-0.1.0/index.js?v=2";
+import { mountDock } from "./glass-docks.js?v=2";
+import { installPress } from "./glass-press.js?v=2";
+import { mountField } from "./glass-fields.js?v=2";
+import { mountSwitch } from "./glass-switch.js?v=2";
 
 const docks = ".tabs,.day-tabs,.view-switch";
 const panels = ".te-sheet,.ai-coach-panel-card,.record-dialog,#planGuideModal>div,#timerDoneModal>div,.ai-coach-bubble";
@@ -86,7 +86,10 @@ function start() {
     for (const { target, isIntersecting } of entries) {
       if (!tracked.has(target)) continue;
       if (isIntersecting) show(target);
-      else hide(target);
+      // A rail crossing a viewport edge keeps its canvas, selection and
+      // glyph textures. The scene culls it off screen. Detached nodes are
+      // still disposed by the mutation observer below.
+      else if (!target.matches(docks) || !target.getClientRects().length) hide(target);
     }
   }, { rootMargin:"60px" });
   function watch(el) {
