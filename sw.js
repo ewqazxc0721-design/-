@@ -1,4 +1,4 @@
-const CACHE_NAME = "gain-tracker-pwa-v105-local-start";
+const CACHE_NAME = "gain-tracker-pwa-v106-liquid-glass";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CORE_ASSETS = [
   "./index.html",
@@ -9,6 +9,9 @@ const CORE_ASSETS = [
   "./exercise-media.css?v=5",
   "./plan-editor.css?v=12",
   "./training-app.css?v=21",
+  "./training-glass.css?v=1",
+  "./training-glass.js?v=1",
+  "./vendor/moerat-0.1.0/motion.js",
   "./index-liquid-glass-functional.html",
   "./training-vault.js?v=2",
   "./training-cloud-transport.js?v=1",
@@ -16,7 +19,7 @@ const CORE_ASSETS = [
   "./vendor/supabase-js/supabase-2.120.1.js",
   "./training-feature-shell.js?v=28",
   "./training-workout.js?v=5",
-  "./training-app.js?v=70",
+  "./training-app.js?v=71",
   "./training-copies.js?v=1",
   "./training-inspection.js?v=7",
   "./coach-engine.js?v=10",
