@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.23-glass-frames";
+    const APP_VERSION = "v2026.12.23-storage-startup";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -1521,7 +1521,7 @@
 
     async function loadExerciseLibraryFromFiles(prefetched){
       try{
-        const response = await (prefetched || fetch(EXERCISE_LIBRARY_FILE, { cache:"no-cache" }));
+        const response = await (prefetched || fetch(EXERCISE_LIBRARY_FILE, { cache:"reload" }));
         if(!response || !response.ok) return { status:"fallback", actions:getExerciseLibrary() };
         const data = await response.json();
         externalExerciseLibraryActions = Array.isArray(data?.actions) ? data.actions : (Array.isArray(data) ? data : []);
@@ -2118,6 +2118,7 @@
       };
 
       Object.entries(embeddedMap).forEach(([legacyKey, stateKey]) => {
+        if(form[legacyKey]===undefined)return;
         const currentValue = source[stateKey];
         const defaultValue = defaults[stateKey];
         const hasOnlyDefaultValue = JSON.stringify(currentValue) === JSON.stringify(defaultValue);
@@ -2126,7 +2127,7 @@
           currentValue === null ||
           (Array.isArray(currentValue) && currentValue.length === 0) ||
           (currentValue && typeof currentValue === "object" && !Array.isArray(currentValue) && Object.keys(currentValue).length === 0);
-        if(form[legacyKey] !== undefined && (hasEmptyValue || hasOnlyDefaultValue)){
+        if(hasEmptyValue || hasOnlyDefaultValue){
           source[stateKey] = form[legacyKey];
           // A partially upgraded server can retain an older embedded copy.
           // An explicitly cleared column plus a deletion must stay cleared.
@@ -2400,7 +2401,7 @@
         return () => listeners.delete(listener);
       }
 
-      load();
+      state = readStorageState();
 
       return Object.freeze({
         load,
@@ -3013,6 +3014,19 @@
         }
       }
       return {...snapshot,dailyLogs:logs,planChecks:checks,planCheckMeta:meta,aiWeeklySummaries:summaries};
+    }
+
+    function hydrateTrainingRecords(){
+      // Never hold an open transaction or suppress other tabs' edits while
+      // waiting for a recovery copy. Each retry reads current storage again.
+      const prior=suppressAutoSync;
+      suppressAutoSync=true;
+      try{
+        repairFalseGuideAliasTrainingRecords();
+        repairLocalTrainingViews();
+        const now=new Date(),logs=getDailyLogs();
+        if(!window.TrainingVault||logs[formatDateKey(now)])ensureTodayDailyLogSnapshot(now,logs);
+      }finally{suppressAutoSync=prior;}
     }
 
     function repairLocalTrainingViews(){
@@ -6306,22 +6320,22 @@
 
     function ensureDailyLogSnapshot(dateOrKey = new Date(), options = {}){
       const dateKey = typeof dateOrKey === "string" ? dateOrKey : formatDateKey(dateOrKey);
-      const logs = getDailyLogs();
+      const logs = options.logs || getDailyLogs();
       const previous = logs[dateKey] || {};
       const needsBuild = !previous.schemaVersion || Number(previous.schemaVersion) < DAILY_LOG_SCHEMA_VERSION || options.refresh;
       const next = needsBuild ? buildDailyLogShell(dateKey, previous) : syncDailyLogCompletionFromPlan({ ...previous }, dateKey);
       logs[dateKey] = next;
-      if(needsBuild || options.persist !== false){
+      if(needsBuild || (options.persist !== false && (!options.onlyIfChanged || !sameCloudValue(previous,next)))){
         setDailyLogs(logs);
       }
       return next;
     }
 
-    function ensureTodayDailyLogSnapshot(now = new Date()){
+    function ensureTodayDailyLogSnapshot(now = new Date(),logs=getDailyLogs()){
       const key=formatDateKey(now);
       // Opening the app must not recreate a day the user explicitly deleted.
-      if(!getDailyLogs()[key]&&getRecordDeletionMarks()["day:"+key])return null;
-      return ensureDailyLogSnapshot(key, { persist:true });
+      if(!logs[key]&&getRecordDeletionMarks()["day:"+key])return null;
+      return ensureDailyLogSnapshot(key, { logs, onlyIfChanged:true });
     }
 
     function getActiveTrainingReference(){
@@ -14397,6 +14411,104 @@
         getPlanDays().map(d=>[d.day,d.weekday,d.moduleId,d.focus,d.items,d.protein,d.exerciseKeys,d.equipmentPresets,d.rowIds,d.source,d.updatedAt])]);
     }
 
+    const planBackupKey="gain-plan-editor-v1-backup";
+    const backupPrefix=key=>"local-backup-v1:"+key+":";
+    function isStorageQuotaError(error){
+      return error?.name==="QuotaExceededError"||error?.code===22;
+    }
+    function checkBackupProfile(id){
+      const vault=window.TrainingVault;
+      if(!id||vault?.id!==id||!vault.active())throw Error("存档或登录已变化，请重新载入训练页面。");
+    }
+
+    // Only immutable, one-time recovery copies are eligible. Keep live records,
+    // form drafts, account metadata and all ordinary reads synchronous.
+    async function archiveTrainingBackup(key,keys){
+      const vault=window.TrainingVault;
+      if(!vault||!window.indexedDB?.open||!window.TrainingCore.backupKeys.includes(key))return;
+      const id=vault.id;
+      checkBackupProfile(id);
+      const previous=localStorage.getItem(key);
+      if(!previous&&!keys)return;
+      const backup=previous?safeJsonParse(previous,null):window.TrainingCore.buildBackup(localStorage,keys);
+      if(!backup?.values)return;
+      const raw=previous||JSON.stringify(backup);
+      const nonce=crypto.randomUUID(),journal=backupPrefix(key)+nonce;
+      const pointer=JSON.stringify({journal});
+      if(previous&&pointer.length>=raw.length)return;
+      if(!previous){
+        // Check that the reference fits before creating a large, otherwise
+        // unreachable database entry on every retry against a full store.
+        const probe="backup-probe:"+nonce;
+        localStorage.setItem(probe,pointer);
+        localStorage.removeItem(probe);
+      }
+      let stored;
+      try{
+        await cloudJournal(journal,raw,{keepExisting:true});
+        checkBackupProfile(id);
+        stored=await cloudJournal(journal);
+      }catch(error){
+        checkBackupProfile(id);
+        // If IndexedDB is unavailable the original synchronous transaction
+        // must still make (or retain) a complete backup before saving.
+        return false;
+      }
+      checkBackupProfile(id);
+      if(stored!==raw)throw Error("本机备份校验失败，原记录已保留。");
+      // No transaction spans an await. A second tab may have edited the plan
+      // or created its own backup while the database was opening.
+      if(localStorage.getItem(key)!==previous||
+         (!previous&&keys.some(k=>localStorage.getItem(k)!==backup.values[k]))){
+        throw Error("本机记录已变化，请重新核对后再保存。");
+      }
+      localStorage.setItem(key,pointer);
+      return true;
+    }
+
+    async function readTrainingBackup(key){
+      const saved=safeJsonParse(localStorage.getItem(key),null);
+      if(saved?.values)return saved;
+      if(!window.TrainingCore.backupKeys.includes(key)||typeof saved?.journal!=="string"||
+         !saved.journal.startsWith(backupPrefix(key)))throw Error("没有可用的本机备份。");
+      const id=window.TrainingVault?.id;
+      checkBackupProfile(id);
+      const raw=await cloudJournal(saved.journal);
+      checkBackupProfile(id);
+      const backup=safeJsonParse(raw,null);
+      if(!backup?.values)throw Error("未能读取本机备份，请检查浏览器存储权限。");
+      return backup;
+    }
+
+    async function withTrainingBackupSpace(operation){
+      const id=window.TrainingVault?.id;
+      try{return await operation();}
+      catch(error){
+        // Retry once, only after a verified recovery copy freed some room.
+        // Never replay a committed edit or an incomplete rollback.
+        if(!id||!isStorageQuotaError(error))throw error;
+        checkBackupProfile(id);
+        let freed=false;
+        for(const key of window.TrainingCore.backupKeys){
+          if(await archiveTrainingBackup(key))freed=true;
+        }
+        if(!freed)throw error;
+        checkBackupProfile(id);
+        return operation();
+      }
+    }
+
+    async function saveTrainingScheduleWithBackup(scope,ids,signature){
+      if(signature!==trainingScheduleSignature())throw Error("训练安排已变化，请重新打开后再保存");
+      const id=window.TrainingVault?.id;
+      const keys=[PLAN_TEMPLATE_KEY,TEMP_DAILY_PLAN_OVERRIDES_KEY,PLAN_CHECKS_KEY,PLAN_CHECK_META_KEY,DAILY_LOGS_KEY];
+      return withTrainingBackupSpace(async()=>{
+        await archiveTrainingBackup(planBackupKey,keys);
+        if(id)checkBackupProfile(id);
+        return saveTrainingSchedule(scope,ids,signature);
+      });
+    }
+
     function saveTrainingSchedule(scope,ids,expectedSignature){
       if(!['week','default'].includes(scope))throw Error('请选择本周安排或每周默认');
       if(expectedSignature!==trainingScheduleSignature())throw Error('训练安排已变化，请重新打开后再保存');
@@ -16118,7 +16230,7 @@
       return mode==="coach"?feedbackForCoach(data):data;
     }
 
-    function setForm(data){
+    function setForm(data,persist=true){
       feedbackManual.clear();
       feedbackHealth.clear();
       feedbackSnapshot=!!(data?.id||data?.feedbackSnapshot);
@@ -16132,7 +16244,7 @@
         if(feedbackHealthKeys.includes(key)&&data?.healthFields?.includes?.(key))feedbackHealth.add(key);
       });
       refreshWeeklyFeedback();
-      updateSummary();
+      updateSummary(persist);
     }
 
     function markFeedbackEdit(key){
@@ -16226,11 +16338,11 @@
       ].join("\n");
     }
 
-    function updateSummary(){
+    function updateSummary(persist=true){
       if(trainingRecords.busy)return trainingRecords.after("updateSummary",updateSummary);
       $("autoAvg").textContent=calcAverage(feedbackWeights.map(key=>$(key).value))||"未填写";
       $("summaryPreview").textContent = buildCurrentSummary();
-      appState.patch({ form:getForm("draft") }, { reason:"表单内容更新" });
+      if(persist)appState.patch({ form:getForm("draft") }, { reason:"表单内容更新" });
     }
 
     function parseDateKey(key){
@@ -17847,9 +17959,20 @@
     }
 
     function exportData(){
-      updateSummary();
+      let draft;
+      try{updateSummary();}
+      catch(error){
+        if(!isStorageQuotaError(error))throw error;
+        draft=getForm("draft");
+      }
+      exportStoredData(draft);
+    }
+
+    function exportStoredData(draft){
+      if(window.TrainingVault&&!window.TrainingVault.active())throw Error("存档已变化，请重新载入。");
       appState.load();
       const payload = appState.exportSnapshot();
+      if(draft)payload.form=draft;
       payload.aiSettings = getAiSettingsForBackup();
       const ok = confirm("导出的备份可能包含 AI API Key，请不要发送给他人。继续导出吗？");
       if(!ok) return;
@@ -17920,9 +18043,9 @@
       alert("已清空全部本地记录");
     }
 
-    function renderCounter(){
+    function renderCounter(persist=true){
       $("counterValue").textContent = String(counterValue);
-      localStorage.setItem(COUNTER_KEY, String(counterValue));
+      if(persist)localStorage.setItem(COUNTER_KEY, String(counterValue));
     }
 
     function stepCounter(value,step,limit=Number.MAX_SAFE_INTEGER){
@@ -17964,9 +18087,9 @@
       $("timerSeconds").value = totalSec % 60;
     }
 
-    function renderTimer(){
+    function renderTimer(persist=true){
       $("timerDisplay").textContent = formatMs(timerRemainingMs);
-      persistTimer();
+      if(persist)persistTimer();
     }
 
     function stopTimerInterval(){
@@ -18487,7 +18610,7 @@
     }
 
     function initPortableTools(){
-      renderCounter();
+      renderCounter(false);
 
       if(timerRunning && timerEndAt > 0){
         timerRemainingMs = Math.max(0, timerEndAt - Date.now());
@@ -18505,7 +18628,7 @@
       }
 
       syncTimerInputsFromInitial();
-      renderTimer();
+      renderTimer(timerRunning||timerAlarmPending);
       bindTimerAudioWarmup();
 
       $("counterAddBtn").onclick = counterAdd;
@@ -18888,7 +19011,8 @@
     async function startTrainingApp(libraryRequest, previewDay, advance){
       if(Number.isInteger(previewDay)) activePlanDay = previewDay;
       else if(isIosDayDockMode()) activePlanDay = getTodayPlanDayIndex();
-      initialCloudBase = checkpointContent(appState.load());
+      const startupState=appState.load();
+      initialCloudBase = checkpointContent(startupState);
       const libraryReady = loadExerciseLibraryFromFiles(libraryRequest);
 
       bindAiSettingsControls();
@@ -18898,14 +19022,14 @@
       bindDefaultCollapsedCards();
       bindIosInteractionGuards();
 
-      applyPageBackground(appState.getState().pageBackground || getPageBackgroundData());
+      applyPageBackground(startupState.pageBackground || getPageBackgroundData());
       updateAiSettingsUi();
       updateAiPetVisibility();
       startLateNightSleepReminderWatcher();
       renderCharacterCards();
       updateRestoreDraftButton();
       bindExerciseLibraryControls();
-      setForm(appState.getState().form || defaultForm);
+      setForm(startupState.form || defaultForm,false);
       initPortableTools();
       if($("appVersionText")){
         $("appVersionText").textContent = `当前版本：${APP_VERSION}`;
@@ -18916,16 +19040,14 @@
       advance("整理训练计划和每日记录");
       // Building today's empty shell and repairing historical display aliases
       // are hydration, not a user edit. Never mark a cold start as dirty.
-      suppressAutoSync = true;
-      try{
-        repairFalseGuideAliasTrainingRecords();
-        repairLocalTrainingViews();
-        if(!window.TrainingVault||getDailyLogs()[formatDateKey(new Date())])ensureTodayDailyLogSnapshot(new Date());
-      }finally{
-        suppressAutoSync = false;
-      }
+      await withTrainingBackupSpace(hydrateTrainingRecords);
       if(!firstEditBase) initialCloudBase = checkpointContent(appState.load());
-      if(isIosDayDockMode()) localStorage.setItem(ACTIVE_PLAN_DAY_KEY, String(activePlanDay));
+      if(isIosDayDockMode()){
+        // The selected tab is only a preference. A full store must not
+        // prevent opening the app to back up records or change the plan.
+        try{localStorage.setItem(ACTIVE_PLAN_DAY_KEY,String(activePlanDay));}
+        catch(error){if(!isStorageQuotaError(error))throw error;}
+      }
       renderPlan();
       advance("启用打卡和训练操作");
       bindPlanSwipeNavigation();

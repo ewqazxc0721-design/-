@@ -24,23 +24,24 @@
       location.replace(new URL("./cloud-check.html"+here.search+here.hash,here).href);
     })();
   </script>
-  <script src="./training-vault.js?v=2"></script>
-  <link rel="preload" href="./training-app.js?v=73" as="script" fetchpriority="high" />
+  <script src="./training-vault.js?v=3" defer></script>
+  <link rel="preload" href="./training-app.js?v=20261223-storage" as="script" fetchpriority="high" />
+  <link rel="preload" href="./训练动作库/actions.json?v=1" as="fetch" crossorigin="anonymous" />
   <script id="trainingRuntimeAssets" type="application/json">
     {
       "styles": ["./training-enhancements.css?v=12","./exercise-media.css?v=5","./plan-editor.css?v=12","./training-app.css?v=21","./training-glass.css?v=3"],
       "scripts": [
         "./training-controls.js?v=1",
         "./training-feature-shell.js?v=28",
-        "./training-core.js?v=20261220-review",
+        "./training-core.js?v=20261223-storage",
         "./training-records.js?v=3",
         "./training-workout.js?v=5",
         "./training-cloud-transport.js?v=1",
-        "./training-app.js?v=73",
+        "./training-app.js?v=20261223-storage",
         "./training-copies.js?v=1",
         "./training-inspection.js?v=7",
         "./training-workout-ui.js?v=15",
-        "./training-ui.js?v=36",
+        "./training-ui.js?v=37",
         "./coach-engine.js?v=10",
         "./apple-health.js?v=10",
         "./coach-runtime.js?v=13",
@@ -49,11 +50,10 @@
         "./coach-panel.js?v=8",
         "./exercise-media.js?v=5",
         "./training-template-io.js?v=1",
-        "./plan-editor-ui.js?v=18"
+        "./plan-editor-ui.js?v=19"
       ]
     }
   </script>
-  <script type="module" src="./training-glass.js?v=3"></script>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./icons/app-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="./icons/app-icon.svg" />
@@ -504,7 +504,7 @@ white-space:normal;
     #trainingBoot:not([hidden]){
       position:fixed;inset:0;z-index:100000;display:grid;place-items:center;
       color:var(--text);background:radial-gradient(ellipse at 50% 38%,#fff 5%,#f2f6fb 70%,#e8eef6);
-      text-align:center;transition:opacity .22s ease-out;
+      text-align:center;transition:opacity .14s ease-out;
     }
     #trainingBoot.leaving{opacity:0}
     #trainingBoot .boot-content{width:min(272px,82vw);display:grid;justify-items:center;gap:9px;margin-bottom:5vh}
@@ -725,6 +725,7 @@ white-space:normal;
         <span id="trainingBootPercent" aria-hidden="true">0%</span>
       </div>
       <button id="trainingGuestStart" type="button" class="btn-outline" hidden>暂用新游客存档</button>
+      <button id="trainingBootExport" type="button" class="btn-outline" hidden>导出已保存的记录</button>
       <button id="trainingBootRetry" type="button" hidden>重新加载</button>
     </div>
   </div>
@@ -784,7 +785,7 @@ white-space:normal;
         <script data-training-plan-view>
 const PAGE_BG_KEY = "gain-page-bg-data";
 const PLAN_TEMPLATE_KEY = "gain-plan-template";
-const EXERCISE_LIBRARY_FILE = "训练动作库/actions.json";
+const EXERCISE_LIBRARY_FILE = "训练动作库/actions.json?v=1";
 
 const TEMP_DAILY_PLAN_OVERRIDES_KEY = "gain-temp-daily-plan-overrides";
 
@@ -1390,7 +1391,6 @@ function startTrainingBoot(){
   const label = $("trainingBootStep"), retry = $("trainingBootRetry");
   const progress = $("trainingBootProgress"), percent = $("trainingBootPercent");
   const wrap = document.querySelector(".wrap");
-  const start = Date.now();
   const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
   let done = false, slowTimer;
   cover.hidden = false;
@@ -1452,10 +1452,8 @@ function startTrainingBoot(){
       title.textContent = "训练数据已就绪";
       label.textContent = cloudChecked === false ? "云端核对未完成，使用本机记录" : "正在打开训练计划";
       if(reduce){ dismiss(); return; }
-      setTimeout(() => {
-        cover.classList.add("leaving");
-        setTimeout(dismiss, 230);
-      }, Math.max(160, 950 - (Date.now() - start)));
+      cover.classList.add("leaving");
+      setTimeout(dismiss, 150);
     }
   };
 }
@@ -1468,7 +1466,7 @@ async function loadTrainingRuntime(boot, previewDay){
   let completed = 0;
   const advance = nextStep => boot.step(nextStep, Math.floor(++completed * 100 / total));
   boot.step("加载训练操作");
-  const libraryRequest = fetch(EXERCISE_LIBRARY_FILE, { cache:"no-cache" }).catch(() => null);
+  const libraryRequest = fetch(EXERCISE_LIBRARY_FILE).catch(() => null);
   function load(element, url){
     return new Promise((resolve, reject) => {
       // A script throwing during evaluation can still dispatch 'load'.
@@ -1526,6 +1524,13 @@ if(typeof window === "object" && window.trainingCheckRedirect !== true && docume
         $("trainingBootTitle").textContent="尚未载入训练数据";
         $("trainingBootStep").textContent=/^[\u4e00-\u9fff]/.test(error?.message)?error.message:"请检查网络后重试";
         const guest=$("trainingGuestStart");
+        if(typeof isStorageQuotaError==="function"&&isStorageQuotaError(error)&&window.TrainingVault.active()){
+          $("trainingBootStep").textContent="本机存储空间不足。请先导出已保存的记录，保留本站数据。";
+          const backup=$("trainingBootExport");
+          backup.hidden=false;
+          backup.onclick=()=>{try{exportStoredData();}catch(e){$("trainingBootStep").textContent=e.message;}};
+          return;
+        }
         if(guest){guest.hidden=false;guest.onclick=()=>window.TrainingVault.newGuest();}
       }
     }
@@ -1666,5 +1671,6 @@ if(typeof window === "object" && window.trainingCheckRedirect !== true && docume
     </section>
 
   </div>
+  <script type="module" src="./training-glass.js?v=3" async fetchpriority="low"></script>
 </body>
 </html>

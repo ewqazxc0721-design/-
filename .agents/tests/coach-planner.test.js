@@ -74,10 +74,11 @@ test("each document load shows the boot animation even with an old first-load ma
     boot.finish();
     assert.equal(progress.value,100);
     assert.equal(timers.has(12000),false);
-    timers.get(950)();
+    // Ready pages only fade out. A cached launch has no minimum wait time.
+    assert.deepEqual([...timers.keys()],[150]);
     assert.equal(cover.hidden,false);
     assert.equal(wrap.inert,true);
-    timers.get(230)();
+    timers.get(150)();
     assert.equal(cover.hidden,true);
     assert.equal(wrap.inert,false);
     assert.equal(a.c.document.body.dataset.trainingStarting,undefined);

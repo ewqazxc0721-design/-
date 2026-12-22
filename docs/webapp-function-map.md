@@ -34,6 +34,8 @@
 
 ## 页面启动与共用控件
 
+从 v2026.12.23-storage-startup 起，玻璃脚本异步加载，训练操作就绪后加载页直接淡出。发布时同步更新变更资源在 HTML 和 `sw.js` 中的版本号，动作库还需要更新 `training-plan-view.js`。同一路径、版本号相同的脚本、样式和 JSON 可复用上一版本缓存。手动刷新动作库仍会请求网络。见[缓存升级回归](../.agents/tests/startup-cache.test.js)。
+
 | 位置 | 源码入口 | 维护要点 |
 | --- | --- | --- |
 | 首屏与加载顺序 | [资源清单](../index.html#L16)、[`startTrainingPlanPreview`](../training-plan-view.js#L524)、[`loadTrainingRuntime`](../training-plan-view.js#L631)、[`startTrainingApp`](../training-app.js#L16502) | 本机计划只用于预排版，加载期间不接受或缓存点击。全部脚本、样式、动作库、计划和记录、训练控件及启动同步方式都确定后才开放操作。[生成脚本](../.agents/scripts/generate-liquid-glass-functional.js#L58) 将首屏代码内嵌到两个 HTML 入口。 |
@@ -347,6 +349,8 @@
 <a name="local-persistence-and-cloud-sync"></a>
 
 ### 同步、冲突与备份
+
+保存训练顺序时，[saveTrainingScheduleWithBackup](../training-app.js) 在当前存档下保留一次性计划备份。IndexedDB 写入后按原串回读校验，检测到账号、备份或计划数据变化就停止提交。旧版完整备份仍可读取。仅当本机空间不足时，再尝试转存其他一次性恢复副本并重试一次。实际训练、草稿和其他账号的记录不参与转存。启动期间空间不足且无法恢复时，可在启动页导出已保存的记录。见[低空间回归](../.agents/tests/weekly-plan-ui.test.js)。
 
 #### 账号存档和云同步 V2（v2026.12.23-cloud-vault.2）
 

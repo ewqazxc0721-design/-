@@ -1,6 +1,6 @@
 const PAGE_BG_KEY = "gain-page-bg-data";
 const PLAN_TEMPLATE_KEY = "gain-plan-template";
-const EXERCISE_LIBRARY_FILE = "训练动作库/actions.json";
+const EXERCISE_LIBRARY_FILE = "训练动作库/actions.json?v=1";
 
 const TEMP_DAILY_PLAN_OVERRIDES_KEY = "gain-temp-daily-plan-overrides";
 
@@ -606,7 +606,6 @@ function startTrainingBoot(){
   const label = $("trainingBootStep"), retry = $("trainingBootRetry");
   const progress = $("trainingBootProgress"), percent = $("trainingBootPercent");
   const wrap = document.querySelector(".wrap");
-  const start = Date.now();
   const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
   let done = false, slowTimer;
   cover.hidden = false;
@@ -668,10 +667,8 @@ function startTrainingBoot(){
       title.textContent = "训练数据已就绪";
       label.textContent = cloudChecked === false ? "云端核对未完成，使用本机记录" : "正在打开训练计划";
       if(reduce){ dismiss(); return; }
-      setTimeout(() => {
-        cover.classList.add("leaving");
-        setTimeout(dismiss, 230);
-      }, Math.max(160, 950 - (Date.now() - start)));
+      cover.classList.add("leaving");
+      setTimeout(dismiss, 150);
     }
   };
 }
@@ -684,7 +681,7 @@ async function loadTrainingRuntime(boot, previewDay){
   let completed = 0;
   const advance = nextStep => boot.step(nextStep, Math.floor(++completed * 100 / total));
   boot.step("加载训练操作");
-  const libraryRequest = fetch(EXERCISE_LIBRARY_FILE, { cache:"no-cache" }).catch(() => null);
+  const libraryRequest = fetch(EXERCISE_LIBRARY_FILE).catch(() => null);
   function load(element, url){
     return new Promise((resolve, reject) => {
       // A script throwing during evaluation can still dispatch 'load'.
@@ -742,6 +739,13 @@ if(typeof window === "object" && window.trainingCheckRedirect !== true && docume
         $("trainingBootTitle").textContent="尚未载入训练数据";
         $("trainingBootStep").textContent=/^[\u4e00-\u9fff]/.test(error?.message)?error.message:"请检查网络后重试";
         const guest=$("trainingGuestStart");
+        if(typeof isStorageQuotaError==="function"&&isStorageQuotaError(error)&&window.TrainingVault.active()){
+          $("trainingBootStep").textContent="本机存储空间不足。请先导出已保存的记录，保留本站数据。";
+          const backup=$("trainingBootExport");
+          backup.hidden=false;
+          backup.onclick=()=>{try{exportStoredData();}catch(e){$("trainingBootStep").textContent=e.message;}};
+          return;
+        }
         if(guest){guest.hidden=false;guest.onclick=()=>window.TrainingVault.newGuest();}
       }
     }

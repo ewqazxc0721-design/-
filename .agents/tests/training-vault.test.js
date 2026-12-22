@@ -110,6 +110,24 @@ test("local startup only reopens the initialized current account outside OAuth",
   assert.equal(again.v.storage.getItem("notes"),null);
   await assert.rejects(boot(page(disk,tab,unavailable)),/验证账号/);
 });
+test("cached owner checks still reject changed account mappings and invalid credentials on every read",async()=>{
+  const disk=memory();
+  login(disk,"A");
+  const {v}=page(disk);
+  await v.bootstrap();
+  v.storage.setItem("notes","training");
+  const key="training-vault-v1:account:A",mapping=disk.getItem(key);
+  assert.equal(v.storage.getItem("notes"),"training");
+  disk.setItem(key,JSON.stringify({uid:"A",id:"a-aaaa"}));
+  assert.equal(v.storage.getItem("notes"),null);
+  disk.setItem(key,mapping);
+  disk.setItem(authKey,JSON.stringify({user:{id:"A"}}));
+  assert.equal(v.storage.getItem("notes"),null);
+  login(disk,"A");
+  assert.equal(v.storage.getItem("notes"),"training");
+  disk.removeItem(authKey);
+  assert.deepEqual(Object.keys(v.storage),[]);
+});
 test("a failed login never mounts a cached profile, and temporary guest recovery requires authentication",async()=>{
   const disk=memory(),tab=memory();
   login(disk,"A");

@@ -1686,3 +1686,177 @@ test('restoring one set of a cancelled entry never restores its unselected sibli
    assert.equal(getEntry(remote)[flag],entry[flag]);
  }
 });
+
+// Real plan snapshots, a bounded Storage and a detached copy of the journal.
+// No device data or Supabase session participates in these quota tests.
+const scheduleBackupKey='gain-plan-editor-v1-backup';
+let scheduleLogFixture;
+function quotaSchedule({existing=false,upgrade=false,room=100000}={}){
+ const now=new Date(2026,11,23,0,40);
+ if(!scheduleLogFixture){
+   const sample=checklist(),logs={};
+   for(let i=0;i<176;i++){
+     const date=sample.api.formatDateKey(new Date(2026,11,23-i));
+     logs[date]=sample.context.buildDailyLogShell(date,{});
+   }
+   sample.click(0);
+   logs[sample.date]=sample.log();
+   scheduleLogFixture=JSON.stringify(logs);
+ }
+ const initial={'gain-daily-logs':scheduleLogFixture};
+ if(existing)initial[scheduleBackupKey]=JSON.stringify({createdAt:'2026-12-20T12:00:00Z',values:{...initial,'gain-plan-checks':'{"d5_i0":true}'}});
+ if(upgrade)initial['gain-training-v3-backup']=JSON.stringify({createdAt:'2026-11-21T12:00:00Z',values:{...initial}});
+ const app=shell(initial,now),{context:c,localStorage:s}=app,put=s.setItem;
+ const size=values=>Object.values(values).reduce((n,v)=>n+v.length,0),limit=size(initial)+room;
+ s.setItem=(key,value)=>{
+   if(size({...s._store,[key]:value})>limit)throw new DOMException('The quota has been exceeded.','QuotaExceededError');
+   put(key,value);
+ };
+ c.window.TrainingVault={id:'g-a',uid:'',active:()=>true};
+ c.window.indexedDB={open(){}};
+ const journal=new Map();
+ c.cloudJournal=async(key,value,{keepExisting=false}={})=>{
+   if(value!==undefined&&(!keepExisting||!journal.has(key)))journal.set(key,structuredClone(value));
+   return structuredClone(journal.get(key));
+ };
+ const ids=Array.from(c.trainingTemplateCatalog().weekSlots),signature=c.trainingScheduleSignature();
+ [ids[0],ids[1]]=[ids[1],ids[0]];
+ const save=(scope='week')=>c.saveTrainingScheduleWithBackup(scope,ids,signature);
+ return {...app,c,s,ids,signature,initial,save};
+}
+
+test('schedule quota: first swap backs up the original logs without a second full local copy',async()=>{
+ const {c,s,ids,signature,initial,save}=quotaSchedule();
+ assert.throws(()=>c.saveTrainingSchedule('week',ids,signature),{name:'QuotaExceededError'});
+ assert.deepEqual({...s._store},initial);
+ await save();
+ const backup=await c.readTrainingBackup(scheduleBackupKey);
+ assert.equal(backup.values['gain-daily-logs'],initial['gain-daily-logs']);
+ const reload=shell(s._store,new Date(2026,11,23));
+ assert.deepEqual(Array.from(reload.context.trainingTemplateCatalog().week),ids);
+ const logs=JSON.parse(s.getItem('gain-daily-logs'));
+ assert.equal(Object.keys(logs).length,176);
+ assert.deepEqual(logs['2026-12-19'].exerciseEntries,JSON.parse(scheduleLogFixture)['2026-12-19'].exerciseEntries);
+ assert.ok(JSON.parse(s.getItem('gain-cloud-marker-v2')).dirty);
+});
+
+test('schedule quota: a legacy backup frees space for the dated log and remains recoverable',async()=>{
+ const {c,s,ids,initial,save}=quotaSchedule({existing:true,room:4000});
+ await save();
+ assert.deepEqual(Array.from(c.trainingTemplateCatalog().week),ids);
+ assert.deepEqual(structuredClone(await c.readTrainingBackup(scheduleBackupKey)),JSON.parse(initial[scheduleBackupKey]));
+ assert.ok(s.getItem('gain-daily-logs').length>initial['gain-daily-logs'].length);
+});
+
+test('schedule quota: a new default starts next week and leaves this week and logs unchanged',async()=>{
+ const {c,s,api,ids,initial,save,advanceTo}=quotaSchedule();
+ const before=visibleWeek(api);
+ await save('default');
+ assert.deepEqual(visibleWeek(api),before);
+ assert.equal(s.getItem('gain-daily-logs'),initial['gain-daily-logs']);
+ assert.deepEqual(Array.from(c.trainingTemplateCatalog().order),ids);
+ advanceTo(new Date(2026,11,28,12));
+ assert.deepEqual(Array.from(c.trainingTemplateCatalog().week),ids);
+});
+
+test('schedule quota: a failed log write rolls back the schedule and keeps the first backup',async()=>{
+ const {c,s,initial,save}=quotaSchedule({existing:true,room:4000});
+ const put=s.setItem;
+ let failed=false;
+ s.setItem=(key,value)=>{
+   if(key==='gain-daily-logs'&&!failed){failed=true;throw new DOMException('The quota has been exceeded.','QuotaExceededError');}
+   put(key,value);
+ };
+ await assert.rejects(save());
+ assert.equal(failed,true);
+ const { [scheduleBackupKey]:old,...before }=initial,{ [scheduleBackupKey]:marker,...after }=s._store;
+ assert.deepEqual(after,before);
+ assert.deepEqual(structuredClone(await c.readTrainingBackup(scheduleBackupKey)),JSON.parse(old));
+});
+
+test('schedule quota: changing profiles during backup cannot commit a pending swap',async()=>{
+ const {c,s,initial,save}=quotaSchedule();
+ const journal=c.cloudJournal;
+ c.cloudJournal=async(...args)=>{
+   const result=await journal(...args);
+   c.window.TrainingVault.id='g-b';
+   c.window.TrainingVault.active=()=>false;
+   return result;
+ };
+ await assert.rejects(save());
+ assert.equal(c.window.TrainingVault.id,'g-b');
+ assert.deepEqual({...s._store},initial);
+});
+
+test('schedule quota: retry after moving the original upgrade copy keeps it exportable',async()=>{
+ const key='gain-training-v3-backup';
+ const {c,s,ids,initial,save}=quotaSchedule({upgrade:true,room:2000});
+ await save();
+ assert.deepEqual(Array.from(c.trainingTemplateCatalog().week),ids);
+ assert.deepEqual(structuredClone(await c.readTrainingBackup(key)),JSON.parse(initial[key]));
+ assert.ok(s.getItem(key).length<200);
+ const backup=c.window.TrainingCore.buildBackup(s,Object.keys(s._store));
+ assert.ok(!Object.hasOwn(backup.values,key)&&!Object.hasOwn(backup.values,scheduleBackupKey));
+});
+
+test('schedule quota: failed verification cannot replace the old backup or apply a swap',async()=>{
+ const {c,s,initial,save}=quotaSchedule({existing:true});
+ c.cloudJournal=async()=>'{corrupted';
+ await assert.rejects(save(),/校验失败/);
+ assert.deepEqual({...s._store},initial);
+});
+
+test('schedule quota: an unavailable journal still requires a complete local backup',async()=>{
+ for(const room of [100000,1000000]){
+   const {c,s,initial,save}=quotaSchedule({room});
+   c.cloudJournal=async()=>{throw Error('unavailable');};
+   if(room<1000000){
+     await assert.rejects(save(),{name:'QuotaExceededError'});
+     assert.deepEqual({...s._store},initial);
+   }else{
+     await save();
+     assert.equal(JSON.parse(s.getItem(scheduleBackupKey)).values['gain-daily-logs'],initial['gain-daily-logs']);
+   }
+ }
+});
+
+test('schedule quota: changes made during the archive are never overwritten',async()=>{
+ const {c,s,initial,save}=quotaSchedule();
+ const journal=c.cloudJournal;
+ c.cloudJournal=async(...args)=>{
+   const result=await journal(...args);
+   s.setItem('gain-plan-checks','{"d2_i0":true}');
+   return result;
+ };
+ await assert.rejects(save(),/已变化/);
+ assert.deepEqual({...s._store},{...initial,'gain-plan-checks':'{"d2_i0":true}'});
+});
+
+test('schedule quota: a completely full store never accumulates unreachable snapshots on retry',async()=>{
+ const {c,s,initial,save}=quotaSchedule({room:0});
+ let attempts=0;
+ c.cloudJournal=async()=>{attempts++;};
+ for(let i=0;i<3;i++)await assert.rejects(save(),{name:'QuotaExceededError'});
+ assert.deepEqual({...s._store},initial);
+ assert.equal(attempts,0);
+});
+
+test('startup can upgrade a legacy day at capacity and reopens it without rewriting unchanged logs',async()=>{
+ const {c,s,initial}=quotaSchedule({existing:true,room:0});
+ const logs=JSON.parse(initial['gain-daily-logs']),date='2026-12-23';
+ logs[date]={date,note:'keep me',schemaVersion:1};
+ const raw=JSON.stringify(logs);
+ s.setItem('gain-daily-logs',raw);
+ s.setItem('fixture','x'.repeat(initial['gain-daily-logs'].length-raw.length));
+ assert.throws(()=>c.hydrateTrainingRecords(),{name:'QuotaExceededError'});
+ await c.withTrainingBackupSpace(c.hydrateTrainingRecords);
+ const today=JSON.parse(s.getItem('gain-daily-logs'))[date];
+ assert.equal(today.note,'keep me');
+ assert.equal(today.schemaVersion,2);
+ assert.equal(s.getItem('gain-cloud-marker-v2'),null);
+ assert.deepEqual(structuredClone(await c.readTrainingBackup(scheduleBackupKey)),JSON.parse(initial[scheduleBackupKey]));
+ c.hydrateTrainingRecords();
+ const put=s.setItem;
+ s.setItem=(k,v)=>{assert.notEqual(k,'gain-daily-logs');put(k,v);};
+ c.hydrateTrainingRecords();
+});

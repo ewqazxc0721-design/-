@@ -771,12 +771,17 @@
       }
     }
   }
+  const backupKeys=['gain-training-v3-backup','gain-plan-editor-v1-backup','training-before-mcp-v2'];
+  function buildBackup(storage,keys){
+    const data={createdAt:new Date().toISOString(),values:{}};
+    // Immutable recovery copies must never recursively include each other.
+    for(const k of keys)if(!k.startsWith('gain-quick-draft-v1:')&&!backupKeys.includes(k))data.values[k]=storage.getItem(k);
+    return data;
+  }
   function persistBackup(storage,keys,backupKey='gain-training-v3-backup'){
     if(storage.getItem(backupKey))return false;
-    const data={createdAt:new Date().toISOString(),values:{}};
-    for(const k of keys)if(!k.startsWith('gain-quick-draft-v1:'))data.values[k]=storage.getItem(k);
-    storage.setItem(backupKey,JSON.stringify(data));
+    storage.setItem(backupKey,JSON.stringify(buildBackup(storage,keys)));
     if(!storage.getItem(backupKey))throw new Error('备份未能保存');return true;
   }
-  return {REGIONS,list,copy,uid,number,dayKey,range,validateSet,editSet,mergeSets,mergeEntries,normalizePlanLog,alignPlanEntryIds,activeSets,trainingSets,trainingEntries,entryLink,planEvidence,projectPlanRows,dayGroups,movementProgress,mismatchSummary,isReminderText,migrateLogs,observations,stats,weeklyFeedbackMetrics,projection,planGroupParts,planDose,planSourceText,setPlanField,prescribedValue,workSets,setFields,planGroups,groupDetail,planSetTargets,recordPlanGroups,clearQuickGroups,rebuildSetProgress,isRestInstruction,syncReminderProgress,projectWeek,persistBackup};
+  return {REGIONS,list,copy,uid,number,dayKey,range,validateSet,editSet,mergeSets,mergeEntries,normalizePlanLog,alignPlanEntryIds,activeSets,trainingSets,trainingEntries,entryLink,planEvidence,projectPlanRows,dayGroups,movementProgress,mismatchSummary,isReminderText,migrateLogs,observations,stats,weeklyFeedbackMetrics,projection,planGroupParts,planDose,planSourceText,setPlanField,prescribedValue,workSets,setFields,planGroups,groupDetail,planSetTargets,recordPlanGroups,clearQuickGroups,rebuildSetProgress,isRestInstruction,syncReminderProgress,projectWeek,persistBackup,buildBackup,backupKeys:Object.freeze(backupKeys)};
 });

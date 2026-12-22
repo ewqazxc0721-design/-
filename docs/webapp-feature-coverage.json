@@ -8,7 +8,8 @@
     "humanMap": "docs/webapp-function-map.md"
   },
   "supportingTestFiles": [
-    ".agents/tests/webapp-feature-coverage.test.js"
+    ".agents/tests/webapp-feature-coverage.test.js",
+    ".agents/tests/startup-cache.test.js"
   ],
   "features": [
     {

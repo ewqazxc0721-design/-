@@ -684,15 +684,29 @@
     });
     $('pe-save-week').disabled=!weekChanged();
   }
-  function saveSchedule(){
-    if(!weekChanged())return;
-    const {scope,ids,signature}=schedule;
+  async function saveSchedule(){
+    if(!weekChanged()||overlay.inert)return;
+    const draft=schedule,{scope,ids,signature}=draft,button=$('pe-save-week');
+    endGesture(false);
+    overlay.inert=true;
+    button.textContent='正在保存…';
     try{
-      saveTrainingSchedule(scope,ids,signature);
+      await saveTrainingScheduleWithBackup(scope,ids.slice(),signature);
+    }catch(e){
+      if(schedule===draft)flash(isStorageQuotaError(e)?
+        '本机存储空间不足，顺序未保存。请先导出所有记录，保留本站数据。':'未保存，'+e.message,true);
+      return;
+    }finally{
+      overlay.inert=false;
+      button.textContent='保存顺序';
+    }
+    if(schedule!==draft)return;
+    try{
       close();
       renderPlan();updateSummary();
-      flash(scope==='week'?'本周顺序已保存':'默认顺序已保存，下周起生效');
-    }catch(e){flash('未保存，'+e.message,true);}
+      if(cloudMarkerFailed)flash('顺序已在本机保存，云同步已暂停。请先导出所有记录。',true);
+      else flash(scope==='week'?'本周顺序已保存':'默认顺序已保存，下周起生效');
+    }catch(e){flash('顺序已保存，页面刷新失败，请重新打开。',true);}
   }
   function refresh(){
     if(pane==='catalog')renderCatalog();

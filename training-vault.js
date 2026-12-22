@@ -42,8 +42,7 @@ window.TrainingVault = (() => {
     if(list.length)disk.setItem(guestKey(uid),JSON.stringify({uid,ids:list}));
   }
   const keyPrefix=id=>prefix+'data:'+id+':';
-  const account=uid=>{
-    const raw=disk.getItem(accountKey(uid));
+  const account=(uid,raw=disk.getItem(accountKey(uid)))=>{
     if(raw===null)return null;
     const record=parse(raw);
     if(record?.uid!==uid||!/^a-[\da-f-]+$/i.test(record.id))throw Error('本机存档归属无法验证，未载入数据。');
@@ -55,9 +54,25 @@ window.TrainingVault = (() => {
   // reply from a different login must not clear a newer tab's credential.
   let bootstrapOwner=credential()?.user.id;
   let current,stamp,locked=false,client=null,user=null,readOnly=false,temporary=false;
+  // Still compare storage on every read. Only repeat JSON validation when
+  // the account mapping or the credential actually changed in another tab.
+  let checkedAccount,checkedToken;
+  function sameOwner(uid){
+    const mapping=disk.getItem(accountKey(uid)),token=disk.getItem(tokenKey);
+    if(mapping!==checkedAccount){
+      if(account(uid,mapping)?.id!==current.id)return false;
+      checkedAccount=mapping;
+    }
+    if(token!==checkedToken){
+      const session=parse(token);
+      if(!session?.access_token||session.user?.id!==uid)return false;
+      checkedToken=token;
+    }
+    return true;
+  }
   function active(uid=current?.uid){
     return !!current&&!locked&&uid===current.uid&&stamp===disk.getItem(currentKey)&&
-      (!uid||(account(uid)?.id===current.id&&credential()?.user.id===uid));
+      (!uid||sameOwner(uid));
   }
   function requireActive(){
     if(!active())throw Error(mismatch);
@@ -176,7 +191,8 @@ window.TrainingVault = (() => {
     return new Proxy(target,{
       ownKeys:keys,
       getOwnPropertyDescriptor(object,key){
-        if(typeof key==='string'&&keys().includes(key))return {configurable:true,enumerable:true};
+        if(typeof key==='string'&&active()&&storage.getItem(keyPrefix(current.id)+key)!==null)
+          return {configurable:true,enumerable:true};
         return Object.getOwnPropertyDescriptor(object,key);
       }
     });

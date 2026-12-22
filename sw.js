@@ -1,16 +1,8 @@
-const CACHE_NAME = "gain-tracker-pwa-v108-glass-frames";
+const CACHE_NAME = "gain-tracker-pwa-v109-storage-startup";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
-const CORE_ASSETS = [
-  "./index.html",
-  "./apple-health.html",
-  "./apple-health.html?v=9",
-  "./training-plan.css?v=6",
-  "./training-enhancements.css?v=12",
-  "./exercise-media.css?v=5",
-  "./plan-editor.css?v=12",
-  "./training-app.css?v=21",
-  "./training-glass.css?v=3",
-  "./training-glass.js?v=3",
+const CATALOGUE = "./训练动作库/actions.json?v=1";
+// Cover unversioned CSS and module chunks as well as explicit module versions.
+const GLASS_IMPORTS = [
   "./glass-docks.js?v=2",
   "./glass-press.js?v=2",
   "./glass-fields.js?v=2",
@@ -22,14 +14,27 @@ const CORE_ASSETS = [
   "./vendor/moerat-0.1.0/chunks/client-Cg-XbVQU.js",
   "./vendor/moerat-0.1.0/chunks/scene-BTSgEgUQ.js",
   "./vendor/moerat-0.1.0/chunks/styles-GBgQeC-w.js",
+];
+const CORE_ASSETS = [
+  "./index.html",
+  "./apple-health.html",
+  "./apple-health.html?v=9",
+  "./training-plan.css?v=6",
+  "./training-enhancements.css?v=12",
+  "./exercise-media.css?v=5",
+  "./plan-editor.css?v=12",
+  "./training-app.css?v=21",
+  "./training-glass.css?v=3",
+  "./training-glass.js?v=3",
+  ...GLASS_IMPORTS,
   "./index-liquid-glass-functional.html",
-  "./training-vault.js?v=2",
+  "./training-vault.js?v=3",
   "./training-cloud-transport.js?v=1",
   "./training-controls.js?v=1",
   "./vendor/supabase-js/supabase-2.120.1.js",
   "./training-feature-shell.js?v=28",
   "./training-workout.js?v=5",
-  "./training-app.js?v=73",
+  "./training-app.js?v=20261223-storage",
   "./training-copies.js?v=1",
   "./training-inspection.js?v=7",
   "./coach-engine.js?v=10",
@@ -38,27 +43,53 @@ const CORE_ASSETS = [
   "./coach-planner.js?v=2",
   "./coach-planner-ui.js?v=5",
   "./coach-panel.js?v=8",
-  "./training-core.js?v=20261220-review",
+  "./training-core.js?v=20261223-storage",
   "./training-records.js?v=3",
   "./training-workout-ui.js?v=15",
-  "./training-ui.js?v=36",
+  "./training-ui.js?v=37",
   "./exercise-media.js?v=5",
   "./训练动作库/media-manifest.json?v=20261219-ai2",
   "./training-template-io.js?v=1",
-  "./plan-editor-ui.js?v=18",
+  "./plan-editor-ui.js?v=19",
   "./训练动作库/muscle-regions.json",
-  "./训练动作库/actions.json",
+  CATALOGUE,
   "./manifest.webmanifest",
   "./icons/app-icon.svg"
 ];
 
-self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(CORE_ASSETS))
-      .then(() => self.skipWaiting())
-  );
-});
+const versioned = CORE_ASSETS.filter(asset => asset.includes("?v="));
+const releaseNumber = name => Number(/^gain-tracker-pwa-v(\d+)(?:-|$)/.exec(name)?.[1]);
+const earlierRelease = name => releaseNumber(name) < releaseNumber(CACHE_NAME);
+const absolute = asset => new URL(asset, self.location.href).href;
+let cacheFirst;
+
+async function installShell(){
+  const cache = await caches.open(CACHE_NAME);
+  const missing = new Set(CORE_ASSETS);
+  // Never consult the origin-wide cache for scripts. Reuse only an exact
+  // version URL from a previous shell installed under this same directory.
+  try{
+    const names = (await caches.keys()).filter(earlierRelease);
+    const previous = names.sort((a,b) => releaseNumber(b)-releaseNumber(a))[0];
+    if(previous){
+      await Promise.all(versioned.map(async asset => {
+        if(!/\.(?:js|css|json)\?v=[^&]+$/.test(asset))return;
+        const url = absolute(asset);
+        try{
+          const response = await caches.match(url,{cacheName:previous});
+          if(response?.status !== 200 || response.redirected || response.url !== url)return;
+          await cache.put(url,response);
+          missing.delete(asset);
+        }catch{ /* Retry this entry as part of the network installation. */ }
+      }));
+    }
+  }catch{ /* A missing cache index must not block an otherwise clean install. */ }
+  // A failed download leaves the previous worker active and usable offline.
+  await cache.addAll([...missing]);
+  await self.skipWaiting();
+}
+
+self.addEventListener("install", event => event.waitUntil(installShell()));
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
@@ -66,12 +97,13 @@ self.addEventListener("activate", (event) => {
       const mediaCache = await caches.open(MEDIA_CACHE_NAME).catch(() => null);
       for(const name of await caches.keys()){
         // CacheStorage is shared by every project hosted on this origin.
-        if(name === CACHE_NAME || !/^gain-tracker-pwa-v\d+(?:-|$)/.test(name)) continue;
+        if(!earlierRelease(name)) continue;
         if(!mediaCache) continue;
         let preservePrevious = false;
         try {
         const previous = await caches.open(name);
         for(const request of await previous.keys()){
+          if(!request.url.startsWith(absolute("./"))){preservePrevious=true;continue;}
           if(!new URL(request.url).pathname.includes('/gifs/')) continue;
           if(await mediaCache.match(request)) continue;
           const response = await previous.match(request);
@@ -94,7 +126,7 @@ async function matchAppAsset(request){
 }
 
 function rememberAppAsset(event,response){
-  if(!response?.ok || response.status===206)return;
+  if(!response?.ok || response.status===206 || event.request.cache==="no-store")return;
   const copy=response.clone();
   const write=caches.open(CACHE_NAME)
     .then(cache=>cache.put(event.request,copy))
@@ -106,7 +138,7 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
 
   const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
+  if (!url.href.startsWith(absolute("./"))) return;
 
   // Never retain OAuth codes or route a read-only check into the main app.
   if(url.pathname.endsWith("/cloud-check.html")||url.pathname.endsWith("/cloud-check.js")||
@@ -153,13 +185,10 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Only this release's explicitly versioned scripts and styles are cache-first.
-  const versionedAsset = url.search && CORE_ASSETS.some(asset =>
-    asset.includes("?") && new URL(asset, self.location.href).href === url.href
-  );
+  cacheFirst ??= new Set([...versioned, ...GLASS_IMPORTS].map(absolute));
   event.respondWith(
     (async () => {
-      if(versionedAsset){
+      if(cacheFirst.has(url.href) && !["reload","no-store"].includes(event.request.cache)){
         const cached = await matchAppAsset(event.request);
         if(cached) return cached;
       }
@@ -171,6 +200,11 @@ self.addEventListener("fetch", (event) => {
       .catch(async () => {
         const cached = await matchAppAsset(event.request);
         if (cached) return cached;
+        // Legacy readers request the bare catalogue. Avoid precaching it twice.
+        if(url.href === absolute(CATALOGUE).split("?")[0]){
+          const catalogue = await matchAppAsset(absolute(CATALOGUE));
+          if(catalogue) return catalogue;
+        }
 
         if (event.request.mode === "navigate") {
           const fallback = await matchAppAsset("./index.html");

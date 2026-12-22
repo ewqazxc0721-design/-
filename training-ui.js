@@ -579,7 +579,7 @@
     if($('te-overlay')?.hidden||$('planGuideModal')?.style.display==='flex')return;if(event.key==='Escape'){event.preventDefault();closeSheet();}
     if(event.key==='Tab'){const nodes=Array.from($('te-overlay').querySelectorAll('button,input,select,summary,a')).filter(x=>!x.disabled&&x.getClientRects().length);const first=nodes[0],last=nodes[nodes.length-1];if(event.shiftKey&&document.activeElement===first){last?.focus();event.preventDefault();}else if(!event.shiftKey&&document.activeElement===last){first?.focus();event.preventDefault();}}
   });
-  document.addEventListener('click',event=>{
+  document.addEventListener('click',async event=>{
     const muscle=event.target.closest('[data-muscle]');if(muscle){event.preventDefault();selectMuscle(muscle);return;}
     const b=event.target.closest('[data-te]');
     // The dock handles pointer release, keyboard and assistive clicks itself.
@@ -644,7 +644,7 @@
       if(cmd==='day')showDay(b.dataset.date);
       if(cmd==='export-data')download('training-backup-'+C.dayKey(new Date())+'.json',getLocalSnapshot());
       if(cmd==='export-before'){
-        const backup=JSON.parse(localStorage.getItem('gain-training-v3-backup')||'null');if(!backup?.values)throw new Error('没有可用的升级前备份');
+        const backup=await readTrainingBackup('gain-training-v3-backup');
         const values={...backup.values},storage={getItem:k=>values[k]??null,setItem:(k,v)=>{values[k]=v;},removeItem:k=>delete values[k]};
         download('training-before-upgrade.json',createAppState({storage}).exportSnapshot());
       }
