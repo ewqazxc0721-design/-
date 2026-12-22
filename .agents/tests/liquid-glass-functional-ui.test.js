@@ -66,7 +66,7 @@ test("liquid glass functional UI copy preserves the production feature surface",
 });
 
 const glassStyle = "./training-glass.css?v=3";
-const glassModule = "./training-glass.js?v=3";
+const glassModule = "./training-glass.js?v=4";
 const vendor = "./vendor/moerat-0.1.0/";
 
 // Follow the emitted files, including the lazy capture and worker imports.
@@ -136,7 +136,7 @@ test("the service worker precaches every local glass dependency, including lazy 
   await Promise.all(pending);
 
   const modules = glassAssets(glassModule);
-  assert.ok(modules.has(vendor + "index.js?v=2"), "the app must import the full engine");
+  assert.ok(modules.has(vendor + "index.js?v=3"), "the app must import the full engine");
   const expected = [...glassAssets(glassStyle).keys(), ...modules.keys()];
   const installed = [...cached].filter(url => /^\.\/(?:training-glass\.|glass-)/.test(url) || url.startsWith(vendor));
   assert.deepEqual(installed.sort(), expected.sort(), "precache must match actual imports, including their versions");
@@ -153,6 +153,17 @@ test("the shipped WebGL worker covers fractional viewport edges and keeps custom
   assert.equal(dimensions.match(/Math\.ceil\(/g)?.length, 2, "round both texture dimensions up");
   assert.match(worker, /\(uShapeTint\[i\]\.a>0\.0\|\|uOptics\.x>0\.5\)\?1\.0:/,
     "skip the vertical lighting gradient for an explicit pill tint");
+});
+
+test("a fixed child canvas keeps its margins on short library pages", () => {
+  const graph = glassAssets(glassModule);
+  const scene = [...graph.values()].find(source => source.includes("copyByRegion:"));
+  // Only sibling canvases get a mirror style. A child of the fixed dock
+  // must skip both document edge trims even when its mirror is null.
+  assert.match(scene, /if \(\w+\.computedStyle\?\.position !== "fixed"\) \{\s*let [^\n]*\.clientWidth[\s\S]{0,250}\.clientHeight/);
+  const css = fs.readFileSync(path.join(ROOT, "training-app.css"), "utf8");
+  assert.match(css, /\.exercise-library-list\s*\{[^}]*overscroll-behavior-y:contain/);
+  assert.match(css, /html:has\(#library\.active\)\s*\{[^}]*overscroll-behavior-y:none/);
 });
 
 test("iOS rails present separate regions even before the first label capture is ready", () => {
@@ -233,7 +244,9 @@ test("dock gestures lift a clear lens above the dark pill and respect cancellati
       getBoundingClientRect: () => ({ left, top: 5, width: 90, height: 50 })
     }));
     const events = {};
+    const state = new Set();
     const nav = {
+      classList: { contains: name => state.has(name) },
       setAttribute() {}, removeAttribute() {},
       matches: selector => selector === ".tabs" && tabBar, offsetWidth: 300, offsetHeight: 60,
       getBoundingClientRect: () => ({ left: 0, top: 0, width: 300, height: 60 }),
@@ -244,8 +257,8 @@ test("dock gestures lift a clear lens above the dark pill and respect cancellati
       addSurface: () => ({ update() {}, remove() {}, setShapes(next) { shapes = next; } }),
       animate(fn) { draw = fn; return () => {}; }, requestFrame() {}
     });
-    const send = (type, clientX) => events[type]({
-      target: { closest: () => buttons[0] }, pointerId: 1, isPrimary: true, button: 0, clientX, clientY: 30
+    const send = (type, clientX, clientY = 30, pointerType = "mouse") => events[type]({
+      target: { closest: () => buttons[0] }, pointerId: 1, isPrimary: true, button: 0, clientX, clientY, pointerType
     });
     let now = performance.now();
     function advance() {
@@ -260,6 +273,16 @@ test("dock gestures lift a clear lens above the dark pill and respect cancellati
       assert.ok(Math.abs(body.radii[0] - pill.radii[0] - top) < .01, "concentric capsule ends");
     }
     checkCorners("left");
+    if (tabBar) {
+      state.add("tracking");
+      send("pointerdown", 50, 30, "touch");
+      send("pointermove", 54, 28, "touch");
+      state.clear(); // The app chose vertical scrolling, capture loss is still queued.
+      send("pointermove", 145, -185, "touch");
+      checkCorners("left");
+      assert.ok(!advance().lens?.lift, "vertical swipes must release the glass immediately");
+      send("lostpointercapture", 145, -185, "touch");
+    }
     send("pointerdown", 50);
     send("pointermove", 250);
     const { body, pill, lens } = advance();

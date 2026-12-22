@@ -1,9 +1,9 @@
 // Optional enhancement, independent of the vault, sync and startup queue.
-import { createGlassScene, solveSpring } from "./vendor/moerat-0.1.0/index.js?v=2";
-import { mountDock } from "./glass-docks.js?v=2";
-import { installPress } from "./glass-press.js?v=2";
-import { mountField } from "./glass-fields.js?v=2";
-import { mountSwitch } from "./glass-switch.js?v=2";
+import { createGlassScene, solveSpring } from "./vendor/moerat-0.1.0/index.js?v=3";
+import { mountDock } from "./glass-docks.js?v=3";
+import { installPress } from "./glass-press.js?v=3";
+import { mountField } from "./glass-fields.js?v=3";
+import { mountSwitch } from "./glass-switch.js?v=3";
 
 const docks = ".tabs,.day-tabs,.view-switch";
 const panels = ".te-sheet,.ai-coach-panel-card,.record-dialog,#planGuideModal>div,#timerDoneModal>div,.ai-coach-bubble";

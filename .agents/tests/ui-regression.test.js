@@ -77,7 +77,7 @@ function loadScriptApi() {
   vm.runInContext(readAppBeforeDom(), context, { filename: "training-app.js" });
   vm.runInContext(`
     globalThis.__testApi = {
-      dockLens, dockGeometry, nearestDockIndex, dayWindowStart, dragDayWindow,
+      createLiquidDock, dockLens, dockGeometry, nearestDockIndex, dayWindowStart, dragDayWindow,
       buildCharacterChatLogHtml
     };
   `, context);
@@ -231,6 +231,41 @@ test("bottom navigation drag keeps the iOS touch chain locked until release", ()
   assert.match(html, /root\.releasePointerCapture\(p.id\)/);
   assert.match(html, /"pointercancel", "lostpointercapture"/);
   assert.doesNotMatch(html, /document\.body\.style\.touchAction/);
+});
+
+test("an upward touch with initial sideways jitter cancels the dock without switching tabs", () => {
+  const { createLiquidDock } = loadScriptApi();
+  const classes = new Set(), selected = [], events = {};
+  const buttons = slots(290, 4).map((box, i) => ({
+    classList: { add() {}, remove() {}, contains: name => name === "active" && i === 1 },
+    getBoundingClientRect: () => box
+  }));
+  let captured = false;
+  const root = {
+    addEventListener: (type, fn) => { events[type] = fn; },
+    classList: { add: (...keys) => keys.forEach(k => classes.add(k)), remove: (...keys) => keys.forEach(k => classes.delete(k)) },
+    querySelectorAll: () => buttons, querySelector: s => s === "[data-lens]" ? { style:{} } : null,
+    getBoundingClientRect: () => ({ left:0, width:290, top:700, bottom:766 }),
+    setPointerCapture() { captured = true; }, hasPointerCapture: () => captured,
+    releasePointerCapture() { captured = false; }, contains: el => buttons.includes(el)
+  };
+  createLiquidDock(root, ".tab", button => selected.push(button));
+  const touch = (type, clientX, clientY) => events[type]({
+    target:{ closest: () => buttons[1] }, pointerId:1, pointerType:"touch",
+    button:0, isPrimary:true, clientX, clientY
+  });
+  touch("pointerdown", 110, 730);
+  touch("pointermove", 114, 728);
+  assert.equal(classes.has("dragging"), false);
+  touch("pointermove", 116, 708);
+  assert.equal(captured, false);
+  assert.equal(classes.has("tracking"), false);
+  touch("pointerup", 181, 470);
+  assert.deepEqual(selected, []);
+  touch("pointerdown", 110, 730);
+  touch("pointermove", 180, 732);
+  touch("pointerup", 180, 732);
+  assert.deepEqual(selected, [buttons[2]]);
 });
 
 test("mobile bottom navigation centers the active pill on edge tabs", () => {

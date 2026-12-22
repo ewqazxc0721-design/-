@@ -1,4 +1,4 @@
-import { C as e, S as t, _ as n, b as r, x as i } from "./scene-BTSgEgUQ.js";
+import { C as e, S as t, _ as n, b as r, x as i } from "./scene-BctPHG_I.js";
 import { M as a } from "./styles-GBgQeC-w.js";
 // src/capture/snapshot.ts
 var o = /* @__PURE__ */ new WeakSet();

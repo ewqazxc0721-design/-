@@ -35,6 +35,9 @@ patch("src/protocol.ts", [
   ["export interface SurfaceFrame {", "export interface SurfaceFrame {\n  readonly copyByRegion?: boolean;"],
 ]);
 patch("src/scene/scene.ts", [
+  // A canvas inside a fixed rail has no sibling mirror style. Its bleed
+  // belongs to the viewport and must not follow the document's overflow.
+  ['if (record.style?.position !== "fixed") {', 'if (record.computedStyle?.position !== "fixed") {'],
   ["bleed: record.bleed,\n        labelsInGlass,", "bleed: record.bleed,\n        copyByRegion: record.options.labelsInGlass,\n        labelsInGlass,"],
 ]);
 patch("src/render/renderer.ts", [

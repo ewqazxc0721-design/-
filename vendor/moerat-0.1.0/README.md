@@ -8,6 +8,8 @@ The app imports the complete DOM renderer, including DOM capture, the inline Web
 
 On iOS the fixed tab bar and scrolling segmented controls share a packed WebGL frame. Each canvas copies only its assigned rectangle through a synchronized 2D context. The scene requests this path before the first glyph capture finishes, because the first context obtained for an OffscreenCanvas is permanent. Unlabeled panels keep the upstream direct transfer path.
 
+The scene checks each surface's computed position before trimming canvas margins to document bounds. A fixed rail keeps the same margins when the library list scrolls or the browser toolbar changes the available height. The separate mirror style is available only for sibling canvases.
+
 ## Rebuild
 
 From this directory, give the script an upstream checkout at the linked revision and an empty temporary build directory. Use Node 24.18 and npm 11.16 or compatible.

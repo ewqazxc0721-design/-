@@ -1879,7 +1879,7 @@ function eu(e = {}) {
 				}), i = a.material;
 			}
 			let a = e.reach, s = e.size.width > 0 ? e.screen.width / e.size.width : 1, c = e.size.height > 0 ? e.screen.height / e.size.height : 1, l = a, d = a;
-			if (e.style?.position !== "fixed") {
+			if (e.computedStyle?.position !== "fixed") {
 				let t = (b.clientWidth - (e.screen.x + e.screen.width)) / (s || 1);
 				x && (l = Math.min(a, Math.max(0, Math.floor(t)))), C = Math.max(C, (a - Math.max(0, t)) * s);
 				let n = (b.clientHeight - (e.screen.y + e.screen.height)) / (c || 1);
@@ -2217,7 +2217,7 @@ function eu(e = {}) {
 			}
 		}
 	};
-	return Y.wake(), dl ? dr(dl.createRenderClient, dl.createCapture) : Promise.all([import("./client-Cg-XbVQU.js"), import("./capture-BTDr_pyG.js")]).then(([e, t]) => {
+	return Y.wake(), dl ? dr(dl.createRenderClient, dl.createCapture) : Promise.all([import("./client-DXosGg5m.js"), import("./capture-B1Yx5_91.js")]).then(([e, t]) => {
 		(function(e, t) {
 			dl = {
 				createRenderClient: e,

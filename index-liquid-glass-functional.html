@@ -25,19 +25,19 @@
     })();
   </script>
   <script src="./training-vault.js?v=3" defer></script>
-  <link rel="preload" href="./training-app.js?v=20261223-storage" as="script" fetchpriority="high" />
+  <link rel="preload" href="./training-app.js?v=20261223-dock" as="script" fetchpriority="high" />
   <link rel="preload" href="./训练动作库/actions.json?v=1" as="fetch" crossorigin="anonymous" />
   <script id="trainingRuntimeAssets" type="application/json">
     {
-      "styles": ["./training-enhancements.css?v=12","./exercise-media.css?v=5","./plan-editor.css?v=12","./training-app.css?v=21","./training-glass.css?v=3"],
+      "styles": ["./training-enhancements.css?v=12","./exercise-media.css?v=5","./plan-editor.css?v=12","./training-app.css?v=22","./training-glass.css?v=3"],
       "scripts": [
         "./training-controls.js?v=1",
-        "./training-feature-shell.js?v=28",
+        "./training-feature-shell.js?v=29",
         "./training-core.js?v=20261223-storage",
         "./training-records.js?v=3",
         "./training-workout.js?v=5",
         "./training-cloud-transport.js?v=1",
-        "./training-app.js?v=20261223-storage",
+        "./training-app.js?v=20261223-dock",
         "./training-copies.js?v=1",
         "./training-inspection.js?v=7",
         "./training-workout-ui.js?v=15",
@@ -560,6 +560,7 @@ white-space:normal;
       right:calc(var(--dock-edge) + var(--dock-size) + var(--dock-gap));
       bottom:var(--dock-bottom);
       height:var(--dock-size);
+      transform:translateZ(0);
       z-index:85;
       touch-action:none;
     }
@@ -1671,6 +1672,6 @@ if(typeof window === "object" && window.trainingCheckRedirect !== true && docume
     </section>
 
   </div>
-  <script type="module" src="./training-glass.js?v=3" async fetchpriority="low"></script>
+  <script type="module" src="./training-glass.js?v=4" async fetchpriority="low"></script>
 </body>
 </html>

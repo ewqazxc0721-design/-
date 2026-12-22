@@ -3,7 +3,7 @@
 import {
   createMorph, retarget, stepMorph, morphFrame, contentBlur, setFilter,
   createPressMachine, fitSearchRing
-} from './vendor/moerat-0.1.0/index.js?v=2';
+} from './vendor/moerat-0.1.0/index.js?v=3';
 
 const nativeUI = matchMedia('(forced-colors: active), (prefers-contrast: more), (prefers-reduced-transparency: reduce)');
 const radius = 28;

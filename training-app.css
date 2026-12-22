@@ -177,7 +177,12 @@ button:where(:not(.tab,.day-tab,.view-tab)),a:where(.btn,.btn-outline){outline:1
       padding-left:4px;
       overflow-wrap:anywhere;
     }
+/* Keep a fling at either end of the library from moving the viewport
+   behind the fixed dock. Outside the list, the page still scrolls. */
+html:has(#library.active){overscroll-behavior-y:none;}
 .exercise-library-list{
+      overscroll-behavior-y:contain;
+      touch-action:pan-y pinch-zoom;
       --row-size:72px;
       --row-count:4;
       --gap:8px;

@@ -1,6 +1,6 @@
 // Adapt Moerat's segmented control and floating tab bar to createLiquidDock.
 // The app owns navigation, keyboard focus, haptics and the sliding week window.
-import { createLensMachine, lensRoom, lensShapes, sameShapes, resolveColor } from "./vendor/moerat-0.1.0/index.js?v=2";
+import { createLensMachine, lensRoom, lensShapes, sameShapes, resolveColor } from "./vendor/moerat-0.1.0/index.js?v=3";
 
 const items = ".tab,.day-tab,.view-tab";
 const white = [1, 1, 1, 1];
@@ -107,8 +107,15 @@ export function mountDock(nav, scene) {
     scene.requestFrame();
   });
   on(nav, "pointermove", e => {
-    if (contact?.id === e.pointerId) machine.move(contact.point(e));
-    else if (machine && !contact && e.pointerType !== "touch") {
+    if (contact?.id === e.pointerId) {
+      // createLiquidDock decides the axis first. A vertical swipe can
+      // cancel tracking before WebKit sends lostpointercapture.
+      if (tabBar && e.pointerType === "touch" && !nav.classList.contains("dragging")) {
+        if (!nav.classList.contains("tracking")) release(false);
+        return;
+      }
+      machine.move(contact.point(e));
+    } else if (machine && !contact && e.pointerType !== "touch") {
       const index = buttons.indexOf(e.target.closest(items));
       machine.hover(index < 0 ? null : index);
     } else return;

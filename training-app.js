@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.23-storage-startup";
+    const APP_VERSION = "v2026.12.23-stable-dock";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -15431,7 +15431,7 @@
           const dx = Math.abs(event.clientX - pointer.start);
           const dy = Math.abs(event.clientY - pointer.startY);
           if(dy > 6 && dy > dx) return finish(false);
-          if(dx < (pointer.pan ? 6 : 2) || dx < dy) return;
+          if(dx < (pointer.pan || event.pointerType === "touch" ? 6 : 2) || dx < dy) return;
           pointer.dragging = true;
           if(pointer.pan) pointer.index = -1;
           root.classList.add("tracking", "dragging");
