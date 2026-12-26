@@ -1,6 +1,6 @@
 // Optional enhancement, independent of the vault, sync and startup queue.
 import { createGlassScene, solveSpring } from "./vendor/moerat-0.1.0/index.js?v=3";
-import { mountDock } from "./glass-docks.js?v=3";
+import { mountDock } from "./glass-docks.js?v=4";
 import { installPress } from "./glass-press.js?v=3";
 import { mountField } from "./glass-fields.js?v=3";
 import { mountSwitch } from "./glass-switch.js?v=3";

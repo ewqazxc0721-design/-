@@ -1,9 +1,9 @@
-const CACHE_NAME = "gain-tracker-pwa-v111-classic-ui";
+const CACHE_NAME = "gain-tracker-pwa-v112-fluid-dock";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CATALOGUE = "./训练动作库/actions.json?v=1";
 // Cover unversioned CSS and module chunks as well as explicit module versions.
 const GLASS_IMPORTS = [
-  "./glass-docks.js?v=3",
+  "./glass-docks.js?v=4",
   "./glass-press.js?v=3",
   "./glass-fields.js?v=3",
   "./glass-switch.js?v=3",
@@ -25,7 +25,7 @@ const CORE_ASSETS = [
   "./plan-editor.css?v=13",
   "./training-app.css?v=23",
   "./training-glass.css?v=3",
-  "./training-glass.js?v=4",
+  "./training-glass.js?v=5",
   ...GLASS_IMPORTS,
   "./index-liquid-glass-functional.html",
   "./training-vault.js?v=3",
@@ -34,7 +34,7 @@ const CORE_ASSETS = [
   "./vendor/supabase-js/supabase-2.120.1.js",
   "./training-feature-shell.js?v=29",
   "./training-workout.js?v=5",
-  "./training-app.js?v=20261226-ui",
+  "./training-app.js?v=20261226-fluid",
   "./training-copies.js?v=1",
   "./training-inspection.js?v=7",
   "./coach-engine.js?v=10",

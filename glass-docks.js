@@ -1,9 +1,11 @@
 // Adapt Moerat's segmented control and floating tab bar to createLiquidDock.
 // The app owns navigation, keyboard focus, haptics and the sliding week window.
-import { createLensMachine, lensRoom, lensShapes, sameShapes, resolveColor } from "./vendor/moerat-0.1.0/index.js?v=3";
+import { createLensMachine, lensRoom, lensShapes, sameShapes, resolveColor,
+  createSpring, springTo, stepSpring } from "./vendor/moerat-0.1.0/index.js?v=3";
 
 const items = ".tab,.day-tab,.view-tab";
 const white = [1, 1, 1, 1];
+const snap = { dampingRatio:.87, response:.24, clamp:true };
 
 export function mountDock(nav, scene) {
   nav.setAttribute("data-lg-segmented", "");
@@ -17,6 +19,16 @@ export function mountDock(nav, scene) {
   const on = (el, type, fn) => el.addEventListener(type, fn, { signal:events.signal, passive:true });
   let machine, surface, layout, contact, previous = [], shade;
   let first = 0, scrollable = false;
+  let awake = true, room, landing, drawnX, hovered = null;
+
+  function wake() {
+    awake = true;
+    scene.requestFrame();
+  }
+  function center(index) {
+    const s = layout.segments[index];
+    return s.x + s.width / 2;
+  }
 
   function measure() {
     const bounds = nav.getBoundingClientRect();
@@ -37,21 +49,64 @@ export function mountDock(nav, scene) {
       const left = (strip.parentElement.getBoundingClientRect().left - bounds.left) * sx;
       segments.forEach((s, i) => { s.x = left + (i - first) * segments[0].width; });
     }
+    const resized = tabBar && layout && (bar.width !== layout.bar.width || bar.height !== layout.bar.height);
     layout = { bar, segments, disabled:buttons.map(b => b.disabled), dpr:devicePixelRatio || 1 };
     if (machine) machine.layout(layout);
-    else machine = createLensMachine(layout, active(), { profile, reducedMotion:() => scene.reducedMotion });
-    if (!machine.touching && active() !== machine.selected) machine.select(active());
-    const room = lensRoom(layout, profile);
-    if (surface) surface.update(room);
-    else surface = scene.addSurface(nav, { ...room, radius:"capsule", smoothing:0, labelsInGlass:true, steady:true });
+    else machine = createLensMachine(layout, active(), {
+      profile, reducedMotion:() => scene.reducedMotion,
+      // A stationary rail lets the renderer reuse the glass outside the
+      // moving lens. Keep the lens lift, deformation and magnification.
+      ...(tabBar ? { scale:1, pullLimit:0 } : {})
+    });
+    if (resized) {
+      // A rotation can invalidate the last rendered center before capture loss.
+      contact = landing = drawnX = null;
+      machine.release(false);
+      machine.select(active(), false);
+    } else if (!machine.touching && active() !== machine.selected) machine.select(active());
+    const next = lensRoom(layout, profile);
+    if (!surface) surface = scene.addSurface(nav, { ...next, radius:"capsule", smoothing:0,
+      labelsInGlass:true, steady:true, specular:false });
+    else if (room.lensHeight !== next.lensHeight || room.overhang !== next.overhang) surface.update(next);
+    room = next;
     shade = resolveColor("var(--dark-glass-surface)", nav);
-    scene.requestFrame();
+    wake();
     return e => ({ x:(e.clientX - bounds.left) * sx, y:(e.clientY - bounds.top) * sy });
   }
 
   function paint(now, dt) {
-    if (!machine) return false;
+    if (!machine || !awake) return false;
     const frame = machine.advance(dt, now);
+    // Use the latest touch displacement, preserving the initial grab offset.
+    // The spring model still supplies both axes of the lens's changing size.
+    if (tabBar && (contact?.x != null || landing)) {
+      if (landing) {
+        const target = center(contact?.index ?? machine.selected);
+        if (landing.target !== target) springTo(landing, target, snap);
+        if (scene.reducedMotion) landing.value = landing.target;
+        else stepSpring(landing, dt);
+      }
+      if (contact?.approach && (scene.reducedMotion || !stepSpring(contact.approach, dt))) {
+        contact.approach = null;
+      }
+      // Account for work since the start of this frame plus a short worker
+      // handoff. Only extrapolate steady touches, by at most two pixels.
+      // Selection always uses the real release point in createLiquidDock.
+      let lead = 0;
+      if (contact?.lead && !scene.reducedMotion && now-contact.time < 18) {
+        if (contact.fresh) {
+          const horizon = Math.min(3, Math.max(0,performance.now()-now) + .5);
+          contact.correction = Math.max(-2, Math.min(2,contact.lead*horizon));
+          contact.fresh = false;
+        }
+        lead = contact.correction;
+      }
+      const follow = landing ? landing.value : Math.max(center(0),
+        Math.min(center(buttons.length-1), contact.x + lead + (contact.approach?.value ?? 0)));
+      const x = follow - frame.pill.width / 2;
+      frame.pill = frame.lens = { ...frame.pill, x };
+      if (landing && (scene.reducedMotion || (!landing.active && !frame.moving))) landing = null;
+    }
     // The mobile week can pan while the active date stays fixed. Follow
     // its existing offset without measuring layout in a drag frame.
     if (scrollable && contact && nav.classList.contains("dragging")) {
@@ -71,21 +126,29 @@ export function mountDock(nav, scene) {
     if (!sameShapes(previous, shapes)) {
       surface.setShapes(shapes, "lens");
       previous = shapes;
+      if (tabBar) drawnX = frame.pill.x + frame.pill.width / 2;
     }
-    return frame.moving;
+    awake = frame.moving || !!landing?.active || !!contact?.approach || !!(contact?.lead && now-contact.time < 18);
+    return awake;
   }
 
   function sync() {
     if (!machine || contact) return;
     if (scrollable && first !== Number(strip.style.getPropertyValue("--day-start"))) measure();
     if (active() !== machine.selected) machine.select(active());
-    scene.requestFrame();
+    wake();
   }
   function release(commit) {
     if (!contact) return;
+    const x = contact.x == null ? null : drawnX;
     contact = null;
     machine.release(commit);
     sync();
+    // Do not expose the lagging internal spring on the first release frame.
+    if (x != null && !scene.reducedMotion) {
+      landing = createSpring(x);
+      springTo(landing, center(machine.selected), snap);
+    }
   }
   measure();
   const stop = scene.animate(paint, { movesLayout:false });
@@ -100,11 +163,26 @@ export function mountDock(nav, scene) {
   on(nav, "pointerdown", e => {
     const index = buttons.indexOf(e.target.closest(items));
     if (index < 0 || contact || !e.isPrimary || e.button !== 0) return;
-    const point = measure();
+    let point;
+    // The ResizeObserver already measured all four cells. Only the screen
+    // origin can move with a viewport shift during an otherwise stable layout.
+    if (tabBar && layout) {
+      const bounds = nav.getBoundingClientRect();
+      if (bounds.width && bounds.height && Math.abs(bounds.width-layout.bar.width)<.5 &&
+          Math.abs(bounds.height-layout.bar.height)<.5) {
+        const sx = layout.bar.width / bounds.width, sy = layout.bar.height / bounds.height;
+        point = e => ({ x:(e.clientX-bounds.left)*sx, y:(e.clientY-bounds.top)*sy });
+      }
+    }
+    point ??= measure();
     if (!point) return;
-    contact = { id:e.pointerId, point };
-    machine.press(index, point(e));
-    scene.requestFrame();
+    const origin = point(e);
+    // Re-grabbing the rail must not resurrect the internal follow spring.
+    const start = center(index);
+    contact = { id:e.pointerId, index, point, offset:start-origin.x, x:null,
+      time:e.timeStamp, lead:0, velocity:0 };
+    machine.press(index, origin);
+    wake();
   });
   on(nav, "pointermove", e => {
     if (contact?.id === e.pointerId) {
@@ -114,18 +192,44 @@ export function mountDock(nav, scene) {
         if (!nav.classList.contains("tracking")) release(false);
         return;
       }
-      machine.move(contact.point(e));
-    } else if (machine && !contact && e.pointerType !== "touch") {
+      const p = contact.point(e);
+      if (tabBar) {
+        // A tap on a different tab uses the original sliding selection.
+        // If it becomes a drag, bridge any unfinished travel without a jump.
+        if (contact.x == null && drawnX != null) {
+          const gap = drawnX - center(contact.index);
+          if (Math.abs(gap)>1 && !scene.reducedMotion) {
+            contact.approach = createSpring(gap);
+            springTo(contact.approach, 0, { ...snap, response:.105 });
+          }
+          landing = null;
+        }
+        const x = Math.max(center(0), Math.min(center(buttons.length-1), p.x + contact.offset));
+        const elapsed = e.timeStamp-contact.time;
+        const v = e.pointerType === "touch" && contact.x != null && elapsed >= 2 && elapsed <= 34 ? (x-contact.x)/elapsed : 0;
+        contact.lead = v*contact.velocity > 0 ? Math.sign(v)*Math.min(1,Math.abs(v),Math.abs(contact.velocity)) : 0;
+        contact.fresh = true;
+        contact.x = x;
+        contact.velocity = v;
+        contact.time = e.timeStamp;
+      }
+      machine.move(p);
+    } else if (!tabBar && machine && !contact && e.pointerType !== "touch") {
       const index = buttons.indexOf(e.target.closest(items));
-      machine.hover(index < 0 ? null : index);
+      const next = index < 0 ? null : index;
+      if (hovered === next) return;
+      machine.hover(hovered = next);
     } else return;
-    scene.requestFrame();
+    wake();
   });
-  on(nav, "pointerleave", () => { machine?.hover(null); scene.requestFrame(); });
+  if (!tabBar) on(nav, "pointerleave", () => {
+    if (hovered !== null) { machine?.hover(hovered = null); wake(); }
+  });
   for (const type of ["pointerup","pointercancel","lostpointercapture"]) {
     on(nav, type, e => { if (contact?.id === e.pointerId) release(type === "pointerup"); });
   }
   on(window, "blur", () => release(false));
+  if (typeof matchMedia === "function") on(matchMedia("(prefers-reduced-motion: reduce)"), "change", wake);
   return () => {
     events.abort();
     changes.disconnect();

@@ -66,7 +66,7 @@ test("liquid glass functional UI copy preserves the production feature surface",
 });
 
 const glassStyle = "./training-glass.css?v=3";
-const glassModule = "./training-glass.js?v=4";
+const glassModule = "./training-glass.js?v=5";
 const vendor = "./vendor/moerat-0.1.0/";
 
 // Follow the emitted files, including the lazy capture and worker imports.
@@ -232,24 +232,26 @@ test("dock gestures lift a clear lens above the dark pill and respect cancellati
   const { mountDock } = await import("../../glass-docks.js");
   // Give the real adapter and spring engine fixed DOM measurements. Record the
   // shapes sent to the renderer without requiring a GPU in the Node test suite.
+  let resize;
   class Observer { observe() {} disconnect() {} }
+  class Resize extends Observer { constructor(fn){ super(); resize=fn; } }
   mockDom(t, {
-    window: new EventTarget(), devicePixelRatio: 1.25, ResizeObserver: Observer, MutationObserver: Observer,
+    window: new EventTarget(), devicePixelRatio: 1.25, ResizeObserver: Resize, MutationObserver: Observer,
     getComputedStyle: () => ({ getPropertyValue: key => key === "--dark-glass-surface" ? "rgba(31,41,55,.88)" : "" })
   });
   for (const tabBar of [true, false]) {
-    let active = 0, draw, shapes;
+    let active = 0, draw, shapes, width = 300;
     const buttons = [5, 105, 205].map((left, i) => ({
       classList: { contains: name => name === "active" && i === active },
-      getBoundingClientRect: () => ({ left, top: 5, width: 90, height: 50 })
+      getBoundingClientRect: () => ({ left:5+i*width/3, top: 5, width:width/3-10, height: 50 })
     }));
     const events = {};
     const state = new Set();
     const nav = {
       classList: { contains: name => state.has(name) },
       setAttribute() {}, removeAttribute() {},
-      matches: selector => selector === ".tabs" && tabBar, offsetWidth: 300, offsetHeight: 60,
-      getBoundingClientRect: () => ({ left: 0, top: 0, width: 300, height: 60 }),
+      matches: selector => selector === ".tabs" && tabBar, get offsetWidth(){ return width; }, offsetHeight: 60,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width, height: 60 }),
       querySelectorAll: () => buttons, querySelector: selector => selector === "[data-lens]" ? {} : null,
       addEventListener: (type, handler) => { events[type] = handler; }
     };
@@ -257,8 +259,8 @@ test("dock gestures lift a clear lens above the dark pill and respect cancellati
       addSurface: () => ({ update() {}, remove() {}, setShapes(next) { shapes = next; } }),
       animate(fn) { draw = fn; return () => {}; }, requestFrame() {}
     });
-    const send = (type, clientX, clientY = 30, pointerType = "mouse") => events[type]({
-      target: { closest: () => buttons[0] }, pointerId: 1, isPrimary: true, button: 0, clientX, clientY, pointerType
+    const send = (type, clientX, clientY = 30, pointerType = "mouse", index = 0, timeStamp) => events[type]({
+      target: { closest: () => buttons[index] }, pointerId: 1, isPrimary: true, button: 0, clientX, clientY, pointerType, timeStamp
     });
     let now = performance.now();
     function advance() {
@@ -274,6 +276,84 @@ test("dock gestures lift a clear lens above the dark pill and respect cancellati
     }
     checkCorners("left");
     if (tabBar) {
+      // Test the live gesture, not just the resting shape 90 frames later.
+      for(const hz of [60,120]){
+        const dt=1/hz, steps=Math.round(.3*hz);
+        const current=()=>shapes.find(s=>s.role==="pill").rect;
+        const center=()=>current().x+current().width/2;
+        state.add("tracking");
+        send("pointerdown",60,30,"touch");
+        state.add("dragging");
+        let peak=0;
+        for(let i=1;i<=steps;i++){
+          const dx=200*i/steps;
+          send("pointermove",60+dx,30,"touch");
+          draw(now+=1000*dt,dt);
+          peak=Math.max(peak,Math.abs(center()-50-dx));
+        }
+        assert.ok(peak<.1,hz+"Hz dragged center error "+peak);
+        const lens=shapes.find(s=>s.role==="lens");
+        assert.ok(lens.lift>.9 && lens.magnify>1.1);
+        assert.ok(Math.abs(lens.rect.x+lens.rect.width/2-center())<.1);
+        state.clear();
+        active=2;
+        send("pointerup",260,30,"touch");
+        draw(now+=1000*dt,dt);
+        assert.ok(Math.abs(center()-250)<1,"snap back on release at "+hz+"Hz");
+        state.add("tracking");
+        send("pointerdown",250,30,"touch",2);
+        draw(now+=1000*dt,dt);
+        assert.ok(Math.abs(center()-250)<1,"a fast second press exposed the old spring");
+        state.clear();
+        send("pointerup",250,30,"touch",2);
+        checkCorners("right");
+        state.add("tracking");state.add("dragging");
+        send("pointerdown",250,30,"touch",2);
+        send("pointermove",105,30,"touch",2);
+        draw(now+=1000*dt,dt);
+        assert.ok(Math.abs(center()-105)<.1);
+        send("pointermove",228,30,"touch"); // queued but never drawn
+        state.clear();
+        send("pointercancel",228,30,"touch");
+        draw(now+=1000*dt,dt);
+        assert.ok(center()>=105 && center()<130,"cancel must start at the visible position");
+        checkCorners("right");
+        state.add("tracking");state.add("dragging");
+        send("pointerdown",250,30,"touch",2);
+        send("pointermove",192,30,"touch",2);
+        draw(now+=1000*dt,dt);
+        width=195;resize();state.clear();
+        send("lostpointercapture",192,30,"touch");
+        draw(now+=1000*dt,dt);
+        assert.ok(Math.abs(center()-162.5)<1,"resize must drop stale drag coordinates");
+        width=300;resize();
+        checkCorners("right");
+        active=0;
+        send("pointerdown",50);
+        send("pointerup",50);
+        checkCorners("left");
+      }
+      // Timestamped touch samples exercise the bounded worker lead. It may
+      // never change the release index, drift on hold, or lead a reversal.
+      state.add("tracking");state.add("dragging");
+      send("pointerdown",50,30,"touch",0,now);
+      const sweep=x=>{
+        send("pointermove",x,30,"touch",0,now+=8);
+        draw(now,.008);
+        const pill=shapes.find(s=>s.role==="pill").rect;
+        return pill.x+pill.width/2;
+      };
+      for(const x of [62,74,86,98,110,122,134,146]){
+        const at=sweep(x);
+        assert.ok(at>=x-.01 && at<=x+2.01,"worker lead exceeds two pixels");
+      }
+      assert.ok(Math.abs(sweep(137)-137)<.01,"reverse stops prediction");
+      sweep(129);sweep(121);
+      draw(now+=32,.032);
+      const held=shapes.find(s=>s.role==="pill").rect;
+      assert.ok(Math.abs(held.x+held.width/2-121)<.01,"held lens must return to exact position");
+      state.clear();send("pointercancel",121,30,"touch");
+      checkCorners("left");
       state.add("tracking");
       send("pointerdown", 50, 30, "touch");
       send("pointermove", 54, 28, "touch");
