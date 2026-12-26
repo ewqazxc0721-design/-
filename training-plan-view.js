@@ -547,10 +547,12 @@ function renderPlanDay(d, dayIndex, model){
 
   return `
     <div class="day-panel ${dayIndex === activeDay ? "active" : ""}">
-      <h2>${escapeHtml(d.day)}${showName?` <span class="day-template-name">· ${escapeHtml(templateName)}</span>`:""}</h2>
-      <div class="badge">${escapeHtml(d.focus)}</div>
+      <div class="plan-day-heading">
+        <h2>${escapeHtml(d.day)}${showName?` <span class="day-template-name">· ${escapeHtml(templateName)}</span>`:""}</h2>
+        ${d.focus?`<div class="badge">${escapeHtml(d.focus)}</div>`:""}
+      </div>
       ${tempNotice}
-      <div style="margin-top:12px">${itemsHtml}</div>
+      <div class="plan-day-items">${itemsHtml}</div>
       ${d.protein?.trim()?`<div class="greenbox plan-note"><b>备注</b>${escapeHtml(d.protein)}</div>`:""}
       <div class="plan-actions">
         ${sessionOnThisDay?`<div class="workout-eta" data-day-eta="${dayIndex}" hidden></div>`:""}

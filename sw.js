@@ -1,4 +1,4 @@
-const CACHE_NAME = "gain-tracker-pwa-v110-stable-dock";
+const CACHE_NAME = "gain-tracker-pwa-v111-classic-ui";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CATALOGUE = "./训练动作库/actions.json?v=1";
 // Cover unversioned CSS and module chunks as well as explicit module versions.
@@ -19,11 +19,11 @@ const CORE_ASSETS = [
   "./index.html",
   "./apple-health.html",
   "./apple-health.html?v=10",
-  "./training-plan.css?v=6",
+  "./training-plan.css?v=7",
   "./training-enhancements.css?v=12",
   "./exercise-media.css?v=5",
-  "./plan-editor.css?v=12",
-  "./training-app.css?v=22",
+  "./plan-editor.css?v=13",
+  "./training-app.css?v=23",
   "./training-glass.css?v=3",
   "./training-glass.js?v=4",
   ...GLASS_IMPORTS,
@@ -34,7 +34,7 @@ const CORE_ASSETS = [
   "./vendor/supabase-js/supabase-2.120.1.js",
   "./training-feature-shell.js?v=29",
   "./training-workout.js?v=5",
-  "./training-app.js?v=20261223-dock",
+  "./training-app.js?v=20261226-ui",
   "./training-copies.js?v=1",
   "./training-inspection.js?v=7",
   "./coach-engine.js?v=10",

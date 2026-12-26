@@ -43,7 +43,6 @@
 @media(max-width:365px){
   #planTemplateCard>.collapsible-card-head{gap:8px}
   #planTemplateCard h2{font-size:18px}
-  #plan #planTemplateCard>.collapsible-card-head>#planTemplateCreateBtn{width:58px;flex-basis:58px;min-width:58px}
   #pe-overlay .te-sheet-body{padding-inline:10px}
   #pe-templates button{width:55px}
   #pe-policy{font-size:13px}

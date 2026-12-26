@@ -23,6 +23,15 @@ test("both entries start without waiting for glass and preload the installed cat
   }
 });
 
+test("guide and cloud check use the same shared CSS URLs as the offline shell",()=>{
+  const {assets}=worker();
+  for(const file of ["apple-health.html","cloud-check.html"]){
+    const links=[...read(file).matchAll(/<link\b[^>]*href="(\.\/training-(?:plan|app)\.css[^"]*)"/g)].map(m=>m[1]);
+    assert.deepEqual(links.map(url=>url.split("?")[0]).sort(),["./training-app.css","./training-plan.css"],file);
+    for(const url of links)assert.ok(assets.includes(url),file+" references uncached "+url);
+  }
+});
+
 function worker(){
   const handlers = {}, stores = new Map(), network = [];
   const state = { offline:false, switched:false };

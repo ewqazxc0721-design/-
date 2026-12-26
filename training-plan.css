@@ -220,6 +220,20 @@ h2{
       margin-top:10px;
     }
 .day-template-name{font-size:.78em;font-weight:600;line-height:1.45;overflow-wrap:anywhere}
+.plan-day-heading{display:flex;align-items:center;flex-wrap:wrap;gap:7px 10px;min-width:0}
+.plan-day-heading h2{margin:0;min-width:0;overflow-wrap:anywhere}
+.plan-day-heading .badge{
+      max-width:100%;
+      white-space:normal;
+      overflow-wrap:anywhere;
+      line-height:1.5;
+      font-size:13px;
+      font-weight:600;
+      padding:5px 11px;
+      border-radius:14px;
+    }
+.plan-day-items{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:12px}
+.plan-day-items > .day-row{margin-top:0}
 .day-panel .plan-note{overflow-wrap:anywhere;white-space:pre-wrap}
 .day-panel .plan-note b{margin-right:.65em}
 .greenbox{
@@ -293,18 +307,19 @@ body.ios-standalone .wrap{
       padding-top:calc(env(safe-area-inset-top,0px) + 24px);
     }
 .collapsible-card-head{
+      --card-action-width:clamp(62px,calc(25vw - 18px),74px);
       display:flex;
       align-items:center;
       justify-content:space-between;
       gap:12px;
     }
-:is(#plan,#library,#tools) > .card > .collapsible-card-head > .btn-outline{
+:is(#plan,#library,#tools,#te-logs) > .card > .collapsible-card-head > .btn-outline:not(#aiTrendBtn){
       display:inline-flex;
       align-items:center;
       justify-content:center;
-      flex:0 0 74px;
-      width:74px;
-      min-width:74px;
+      flex:0 0 var(--card-action-width);
+      width:var(--card-action-width);
+      min-width:var(--card-action-width);
       height:44px;
       min-height:44px;
       padding:0;
@@ -381,6 +396,7 @@ body.ios-standalone .wrap{
       }
 #planContainer .day-panel.active{
         display:grid;
+        grid-template-columns:minmax(0,1fr);
         gap:10px;
         margin-top:12px;
       }
@@ -389,20 +405,7 @@ body.ios-standalone .wrap{
         font-size:22px;
         line-height:1.15;
       }
-#planContainer .day-panel > .badge{
-        width:100%;
-        box-sizing:border-box;
-        justify-content:flex-start;
-        padding:8px 12px;
-        overflow-x:auto;
-        text-align:left;
-        background:rgba(241,245,249,.86);
-      }
-#planContainer .day-panel > div[style*="margin-top"]{
-        display:grid;
-        gap:8px;
-        margin-top:0 !important;
-      }
+#planContainer .plan-day-items{margin-top:0}
 .day-row{
         border:1px solid rgba(148,163,184,.12);
         border-radius:18px;
@@ -435,8 +438,5 @@ body.ios-standalone .wrap{
 @media (max-width:360px){
 .card{
         padding:14px 12px;
-      }
-#planContainer .day-panel > .badge{
-        white-space:normal;
       }
 }

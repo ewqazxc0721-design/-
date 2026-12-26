@@ -147,6 +147,9 @@ button:where(:not(.tab,.day-tab,.view-tab)),a:where(.btn,.btn-outline){outline:1
       font-family:inherit;
     }
 #exerciseLibrarySearch:focus-visible{outline:2px solid #1678de;outline-offset:1px;}
+/* Only the empty field can use the space reserved for the clear button. */
+body #exerciseLibrarySearch[data-field-search]:placeholder-shown{padding-inline-end:10px !important}
+#exerciseLibrarySearch::placeholder{font-size:14px}
 #reloadExerciseLibraryBtn{
       display:grid;
       place-items:center;
@@ -197,20 +200,31 @@ html:has(#library.active){overscroll-behavior-y:none;}
       scroll-snap-type:y mandatory;
       scroll-padding-block:calc(var(--gap) / 2);
     }
-@media (min-width:600px){
-.exercise-library-list{--row-size:62px;--row-count:5;}
+/* The equipment card stays below the list. Reserve one complete action row
+   above the bottom rail, including the extra gap in the functional entry. */
+@media (max-height:889px){
+#library > .card{padding-block:12px;margin-bottom:10px}
+#library #exerciseLibraryTitle{margin-bottom:8px}
+#library .exercise-library-toolbar{margin-top:8px}
+.exercise-library-list{--gap:6px}
 }
-@media (min-height:760px){
+@media (min-height:768px){
 .exercise-library-list{--row-count:5;}
 }
-@media (min-height:830px){
+@media (min-height:844px){
 .exercise-library-list{--row-count:6;}
 }
-@media (min-height:830px) and (min-width:600px){
+@media (min-width:600px){
+.exercise-library-list{--row-size:62px;}
+}
+@media (min-height:844px) and (min-width:600px){
 .exercise-library-list{--row-count:7;}
 }
-@media (max-height:649px){
+@media (max-height:689px){
 .exercise-library-list{--row-count:3;}
+}
+@media (max-height:609px){
+.exercise-library-list{--row-count:2;}
 }
 .exercise-library-entry{
       min-width:0;
@@ -485,6 +499,7 @@ pre{
     }
 .counter-value{
       text-align:center;
+      font-variant-numeric:tabular-nums;
       font-size:44px;
       font-weight:800;
       line-height:1;
@@ -492,6 +507,7 @@ pre{
     }
 .timer-value{
       text-align:center;
+      font-variant-numeric:tabular-nums;
       font-size:40px;
       font-weight:800;
       line-height:1;
@@ -550,6 +566,26 @@ select{
 .timer-adjust-row .timer-value{
       margin:0;
     }
+/* Keep the controls clear of the floating dock. The same timer moves
+   into the set sheet, where the sheet owns its layout. */
+#tools > #timerTool .grid2{grid-template-columns:repeat(2,minmax(0,1fr))}
+#tools > #timerTool .grid2 > div{min-width:0}
+#tools > #timerTool .label{margin:0 0 5px}
+#tools > #timerTool .grid2 input{min-width:0;height:44px;padding:8px 12px}
+#tools > #timerTool .tool-row-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+#tools > #timerTool .tool-row-3 button{padding:9px 4px;min-height:44px}
+#tools > #timerTool .timer-adjust-row{margin:12px 0}
+#tools > .card:first-child .tool-row{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+#tools #counterAddBtn{font-size:18px;line-height:1.1}
+@media(max-height:680px){
+  #tools > .card:first-child,#tools > #timerTool{padding-block:12px}
+  #tools > .card:first-child{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center}
+  #tools > .card:first-child h2{margin:0}
+  #tools .counter-value{justify-self:end;margin:0;font-size:38px}
+  #tools > .card:first-child .tool-row{grid-column:1/-1;margin-top:8px}
+  #tools > #timerTool h2{margin:0 0 8px}
+  #tools > #timerTool .timer-adjust-row{margin:9px 0}
+}
 .ai-coach-bubble{
       position:absolute;
       right:0;
