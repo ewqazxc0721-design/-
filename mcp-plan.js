@@ -1096,7 +1096,7 @@ globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom, descr
       return Object.keys(EXERCISE_GIF_MAP || {});
     }
 
-    function isExerciseLibraryMatch(entry, query){
+    function isExerciseLibraryMatch(entry, query, allowPartialName = true){
       const raw = String(query || "").trim();
       if(!raw || !entry) return false;
       const normalizedRaw = normalizeTrainingSearchText(raw);
@@ -1104,7 +1104,7 @@ globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom, descr
       return names.some((name) => {
         const normalizedName = normalizeTrainingSearchText(name);
         if(name === raw || normalizedName === normalizedRaw) return true;
-        if(name.includes(raw) || normalizedName.includes(normalizedRaw)) return raw.length >= 2;
+        if(name.includes(raw) || normalizedName.includes(normalizedRaw)) return allowPartialName && raw.length >= 2;
         const isSpecificAlias = raw.length <= String(name || "").length || String(name || "").length >= 3 || /^[a-z0-9 ]+$/i.test(name);
         return isSpecificAlias && (raw.includes(name) || normalizedRaw.includes(normalizedName));
       });
@@ -1123,13 +1123,23 @@ globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom, descr
       });
     }
 
+    function findExactExerciseName(library, raw){
+      const literal = library.find(entry => entry.displayName === raw || entry.aliases.includes(raw));
+      if(literal || !/[a-z]/i.test(raw)) return literal;
+      // "Tuck Planche" and "tuck planche" must both win over the shorter "Planche".
+      const normalized = normalizeTrainingSearchText(raw);
+      return library.find(entry => entry.aliases.some(name => normalizeTrainingSearchText(name) === normalized));
+    }
+
     function readExerciseLibraryAction(query){
       const raw = String(query || "").trim();
       if(!raw) return null;
       const library = getExerciseLibrary();
-      const exact = library.find((entry) => uniqueCleanList([entry.displayName, entry.aliases]).some((name) => name === raw));
+      const exact = findExactExerciseName(library, raw);
       if(exact) return exact;
-      return findLegacyMediaAction(raw, library) || library.find((entry) => isExerciseLibraryMatch(entry, raw)) || null;
+      // A fragment such as 反手引体 must not resolve to a one-arm drill in old plans.
+      return findLegacyMediaAction(raw, library) || library.find(entry =>
+        isExerciseLibraryMatch(entry, raw, !entry.normalizationTags.includes("street-skill"))) || null;
     }
     function getExerciseActionForPlanItem(itemText){
       const name = getPlanItemExerciseName(itemText);
@@ -1214,9 +1224,12 @@ globalThis.buildMcpPlanSnapshot = function(day, dayIndex, library, custom, descr
         // Match the specific movement before short aliases such as 臂屈伸 or 俯卧撑.
         const original=alternatives?part.split('或')[0]:part;
         const segment=original.replace(/双杠辅助臂屈伸/g,'双杠臂屈伸').replace(/折刀俯卧撑/g,'下犬式俯卧撑');
-        const matches=getExerciseLibrary().filter(a=>a.exerciseType!=='choice').flatMap(a=>[a.displayName,...C.list(a.aliases)].filter(Boolean).map(name=>({a,name}))).filter(x=>segment.includes(x.name)).sort((a,b)=>b.name.length-a.name.length);
-        const pinned=parts.length===1&&exerciseKey&&getExerciseLibrary().find(a=>a.exerciseKey===exerciseKey);
-        const action={...(pinned||matches[0]?.a||getExerciseActionForPlanItem(segment))},dose=C.planDose(part);
+        const library=getExerciseLibrary(),available=library.filter(a=>a.exerciseType!=='choice');
+        const pinned=parts.length===1&&exerciseKey&&library.find(a=>a.exerciseKey===exerciseKey);
+        const match=pinned||findExactExerciseName(available,getPlanItemExerciseName(segment))||
+          available.flatMap(a=>a.aliases.filter(name=>segment.includes(name)).map(name=>({a,name})))
+            .sort((a,b)=>b.name.length-a.name.length)[0]?.a;
+        const action={...(match||getExerciseActionForPlanItem(segment))},dose=C.planDose(part);
         // An explicit plan unit takes priority over the library default for new records.
         // Previously saved entries keep their original unit and side below.
         if(dose.amount&&dose.unit!=='次')action.recordingMode='time';

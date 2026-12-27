@@ -178,7 +178,8 @@
 
 ### 动作动画与缓存
 
-- 此版本有 110 个目录动作，[媒体清单](../训练动作库/media-manifest.json) 含 113 项资源，包含额外视角及兼容资源。批次和文件校验值见 [发布复核记录](../media-review/2026-12-19-ai/release-review.json)。
+- 共 204 个目录动作，[媒体清单](../训练动作库/media-manifest.json) 含 207 组演示，包括两个额外视角和一项旧计划兼容资源。详见[原有演示](../media-review/2026-12-19-ai/release-review.json)和[新增街健演示](../media-review/2026-12-27-street/release-review.json)。
+- 动作库和模板编辑器通过 `isStreetSkillLibraryMatch` 按专项展开搜索。计划按完整名称、别名或稳定键识别动作。专项标记 `street-skill` 仅供手动选择，通用健身计划保留原有候选池。
 - [`prepare` L127](../exercise-media.js#L127 "exercise-media.js:127")、[`ensureAssets` L111](../exercise-media.js#L111 "exercise-media.js:111") 和 [`render` L40](../exercise-media.js#L40 "exercise-media.js:40") 分别负责预热、读取清单和渲染。[`canAnimateAVIF` L13](../exercise-media.js#L13 "exercise-media.js:13") 与 [`sourcesFor` L31](../exercise-media.js#L31 "exercise-media.js:31") 决定动画 AVIF、WebP、压缩 GIF 和原图的可用顺序。
 - [`hydrate` L89](../exercise-media.js#L89 "exercise-media.js:89")、[`play` L58](../exercise-media.js#L58 "exercise-media.js:58") 与 [`sw.js:95`](../sw.js#L95) 处理加载、自动播放和媒体缓存。检查节省流量、减少动态效果、切换视角、离屏暂停和离线回退。参见 [媒体复核](exercise-media-review.md)、[浏览器报告](ai-media-browser-report.json) 和 [第三方说明](third-party-notices.md)。
 

@@ -93,7 +93,7 @@ test('quota failures roll back all facts and plan check writes together',()=>{
  assert.throws(()=>require('../../training-records.js').create({storage,canCapture:()=>true}).save({facts:{new:true},checks:{done:true}}),/quota/);assert.deepEqual(values,{facts:'old facts',checks:'old checks'});
 });
 test('catalogue has reviewed metadata and exact pinned identities without imported media',()=>{
- const {data}=require('../scripts/audit-exercise-library.js').audit();assert.equal(data.actions.length,110);
+ const {data}=require('../scripts/audit-exercise-library.js').audit();assert.equal(data.actions.length,204);
  assert.deepEqual(data.actions.slice(0,68).map(a=>a.exerciseKey),JSON.parse(fs.readFileSync(path.join(root,'.agents/fixtures/exercise-library-v1.json'),'utf8')).actions.map(a=>a.exerciseKey));
  assert.equal(data.actions.find(a=>a.exerciseKey==='scapular-pull').aliases.includes('沉肩悬垂'),false);
  assert.equal(data.actions.find(a=>a.exerciseKey==='wide-pushup').muscleGroups.includes('胸大肌外侧'),false);
@@ -106,8 +106,8 @@ function shell(){
  source=source.replace('const window = {','const window = { TrainingCore:globalThis.injectedCore,');
  const env={require,__dirname,__filename,console,injectedCore:C,setTimeout,clearTimeout,setInterval,clearInterval};vm.runInNewContext(source+'\nglobalThis.run=loadApp;',env);return env.run();
 }
-test('shell normalization and reload retain new catalogue fields and all 110 stable actions',()=>{
- const {api}=shell(),loaded=api.injectLibrary(library);assert.equal(loaded.length,110);
+test('shell normalization and reload retain new catalogue fields and all 204 stable actions',()=>{
+ const {api}=shell(),loaded=api.injectLibrary(library);assert.equal(loaded.length,204);
  const a=api.normalizeExerciseLibraryAction(library.find(a=>a.exerciseKey==='opengym-0025'));assert.equal(a.provenance.upstreamId,'0025');assert.equal(a.instructions.length,4);assert.equal(a.primaryMuscles[0],'chest');
  assert.equal(loaded.find(a=>a.exerciseKey==='scapular-pull').aliases.includes('沉肩悬垂'),false);
  const knee=loaded.find(a=>a.exerciseKey==='opengym-3211');assert.equal(knee.media.reviewSampleId,'ai-knee-v2');assert.equal(knee.media.variants[0].reviewSampleId,'ai-20261219-kneeling-pushup-side');
@@ -125,7 +125,7 @@ test('old plan names select the right bridge variant and the legacy band curl wi
  }
  assert.equal(api.openExerciseLibraryGuideModal('直桥').action.media.path,straight.media.path);
  assert.equal(api.readExerciseLibraryAction('弹力绳弯举').media.path,'gifs/ai_band_curl_20261219.gif');
- assert.equal(api.getExerciseLibrary().length,110);
+ assert.equal(api.getExerciseLibrary().length,204);
 });
 test('daily shell preserves entries and managed metadata instead of reviving old checks',()=>{
  const {api}=shell(),e=entry(),previous={schemaVersion:3,exerciseEntries:[e],planProgressItems:[]};const result=api.buildDailyLogShell('2026-05-11',previous);assert.equal(result.schemaVersion,3);assert.equal(result.exerciseEntries[0].id,'e1');

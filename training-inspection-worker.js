@@ -2,10 +2,10 @@
 'use strict';
 const memory = new Map();
 const localStorage = Object.freeze({getItem:key=>memory.get(key)??null});
-importScripts('./training-plan-view.js?v=20261223-vault');
+importScripts('./training-plan-view.js?v=20261227-street');
 self.window=self;
 importScripts('./training-core.js?v=20261220-review','./training-workout.js?v=5',
-  './training-records.js?v=3','./training-app.js?v=68','./mcp-inspect.js?v=4');
+  './training-records.js?v=3','./training-app.js?v=20261227-street','./mcp-inspect.js?v=4');
 
 const fields=createAppStateSchema();
 const keys=[...cloudFields,'lastCloudSyncAt','localStateMeta'].map(name=>fields[name].key);

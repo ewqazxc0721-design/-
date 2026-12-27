@@ -2,6 +2,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const root=path.resolve(__dirname,'../..');
 const read=name=>JSON.parse(fs.readFileSync(path.join(root,name),'utf8'));
 const reviewPath='media-review/2026-12-19-ai/release-review.json';
+const streetReview='media-review/2026-12-27-street/release-review.json';
 
 function audit(){
  const data=read('训练动作库/actions.json');
@@ -9,7 +10,7 @@ function audit(){
  const raw=read('训练动作库/upstream-opengym.json');
  const {assets}=read('训练动作库/media-manifest.json');
  const review=read(reviewPath);
- const samples=['media-review/2026-11-10/approval-receipt.json','media-review/2026-11-10-batch-2/approval-receipt.json',reviewPath]
+ const samples=['media-review/2026-11-10/approval-receipt.json','media-review/2026-11-10-batch-2/approval-receipt.json',reviewPath,streetReview]
    .flatMap(receiptPath=>read(receiptPath).samples.map(s=>({...s,receiptPath})));
  const keys=new Set(),errors=[],aliases=new Map(),used=new Set();
  function checkMedia(key,media,role){
@@ -21,7 +22,7 @@ function audit(){
   }
   if(used.has(source))errors.push('动作重复使用同一演示 '+source);
   used.add(source);
-  const delivered=approval.receiptPath===reviewPath?approval:review.previousRenditions.find(r=>r.path===source);
+  const delivered=[reviewPath,streetReview].includes(approval.receiptPath)?approval:review.previousRenditions.find(r=>r.path===source);
   if(!delivered||entry.sourceSha256!==approval.sourceSha256){errors.push('媒体摘要缺失或不匹配 '+key);return;}
   const files=[
    [source,approval.sourceSha256,entry.sourceBytes],
@@ -50,7 +51,7 @@ function audit(){
   for(const alias of a.aliases||[]){const l=aliases.get(alias)||[];l.push(a.exerciseKey);aliases.set(alias,l);}
   if(JSON.stringify(a).includes('\uFFFD'))errors.push('无效编码 '+a.exerciseKey);
  }
- // The original in-app fallback map also covers a legacy band curl, outside the 110 stable keys.
+ // The original in-app fallback map also covers a legacy band curl, outside the active catalogue.
  const app=fs.readFileSync(path.join(root,'training-app.js'),'utf8');
  const map=app.split('const EXERCISE_GIF_MAP = {')[1].split('    };')[0];
  const entries=Array.from(map.matchAll(/"([^"]+)": \{ gif:"([^"]+)"/g));

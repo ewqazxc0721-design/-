@@ -322,7 +322,8 @@
     const assigned=new Set(current.rows.map(row=>row.exerciseKey));
     function renderLibrary(){
       const region=muscle.value,q=search.value.trim().toLowerCase();
-      const found=entries.filter(entry=>(!region||entry.primary.includes(region)||entry.secondary.includes(region))&&entry.search.includes(q));
+      const found=entries.filter(entry=>(!region||entry.primary.includes(region)||entry.secondary.includes(region))&&
+        (isStreetSkillLibraryMatch(entry.a,q)||entry.search.includes(q)));
       $('pe-result-count').textContent=found.length?`${found.length} 个动作`:'没有匹配的动作';
       list.innerHTML=found.map(({a,primary,secondary})=>{
         const inPlan=assigned.has(a.exerciseKey);

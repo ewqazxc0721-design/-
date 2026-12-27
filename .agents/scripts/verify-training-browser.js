@@ -31,7 +31,7 @@ return await (async()=>{
   const merged=mergeCloudDailyLog(stale,log);
   check('stale cloud copy cannot resurrect deleted group',TrainingCore.stats({[date]:merged},getExerciseLibrary()).groups===2&&merged.planProgressItems[0].completedAmount===2);
   const beforeExport=appState.exportSnapshot(),dump=JSON.stringify(beforeExport),parsed=JSON.parse(dump);check('export preserves set tombstones',parsed.dailyLogs[date].exerciseEntries[0].sets.some(s=>s.deletedAt));
-  check('catalogue shows 110 entries',getExerciseLibrary().length===110);
+  check('catalogue shows 204 entries',getExerciseLibrary().length===204);
   const action=getExerciseLibrary().find(a=>a.exerciseKey==='scapular-pull');check('removed ambiguous aliases stay removed',!action.aliases.includes('沉肩悬垂'));
   switchTab('history',false);click('[data-te="history-mode"][data-value="stats"]');
   check('statistics visible',!document.getElementById('te-statistics').hidden&&document.querySelector('#te-statistics .te-metric strong').textContent==='1');

@@ -613,9 +613,18 @@
             "capture consent honors all historical opt outs and invalidates pending requests",
             "aggregate undo does not restore a stale snapshot over newer manual changes",
             "catalogue has reviewed metadata and exact pinned identities without imported media",
-            "shell normalization and reload retain new catalogue fields and all 110 stable actions",
+            "shell normalization and reload retain new catalogue fields and all 204 stable actions",
             "daily shell preserves entries and managed metadata instead of reviving old checks",
             "cloud daily merge retains tombstones and recalculates the lower managed progress"
+          ]
+        },
+        {
+          "testFile": ".agents/tests/street-skills.test.js",
+          "tests": [
+            "street skill search expands families only in the library and template picker, keeping filters",
+            "exercise names and aliases resolve a single movement, including English before shorter partial names",
+            "manual skill selection keeps keys, record units, per-side quantities and previously recorded facts",
+            "local and AI general plans retain the pre-existing candidate library at every level"
           ]
         }
       ],
@@ -775,7 +784,8 @@
             "upgrades leave unrelated caches intact and prefer current HTML after failed media migration",
             "a failed cache write or navigation preload still delivers the network response",
             "core cache upgrades migrate and retain previously downloaded exercise media",
-            "cache quota failure still displays the successfully downloaded animation"
+            "cache quota failure still displays the successfully downloaded animation",
+            "street diagrams cover 94 separate movements with reviewed poses and matching playback timing"
           ]
         },
         {

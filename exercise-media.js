@@ -114,7 +114,7 @@
       if(shouldAutoPlay({saveData:!!win.navigator.connection?.saveData,reducedMotion:!!reduced?.matches})){
         avifSupport??=canAnimateAVIF(win);
       }
-      manifestLoading=win.fetch('./训练动作库/media-manifest.json?v=20261219-ai2',{cache:'force-cache'})
+      manifestLoading=win.fetch('./训练动作库/media-manifest.json?v=20261227-street',{cache:'force-cache'})
         .then(response=>response.ok?response.json():null)
         .catch(()=>null)
         .then(data=>{

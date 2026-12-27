@@ -13,12 +13,12 @@ test('reduced motion and data saving require deliberate animation playback',()=>
 const catalogue=JSON.parse(fs.readFileSync(path.join(root,'训练动作库/actions.json'),'utf8')).actions;
 const rollout=JSON.parse(fs.readFileSync(path.join(root,'media-review/2026-12-19-ai/release-review.json'),'utf8'));
 test('the entire library uses individually identified AI animations with smaller delivery formats',()=>{
- assert.equal(catalogue.length,110);assert.equal(batchApproved.length,40);
+ assert.equal(catalogue.length,204);assert.equal(batchApproved.length,40);
  assert.equal(rollout.samples.length,72);assert.equal(rollout.userIndividuallyReviewed,false);
  assert.equal(rollout.samples.filter(s=>s.role==='primary').length,69);
  assert.equal(rollout.samples.filter(s=>s.role==='variant').length,2);
  const active=catalogue.flatMap(a=>[a.media,...(a.media.variants||[])]).map(m=>m.path);
- assert.equal(active.length,112);
+ assert.equal(active.length,206);
  const legacy=rollout.samples.filter(s=>s.role==='legacy-alias');
  assert.deepEqual(legacy.map(s=>s.exerciseKey),['band-curl']);
  assert.deepEqual([...active,...legacy.map(s=>s.path)].sort(),Object.keys(manifest.assets).sort());
@@ -36,6 +36,38 @@ test('the entire library uses individually identified AI animations with smaller
   gif+=a.fallbackBytes||a.sourceBytes;webp+=a.animationBytes;avif+=a.avifBytes;
  }
  assert.ok(webp<gif*.6);assert.ok(avif<webp*.5);
+});
+test('street diagrams cover 94 separate movements with reviewed poses and matching playback timing',()=>{
+ const dir=path.join(root,'media-review/2026-12-27-street');
+ const review=JSON.parse(fs.readFileSync(path.join(dir,'release-review.json'),'utf8'));
+ const generation=JSON.parse(fs.readFileSync(path.join(dir,'generation.json'),'utf8'));
+ const actions=catalogue.filter(a=>a.normalizationTags.includes('street-skill'));
+ assert.equal(actions.length,94);
+ assert.equal(review.userIndividuallyReviewed,false);
+ assert.deepEqual(review.samples.map(s=>s.exerciseKey),actions.map(a=>a.exerciseKey));
+ assert.equal(new Set(review.samples.map(s=>s.sourceSha256)).size,94);
+ assert.equal(generation.sequences.length,94);
+ for(const [i,a] of actions.entries()){
+  const seq=generation.sequences[i],s=review.samples[i],entry=manifest.assets[s.path];
+  assert.equal(s.name,a.displayName);
+  assert.equal(a.media.reviewSampleId,seq.sampleId);
+  assert.equal(a.media.path,s.path);
+  assert.equal(a.mediaMatch,'exact');
+  assert.equal(a.instructions.length,4);
+  assert.equal(a.guide.diagram,a.instructions.join('\n'));
+  assert.ok(a.guide.cautions.length>=2&&a.description&&a.englishName);
+  assert.equal(new URL(a.provenance.url).protocol,'https:');
+  assert.equal(seq.frames,entry.frames);
+  assert.equal(seq.order.length,entry.frames);
+  assert.equal(seq.durationMs.length,entry.frames);
+  assert.ok(seq.durationMs.every(t=>t>0&&t%10===0));
+  assert.equal(seq.durationMs.reduce((x,y)=>x+y,0),entry.durationMs);
+  const negative=a.exerciseKey.endsWith('-negative');
+  assert.equal(seq.motion,negative?'eccentric':a.recordingMode==='time'?'hold':'dynamic');
+  assert.equal(seq.order[0],0);
+  assert.equal(seq.order.at(-1),negative?seq.frames-1:1);
+  assert.ok(seq.order.slice(1).every((v,j)=>Math.abs(v-seq.order[j])===1));
+ }
 });
 test('each generated sequence maps to the recorded keyframes, playback durations and source files',()=>{
  const generation=JSON.parse(fs.readFileSync(path.join(root,'media-review/2026-12-19-ai/generation.json'),'utf8'));

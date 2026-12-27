@@ -93,6 +93,8 @@
     const equipmentSet=new Set(["bodyweight",...profile.gear.flatMap(g=>equipment[g])]);
     const keySet=new Set();
     return library.flatMap(a=>{
+      // Skill progressions are chosen explicitly in the template editor, outside general fitness plans.
+      if(a.normalizationTags?.includes("street-skill"))return [];
       const {exerciseKey,displayName,recordingMode,laterality,exerciseType}=a;
       if(!exerciseKey||!displayName||keySet.has(exerciseKey)||/[+＋;；或<>]/.test(displayName)||
         !["reps","time"].includes(recordingMode)||!["strength","mobility","cardio"].includes(exerciseType)||
