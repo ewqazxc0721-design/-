@@ -7680,13 +7680,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_active_hang_20261227.gif",
+        "path": "gifs/ai_fl_active_hang_20261227_v2.gif",
         "label": "双手主动悬垂",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-active-hang",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-active-hang",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -7756,13 +7756,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_inverted_hang_20261227.gif",
+        "path": "gifs/ai_fl_inverted_hang_20261227_v2.gif",
         "label": "倒悬",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-inverted-hang",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-inverted-hang",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -7833,13 +7833,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_l_pullup_20261227.gif",
+        "path": "gifs/ai_fl_l_pullup_20261227_v2.gif",
         "label": "L型引体向上",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-l-pullup",
+        "note": "AI 解剖示意。动作节奏以说明为准。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-l-pullup",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -7909,13 +7909,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_lean_pullup_20261227.gif",
+        "path": "gifs/ai_fl_lean_pullup_20261227_v2.gif",
         "label": "后仰引体向上",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-lean-pullup",
+        "note": "AI 解剖示意。动作节奏以说明为准。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-lean-pullup",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -7987,13 +7987,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_ice_cream_20261227.gif",
+        "path": "gifs/ai_fl_ice_cream_20261227_v2.gif",
         "label": "冰淇淋机引体",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-ice-cream",
+        "note": "AI 解剖示意。动作节奏以说明为准。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-ice-cream",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -8063,13 +8063,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_dragon_negative_20261227.gif",
+        "path": "gifs/ai_fl_dragon_negative_20261227_v2.gif",
         "label": "龙旗离心下放",
-        "note": "AI 绘制的动作示意。只演示下放阶段，复位不计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-dragon-negative",
+        "note": "AI 解剖示意。仅演示下放，复位后再重复。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-dragon-negative",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -8138,13 +8138,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_dragon_20261227.gif",
+        "path": "gifs/ai_fl_dragon_20261227_v2.gif",
         "label": "龙旗",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-dragon",
+        "note": "AI 解剖示意。动作节奏以说明为准。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-dragon",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -8215,13 +8215,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_tuck_20261227.gif",
+        "path": "gifs/ai_fl_tuck_20261227_v2.gif",
         "label": "团身前水平",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-tuck",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-tuck",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -8292,13 +8292,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_advanced_20261227.gif",
+        "path": "gifs/ai_fl_advanced_20261227_v2.gif",
         "label": "进阶团身前水平",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-advanced",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-advanced",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -8370,13 +8370,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_uneven_20261227.gif",
+        "path": "gifs/ai_fl_uneven_20261227_v2.gif",
         "label": "单侧开团前水平",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-uneven",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-uneven",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -8449,13 +8449,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_single_20261227.gif",
+        "path": "gifs/ai_fl_single_20261227_v2.gif",
         "label": "单腿前水平",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-single",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-single",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -8527,13 +8527,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_advanced_single_20261227.gif",
+        "path": "gifs/ai_fl_advanced_single_20261227_v2.gif",
         "label": "进阶单腿前水平",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-advanced-single",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-advanced-single",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -8604,13 +8604,13 @@
       "supportsLoad": false,
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_pike_straddle_20261227.gif",
+        "path": "gifs/ai_fl_pike_straddle_20261227_v2.gif",
         "label": "屈髋分腿前水平",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-pike-straddle",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-pike-straddle",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -8681,13 +8681,13 @@
       "supportsLoad": false,
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_open_half_20261227.gif",
+        "path": "gifs/ai_fl_open_half_20261227_v2.gif",
         "label": "分腿屈膝前水平",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-open-half",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-open-half",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -8758,13 +8758,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_half_20261227.gif",
+        "path": "gifs/ai_fl_half_20261227_v2.gif",
         "label": "半屈腿前水平",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-half",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-half",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -8836,13 +8836,13 @@
       "supportsLoad": false,
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_straddle_20261227.gif",
+        "path": "gifs/ai_fl_straddle_20261227_v2.gif",
         "label": "分腿前水平",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-straddle",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-straddle",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -8914,13 +8914,13 @@
       "supportsLoad": false,
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_narrow_20261227.gif",
+        "path": "gifs/ai_fl_narrow_20261227_v2.gif",
         "label": "窄分腿前水平",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-narrow",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-narrow",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -8995,13 +8995,13 @@
       "supportsLoad": false,
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_band_20261227.gif",
+        "path": "gifs/ai_fl_band_20261227_v2.gif",
         "label": "弹力带辅助前水平",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-band",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-band",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -9074,13 +9074,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_full_20261227.gif",
+        "path": "gifs/ai_fl_full_20261227_v2.gif",
         "label": "前水平",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-full",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-full",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -9152,13 +9152,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_switches_20261227.gif",
+        "path": "gifs/ai_fl_switches_20261227_v2.gif",
         "label": "前水平交替伸腿",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-switches",
+        "note": "AI 解剖示意。演示一侧，另一侧对称练习。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-switches",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -9228,13 +9228,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_tuck_negative_20261227.gif",
+        "path": "gifs/ai_fl_tuck_negative_20261227_v2.gif",
         "label": "团身前水平离心下放",
-        "note": "AI 绘制的动作示意。只演示下放阶段，复位不计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-tuck-negative",
+        "note": "AI 解剖示意。仅演示下放，复位后再重复。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-tuck-negative",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -9304,13 +9304,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_advanced_negative_20261227.gif",
+        "path": "gifs/ai_fl_advanced_negative_20261227_v2.gif",
         "label": "进阶团身前水平离心下放",
-        "note": "AI 绘制的动作示意。只演示下放阶段，复位不计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-advanced-negative",
+        "note": "AI 解剖示意。仅演示下放，复位后再重复。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-advanced-negative",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -9382,13 +9382,13 @@
       "supportsLoad": false,
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_straddle_negative_20261227.gif",
+        "path": "gifs/ai_fl_straddle_negative_20261227_v2.gif",
         "label": "分腿前水平离心下放",
-        "note": "AI 绘制的动作示意。只演示下放阶段，复位不计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-straddle-negative",
+        "note": "AI 解剖示意。仅演示下放，复位后再重复。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-straddle-negative",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -9460,13 +9460,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_negative_20261227.gif",
+        "path": "gifs/ai_fl_negative_20261227_v2.gif",
         "label": "前水平离心下放",
-        "note": "AI 绘制的动作示意。只演示下放阶段，复位不计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-negative",
+        "note": "AI 解剖示意。仅演示下放，复位后再重复。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-negative",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -9536,13 +9536,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_tuck_raise_20261227.gif",
+        "path": "gifs/ai_fl_tuck_raise_20261227_v2.gif",
         "label": "团身前水平直臂拉起",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-tuck-raise",
+        "note": "AI 解剖示意。动作节奏以说明为准。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-tuck-raise",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -9612,13 +9612,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_advanced_raise_20261227.gif",
+        "path": "gifs/ai_fl_advanced_raise_20261227_v2.gif",
         "label": "进阶团身前水平直臂拉起",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-advanced-raise",
+        "note": "AI 解剖示意。动作节奏以说明为准。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-advanced-raise",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -9690,13 +9690,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_single_raise_20261227.gif",
+        "path": "gifs/ai_fl_single_raise_20261227_v2.gif",
         "label": "单腿前水平直臂拉起",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-single-raise",
+        "note": "AI 解剖示意。演示一侧，另一侧对称练习。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-single-raise",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -9768,13 +9768,13 @@
       "supportsLoad": false,
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_straddle_raise_20261227.gif",
+        "path": "gifs/ai_fl_straddle_raise_20261227_v2.gif",
         "label": "分腿前水平直臂拉起",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-straddle-raise",
+        "note": "AI 解剖示意。动作节奏以说明为准。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-straddle-raise",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -9846,13 +9846,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_raise_20261227.gif",
+        "path": "gifs/ai_fl_raise_20261227_v2.gif",
         "label": "前水平直臂拉起",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-raise",
+        "note": "AI 解剖示意。动作节奏以说明为准。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-raise",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -9922,13 +9922,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_tuck_row_20261227.gif",
+        "path": "gifs/ai_fl_tuck_row_20261227_v2.gif",
         "label": "团身前水平划船",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-tuck-row",
+        "note": "AI 解剖示意。动作节奏以说明为准。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-tuck-row",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -9998,13 +9998,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_advanced_row_20261227.gif",
+        "path": "gifs/ai_fl_advanced_row_20261227_v2.gif",
         "label": "进阶团身前水平划船",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-advanced-row",
+        "note": "AI 解剖示意。动作节奏以说明为准。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-advanced-row",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -10077,13 +10077,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_single_row_20261227.gif",
+        "path": "gifs/ai_fl_single_row_20261227_v2.gif",
         "label": "单腿前水平划船",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-single-row",
+        "note": "AI 解剖示意。演示一侧，另一侧对称练习。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-single-row",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -10153,13 +10153,13 @@
       "supportsLoad": false,
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_straddle_row_20261227.gif",
+        "path": "gifs/ai_fl_straddle_row_20261227_v2.gif",
         "label": "分腿前水平划船",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-straddle-row",
+        "note": "AI 解剖示意。动作节奏以说明为准。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-straddle-row",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -10230,13 +10230,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_fl_row_20261227.gif",
+        "path": "gifs/ai_fl_row_20261227_v2.gif",
         "label": "前水平划船",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-fl-row",
+        "note": "AI 解剖示意。动作节奏以说明为准。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-fl-row",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -10307,13 +10307,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_knee_lean_20261227.gif",
+        "path": "gifs/ai_pl_knee_lean_20261227_v2.gif",
         "label": "跪姿俄挺冲肩",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-knee-lean",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-knee-lean",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -10388,13 +10388,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_lean_20261227.gif",
+        "path": "gifs/ai_pl_lean_20261227_v2.gif",
         "label": "俄挺直臂冲肩",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-lean",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-lean",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -10466,13 +10466,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_pike_lean_20261227.gif",
+        "path": "gifs/ai_pl_pike_lean_20261227_v2.gif",
         "label": "屈髋俄挺冲肩",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-pike-lean",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-pike-lean",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -10544,13 +10544,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_elevated_lean_20261227.gif",
+        "path": "gifs/ai_pl_elevated_lean_20261227_v2.gif",
         "label": "垫脚俄挺冲肩",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-elevated-lean",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-elevated-lean",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -10622,13 +10622,13 @@
       "supportsLoad": false,
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_straddle_lean_20261227.gif",
+        "path": "gifs/ai_pl_straddle_lean_20261227_v2.gif",
         "label": "分腿俄挺冲肩",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-straddle-lean",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-straddle-lean",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -10701,13 +10701,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_rocks_20261227.gif",
+        "path": "gifs/ai_pl_rocks_20261227_v2.gif",
         "label": "俄挺往返冲肩",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-rocks",
+        "note": "AI 解剖示意。动作节奏以说明为准。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-rocks",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -10782,13 +10782,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_pseudo_pushup_20261227.gif",
+        "path": "gifs/ai_pl_pseudo_pushup_20261227_v2.gif",
         "label": "伪俄挺俯卧撑",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-pseudo-pushup",
+        "note": "AI 解剖示意。动作节奏以说明为准。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-pseudo-pushup",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -10861,13 +10861,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_crane_20261227.gif",
+        "path": "gifs/ai_pl_crane_20261227_v2.gif",
         "label": "直臂鹤式",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-crane",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-crane",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -10939,13 +10939,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_single_crane_20261227.gif",
+        "path": "gifs/ai_pl_single_crane_20261227_v2.gif",
         "label": "单膝离臂鹤式",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-single-crane",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-single-crane",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -11019,13 +11019,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_supported_tuck_20261227.gif",
+        "path": "gifs/ai_pl_supported_tuck_20261227_v2.gif",
         "label": "脚尖点地团身俄挺",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-supported-tuck",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-supported-tuck",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -11099,13 +11099,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_tuck_20261227.gif",
+        "path": "gifs/ai_pl_tuck_20261227_v2.gif",
         "label": "团身俄挺",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-tuck",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-tuck",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -11182,13 +11182,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_advanced_20261227.gif",
+        "path": "gifs/ai_pl_advanced_20261227_v2.gif",
         "label": "进阶团身俄挺",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-advanced",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-advanced",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -11261,13 +11261,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_uneven_20261227.gif",
+        "path": "gifs/ai_pl_uneven_20261227_v2.gif",
         "label": "单侧开团俄挺",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-uneven",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-uneven",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -11340,13 +11340,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_frog_20261227.gif",
+        "path": "gifs/ai_pl_frog_20261227_v2.gif",
         "label": "开膝团身俄挺",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-frog",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-frog",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -11418,13 +11418,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_single_20261227.gif",
+        "path": "gifs/ai_pl_single_20261227_v2.gif",
         "label": "单腿俄挺",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-single",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-single",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -11497,13 +11497,13 @@
       "supportsLoad": false,
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_pike_straddle_20261227.gif",
+        "path": "gifs/ai_pl_pike_straddle_20261227_v2.gif",
         "label": "屈髋分腿俄挺",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-pike-straddle",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-pike-straddle",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -11577,13 +11577,13 @@
       "supportsLoad": false,
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_open_half_20261227.gif",
+        "path": "gifs/ai_pl_open_half_20261227_v2.gif",
         "label": "屈膝分腿俄挺",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-open-half",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-open-half",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -11657,13 +11657,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_half_20261227.gif",
+        "path": "gifs/ai_pl_half_20261227_v2.gif",
         "label": "半屈腿俄挺",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-half",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-half",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -11737,13 +11737,13 @@
       "supportsLoad": false,
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_straddle_20261227.gif",
+        "path": "gifs/ai_pl_straddle_20261227_v2.gif",
         "label": "分腿俄挺",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-straddle",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-straddle",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -11819,13 +11819,13 @@
       "supportsLoad": false,
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_band_20261227.gif",
+        "path": "gifs/ai_pl_band_20261227_v2.gif",
         "label": "弹力带辅助并腿俄挺",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-band",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-band",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -11902,13 +11902,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_full_20261227.gif",
+        "path": "gifs/ai_pl_full_20261227_v2.gif",
         "label": "并腿俄挺",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-full",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-full",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -11981,13 +11981,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_bent_20261227.gif",
+        "path": "gifs/ai_pl_bent_20261227_v2.gif",
         "label": "屈臂俄挺",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-bent",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-bent",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -12064,13 +12064,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_l_sit_20261227.gif",
+        "path": "gifs/ai_pl_l_sit_20261227_v2.gif",
         "label": "双杠L支撑",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-l-sit",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-l-sit",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -12142,13 +12142,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_l_tuck_20261227.gif",
+        "path": "gifs/ai_pl_l_tuck_20261227_v2.gif",
         "label": "双杠L支撑转团身俄挺",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-l-tuck",
+        "note": "AI 解剖示意。动作节奏以说明为准。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-l-tuck",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -12220,13 +12220,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_lean_tuck_20261227.gif",
+        "path": "gifs/ai_pl_lean_tuck_20261227_v2.gif",
         "label": "冲肩收腿转团身俄挺",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-lean-tuck",
+        "note": "AI 解剖示意。动作节奏以说明为准。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-lean-tuck",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -12297,13 +12297,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_tuck_lift_20261227.gif",
+        "path": "gifs/ai_pl_tuck_lift_20261227_v2.gif",
         "label": "团身俄挺直臂提髋",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-tuck-lift",
+        "note": "AI 解剖示意。动作节奏以说明为准。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-tuck-lift",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -12375,13 +12375,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_extensions_20261227.gif",
+        "path": "gifs/ai_pl_extensions_20261227_v2.gif",
         "label": "团身俄挺转进阶团身",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-extensions",
+        "note": "AI 解剖示意。动作节奏以说明为准。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-extensions",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -12454,13 +12454,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_switches_20261227.gif",
+        "path": "gifs/ai_pl_switches_20261227_v2.gif",
         "label": "交替单腿俄挺",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-switches",
+        "note": "AI 解剖示意。演示一侧，另一侧对称练习。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-switches",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -12533,13 +12533,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_tuck_pushup_20261227.gif",
+        "path": "gifs/ai_pl_tuck_pushup_20261227_v2.gif",
         "label": "团身俄挺俯卧撑",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-tuck-pushup",
+        "note": "AI 解剖示意。动作节奏以说明为准。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-tuck-pushup",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -12612,13 +12612,13 @@
       "supportsLoad": false,
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_straddle_pushup_20261227.gif",
+        "path": "gifs/ai_pl_straddle_pushup_20261227_v2.gif",
         "label": "分腿俄挺俯卧撑",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-straddle-pushup",
+        "note": "AI 解剖示意。动作节奏以说明为准。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-straddle-pushup",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -12692,13 +12692,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_pushup_20261227.gif",
+        "path": "gifs/ai_pl_pushup_20261227_v2.gif",
         "label": "并腿俄挺俯卧撑",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-pushup",
+        "note": "AI 解剖示意。动作节奏以说明为准。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-pushup",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -12771,13 +12771,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_pl_negative_20261227.gif",
+        "path": "gifs/ai_pl_negative_20261227_v2.gif",
         "label": "倒立慢落俄挺",
-        "note": "AI 绘制的动作示意。只演示下放阶段，复位不计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-pl-negative",
+        "note": "AI 解剖示意。仅演示下放，复位后再重复。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-pl-negative",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -12848,13 +12848,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_wide_20261227.gif",
+        "path": "gifs/ai_oap_wide_20261227_v2.gif",
         "label": "宽距正握引体向上",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-wide",
+        "note": "AI 解剖示意。动作节奏以说明为准。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-wide",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -12927,13 +12927,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_narrow_20261227.gif",
+        "path": "gifs/ai_oap_narrow_20261227_v2.gif",
         "label": "窄距正握引体向上",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-narrow",
+        "note": "AI 解剖示意。动作节奏以说明为准。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-narrow",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -13003,13 +13003,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_weighted_20261227.gif",
+        "path": "gifs/ai_oap_weighted_20261227_v2.gif",
         "label": "负重引体向上",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-weighted",
+        "note": "AI 解剖示意。动作节奏以说明为准。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-weighted",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -13083,13 +13083,13 @@
       "supportsLoad": false,
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_band_pullup_20261227.gif",
+        "path": "gifs/ai_oap_band_pullup_20261227_v2.gif",
         "label": "弹力带辅助正握引体向上",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-band-pullup",
+        "note": "AI 解剖示意。动作节奏以说明为准。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-band-pullup",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -13162,13 +13162,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_hang_20261227.gif",
+        "path": "gifs/ai_oap_hang_20261227_v2.gif",
         "label": "单臂悬垂",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-hang",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-hang",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -13239,13 +13239,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_rotation_20261227.gif",
+        "path": "gifs/ai_oap_rotation_20261227_v2.gif",
         "label": "单臂悬垂转体",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-rotation",
+        "note": "AI 解剖示意。演示一侧，另一侧对称练习。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-rotation",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -13319,13 +13319,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_active_hang_20261227.gif",
+        "path": "gifs/ai_oap_active_hang_20261227_v2.gif",
         "label": "单臂主动悬垂",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-active-hang",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-active-hang",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -13397,13 +13397,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_scapular_20261227.gif",
+        "path": "gifs/ai_oap_scapular_20261227_v2.gif",
         "label": "单臂肩胛引体",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-scapular",
+        "note": "AI 解剖示意。演示一侧，另一侧对称练习。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-scapular",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -13474,13 +13474,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_offset_20261227.gif",
+        "path": "gifs/ai_oap_offset_20261227_v2.gif",
         "label": "偏重引体向上",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-offset",
+        "note": "AI 解剖示意。演示一侧，另一侧对称练习。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-offset",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -13552,13 +13552,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_archer_20261227.gif",
+        "path": "gifs/ai_oap_archer_20261227_v2.gif",
         "label": "弓箭手引体向上",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-archer",
+        "note": "AI 解剖示意。演示一侧，另一侧对称练习。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-archer",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -13629,13 +13629,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_typewriter_20261227.gif",
+        "path": "gifs/ai_oap_typewriter_20261227_v2.gif",
         "label": "打字机引体向上",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-typewriter",
+        "note": "AI 解剖示意。演示一侧，另一侧对称练习。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-typewriter",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -13708,13 +13708,13 @@
       "supportsLoad": false,
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_wrist_20261227.gif",
+        "path": "gifs/ai_oap_wrist_20261227_v2.gif",
         "label": "抓腕辅助单臂引体向上",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-wrist",
+        "note": "AI 解剖示意。演示一侧，另一侧对称练习。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-wrist",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -13786,13 +13786,13 @@
       "supportsLoad": false,
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_forearm_20261227.gif",
+        "path": "gifs/ai_oap_forearm_20261227_v2.gif",
         "label": "抓前臂辅助单臂引体向上",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-forearm",
+        "note": "AI 解剖示意。演示一侧，另一侧对称练习。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-forearm",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -13869,13 +13869,13 @@
       "supportsLoad": false,
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_fingers_20261227.gif",
+        "path": "gifs/ai_oap_fingers_20261227_v2.gif",
         "label": "减指辅助单臂引体向上",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-fingers",
+        "note": "AI 解剖示意。演示一侧，另一侧对称练习。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-fingers",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -13949,13 +13949,13 @@
       "supportsLoad": false,
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_towel_20261227.gif",
+        "path": "gifs/ai_oap_towel_20261227_v2.gif",
         "label": "毛巾辅助单臂引体向上",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-towel",
+        "note": "AI 解剖示意。演示一侧，另一侧对称练习。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-towel",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -14030,13 +14030,13 @@
       "supportsLoad": false,
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_band_hand_20261227.gif",
+        "path": "gifs/ai_oap_band_hand_20261227_v2.gif",
         "label": "手拉弹力带单臂引体向上",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-band-hand",
+        "note": "AI 解剖示意。演示一侧，另一侧对称练习。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-band-hand",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -14110,13 +14110,13 @@
       "supportsLoad": false,
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_band_knee_20261227.gif",
+        "path": "gifs/ai_oap_band_knee_20261227_v2.gif",
         "label": "弹力带托膝单臂引体向上",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-band-knee",
+        "note": "AI 解剖示意。演示一侧，另一侧对称练习。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-band-knee",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -14192,13 +14192,13 @@
       "supportsLoad": false,
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_band_foot_20261227.gif",
+        "path": "gifs/ai_oap_band_foot_20261227_v2.gif",
         "label": "脚踩弹力带单臂引体向上",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-band-foot",
+        "note": "AI 解剖示意。演示一侧，另一侧对称练习。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-band-foot",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -14272,13 +14272,13 @@
       "supportsLoad": false,
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_pulley_20261227.gif",
+        "path": "gifs/ai_oap_pulley_20261227_v2.gif",
         "label": "滑轮配重辅助单臂引体向上",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-pulley",
+        "note": "AI 解剖示意。演示一侧，另一侧对称练习。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-pulley",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -14354,13 +14354,13 @@
       "supportsLoad": false,
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_assisted_hold_20261227.gif",
+        "path": "gifs/ai_oap_assisted_hold_20261227_v2.gif",
         "label": "弹力带辅助单臂引体顶端锁定",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-assisted-hold",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-assisted-hold",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -14435,13 +14435,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_hold_20261227.gif",
+        "path": "gifs/ai_oap_hold_20261227_v2.gif",
         "label": "单臂引体顶端锁定",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-hold",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-hold",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -14515,13 +14515,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_lockoff_20261227.gif",
+        "path": "gifs/ai_oap_lockoff_20261227_v2.gif",
         "label": "单臂引体中段锁定",
-        "note": "AI 绘制的动作示意。保持姿势时自然呼吸，按稳定时间计秒。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-lockoff",
+        "note": "AI 解剖示意。稳定保持后开始计时。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-lockoff",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -14595,13 +14595,13 @@
       "supportsLoad": false,
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_assisted_negative_20261227.gif",
+        "path": "gifs/ai_oap_assisted_negative_20261227_v2.gif",
         "label": "弹力带辅助单臂离心引体",
-        "note": "AI 绘制的动作示意。只演示下放阶段，复位不计次。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-assisted-negative",
+        "note": "AI 解剖示意。仅演示下放，复位后再重复。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-assisted-negative",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -14673,13 +14673,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_negative_20261227.gif",
+        "path": "gifs/ai_oap_negative_20261227_v2.gif",
         "label": "单臂离心引体向上",
-        "note": "AI 绘制的动作示意。只演示下放阶段，复位不计次。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-negative",
+        "note": "AI 解剖示意。仅演示下放，复位后再重复。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-negative",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -14750,13 +14750,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_upper_20261227.gif",
+        "path": "gifs/ai_oap_upper_20261227_v2.gif",
         "label": "上半程单臂引体向上",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-upper",
+        "note": "AI 解剖示意。演示一侧，另一侧对称练习。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-upper",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -14827,13 +14827,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_lower_20261227.gif",
+        "path": "gifs/ai_oap_lower_20261227_v2.gif",
         "label": "下半程单臂引体向上",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-lower",
+        "note": "AI 解剖示意。演示一侧，另一侧对称练习。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-lower",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -14911,13 +14911,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_full_20261227.gif",
+        "path": "gifs/ai_oap_full_20261227_v2.gif",
         "label": "单臂引体向上",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-full",
+        "note": "AI 解剖示意。演示一侧，另一侧对称练习。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-full",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     },
     {
@@ -14994,13 +14994,13 @@
       "status": "confirmed",
       "mediaMatch": "exact",
       "media": {
-        "path": "gifs/ai_oap_chin_20261227.gif",
+        "path": "gifs/ai_oap_chin_20261227_v2.gif",
         "label": "反握单臂引体向上",
-        "note": "AI 绘制的动作示意。播放速度仅作参考，按文字说明计次。左右侧分别记录。",
-        "sourceLabel": "AI 生成动作示意",
-        "reviewSampleId": "ai-20261227-oap-chin",
+        "note": "AI 解剖示意。演示一侧，另一侧对称练习。",
+        "sourceLabel": "AI 生成解剖图解",
+        "reviewSampleId": "ai-20261227-v2-oap-chin",
         "approvalStatus": "approved",
-        "approvalReceipt": "media-review/2026-12-27-street/release-review.json"
+        "approvalReceipt": "media-review/2026-12-27-anatomy/release-review.json"
       }
     }
   ],

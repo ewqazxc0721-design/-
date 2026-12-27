@@ -1,6 +1,6 @@
-const CACHE_NAME = "gain-tracker-pwa-v118-tools";
+const CACHE_NAME = "gain-tracker-pwa-v119-anatomy";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
-const CATALOGUE = "./训练动作库/actions.json?v=20261227-street";
+const CATALOGUE = "./训练动作库/actions.json?v=20261227-anatomy";
 // Cover unversioned CSS and module chunks as well as explicit module versions.
 const GLASS_IMPORTS = [
   "./glass-docks.js?v=5",
@@ -34,9 +34,9 @@ const CORE_ASSETS = [
   "./vendor/supabase-js/supabase-2.120.1.js",
   "./training-feature-shell.js?v=31",
   "./training-workout.js?v=5",
-  "./training-app.js?v=20261227-tools",
+  "./training-app.js?v=20261227-anatomy",
   "./training-copies.js?v=1",
-  "./training-inspection.js?v=20261227-street",
+  "./training-inspection.js?v=20261227-anatomy",
   "./coach-engine.js?v=10",
   "./apple-health.js?v=10",
   "./coach-runtime.js?v=13",
@@ -47,8 +47,8 @@ const CORE_ASSETS = [
   "./training-records.js?v=3",
   "./training-workout-ui.js?v=16",
   "./training-ui.js?v=38",
-  "./exercise-media.js?v=20261227-street",
-  "./训练动作库/media-manifest.json?v=20261227-street",
+  "./exercise-media.js?v=20261227-anatomy",
+  "./训练动作库/media-manifest.json?v=20261227-anatomy",
   "./training-template-io.js?v=1",
   "./plan-editor-ui.js?v=20261227-street",
   "./训练动作库/muscle-regions.json",

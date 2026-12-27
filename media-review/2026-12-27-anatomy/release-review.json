@@ -1,0 +1,2159 @@
+{
+  "date": "2026-12-27",
+  "reviewId": "2026-12-27-anatomy",
+  "source": "codex_visual_and_technical_review",
+  "reviewer": "Codex",
+  "userIndividuallyReviewed": false,
+  "scope": "逐项比对动作说明、关键帧、接触点及主辅肌群，检查编码、回放时长和文件摘要。红色高亮只表示该视角下可见的重点区域，不表示精确发力比例。AI 插画可能有细微位置和颜色变化。未作专业教练鉴定，未由用户逐图审批。",
+  "samples": [
+    {
+      "sampleId": "ai-20261227-v2-fl-active-hang",
+      "exerciseKey": "fl-active-hang",
+      "name": "双手主动悬垂",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_active_hang_20261227_v2.gif",
+      "sourceSha256": "dd5b9a2fc05c328a16b2d81a90e825d1ae780684237b11876401cc0b51d2cf5c",
+      "animationSha256": "c4288d1cf1cb00598624b373bdca1e419828e81e448db60cfe99f1c0700c2674",
+      "avifSha256": "dffe451068dd2da723a0877ac954b59f86d85332ac3762ca48312e2fb4b1e7f1",
+      "posterSha256": "adffae23baad04a24b18c5bf46514a8f15afcef9bb79b92b1b7f0236d37f59ad",
+      "primaryMuscles": [
+        "trapezius"
+      ],
+      "secondaryMuscles": [
+        "upper-back",
+        "forearm"
+      ],
+      "visualCheck": "双手正握，直肘沉肩，身体仅小幅抬高。背部中央下斜方肌为深红，前臂为浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-inverted-hang",
+      "exerciseKey": "fl-inverted-hang",
+      "name": "倒悬",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_inverted_hang_20261227_v2.gif",
+      "sourceSha256": "7b3f5c0e0bc0003aad84a77f582edcc9d7deb3c734f572d21d6006466b400d3c",
+      "animationSha256": "256182505dbc816993a07f5ad1f57e2653e05d4e567c1fcfd274fc1a06b4d6d8",
+      "avifSha256": "92240aa22fb104714d0d35782e71514ea24876df27d79d25a66afbc06dc6f128",
+      "posterSha256": "8f9a0212fc199b16d98e1b2b967f8ce7dd94330e504f565cd9c063b10d64fd38",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "forearm",
+        "abs",
+        "gluteal"
+      ],
+      "visualCheck": "双手抓杠，倒置收腿后向上伸髋、并腿。竖直位延长停留，背阔及腹侧可见红色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-l-pullup",
+      "exerciseKey": "fl-l-pullup",
+      "name": "L型引体向上",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_l_pullup_20261227_v2.gif",
+      "sourceSha256": "8e869510f02a537c1cdc7623c6179bc0017d59734e12dfbe9d5fa0b5223be336",
+      "animationSha256": "4787fc9eb29a740dd2e96ba50b2cb621100a84cce48d7d54e499e17633bea30d",
+      "avifSha256": "3d6b8853319c15f5fd2f3473574fe4282109cd1e79b62d52735c73cc128abcca",
+      "posterSha256": "8d1f124ad5da8623f2b3dfd866758c79b4f91ef69c03abb4c5b04d2000a29f0c",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "hip-flexors",
+        "abs",
+        "biceps",
+        "forearm"
+      ],
+      "visualCheck": "双腿并拢前举，屈肘至下巴过杠，伸肘回到悬垂。背阔主色，腹部和手臂为浅色。删除出现额外杠段的过渡帧。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-lean-pullup",
+      "exerciseKey": "fl-lean-pullup",
+      "name": "后仰引体向上",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_lean_pullup_20261227_v2.gif",
+      "sourceSha256": "8924f6ed8d1d609da511c93a525fdb88b05eae914a707a8e7ac7a48540be2f97",
+      "animationSha256": "42a78bec10341cef341c2186defb60a1af87de44b5e71525ab8a856e0cafce89",
+      "avifSha256": "c7e01e32b5320997585c1054302abb3cd6fe9189ef0a2aa6a2b50ae6e0e09306",
+      "posterSha256": "673d553afdf21138c14a59c93aa2408fff20cb7d7a0f48ff41aad67318fb288e",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "trapezius",
+        "abs",
+        "forearm"
+      ],
+      "visualCheck": "后仰直体，脚始终在杠前，屈肘上拉至上胸接近横杆。背阔红、手臂与腹侧浅红。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-ice-cream",
+      "exerciseKey": "fl-ice-cream",
+      "name": "冰淇淋机引体",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_ice_cream_20261227_v2.gif",
+      "sourceSha256": "62027720ecf7f1a208c429d36a730b6bc7a5db6111a4453d917656388d1f3740",
+      "animationSha256": "ef731ca9b3f947a99d71816d7e6b17648d1af98a247bff3d3df1f2e499c5c7f2",
+      "avifSha256": "05882d6d79b9d09cd6df0e35142859dcb8e6175945d10eef1a5b643737bd655e",
+      "posterSha256": "18ff0a5ed62b052613a9ab8f2516fe4ae0db9a46cd5d3b3bc53505553179326b",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "abs",
+        "biceps",
+        "triceps",
+        "forearm"
+      ],
+      "visualCheck": "从屈肘过杠位后倾，伸肘和提髋同步，水平后原路返回。背阔为主，腹部及手臂辅助。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-dragon-negative",
+      "exerciseKey": "fl-dragon-negative",
+      "name": "龙旗离心下放",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_dragon_negative_20261227_v2.gif",
+      "sourceSha256": "9acbee00f9c45cbc12f4c5bcf69db255a7843c13a1397d4487138b7990d73187",
+      "animationSha256": "0b8a0e4ce9b5498efde156def5d223a8268f974cc7f9661d6485cb609544835c",
+      "avifSha256": "63359bf3e9d3a1b7161e8acec079bf379230d2cb710daeaaa560a163e5aff881",
+      "posterSha256": "da270eff0023191f5e9c81ebb5b84416f080f329a03e4df8b04d9b2a92e4bd37",
+      "primaryMuscles": [
+        "abs"
+      ],
+      "secondaryMuscles": [
+        "obliques",
+        "upper-back",
+        "gluteal"
+      ],
+      "visualCheck": "双手抓头后凳缘，肩背留在凳面，躯干与并拢的腿一同下降。只放下行段，腹直肌深红，背侧和臀部为浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-dragon",
+      "exerciseKey": "fl-dragon",
+      "name": "龙旗",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_dragon_20261227_v2.gif",
+      "sourceSha256": "320c789f7a5e7a8e21a5e8085f51ff9de335de9a5af2b650dcf33908b569d8ae",
+      "animationSha256": "40ad5a6c5aa0f3ac0dff06b7bafcb84a44ff41923430a7563bbbfecc79cc6e09",
+      "avifSha256": "87b15908857715cec7e0daf4e1d28a31fa6ee05652e5b6a8f7865ec300193014",
+      "posterSha256": "da270eff0023191f5e9c81ebb5b84416f080f329a03e4df8b04d9b2a92e4bd37",
+      "primaryMuscles": [
+        "abs"
+      ],
+      "secondaryMuscles": [
+        "obliques",
+        "upper-back",
+        "gluteal"
+      ],
+      "visualCheck": "以肩背为支点，躯干与双腿一起下降、悬停再抬回。腹直肌深红，腹侧、背阔和臀部为浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-tuck",
+      "exerciseKey": "fl-tuck",
+      "name": "团身前水平",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_tuck_20261227_v2.gif",
+      "sourceSha256": "e5688572c798c4aa28dffecc922717559f3860f847c3ac7fbbe1b8cf104f8578",
+      "animationSha256": "5f0e724011e540d5e9c6fc3ce6cf28448dece9ab352dfe82e93f37b6e1bb1d12",
+      "avifSha256": "baa82ac603ab431d07e406bcc835248b246fd28e3baac36354c6c7e1ce7a24e3",
+      "posterSha256": "4c5bf9b76e0fecd845a0beaf3848d00ee7ae2c6ce6981ab7e34160ad20a10d9d",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "abs",
+        "trapezius",
+        "triceps",
+        "forearm"
+      ],
+      "visualCheck": "双臂伸直，膝贴近胸口，抬髋到团身保持。背阔红，腹部及前臂有浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-advanced",
+      "exerciseKey": "fl-advanced",
+      "name": "进阶团身前水平",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_advanced_20261227_v2.gif",
+      "sourceSha256": "79155ba917a6fca892c1848a687445af82007f0050903bdcd542604ec63f2556",
+      "animationSha256": "66c9eaf723399e9e0c2e1e337a5bfe0bf481a3fc6e34a848871b83d60eb2f4db",
+      "avifSha256": "c629f70e4b3d33d9837ea4dc9d830e9ea0ebc819f1df5d3cc870fe83f5ca7bb5",
+      "posterSha256": "d3341310959e0eec3b7e3ec231e516def353d134256810f62f1d7c4d4415afc2",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "abs",
+        "trapezius",
+        "triceps",
+        "forearm"
+      ],
+      "visualCheck": "双膝保持弯曲，大腿逐渐远离胸部，到髋角接近直角时停留。背阔主色，腹部和前臂辅助。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-uneven",
+      "exerciseKey": "fl-uneven",
+      "name": "单侧开团前水平",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_uneven_20261227_v2.gif",
+      "sourceSha256": "54ed4261230f3fa8ed064080dc82fef4228ca24dc36e5d8ade3ab33bf0b23c20",
+      "animationSha256": "d1d86f6aaea73c32ee7da7c81228c0892de4927f9c4e30767f2081f9b97185fe",
+      "avifSha256": "0f3ccc564f2c80e4a55c46f736a5c4a2a6970871783cab6cd358e4c13cab7308",
+      "posterSha256": "52eafdf921c75ac5121e128304e5416ea6ea72d987853d7a7f5fc2cf8caf89a3",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "abs",
+        "obliques",
+        "trapezius",
+        "gluteal",
+        "forearm"
+      ],
+      "visualCheck": "一侧维持团身，另一侧屈膝开髋。已对齐斜杠和握点，背阔及腹侧可见红色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-single",
+      "exerciseKey": "fl-single",
+      "name": "单腿前水平",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_single_20261227_v2.gif",
+      "sourceSha256": "0b394bc9b37a5643d78bc04275f3f73345e3a5d7826675942dba3238bd6152aa",
+      "animationSha256": "1406080bed1109ef4bfde28af164713f2024a49e762acd2e84130f056255daa8",
+      "avifSha256": "965b1968d6667ec59c5fc1f9df510d937b59d7ef593e051683601277a8915935",
+      "posterSha256": "5824c45b697ffa3eace695a842cddbd227d8f3827223da1daca9777221637153",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "abs",
+        "obliques",
+        "trapezius",
+        "gluteal",
+        "forearm"
+      ],
+      "visualCheck": "近腿收膝，另一腿伸直至水平，定势时两脚在侧视角有重叠。背阔主色，前臂与核心辅助。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-advanced-single",
+      "exerciseKey": "fl-advanced-single",
+      "name": "进阶单腿前水平",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_advanced_single_20261227_v2.gif",
+      "sourceSha256": "abbd8da976c9c7b92ace914db515745c44cac3a573e2e83595bf2de19f5a6155",
+      "animationSha256": "5ab69e1c3134cfb99b94f18bc5af9545b645dfe1758316ec6ce3cf9c384a5dfe",
+      "avifSha256": "ae9bfce6e8d9d55f819063a66ce095881deb4f2e0cb34ebb2a6b970454edcb71",
+      "posterSha256": "103d70a4e45a40aa49f8a0b8ed9f96903e004ad2bf6d7f43daec7917989bc4b7",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "abs",
+        "obliques",
+        "trapezius",
+        "gluteal",
+        "forearm"
+      ],
+      "visualCheck": "保持一腿伸直，另一腿从收紧逐渐开髋，脚靠近直腿膝部。背阔与腹部着色可辨。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-pike-straddle",
+      "exerciseKey": "fl-pike-straddle",
+      "name": "屈髋分腿前水平",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_pike_straddle_20261227_v2.gif",
+      "sourceSha256": "b96cd47cc5dcd2201f0446a5a3e930276e125b37f0ea1441d6a48a04fd0f8e28",
+      "animationSha256": "c80d04a46c426eb4f5aad8bec81564c9038fd1bdfc6bc29f854b94e73a9e3d5d",
+      "avifSha256": "af1d3ae8a3ed1786d7aca150e235899868855a6d41ce7092b014a516d6cdd7b3",
+      "posterSha256": "1cd1321ff80cff22ed34ceb9a7d2e89ae9295a651459d3d72e6be7edc5948a9b",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "abs",
+        "trapezius",
+        "hip-flexors",
+        "quadriceps",
+        "forearm"
+      ],
+      "visualCheck": "采用重绘的斜视图。双膝伸直、腿向外分开并留有髋部夹角。背阔明显着色，腹部浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-open-half",
+      "exerciseKey": "fl-open-half",
+      "name": "分腿屈膝前水平",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_open_half_20261227_v2.gif",
+      "sourceSha256": "c9e1e513646089dec9d3c8eaeeec3b11fdfd59e59a84407611b652c8e1662d5d",
+      "animationSha256": "051e96a871c61dcc98dcfa2216cbd8c67e6953024142a06b556d74ea979b8e2c",
+      "avifSha256": "2e5611c2b0327a7b030a2e4c04613d34f5db12099499fa96cd28d429b64a3e2e",
+      "posterSha256": "b1eb8502669545b165c9c46a9d1e8bd000b9e61abffd757f65677b0bf5ff3a87",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "abs",
+        "trapezius",
+        "triceps",
+        "gluteal",
+        "forearm"
+      ],
+      "visualCheck": "由并膝到髋外展，双膝保持弯曲，小腿下垂。背阔主色，腹部与前臂有辅助色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-half",
+      "exerciseKey": "fl-half",
+      "name": "半屈腿前水平",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_half_20261227_v2.gif",
+      "sourceSha256": "788d574f3dfef66c715c61bb82cdb4bfe9135ff84578f69bede1f742f5752d65",
+      "animationSha256": "a83fe7db1d9d48c41fb6d64c937e01c6551f9919bf24fbace39ca33cc00e090f",
+      "avifSha256": "06b569677d454a02768dd895077eb20ee270deacab47d5bbcf6c032f9e541ce5",
+      "posterSha256": "431bd40406aee483f304c5da239b2e284eb95b88e36f68843ae72778c3fb7cbe",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "abs",
+        "trapezius",
+        "triceps",
+        "gluteal",
+        "forearm"
+      ],
+      "visualCheck": "双膝弯曲并拢，逐渐伸髋至大腿与躯干同高。背阔为深红，腹肌和前臂为浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-straddle",
+      "exerciseKey": "fl-straddle",
+      "name": "分腿前水平",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_straddle_20261227_v2.gif",
+      "sourceSha256": "75805a4007736a542060167186b03db49bfebcf66a013516baed2eba66c481fd",
+      "animationSha256": "94400eb2b993332320d0d283829c828cb7c433174d6258926f5429c017a30487",
+      "avifSha256": "cec77aa8eb71c8e0ed9f9c9c7aaf9e66c47d42ed4f63d6522dc5198b466f9436",
+      "posterSha256": "85a1140b8d4d0b2d45c22a3b12f62b332076bdbe098244d41b6c12a442775ab4",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "abs",
+        "trapezius",
+        "triceps",
+        "gluteal",
+        "forearm"
+      ],
+      "visualCheck": "两腿伸直、对称分开，正面与侧面深度由斜视角呈现。背阔红，腹侧和前臂浅红。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-narrow",
+      "exerciseKey": "fl-narrow",
+      "name": "窄分腿前水平",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_narrow_20261227_v2.gif",
+      "sourceSha256": "8097335596c74d3476af0b9e5b1c8ac0e4ab56cdfc30070fea258ab5e5f4ab8b",
+      "animationSha256": "a8bfa7d6f9c793e1b29b7c61816419aa2082c27018ba70728f26fd155510acbf",
+      "avifSha256": "3addba74f6665449605b5b6a0d02fb1a4057e11219000af981c96674cbae4719",
+      "posterSha256": "b55b593810e451dee0d12fe23b40b023ae3fda0303dd8e7b593454c1cc815400",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "abs",
+        "trapezius",
+        "triceps",
+        "gluteal",
+        "forearm"
+      ],
+      "visualCheck": "从宽分腿逐渐向中间收拢，仍保留脚间距离。背阔肌和腹侧着色可辨。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-band",
+      "exerciseKey": "fl-band",
+      "name": "弹力带辅助前水平",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_band_20261227_v2.gif",
+      "sourceSha256": "2edc963c9ac84ca1f99ad529f1c5db1ce9c6d5875781d508964b72eaa6742f3b",
+      "animationSha256": "c894757b1afca513c1d0fd73c93d0630032a5878dffb0a0db8d79b74e9a26d05",
+      "avifSha256": "8283048e5d2204bfb1d31c17c42a52cfe571dadc8b49e8267b5376a62cfca2f6",
+      "posterSha256": "15a55bc59926445c7e56b26fd17ac887a2f12d414bff487a2dd4fa638bf9235f",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "abs",
+        "trapezius",
+        "triceps",
+        "gluteal",
+        "forearm"
+      ],
+      "visualCheck": "带从单杠中间向下托髋，腿展开至水平并拢。背阔深红，腹部辅助色与青绿色带可区分。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-full",
+      "exerciseKey": "fl-full",
+      "name": "前水平",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_full_20261227_v2.gif",
+      "sourceSha256": "0437c5c5941bb70153cff30935f1f879df8f7307762c892e139db0e0460977bd",
+      "animationSha256": "79dc6bf023a423adf24a9df979bafc705e440833898a407224562a54d72b058e",
+      "avifSha256": "df174cf271b957185250fd515c74da9daffc3f00552f8f4942f5d76069fecf14",
+      "posterSha256": "4d9abf938da1d00bf9e7dc78753f444db9b1c635c95fde0e07c5e939cafee7ee",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "abs",
+        "trapezius",
+        "triceps",
+        "gluteal",
+        "forearm"
+      ],
+      "visualCheck": "直臂团身后伸髋、伸膝，双脚并拢至水平后停留，再收膝。背阔主色，腹侧及前臂浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-switches",
+      "exerciseKey": "fl-switches",
+      "name": "前水平交替伸腿",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_switches_20261227_v2.gif",
+      "sourceSha256": "a2a7af9f7a4edbf1ddd04750358437020439810fa10728d60801ef47b0c8031a",
+      "animationSha256": "8e3143948b747370451d28db23a1b14190459c5dddda16f6286c595f0037ab7a",
+      "avifSha256": "d7b0a4c5b75a4ad408bf3263a93654ac4cc50be8fb7393769e2cd19745d6d152",
+      "posterSha256": "cb656e59b3810609a8f679fe5f7e14268a7bcc4f64acd5a11ced3dd0007acbb6",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "abs",
+        "obliques",
+        "trapezius",
+        "gluteal",
+        "forearm"
+      ],
+      "visualCheck": "直臂团身，先伸远腿、收回，再伸近腿、收回，左右各一次。背阔主色，腹侧与前臂浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-tuck-negative",
+      "exerciseKey": "fl-tuck-negative",
+      "name": "团身前水平离心下放",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_tuck_negative_20261227_v2.gif",
+      "sourceSha256": "9e726f06ceb58e6c67e5808c4abfb2186ee8169d99aefb615e14a12ea7008357",
+      "animationSha256": "a59f468a1496a5b9280607ea2f3ea38dd96a8c52397d3aaa3cd970ff6ac8ef88",
+      "avifSha256": "9fc3b2263671b113128e7ae335ec3bd468073616d3b4e948b6ddffa74abe448a",
+      "posterSha256": "8a4a3dcd17140f466a5ed7be34cfd83cd8a1940cc14dce01e24d5b0b0c47fc69",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "abs",
+        "trapezius",
+        "triceps",
+        "forearm"
+      ],
+      "visualCheck": "团身倒置位起始，双膝收紧，双臂伸直，慢降至肩髋同高。重绘后双足轮廓可见，背阔和腹部标红。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-advanced-negative",
+      "exerciseKey": "fl-advanced-negative",
+      "name": "进阶团身前水平离心下放",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_advanced_negative_20261227_v2.gif",
+      "sourceSha256": "c35994c1f02b17aaffbfa244f704f25e80379d7a752190b91813255584a81003",
+      "animationSha256": "7e5edf7e5eb8daeb083a3a7db948f0109d8b9fe7f1198d5ad85a6a81237a8ba5",
+      "avifSha256": "2f6e2e9f8112a1e1e83a5da1d123f13faa3167526f59112d1eb5820cec2e75ea",
+      "posterSha256": "9c1e3cffc590a39ae5b95864967e4019fcbbb3cb4f62eb6364e3e31dad314977",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "abs",
+        "trapezius",
+        "triceps",
+        "forearm"
+      ],
+      "visualCheck": "从屈髋倒悬直臂控制至肩髋同高，膝与胸部留出空间。背阔和腹部着色，只演示下放。上方两帧杠面握点间有细小接缝。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-straddle-negative",
+      "exerciseKey": "fl-straddle-negative",
+      "name": "分腿前水平离心下放",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_straddle_negative_20261227_v2.gif",
+      "sourceSha256": "1b4ff2a9452b3ebb25b8e1ae21e3ba697b21bb2749534c633129ed3d7894f792",
+      "animationSha256": "042ce0975a1a6d3e57155efb9bc9584b4a61c46e11f01955e016a6e1b618ebb1",
+      "avifSha256": "6a9789b6def665434bae10e84964edecc776b3e505ffc1f2cfb24382cf90fb24",
+      "posterSha256": "42b893ec72cb6b1c1dc87c71c3c427cd934bf8ed56cd8706924071382516e031",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "abs",
+        "trapezius",
+        "triceps",
+        "gluteal",
+        "forearm"
+      ],
+      "visualCheck": "双膝伸直，分腿倒悬后逐渐下降到水平，双脚在斜视角可分辨。背阔与腹部着色，只演示下放。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-negative",
+      "exerciseKey": "fl-negative",
+      "name": "前水平离心下放",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_negative_20261227_v2.gif",
+      "sourceSha256": "7aa7ed4edffb4bc456202bde8b54fd0e5631d5b580b86fec8223f3e886278594",
+      "animationSha256": "906544e8b463802db4e1ffbed8446b1d1f928ead79bd1493f343536a0d2d2c5d",
+      "avifSha256": "73bad1ea4c93dd55d5c37956e2ff4e013b2e1cf102cae3776532a2927c7b3638",
+      "posterSha256": "63815635bae122184a7c49365254f31cffa946da69ff661d4a6884bef0d04562",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "abs",
+        "trapezius",
+        "triceps",
+        "gluteal",
+        "forearm"
+      ],
+      "visualCheck": "从并腿倒悬单向降至直体水平。双手位置固定，肘伸直，腹部及前臂浅色，背阔高亮。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-tuck-raise",
+      "exerciseKey": "fl-tuck-raise",
+      "name": "团身前水平直臂拉起",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_tuck_raise_20261227_v2.gif",
+      "sourceSha256": "2febe23ff511022b4a5fe8b0541d46859716f4fad232a50100c385f42b0b804c",
+      "animationSha256": "c72556de3d997da335bca841f3dd2bc7625b64bec04599c0a86bc1762c1f68b4",
+      "avifSha256": "798e25ccd75b2806d9cb3b5de9bef52aa2e271ae40e9b65a48b900e582ea8a2b",
+      "posterSha256": "7b17eafeab8a0dad15b2a5787b4e7ae815faf56811c9a3ac9ef6b5db5bafa3af",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "abs",
+        "trapezius",
+        "triceps",
+        "forearm"
+      ],
+      "visualCheck": "收膝贴胸，直臂压杠把髋提到与肩同高，保持团身回落。背阔深红、腹部浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-advanced-raise",
+      "exerciseKey": "fl-advanced-raise",
+      "name": "进阶团身前水平直臂拉起",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_advanced_raise_20261227_v2.gif",
+      "sourceSha256": "258d2e97b04b989374b0cfd3847f5d378e3c09e25aa32fafbd184ba518258190",
+      "animationSha256": "cd79e09dd873207b871efe42e0d1f0690209c0996f848e4b9620a511742080c0",
+      "avifSha256": "faa321d70d317e1df57dfffeaff16cb64a00c2d16b21733d3660267cc1865666",
+      "posterSha256": "207102eb1f604332a1c07c506d90dd3103793602c9e86f81fc70a6cdf52c3860",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "abs",
+        "trapezius",
+        "triceps",
+        "forearm"
+      ],
+      "visualCheck": "屈膝，维持大腿与躯干间距，直臂向上转至水平。背阔和腹部标色，侧视双手有重叠。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-single-raise",
+      "exerciseKey": "fl-single-raise",
+      "name": "单腿前水平直臂拉起",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_single_raise_20261227_v2.gif",
+      "sourceSha256": "ccf902f6317a0ca0f37316d6a3cbc9b4783ce0c7c8d5ba1b32edb98c0258ce16",
+      "animationSha256": "52bc84a1f202204295ffa3d5ef7414af1c068621817b10455d177fc68410970c",
+      "avifSha256": "329426beeab28f0c8c21629fd2a42ea6f319f616c756e95b06037e4a3c7e551a",
+      "posterSha256": "21e2a6e7e3408d847750d5dcbca98d314ba0e6a3ee4c245776f0db082b44b03f",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "abs",
+        "obliques",
+        "trapezius",
+        "gluteal",
+        "forearm"
+      ],
+      "visualCheck": "一膝贴胸，另一条腿伸直随躯干拉起至水平。背阔、腹侧着色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-straddle-raise",
+      "exerciseKey": "fl-straddle-raise",
+      "name": "分腿前水平直臂拉起",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_straddle_raise_20261227_v2.gif",
+      "sourceSha256": "2760a1fbe2920007deda4512442b6a166974784e2a3ba932d8c6fb11e6c34916",
+      "animationSha256": "34521f2e980c4a0ed8056b04384e3cc4d99b5edc7429fd0147514f2c8e4d4af1",
+      "avifSha256": "7d2b6cf910257638c16dcf102f0e77199850fae51e38dfa6e392881732f3cea7",
+      "posterSha256": "12423e7e6912f5156322b81cb9ac87a72bbf5cef325cedcccd136fe3fd8707d3",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "abs",
+        "trapezius",
+        "triceps",
+        "gluteal",
+        "forearm"
+      ],
+      "visualCheck": "保持分腿和直膝，直臂从悬垂拉至水平再回落。背阔红，前臂和腹部有浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-raise",
+      "exerciseKey": "fl-raise",
+      "name": "前水平直臂拉起",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_raise_20261227_v2.gif",
+      "sourceSha256": "3716fcb6855e097737c1a64e5840a24faf29e2ec2f03ae93844aa616b7ebf1a6",
+      "animationSha256": "f9b5543abe3f78f78f4e7a029c0d588fa9f3eb019f8abe21813e3f7e080b0692",
+      "avifSha256": "bad05b2120b39bf380834dc6a8368b5c3774251f77d79a43e25e7889e38f3297",
+      "posterSha256": "6a6c98922ba68ef063a4d7aa4a66025cd59569d6c51965ccdab78900099004b7",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "abs",
+        "trapezius",
+        "triceps",
+        "gluteal",
+        "forearm"
+      ],
+      "visualCheck": "并腿直体，由长臂悬垂拉至前水平，再沿原路下放。侧视可见背阔深红、核心浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-tuck-row",
+      "exerciseKey": "fl-tuck-row",
+      "name": "团身前水平划船",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_tuck_row_20261227_v2.gif",
+      "sourceSha256": "74e71450ccb0a97500dae18e5c576e3a807ce4947efd7c60f57613078ec05f31",
+      "animationSha256": "8b658a7a97ffedd1593f891b1b8fffd62fe675cab9975d05168ab875477f5207",
+      "avifSha256": "6714cf0975656f01afeeaec0a2380bc7a1b51dca6878491d8534d9c6492cb368",
+      "posterSha256": "a186ba9a5605bb1c4dda5131b533b89dde1dcaa6619bd699419e002d54ac61ac",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "trapezius",
+        "abs",
+        "forearm"
+      ],
+      "visualCheck": "团膝不散，直臂起始，逐渐屈肘靠近杠、受控伸肘。背阔主色，前臂及上臂屈肌辅助。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-advanced-row",
+      "exerciseKey": "fl-advanced-row",
+      "name": "进阶团身前水平划船",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_advanced_row_20261227_v2.gif",
+      "sourceSha256": "10fb6045f0c2d35adb7c12674715e4f03aac98ca84bed6c3b327d69c918339e7",
+      "animationSha256": "49a1ad8030b54533af99206470245d29c7a53dcc082a0d2268c6515a73ef3d43",
+      "avifSha256": "daf28ef2a874a7ab07b04ef4036dcd67cfd74a26f2abf93ba1857018f5d766d4",
+      "posterSha256": "68c4288e9efbcc09f785f9aad4e3e933daeafc4cbbd6911203f43a4d84dfe31b",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "trapezius",
+        "abs",
+        "forearm"
+      ],
+      "visualCheck": "双膝与胸部留有间距，大腿近竖直、小腿朝前。屈肘上拉，背阔与屈肘肌色阶分明。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-single-row",
+      "exerciseKey": "fl-single-row",
+      "name": "单腿前水平划船",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_single_row_20261227_v2.gif",
+      "sourceSha256": "3cbe75d6704ff6397166da75615c5ea1de3b90025d0fa07485b48538e44259ba",
+      "animationSha256": "8679b4ece1cb0e1834de159019a5345034acc321c1dcb9eb691119126072cb38",
+      "avifSha256": "54a512b87084aef12d8aaad9f00ed9bee5648513390a847305417ead88d5c8c8",
+      "posterSha256": "3c9bfe308aff4ece29a3005316586103f9382509dd44bdab0ae7b47558a02582",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "trapezius",
+        "abs",
+        "forearm",
+        "obliques"
+      ],
+      "visualCheck": "一腿伸直，另一侧膝贴胸。保持单腿姿势屈肘再伸肘。背阔和腹侧有高亮。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-straddle-row",
+      "exerciseKey": "fl-straddle-row",
+      "name": "分腿前水平划船",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_straddle_row_20261227_v2.gif",
+      "sourceSha256": "5b3a466c7aa062a79b6cab79fad365a64d0e7218ecb10af0c40522702d4f5d3e",
+      "animationSha256": "cd20b5a2dbe1f9df6bab7297580b141fc121a938db3127ffb6cf7ca9553e9aa2",
+      "avifSha256": "05dd4c7b4bec8f1e32030c7b2e71c9073ad57432cc9bbf0f43505f2ddce055d3",
+      "posterSha256": "a60893c6b5e5dd9304ad21a5e6366db944015e3e2ac5954718ce5265ca8ad8d9",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "trapezius",
+        "abs",
+        "forearm"
+      ],
+      "visualCheck": "直膝分腿，水平位置屈肘拉近杠面，再伸肘还原。全程两脚分开，背阔主要着色，手臂辅助。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-fl-row",
+      "exerciseKey": "fl-row",
+      "name": "前水平划船",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_fl_row_20261227_v2.gif",
+      "sourceSha256": "cfdcb3dcb1923b5686da46152bc2d104f5587f1e410d1d697d1c5e142e739b56",
+      "animationSha256": "e5c5e5b9a0ec3a882d6ceea5eecf5b47e0583096360bdb737d5a7abd74caeb9f",
+      "avifSha256": "c93d2dac6594facf71dc6e1b5e8bb8f26d07ab4349c44b974613549350ff8ae4",
+      "posterSha256": "9423b2df9eebc92ac8459a13fcb6357ebfe2b1ad0732d1d5925180384af610e8",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "trapezius",
+        "abs",
+        "forearm"
+      ],
+      "visualCheck": "直体水平悬空，屈肘拉近横杠，再受控伸肘。背阔主色，肘屈肌与腹部辅助。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-knee-lean",
+      "exerciseKey": "pl-knee-lean",
+      "name": "跪姿俄挺冲肩",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_knee_lean_20261227_v2.gif",
+      "sourceSha256": "d2ba9b4a23c8116c3218db49de91a33b52899367e5aa8848a6f48e9a8728bc43",
+      "animationSha256": "01ab476443bd006d511aae45c3fadf22e7f1e711e7314d70ca25f04cce2e9c98",
+      "avifSha256": "c56f849cf0c9922ee7447e57720586188cca6b5a35984aba2864089abc545531",
+      "posterSha256": "b943b258d8f0641965fefe6367f5768fe976d9c16df60adbfb1c3a9947b869ed",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "serratus",
+        "triceps",
+        "abs",
+        "chest"
+      ],
+      "visualCheck": "双膝支撑，掌根对齐，直臂前移。三角肌前束和胸部均有红色，胸部颜色稍深。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-lean",
+      "exerciseKey": "pl-lean",
+      "name": "俄挺直臂冲肩",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_lean_20261227_v2.gif",
+      "sourceSha256": "b95493c6e66c1f5cfc1d1b99c95e0a86083e10cc2c1d301f3653c8896dee1279",
+      "animationSha256": "60e357156d1aff97da196532af329b3dd50dec87a4c3c9772fe505a69491bbdd",
+      "avifSha256": "350e60d264feb68c71092459b9af8663b8c783162edb90f6433273f584e21bd0",
+      "posterSha256": "acdaf3e6f09734f25f454433d3b9c08bf00a037e410394c860ebee81de4780c2",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "serratus",
+        "triceps",
+        "abs",
+        "chest"
+      ],
+      "visualCheck": "并腿脚尖撑地，肘伸直，肩部由掌根上方前移。三角肌与胸部着色，胸部颜色稍深。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-pike-lean",
+      "exerciseKey": "pl-pike-lean",
+      "name": "屈髋俄挺冲肩",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_pike_lean_20261227_v2.gif",
+      "sourceSha256": "ada57d79a019d43a2eec99dde359e1850556a43311c09aa984c09ce455818a08",
+      "animationSha256": "4c5244c6f72c51a3324dd3a0ce7dfc67fb8618bd8671d3d21fed07b8e9d4c5a2",
+      "avifSha256": "d3875b268c4ed6442279062a57680e6df021c713228dc5fe6f9f51f0b7012b55",
+      "posterSha256": "e4c77be98647ef53d7b73239ce7d59533bea7497ceb95fae71d7aeb38d28efbb",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "serratus",
+        "triceps",
+        "abs",
+        "chest"
+      ],
+      "visualCheck": "髋部抬高，膝、肘伸直，肩前移时脚尖不离地。三角肌主色，手臂和腹侧较浅。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-elevated-lean",
+      "exerciseKey": "pl-elevated-lean",
+      "name": "垫脚俄挺冲肩",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_elevated_lean_20261227_v2.gif",
+      "sourceSha256": "b1f6c54689d2c138b11d39f4528ed424c01e1c0bb3101b2c3df78fca1783a207",
+      "animationSha256": "7a1f8067741a5236bb4b6735a43b2e2ef02928fac612443d214ec17421eed6b5",
+      "avifSha256": "804d2e763b6ca9658d08fc3bdc0c366571a7fe856396a621606a482e5a62c8d5",
+      "posterSha256": "a537c33d845fa2590d41f23c905649d10d1353cb755b51e567a842b96fc82e3c",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "serratus",
+        "triceps",
+        "abs",
+        "chest"
+      ],
+      "visualCheck": "脚尖在矮台上，直臂小幅前倾。台面与掌根均保留在画面内，肩胸着色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-straddle-lean",
+      "exerciseKey": "pl-straddle-lean",
+      "name": "分腿俄挺冲肩",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_straddle_lean_20261227_v2.gif",
+      "sourceSha256": "3b8606a819e4de3bd792218ba7ec72c95599c02f26ada0dc45b3f810585f22e3",
+      "animationSha256": "820792da294d766a092f685520d4f1fcaa524a610dc552de95bb9e49559b7065",
+      "avifSha256": "f258575baa7116f192fdd8580f95c296172d7fd7d04fb49f24a312462788f5f0",
+      "posterSha256": "438f8fe16d81fe8a937c9ac6fc416b93b3fd9c2832325f6ae9ade853ed42b7b1",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "serratus",
+        "triceps",
+        "abs",
+        "chest"
+      ],
+      "visualCheck": "重新绘制为双腿分开，前脚掌支撑，双膝与双肘伸直，肩前移。肩部主色，上臂和胸部有辅助色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-rocks",
+      "exerciseKey": "pl-rocks",
+      "name": "俄挺往返冲肩",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_rocks_20261227_v2.gif",
+      "sourceSha256": "84384e413f8b522d37cb13a5e09779ccbb3f5e963137598efbec547692e100b0",
+      "animationSha256": "21d9ff38707d2922eb30975089e6043b33e24d480f86de90e775287fd9096d7e",
+      "avifSha256": "0ac0341c17142bb7d3b7977e0ecf0ab6b95b91fe127a8bca5a7126af7c375f90",
+      "posterSha256": "a75444408dc87ef1134f060a6f4854c54c986d7e8a4d09486e019eb193f78af7",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "serratus",
+        "triceps",
+        "abs",
+        "chest"
+      ],
+      "visualCheck": "按近侧掌根对齐，直臂前移再退回，脚尖保持触地，仍有少量位置变化。肩部主色，胸部也有红色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-pseudo-pushup",
+      "exerciseKey": "pl-pseudo-pushup",
+      "name": "伪俄挺俯卧撑",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_pseudo_pushup_20261227_v2.gif",
+      "sourceSha256": "40b02f92884ab83755c92d4865b47214f77cbd7b034f6dfd4575228ec39e1cc0",
+      "animationSha256": "2d2e8c837a79731568517b4efad07eacfe6fef27423b8d3201f4ed1d08a5690e",
+      "avifSha256": "5968172d6bba15a2d45f122f70fd1eb04d49da19726eec2620dafda6a2491d8c",
+      "posterSha256": "5c1547a1d86b970308f35fc250d848cb01468db85a77f95952778566aa288e11",
+      "primaryMuscles": [
+        "deltoids",
+        "chest"
+      ],
+      "secondaryMuscles": [
+        "triceps",
+        "serratus",
+        "abs"
+      ],
+      "visualCheck": "从肩超过手腕的俯撑开始，肘向后弯、胸部接近地面再推回。肩胸主色，肱三头肌辅助。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-crane",
+      "exerciseKey": "pl-crane",
+      "name": "直臂鹤式",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_crane_20261227_v2.gif",
+      "sourceSha256": "c27f53850b4bb76a48051faeefbd4a4ff2358fe8026098654b626c51aadb1b2f",
+      "animationSha256": "5a10c021914ffa01e0e5ac42b4e85dfd0252d4d8fcc199e43bd12fa9936975a7",
+      "avifSha256": "02c49cd1ef3b89d7648a006b280e5b6c5a85aaaa80af80c25b7e7d8a5b76ad59",
+      "posterSha256": "f8f87d91d1ff1024d7ec15fcbad2275be1e2b5c195330a35029a91d1d0b78c00",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "triceps",
+        "serratus",
+        "forearm",
+        "abs"
+      ],
+      "visualCheck": "双膝贴上臂，足尖离地后肘逐渐伸直，停留在直臂位置。三角肌前束主色，前臂和腹侧浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-single-crane",
+      "exerciseKey": "pl-single-crane",
+      "name": "单膝离臂鹤式",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_single_crane_20261227_v2.gif",
+      "sourceSha256": "4731a9f19f5de37718db47e9abbc628d317527a0b82472c99055a5586b495cfe",
+      "animationSha256": "3f4016e6422b622866c66d0bb30d385e7b519188c095ba0094ee6b4d6086d099",
+      "avifSha256": "3bf3bf3e16b7da8824df1744adfa371eb18b450a3a86fa6775794c16e80c167e",
+      "posterSha256": "5ddf8649db8bdf6d0104e2e46459a046ae02a53f9bfd8a38b0c877ceded4d67d",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "triceps",
+        "serratus",
+        "forearm",
+        "abs"
+      ],
+      "visualCheck": "从双膝贴臂开始，一膝向外移开，双手持续承重。斜视可见近侧膝与手臂间隔，前肩着色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-supported-tuck",
+      "exerciseKey": "pl-supported-tuck",
+      "name": "脚尖点地团身俄挺",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_supported_tuck_20261227_v2.gif",
+      "sourceSha256": "ae28a2a07bf599341746bb8120987457cbb94b0ba8c052451bbb8b662147d78f",
+      "animationSha256": "e5bcc76d8918d0973912fa7eb870de99a48bde50928d7b9e9b54f83fb5db875e",
+      "avifSha256": "527c5e43fd5be37abf70324f0bbb00a2b907332463730ff9e5eac5844bcedf01",
+      "posterSha256": "a066835058e6172fd72b0dae0c26e3cca593960be745d976a1340bf5a5e83e88",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "serratus",
+        "triceps",
+        "abs",
+        "chest"
+      ],
+      "visualCheck": "脚跟抬起，仅脚尖轻触地面，提髋、收膝并前移肩部。三角肌主色，手臂浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-tuck",
+      "exerciseKey": "pl-tuck",
+      "name": "团身俄挺",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_tuck_20261227_v2.gif",
+      "sourceSha256": "4e7dc3e82fe45ca18d65055b5afd4bacc8e23eb52601b4bb93b6e00a582fc423",
+      "animationSha256": "ca923d396ed28a35538bd9108c0b4cf47951146882327d3693a74f9fb78cf018",
+      "avifSha256": "b9cc5ba94dbe221566416ea061d0670dd5d93c45b934962bb74102358e2aaf49",
+      "posterSha256": "3157bcfb1b90fd928973e0a6d2d2808f579c3dc9ecace23fee3da8eebcc5ce4c",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "serratus",
+        "triceps",
+        "abs",
+        "chest"
+      ],
+      "visualCheck": "团膝、双脚腾空，直臂推地，髋与脚跟上提。肩部着色最深，膝和上臂在侧面略重叠。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-advanced",
+      "exerciseKey": "pl-advanced",
+      "name": "进阶团身俄挺",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_advanced_20261227_v2.gif",
+      "sourceSha256": "a4b7ff76b5c42595c923eaa4e95340eee8ef49b957b29007726662d2a8dda729",
+      "animationSha256": "351df2d94002efdf8d3dec2fe7724c13601aeed1a57df40c0835e2f5f357ba92",
+      "avifSha256": "8ee7b413b68b99a2a25da3cfd5592b8a41c1df1e659e619d654080e0108ca13e",
+      "posterSha256": "9383e3296ae77e3c83df269ad52da6c52d46b463fb4ca86eda7c44c80e2d2ab9",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "serratus",
+        "triceps",
+        "abs",
+        "chest"
+      ],
+      "visualCheck": "用膝与手臂有间隔的三格。双膝后移至髋下，腰背平展。肩部和腹侧可见红色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-uneven",
+      "exerciseKey": "pl-uneven",
+      "name": "单侧开团俄挺",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_uneven_20261227_v2.gif",
+      "sourceSha256": "8610f2a1d807d344b3578c2903272632e567107f7330cae30a8274bb806a20a6",
+      "animationSha256": "b45aa04f1efe8149c7e744ec1b10451f3f174b9f698c0114bd8ef73a4152bac9",
+      "avifSha256": "e516f9d712ddd88560b52aed4aa4a33fab44e37901624632e6e2a2fa3483cc40",
+      "posterSha256": "348e6265dbedd34e8e966ea7cbfe68c7d6d6c1ad3d692d65d33afc594f978b25",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "serratus",
+        "triceps",
+        "abs",
+        "obliques"
+      ],
+      "visualCheck": "一膝收紧，另一侧在屈膝状态下开髋。双脚不着地，肩部主色，腹侧较浅。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-frog",
+      "exerciseKey": "pl-frog",
+      "name": "开膝团身俄挺",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_frog_20261227_v2.gif",
+      "sourceSha256": "4ec8596d52ecbe2da08e58cbc2c9e0c5da0a91821a25c6238e8b65e364598c45",
+      "animationSha256": "3c4e4b9c7221b8f893491d4d49c02c15c16ee69631f4d50586f1a0b0ea0cbcdb",
+      "avifSha256": "e3ca31e423717227cb575904df8e863d9bae078b0aa7d85186abf27f1c206682",
+      "posterSha256": "fce0b3346ed2ab950be77f44deb0d12f865de44e2485973326adaa91ef96d0f3",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "serratus",
+        "triceps",
+        "abs",
+        "chest"
+      ],
+      "visualCheck": "双手直臂支撑，团身后两膝逐渐向外打开，脚保持离地。肩部主色、腹部有浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-single",
+      "exerciseKey": "pl-single",
+      "name": "单腿俄挺",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_single_20261227_v2.gif",
+      "sourceSha256": "12e8651778b9f479f0db76d00e7ff37fc8bd219332db7a1e648ea3f8460e27d1",
+      "animationSha256": "27205a6e79e91786b0dd07279f81f609072e3bb98595e63b11c7a20bcdde6fae",
+      "avifSha256": "b8f40f50d1230c9cc7fafd1c05c33b0847056c38580ef6867839609433435e1f",
+      "posterSha256": "768fe720ff8f1348ffd19ecf97f0c159b278d4fdd76895cb6c839035be07c5df",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "serratus",
+        "triceps",
+        "abs",
+        "obliques"
+      ],
+      "visualCheck": "一腿收紧，另一腿逐渐向后伸至水平，双脚悬空。三角肌与腹侧辅助肌高亮。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-pike-straddle",
+      "exerciseKey": "pl-pike-straddle",
+      "name": "屈髋分腿俄挺",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_pike_straddle_20261227_v2.gif",
+      "sourceSha256": "dbb4abbb07213ebffc8e454f5e2b12b227c0349d27774e335e10608061b4df49",
+      "animationSha256": "70cd618bd891c412ca00e29ce1619913f2f31b3a9ba745181aa7a01a2bcd772d",
+      "avifSha256": "c9b4983d977ac135c332d41aac829ceab59f78e17c9a0b1223a06ed4be2ea1b5",
+      "posterSha256": "2c25ac14d3e93b8e5878e8d5612e9d41814990fef56c66435811dc04306627d9",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "serratus",
+        "triceps",
+        "abs",
+        "gluteal",
+        "chest"
+      ],
+      "visualCheck": "双杠直臂支撑，保持髋角，双膝伸直并向斜后方分腿。三角肌明显着色，胸侧可见浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-open-half",
+      "exerciseKey": "pl-open-half",
+      "name": "屈膝分腿俄挺",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_open_half_20261227_v2.gif",
+      "sourceSha256": "6ab4b94bbbd85fc63b05a852c5762d29cbfc9c906345fb8294ff88e36067e99f",
+      "animationSha256": "1ccf2d086b098627ca379b5726d5f8bb2fe1a10b239312dc2efc8554d8b4b253",
+      "avifSha256": "f440145a0397f59a8500b71678eb98ef429876a3d4c2ec40b53691d2213fa88a",
+      "posterSha256": "3e11037835cee8b8b9eab47c8eeb547c91ebd943666458f2ddfb8575a93474ad",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "serratus",
+        "triceps",
+        "abs",
+        "gluteal",
+        "chest"
+      ],
+      "visualCheck": "两膝外分并保持弯曲，伸髋至大腿接近水平。肩部红色，腹侧与上臂为浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-half",
+      "exerciseKey": "pl-half",
+      "name": "半屈腿俄挺",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_half_20261227_v2.gif",
+      "sourceSha256": "7cf3e0c60303c79b8fce2a0ab26eb609d15ec892fd6cfd6414f959390974d14a",
+      "animationSha256": "9e9394121aa258a077f910b4c9d735dff5589fb766e925001c9761017c23ae20",
+      "avifSha256": "7417cffff9658d766e8fe30043569d021b4db2444373bbc3a6424658f8fa7d6d",
+      "posterSha256": "f0a73c1937539a0dd08c7816c987668951862d72e37ca3dc1206be7abf11a6d0",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "serratus",
+        "triceps",
+        "abs",
+        "gluteal",
+        "chest"
+      ],
+      "visualCheck": "并膝、小腿向上，直臂支撑到大腿接近水平。三角肌为深色，核心及手臂较浅。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-straddle",
+      "exerciseKey": "pl-straddle",
+      "name": "分腿俄挺",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_straddle_20261227_v2.gif",
+      "sourceSha256": "661918aa86854bc63885ca7d7bbb3c3d00c6603f380e1a32e9254a260e556a32",
+      "animationSha256": "d5157d0d82a7ef77cc05ff3d52d8f427e87029811c6783c5a571be5da02fe8fc",
+      "avifSha256": "3cdc4d531d722d71f8886e8fadc9a1d6f5abfa74b3691564ffa4b65163a8c3c1",
+      "posterSha256": "93b4cb2d64ba90de86973e7fc0fa0da692baee61978752f397fc84c2ede68d31",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "serratus",
+        "triceps",
+        "abs",
+        "gluteal",
+        "chest"
+      ],
+      "visualCheck": "选用双脚悬空且掌根清楚的阶段。直膝分腿逐渐展开，肩部主色，腹侧有浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-band",
+      "exerciseKey": "pl-band",
+      "name": "弹力带辅助并腿俄挺",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_band_20261227_v2.gif",
+      "sourceSha256": "4e1cfb665a2e04de47b5b4344f9932dbc498f939f9396397dccd8b447cb9af08",
+      "animationSha256": "ea3d1e4e1f9be31c00943b23e97a3098370bae98e0b0f75baeb7bfb46941d564",
+      "avifSha256": "c9fe02eda0bcc0d8692dd5e1fd74051254ad80cc2a2adb1ef06c37c5f4fbbccb",
+      "posterSha256": "23e7073e913471cb374bfc4eb3fa1642d6d4c62257f1cfc054e3f2274daae574",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "serratus",
+        "triceps",
+        "abs",
+        "gluteal",
+        "chest"
+      ],
+      "visualCheck": "弹力带自上方固定点垂下托髋，双腿并拢伸至水平。前肩深红，手臂与腹侧浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-full",
+      "exerciseKey": "pl-full",
+      "name": "并腿俄挺",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_full_20261227_v2.gif",
+      "sourceSha256": "92cc5326ad45323f9f3b1dba0716223ad4204c8083855eae2057629aafce532b",
+      "animationSha256": "dcb999914f0bd791eb417575109e8e01a7d5dedb03a9ece1d2d9b6338806ef74",
+      "avifSha256": "6bb5a7e7aa5db87f150742271b29f73fd8120c5a8d711a30d600768b51130c87",
+      "posterSha256": "bc3589ba437f24035295d0e7248ef85de190d5cf6f3c10dc11f1470bb5779147",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "serratus",
+        "triceps",
+        "abs",
+        "gluteal",
+        "chest"
+      ],
+      "visualCheck": "由悬空分腿收至双脚并拢，掌根固定，直臂、水平位延时停留。三角肌前束突出，肱三头和腹侧浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-bent",
+      "exerciseKey": "pl-bent",
+      "name": "屈臂俄挺",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_bent_20261227_v2.gif",
+      "sourceSha256": "01f090783fe66c2a852feb5b4ccc27a06bfa8557af1d2903016b089ea4b6e911",
+      "animationSha256": "8024ae80f4efe5e5b627f12e77553addf47184bc47bcce5b946b66d39a82af16",
+      "avifSha256": "059362cd85409b46401f5c0df91c8b5a16daa6a1d848d1d88531482f1e1dcf4f",
+      "posterSha256": "2ed1420666ece56df05bf8a736b875c42d866b296c31b70d8f227ac87b9ccd76",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "serratus",
+        "triceps",
+        "abs",
+        "gluteal",
+        "chest"
+      ],
+      "visualCheck": "从贴身屈肘支撑到脚尖离地，伸髋并腿，肘部保持弯曲。肩部突出，胸及肱三头肌有色阶。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-l-sit",
+      "exerciseKey": "pl-l-sit",
+      "name": "双杠L支撑",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_l_sit_20261227_v2.gif",
+      "sourceSha256": "948a537ef39dcc42634deb971ff2a6fc2bb330871fe4f234e4378732e03256a6",
+      "animationSha256": "20e153309a3dd4f1d64461940baafb9ebee0863dc020cdb9fc86130e22b00119",
+      "avifSha256": "83048790d61424ee3b6bf9975f6aba02266594107660192e8936997dc73b4731",
+      "posterSha256": "c579b3d1912c46839e48367883ee1e598ddb8809143da6389ef54a79874663a8",
+      "primaryMuscles": [
+        "abs",
+        "hip-flexors"
+      ],
+      "secondaryMuscles": [
+        "triceps",
+        "deltoids",
+        "quadriceps"
+      ],
+      "visualCheck": "双臂在双杠上撑直，从屈膝伸到直腿并拢，躯干保持竖直。腹直肌、髋前侧与肩臂有红色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-l-tuck",
+      "exerciseKey": "pl-l-tuck",
+      "name": "双杠L支撑转团身俄挺",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_l_tuck_20261227_v2.gif",
+      "sourceSha256": "a865b61b2a0cffed9106351b6755fd9a4b6aecbbaad3d18f3accf776ce78be8b",
+      "animationSha256": "e4990760078026c510b85463e64518e0c8db79d43503f45105eb0c77cf0c77d2",
+      "avifSha256": "0c04458145e4395b979f117ad25bddb53fc9124a0240b3719eff1e13ed45aa60",
+      "posterSha256": "d43238117f2cd5e1c1bc482e7c91ba97a20fa3b7d7c5f6b0ab565c335a1c03b2",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "serratus",
+        "triceps",
+        "abs",
+        "chest"
+      ],
+      "visualCheck": "双杠直臂 L 支撑转收膝，再肩前移、髋抬高到团身。按近侧握点对齐，支架透视略变。肩部和腹部均有高亮，腹部较深。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-lean-tuck",
+      "exerciseKey": "pl-lean-tuck",
+      "name": "冲肩收腿转团身俄挺",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_lean_tuck_20261227_v2.gif",
+      "sourceSha256": "3452d8e65d5c93cd0014bb7200d9b1f9be96abcc13458d6ad1d48ea9d53a4dcf",
+      "animationSha256": "db52cbee28f7b46bcdefaf54198d2c9c988ed31172ea107c79cb2a2ef77e20dd",
+      "avifSha256": "0dd9bc63d19910c97da9bec6060a2622156b1a6dcdefda7115a92df048573822",
+      "posterSha256": "045c7bde8842a69d547346fc58cf618a9e0b4f66f26cce7c48ab5d192ce56274",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "serratus",
+        "triceps",
+        "abs",
+        "chest"
+      ],
+      "visualCheck": "脚尖支撑前倾，直臂承重，脚离地后收膝到团身再返回。按掌根对齐，前肩深红。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-tuck-lift",
+      "exerciseKey": "pl-tuck-lift",
+      "name": "团身俄挺直臂提髋",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_tuck_lift_20261227_v2.gif",
+      "sourceSha256": "66841240a40c98e86d849f95ee4ae9fe3d05976ab5dec81bb85b061e8c3f3501",
+      "animationSha256": "fd996c47e5a742808fab010d30ab02855d69c73111a69a97553bd006bee8f6d0",
+      "avifSha256": "422b8727244d942f45b0440d8120cf9731d4e2fd8e4e57f06ad0f1cee7df65fc",
+      "posterSha256": "859f9993c33cfec4ced42005b729d82ba4ece8d4c1393827493eeee10bcb1d28",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "serratus",
+        "triceps",
+        "abs",
+        "chest"
+      ],
+      "visualCheck": "团膝，保持手掌位置和肘部伸直，抬髋后缓慢降低。肩部为主色，上臂及腹侧有浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-extensions",
+      "exerciseKey": "pl-extensions",
+      "name": "团身俄挺转进阶团身",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_extensions_20261227_v2.gif",
+      "sourceSha256": "8df5d23b928315140489b9485b1d9bacac02fd1e4c69da8bb4d33fdf23e63b00",
+      "animationSha256": "6d7e2209568a5f508207ebd376b595812b3e571efa0168419ead88c541a929eb",
+      "avifSha256": "366675a4bb74c980af5fcbf7677db8fb92ff20a44e038266b5bea8659cb02267",
+      "posterSha256": "da0b25d4cdd76158aaa9142082a40fdb4f7bd56c753e368a3766389c7917dcf0",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "serratus",
+        "triceps",
+        "abs",
+        "chest"
+      ],
+      "visualCheck": "从紧团身逐渐将双膝向后送到髋下，再收回。背部趋平，肩部主色、肱三头肌和腹侧辅助。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-switches",
+      "exerciseKey": "pl-switches",
+      "name": "交替单腿俄挺",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_switches_20261227_v2.gif",
+      "sourceSha256": "eb04befad4c10733bec02926b93e6d4c8aabeeba96c5415e0df72c2e8b56afc8",
+      "animationSha256": "6ba7a1135cc95aa617c7d349e388a0203ea79659bfed2f00cf3ea28a51087dea",
+      "avifSha256": "5fbe2c0f81c2abd0408f1e4f9abb2bea6c20d2e52ba6f5d3af6ee11081ab59df",
+      "posterSha256": "352fb09c137f7f43ed7ad933bce44a7ae15fd3cb579c31d236674df94e0df833",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "serratus",
+        "triceps",
+        "abs",
+        "obliques"
+      ],
+      "visualCheck": "一腿伸出，收回团身后换另一腿，保持直臂支撑。肩部清楚标色，腹侧可见浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-tuck-pushup",
+      "exerciseKey": "pl-tuck-pushup",
+      "name": "团身俄挺俯卧撑",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_tuck_pushup_20261227_v2.gif",
+      "sourceSha256": "8cd6cf0c4736c0365cdf0af5f5e5fc42b83b8eef4cd88f81a16924f1089ba98d",
+      "animationSha256": "e49d36ed044cb537abe75ce82280f0a77dbca3749cf687b47262c569682ba076",
+      "avifSha256": "2c24ff3644fd943f7952f41a8c5580eb7c91a089a6e3eb4d1bad0c2b5595b789",
+      "posterSha256": "bdfdc0b0586afd8965c986fe30bc4924479cacd4402020f1a1e79a3323781862",
+      "primaryMuscles": [
+        "deltoids",
+        "chest"
+      ],
+      "secondaryMuscles": [
+        "triceps",
+        "serratus",
+        "abs"
+      ],
+      "visualCheck": "双膝收紧，屈肘使肩和髋同步下降后推起。脚始终悬空，肩胸主色、肱三头肌浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-straddle-pushup",
+      "exerciseKey": "pl-straddle-pushup",
+      "name": "分腿俄挺俯卧撑",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_straddle_pushup_20261227_v2.gif",
+      "sourceSha256": "c804a631963bd173734c31e396ca0fc3c11784dca5214b371928485691070b56",
+      "animationSha256": "d521a2ca9bd95e366f5d57e7552797ab064f3ce0cfd64bbab25707d3ffbd0c38",
+      "avifSha256": "cb44bb60fb41b8a49727a326e593fb69f9f337b554a9deb91d2a75fecb04594a",
+      "posterSha256": "b901d35d907678556c82f8006145ff5df9de6ad85b6fe4559a6beace6927a3d5",
+      "primaryMuscles": [
+        "deltoids",
+        "chest"
+      ],
+      "secondaryMuscles": [
+        "triceps",
+        "serratus",
+        "abs"
+      ],
+      "visualCheck": "分腿悬空，双肘向后弯后推回。弃用双脚过分收拢的末格。肩胸主色，肱三头肌较浅。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-pushup",
+      "exerciseKey": "pl-pushup",
+      "name": "并腿俄挺俯卧撑",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_pushup_20261227_v2.gif",
+      "sourceSha256": "e1544e313dd2ffd81b47c4d6d12567bdcbfd6bc04bb75fec706e68c47fe3b6c4",
+      "animationSha256": "448567ad088073653f0b2a74c056dcb1a749cc0b8b7e746bdd0741680f4008a3",
+      "avifSha256": "7378bcc4ed3872f864c82a82281244d1375db1b8500c4a6478b1bbd40f6a0f73",
+      "posterSha256": "bc8173faf36a244a43dbb4266f0e3df2fb41df6b086a329e9b72cb3daa0f963a",
+      "primaryMuscles": [
+        "deltoids",
+        "chest"
+      ],
+      "secondaryMuscles": [
+        "triceps",
+        "serratus",
+        "abs"
+      ],
+      "visualCheck": "双脚并拢离地，身体保持水平下降后回推。三角肌前束和胸部主色，肱三头肌浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-pl-negative",
+      "exerciseKey": "pl-negative",
+      "name": "倒立慢落俄挺",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_pl_negative_20261227_v2.gif",
+      "sourceSha256": "68019b840abc290d12a640b5cfd0ad65f760a1b8fbbfed3a49a1e3bd52968642",
+      "animationSha256": "73ed647f1ff821802a47bf2fa20d8f2d0164464a0f09f44defdcf1ea14ae4c10",
+      "avifSha256": "bb1d653714576dbb40147886d3ead7ad45f9e7d64e35627f83becdf55309e6c2",
+      "posterSha256": "0efd8f95c3591d3d7a6dc8e4e12397904ddd818c35883ad8881949ff3e5e4f55",
+      "primaryMuscles": [
+        "deltoids"
+      ],
+      "secondaryMuscles": [
+        "serratus",
+        "triceps",
+        "abs",
+        "chest"
+      ],
+      "visualCheck": "以掌根为支点，从并腿倒立直臂慢降至并腿俄挺，停在水平位。肩部主色、腹侧辅助。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-wide",
+      "exerciseKey": "oap-wide",
+      "name": "宽距正握引体向上",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_wide_20261227_v2.gif",
+      "sourceSha256": "6a240c9acaa38f3b529331b3603bb31469d4f2f7caf5410dafbed736d8d8c02d",
+      "animationSha256": "a2de601ad3e07d1122df741d8ba60e961e52b4eb04eb014956b7e40b7466c506",
+      "avifSha256": "4ef6a2b4531881c61ba96d87668b88088a737060817fa93465b475ba43606a1a",
+      "posterSha256": "e9d52c3675172b4db437fceb006a566c11f0e13aa5b9ac63efb8037e8d9b8695",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "forearm"
+      ],
+      "visualCheck": "采用原打字机前四格，两手固定宽正握，先肩胛下沉再双肘下拉，末位居中过杠。背阔红、前臂及屈肘肌群浅红。严格止于横移之前。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-narrow",
+      "exerciseKey": "oap-narrow",
+      "name": "窄距正握引体向上",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_narrow_20261227_v2.gif",
+      "sourceSha256": "67516b0648612022cae3b473e3ba75e0941d44c3a98fd9f3e1b621e26ad0e942",
+      "animationSha256": "e47da4ce8c3fb541ad0c3f2a5a67f62007b9865a037d83a3908a84101cc651f1",
+      "avifSha256": "7ceaa6c0d766cbf73e750fc414ef042611eb9195ba8106a64220b57cbcae2827",
+      "posterSha256": "befa9d62364984f89e88efc0486508f0d41cbb9e2bf5f774d62dce57fe2e8d32",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "forearm"
+      ],
+      "visualCheck": "双拳间距略小于肩宽，正握居中，双肘下行至过杠。背阔红、前臂与屈肘肌浅色，起止完整。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-weighted",
+      "exerciseKey": "oap-weighted",
+      "name": "负重引体向上",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_weighted_20261227_v2.gif",
+      "sourceSha256": "464c8a1379cb837898571f33d18b6b8cf2c5e1332d6ef4a7f67b282f40a78494",
+      "animationSha256": "ff619998f5dfaa62cf640a2430819207872ee8902938165fda4b79abfa51b0bc",
+      "avifSha256": "699f4f8196131d6537bd0689f15da75eb274549ba02e6e7b3cc635c334c166a4",
+      "posterSha256": "e10ac8950a375ae8f4f537c177431da023e09e24e3af15a878087312d8a8c4a5",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "forearm"
+      ],
+      "visualCheck": "肩宽正握，腰带与配重盘随身体上移，双背阔红，手臂浅色。底排大多与第3格高度相近，舍去4–6，末格下巴越杠清晰。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-band-pullup",
+      "exerciseKey": "oap-band-pullup",
+      "name": "弹力带辅助正握引体向上",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_band_pullup_20261227_v2.gif",
+      "sourceSha256": "46f8ba2e7f580d7a672b3a18f0551ff766e846f88ad51341fc5753bca0038e30",
+      "animationSha256": "1a81425417bd8ea901a12d5babf0931369ba92e9ba2986bc04bf5b02ea82dbdd",
+      "avifSha256": "1ad26ee073a2b4d0e9826d34ddba6cde10430dc59313d7af77b2035ac404134e",
+      "posterSha256": "ffb812405b7268a6106dda4fe451151faccc2cb566afeb57abcdaac15621fb38",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "forearm"
+      ],
+      "visualCheck": "双手正握，带结置于杠中段，单脚踏入环内。屈肘上拉过杠再下放。两侧背阔为主色、手臂浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-hang",
+      "exerciseKey": "oap-hang",
+      "name": "单臂悬垂",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_hang_20261227_v2.gif",
+      "sourceSha256": "8beda7cbe5250e625519a35347bbaff9424318c678ee2797871c6c001ea3a62f",
+      "animationSha256": "25ca3f4440bf54a85c8dd5ac16e66c11759987b1c84aff511a98a3e46d1dd88f",
+      "avifSha256": "3b067558eafc390fc83670c43da83ca28b42a2ea9e9237399ee35b364b3a39f9",
+      "posterSha256": "7c02df96906522fe861d2f05b6ead76017566ec3d9c2afed9803391e19ff3967",
+      "primaryMuscles": [
+        "forearm"
+      ],
+      "secondaryMuscles": [
+        "upper-back",
+        "trapezius",
+        "obliques"
+      ],
+      "visualCheck": "双手悬垂，逐渐撤下辅手，主力肘保持伸直，停留后接回。前臂深红，背阔浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-rotation",
+      "exerciseKey": "oap-rotation",
+      "name": "单臂悬垂转体",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_rotation_20261227_v2.gif",
+      "sourceSha256": "eebdd2c069b4e8d766d4737e8089ce8c8e12e495caee883ea6db142fd168a119",
+      "animationSha256": "dfe2a8232ba2149876127c0cb5d80f24eb8981b7e03a8efea53eb44bb545d579",
+      "avifSha256": "05b39c50abc6fd543efccd7a6f96ab4baca6207c8a26db728f74338bbb831d6b",
+      "posterSha256": "fd3207ef0d1c6a27754a3328da3b211a6818eb94ac86a85d211cab963cf412b7",
+      "primaryMuscles": [
+        "forearm",
+        "obliques"
+      ],
+      "secondaryMuscles": [
+        "upper-back",
+        "trapezius"
+      ],
+      "visualCheck": "单手握点稳定，胸廓与骨盆同向转至侧面再返回，手肘始终伸直。前臂与腹斜肌主色，背阔辅助。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-active-hang",
+      "exerciseKey": "oap-active-hang",
+      "name": "单臂主动悬垂",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_active_hang_20261227_v2.gif",
+      "sourceSha256": "c3f70bd36fd9460526bd60cc3e487f3b3a1aad72b55a564ba7f1767327e64941",
+      "animationSha256": "3acc75234ec96686d71d1590558ac4b4979e3d6797b7338c6bcbccd0a416a063",
+      "avifSha256": "0fd6e88e633e4dfbe3e873953aebefd108f7bd0b5738bc6d508203c6d2add54d",
+      "posterSha256": "2ae01f4778a24b34b232b779ae97cd53b58eaedc5ca012aad97c8bbdd75b6a40",
+      "primaryMuscles": [
+        "upper-back",
+        "trapezius"
+      ],
+      "secondaryMuscles": [
+        "forearm",
+        "obliques"
+      ],
+      "visualCheck": "从双手移到单手，保持肘部伸直，肩胛下沉后停留。中央下斜方肌和主力侧背阔均标色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-scapular",
+      "exerciseKey": "oap-scapular",
+      "name": "单臂肩胛引体",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_scapular_20261227_v2.gif",
+      "sourceSha256": "3b14cb7df4caa0a10e08289798935c6b310f0c0ebc3f6fd5fcd15d38614a75be",
+      "animationSha256": "b27b479c038db6ebf506e43b47d235c479c7b012b002184e8d980e30bf56ee36",
+      "avifSha256": "2bc2c3122fe28b77452b6b4bcc54f71a19335491f001f41e8c608a21121da396",
+      "posterSha256": "b7d376208fb46007e9936aaec1edd7085ce8347fc44a2d696228a1838c725f01",
+      "primaryMuscles": [
+        "trapezius"
+      ],
+      "secondaryMuscles": [
+        "upper-back",
+        "forearm",
+        "obliques"
+      ],
+      "visualCheck": "单手握杠，直臂小幅沉肩并回升，肘部没有参与屈伸。重绘后下斜方肌深红，背阔及手臂浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-offset",
+      "exerciseKey": "oap-offset",
+      "name": "偏重引体向上",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_offset_20261227_v2.gif",
+      "sourceSha256": "2d7aaa64823134b350175ed91c2abafbdb0c9fe347d12c27e9e744e4432c482d",
+      "animationSha256": "cf86d6a55abe34a82f5e1e816defcd56de854e0908636f690c0d188d78064f8c",
+      "avifSha256": "833f3e7b041d50223ea95f7a083deb473ad0955e436a6667b49b83e801c88d81",
+      "posterSha256": "30b13ba9e5d5c29a87d604979c17a4c2cca1670d88978b71b2b457a05aabdf24",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "forearm",
+        "obliques"
+      ],
+      "visualCheck": "双手握杠，两肘都弯曲，向主力侧偏移。主力侧背阔色深，前臂及上臂较浅。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-archer",
+      "exerciseKey": "oap-archer",
+      "name": "弓箭手引体向上",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_archer_20261227_v2.gif",
+      "sourceSha256": "fe18b9ae3d9a42a1704964a16ef344fd37776964281b60965dc458e20b23debd",
+      "animationSha256": "99ddbd01470e2db7ae959468025eef5707506efa0224cded59fafc49fe9b89ce",
+      "avifSha256": "6e85884a991ea85e40c40bed9cbba5c030cd17f8439b544ff7cc9ea93777fdcf",
+      "posterSha256": "b9fc8868615db47d56f6c444fff491acc6426883fdffb74b39a1620882ffbf39",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "forearm",
+        "obliques"
+      ],
+      "visualCheck": "宽握上拉，重心靠向主力手，另一臂在顶端伸直。主力侧背阔主色，手臂有浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-typewriter",
+      "exerciseKey": "oap-typewriter",
+      "name": "打字机引体向上",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_typewriter_20261227_v2.gif",
+      "sourceSha256": "4dc09966e7c6cc505eaa9b9a166f0a6d8893c978238f0cac2cdb5c748c427a36",
+      "animationSha256": "87b92526b1bd6b682a4f9e36adb325c240debb1a40ab7725221ff5e0d9434c48",
+      "avifSha256": "a4f5ba90a41e8794ae712227d5cfbb4601c3148b96e390b43d56090543a62cf3",
+      "posterSha256": "9760909d83a35e920cfaf1b41c7c7054730c08d901fd2870d83544f3c487bbc0",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "forearm",
+        "obliques"
+      ],
+      "visualCheck": "宽握上拉，向右、回中、向左、回中后再下放。另一侧使用横向镜像，背阔主色，手臂浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-wrist",
+      "exerciseKey": "oap-wrist",
+      "name": "抓腕辅助单臂引体向上",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_wrist_20261227_v2.gif",
+      "sourceSha256": "cc9e6ddb9738494c88c18ce3871a84cd0eb152298aa108b2403be037092e6ecf",
+      "animationSha256": "c82a59fe3bd002b041bbb476000337298770b988db2d9f273091988d45632959",
+      "avifSha256": "645db3d3e80df5897270655a2ce2f20f4d19045ceaeac7fe6132c230578582a9",
+      "posterSha256": "9f3bce597cb80dcedaf641939c514a31f5e04a64cef2797409dc92977401d3ba",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "forearm",
+        "obliques"
+      ],
+      "visualCheck": "采用正面角度，辅手抓在主力手的腕部附近，随主力肘屈伸上拉下放。可见背阔与手臂高亮。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-forearm",
+      "exerciseKey": "oap-forearm",
+      "name": "抓前臂辅助单臂引体向上",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_forearm_20261227_v2.gif",
+      "sourceSha256": "44f2bb93cf20bd45adc0774502aaa13d18b5f1b6fddace36596dcd16f2b4caf9",
+      "animationSha256": "2a8a0225dcc6c9aa289cf17426698aea551af1ef0a16f95a22493303f72eeef3",
+      "avifSha256": "d9e4f4837ba37d9fde5c2669f1cc62c3c2f7cfd44f83e3420e4c964cca1e937b",
+      "posterSha256": "9ea5baab5af1907551fc44d74776367d8fdf2328fc2347cc8fbaf5461922ea5a",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "forearm",
+        "obliques"
+      ],
+      "visualCheck": "辅手低于腕部，扣在主力前臂近肘一侧。主力手单手握杠，屈肘完成上拉。背阔与手臂着色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-fingers",
+      "exerciseKey": "oap-fingers",
+      "name": "减指辅助单臂引体向上",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_fingers_20261227_v2.gif",
+      "sourceSha256": "da3b074627edab077d515d8c1723dcf6d52b63a6103690b7c425b5fb3b664215",
+      "animationSha256": "ea272afc52da0cec3aac67204900c5297cb24625da7769c099dc4715d1c51d99",
+      "avifSha256": "87c92ea468b3f42119384cd84435a191c1d8a4c9ac24c71c3660289fdb5cf554",
+      "posterSha256": "40ad142406f22f5683b76bbea96fe1a6c263eef099627405160ce5a7df6fb66c",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "forearm",
+        "obliques"
+      ],
+      "visualCheck": "主力手全握，辅手只用两指搭杠，随主力侧完成上拉和回落。右侧背阔深红、手臂浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-towel",
+      "exerciseKey": "oap-towel",
+      "name": "毛巾辅助单臂引体向上",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_towel_20261227_v2.gif",
+      "sourceSha256": "6bd8891dc00cc93519f39edc1b9f15583ee89b3fd6e998117aa9ffbb030a697c",
+      "animationSha256": "e7e6cc4a68390338dca1b9eb1c060bbc5864055adf93802343c8842a8eec83a2",
+      "avifSha256": "6c3f38ededb7116a468e0c3c637f84278fe556ae0cf12f39c8cf9c508a0618aa",
+      "posterSha256": "fdc806b0f62271c865aecf662a1e36825f553e3d45ddf5be7942226cee4b4b85",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "forearm",
+        "obliques"
+      ],
+      "visualCheck": "辅手握垂下的毛巾，主力手直接握杠，上拉至下巴越杠。背阔主色，前臂和肘屈肌辅助。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-band-hand",
+      "exerciseKey": "oap-band-hand",
+      "name": "手拉弹力带单臂引体向上",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_band_hand_20261227_v2.gif",
+      "sourceSha256": "f6f0e07b67ccd5f7fc4a7f4aebe6f0d0d16bdfdf285cff32decaa5ce5901e539",
+      "animationSha256": "bb0524ec99e3969d1bab3ddbb0455773df4373b0e9f845cd293387eae923e071",
+      "avifSha256": "fe9175a4564a71b672d28747419d863262b3a5a59ce8b650c06a821b89655472",
+      "posterSha256": "309f334ab5092786871113bec46d4b02f7b5f5c744869608cdc7244c7f005d83",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "forearm",
+        "obliques"
+      ],
+      "visualCheck": "辅手下拉细弹力带，主力手握杠上拉再伸肘回落。背阔深色，手臂高亮。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-band-knee",
+      "exerciseKey": "oap-band-knee",
+      "name": "弹力带托膝单臂引体向上",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_band_knee_20261227_v2.gif",
+      "sourceSha256": "ecadb9ed5190fe3c9cd6315bf51093e19c4fa5f10b1d4770dba226a317f1a238",
+      "animationSha256": "5eb2175c77327b2f694d08654b1769595b9fb731da5e77d6a1d6e3e4ba44a514",
+      "avifSha256": "fbc12cd7cf88f1f9b640831dfc26fc3e61e0e2870e683634a228236d3eb88f88",
+      "posterSha256": "69d62b42ae751320363c853d7d4bb4dc30bf4861578a3810511b8b39c2edb362",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "forearm",
+        "obliques"
+      ],
+      "visualCheck": "单臂正握，环带托住屈膝侧的膝下小腿，空手始终下垂。主力侧背阔深红，手臂浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-band-foot",
+      "exerciseKey": "oap-band-foot",
+      "name": "脚踩弹力带单臂引体向上",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_band_foot_20261227_v2.gif",
+      "sourceSha256": "bda027c52e382b86f071184ffe93d0dcb52e495459d4abdb684239c8a83fb083",
+      "animationSha256": "0e2ca93c9314a653765b1b7a1fec8d4b896e19e981b4d74bdb965eff8e76d748",
+      "avifSha256": "d0907b636a7666e99208c04066dad86121b621e5673d6b936f75b440babf9775",
+      "posterSha256": "a3602b7f7977fe06dcc7539f7cb9701d4a08e0c69f0b1aeaafb9aa62585dd73a",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "forearm",
+        "obliques"
+      ],
+      "visualCheck": "一手正握，另一臂自然下垂，脚踩带圈辅助上拉。主力侧背阔红、手臂浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-pulley",
+      "exerciseKey": "oap-pulley",
+      "name": "滑轮配重辅助单臂引体向上",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_pulley_20261227_v2.gif",
+      "sourceSha256": "f98c571d7f427eca4899c2527d6ee47e99ee2ccf999509276149963e7933f876",
+      "animationSha256": "7f33096583ee078c23df3af22e4434c344cac2c804e75a5f5f582d01842cfaca",
+      "avifSha256": "a91a1779a43c17c14095f0d5a6d38a9e34688dec07777ba78a0dfc47c1951dbf",
+      "posterSha256": "7f0c7814ef81ab43b6857d6d14b8989acdce8a15c0edc3f0ab792468cef8babf",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "forearm",
+        "obliques"
+      ],
+      "visualCheck": "上拉时腰带相连的配重经侧方滑轮向下移动，下放时反向。主力侧背阔色深，前臂辅助。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-assisted-hold",
+      "exerciseKey": "oap-assisted-hold",
+      "name": "弹力带辅助单臂引体顶端锁定",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_assisted_hold_20261227_v2.gif",
+      "sourceSha256": "249ffd4b7fb6713190f9f0f14dbefbcdbbf60c457236aff65c91e4e2a98a64eb",
+      "animationSha256": "cce5f8d41503a5ffd3e9ec9d74312f018a78d6f18243833a39a2a58d1a11c55d",
+      "avifSha256": "87557a9226025129f34a9a938bea934137eb21b7af8558439021035ddb1b56c1",
+      "posterSha256": "f4b56591ef2045791c0f8104a28e6946e4251624df8464e2fef663556e9182bf",
+      "primaryMuscles": [
+        "upper-back",
+        "biceps"
+      ],
+      "secondaryMuscles": [
+        "forearm",
+        "obliques"
+      ],
+      "visualCheck": "环带托在屈膝侧膝下，双手顶端逐渐撤掉辅手，主力侧单手锁定。背阔和屈肘肌着色，前臂颜色较浅。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-hold",
+      "exerciseKey": "oap-hold",
+      "name": "单臂引体顶端锁定",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_hold_20261227_v2.gif",
+      "sourceSha256": "cd5614dc2b3413d58e9675fc8313213606340f7fe6e32a9a20a03dbc512de81e",
+      "animationSha256": "9af56a9843bbab1b153c5879c2e6607b963b9b92ddbbd62c2095cff2ccd6569f",
+      "avifSha256": "40ed8dc3eda7710987eae4a4e253245cdabedc2e15892fb3fcf211bdd9519d22",
+      "posterSha256": "4206693831a27e3a045e3884060bda69d2fd2ae556c1088f7d25d9098a57f2de",
+      "primaryMuscles": [
+        "upper-back",
+        "biceps"
+      ],
+      "secondaryMuscles": [
+        "forearm",
+        "obliques"
+      ],
+      "visualCheck": "双手到达顶端后逐渐撤掉辅手，在主力侧停住，再接回辅手。背阔与屈肘肌标色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-lockoff",
+      "exerciseKey": "oap-lockoff",
+      "name": "单臂引体中段锁定",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_lockoff_20261227_v2.gif",
+      "sourceSha256": "c2aba1b5460e255dd2709d90b1b692434a7bcb1bd080e608e8ae84f57e5127d0",
+      "animationSha256": "fabf527d1afa756f26e5a2486c1c0ef61a4056331f27b43f9e0ea43d04f71260",
+      "avifSha256": "cb858fb6ffed5c87429b87449b692ec10ddb62e869e77eb09f21e56340fc79f0",
+      "posterSha256": "dd1209cb062025a986eb06d77482a6d8c5e602188869e16607e96a04289cd1c2",
+      "primaryMuscles": [
+        "upper-back",
+        "biceps"
+      ],
+      "secondaryMuscles": [
+        "forearm",
+        "obliques"
+      ],
+      "visualCheck": "双手在肘部接近直角时撤下辅手，主力肘保持中段角度，再由双手接回。背阔和肘屈肌着色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-assisted-negative",
+      "exerciseKey": "oap-assisted-negative",
+      "name": "弹力带辅助单臂离心引体",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_assisted_negative_20261227_v2.gif",
+      "sourceSha256": "1a980ae7c4434dd545bc3540049c92419246891a32858bb3af3d241884abcc0d",
+      "animationSha256": "dfbe903f52750fec99fdf76e7f2c6288d5039159d4ad92905db0b93af4a966f7",
+      "avifSha256": "506f69d92a0c2cffdad15a412e3a2133b7c715e1b02372d1fa7b25b9ecb4e2a6",
+      "posterSha256": "1064aa23d4b4f0d622a83c12dad584efac88d134d7c1089f64333d965ffe4812",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "forearm",
+        "obliques"
+      ],
+      "visualCheck": "带圈托住屈膝侧小腿，双手高位、撤掉辅手、单臂缓慢下放、双手接回。主力背阔深红、上臂浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-negative",
+      "exerciseKey": "oap-negative",
+      "name": "单臂离心引体向上",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_negative_20261227_v2.gif",
+      "sourceSha256": "7c9714fb531af125c706c42d3b4b800bcd6e3b94f9d94bfb332244ad0aac0101",
+      "animationSha256": "73b3543903d619c499dcaaeb25c35603e1eb67970c72d6925529579368ce61eb",
+      "avifSha256": "da6a384c3013e0f2a59ac2a970c207a21fefa4b747fca4dc1472a2e792a80de5",
+      "posterSha256": "ee6a5548383d9750bb03a7f8220c45d38739d7086d656a4e0fdc0100a1966371",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "forearm",
+        "obliques"
+      ],
+      "visualCheck": "双手高位，撤掉辅手，主力肘逐渐打开，末端双手接回。只连续下放。主力侧背阔深红、前臂浅色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-upper",
+      "exerciseKey": "oap-upper",
+      "name": "上半程单臂引体向上",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_upper_20261227_v2.gif",
+      "sourceSha256": "79f8661295e50d8892696719e6907c5c96d8117bb4a6d2a550c39f6a694b40d0",
+      "animationSha256": "21f6f777ed3b2702bb96d545cb66e37f977c391df7928d0d1cfa6c4fffbb76a4",
+      "avifSha256": "ea7bfb80ed2c2a694dfefaa72d5636051cd19cd0a40ed84ce4323b3e9ed07fb3",
+      "posterSha256": "f3ec94c4c6dfb527eeb307a098156214856ce416d229e87713375e1b0a5eb3d3",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "forearm",
+        "obliques"
+      ],
+      "visualCheck": "由中段近直角上拉至下巴越杠，空手保持放松，沿原轨迹下降至中段。主力背阔红，手臂浅红。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-lower",
+      "exerciseKey": "oap-lower",
+      "name": "下半程单臂引体向上",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_lower_20261227_v2.gif",
+      "sourceSha256": "3ee40408f9c9d4c0447f81c54fd3dcf27ba6ebf2cb11f1522449368099c35a91",
+      "animationSha256": "573e2ca0485d9b4be403620ce08c16706d92ca13faab8d5d36d70d13786ca5ab",
+      "avifSha256": "cbe83758f3de05e347f43d3eb84d5c8e3f85f649d0717e3f8e794291017a0bb0",
+      "posterSha256": "b393d351b6e9cc221efce5725e55a9e5d9b743617c6d3975ca06c7ea50657882",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "forearm",
+        "obliques"
+      ],
+      "visualCheck": "正握单手长臂起始至肘部接近直角，头仍在杆下，右背阔红，肘屈肌与前臂浅红。第4格为上下半程共同转折点。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-full",
+      "exerciseKey": "oap-full",
+      "name": "单臂引体向上",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_full_20261227_v2.gif",
+      "sourceSha256": "4a95d49363410ff84f6f2f21e90642e96c07e88a9f0baf3b40cf79c509ea352b",
+      "animationSha256": "9ba8fb9a739c31545a9a4ce4a2cbf4e53e175f2d558e37fc7dc949e5408f18fd",
+      "avifSha256": "1a3c76bc49516048c6a339e4474cb2c7dbf46cc53dd471482b7f490c6c63760a",
+      "posterSha256": "3a7f26c4dd725444686275100f41d966cebfc9afa464fedc211961b79d2eba65",
+      "primaryMuscles": [
+        "upper-back"
+      ],
+      "secondaryMuscles": [
+        "biceps",
+        "forearm",
+        "obliques"
+      ],
+      "visualCheck": "正握单手悬垂，另一臂自然下垂，主力肘下拉至下巴越杠，受控回到直臂。主力侧背阔肌着色。",
+      "decision": "approve"
+    },
+    {
+      "sampleId": "ai-20261227-v2-oap-chin",
+      "exerciseKey": "oap-chin",
+      "name": "反握单臂引体向上",
+      "kind": "ai-generated",
+      "role": "primary",
+      "path": "gifs/ai_oap_chin_20261227_v2.gif",
+      "sourceSha256": "59ae2c5fe169fad8968e9360888a66c811f4300c26df3b57456ba0ed591e1a5f",
+      "animationSha256": "260cd79cf71d9a38c180aaff5f3431646f8ac0efb42bb12d99a1961f0439b33b",
+      "avifSha256": "273ecaf2dfc8c5c7246aae09b5e3ca7542b240a46f39255fdd046fdcc2d6214e",
+      "posterSha256": "1f49d8f2c544b9476401f31346f8535d62569a036f367888c0b1f643a4b2b1b5",
+      "primaryMuscles": [
+        "upper-back",
+        "biceps"
+      ],
+      "secondaryMuscles": [
+        "forearm",
+        "obliques"
+      ],
+      "visualCheck": "正面展示反握，空手在身侧，主力肘下拉、下巴过杠再回落。背阔、肱二头肌着色。",
+      "decision": "approve"
+    }
+  ]
+}

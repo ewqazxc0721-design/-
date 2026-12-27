@@ -1,6 +1,6 @@
 const PAGE_BG_KEY = "gain-page-bg-data";
 const PLAN_TEMPLATE_KEY = "gain-plan-template";
-const EXERCISE_LIBRARY_FILE = "训练动作库/actions.json?v=20261227-street";
+const EXERCISE_LIBRARY_FILE = "训练动作库/actions.json?v=20261227-anatomy";
 
 const TEMP_DAILY_PLAN_OVERRIDES_KEY = "gain-temp-daily-plan-overrides";
 

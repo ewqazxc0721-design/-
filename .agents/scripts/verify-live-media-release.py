@@ -21,8 +21,8 @@ RUNTIME = [
     '训练动作库/actions.json', '训练动作库/media-manifest.json',
     'media-review/2026-12-19-ai/release-review.json',
     'media-review/2026-12-19-ai/generation.json',
-    'media-review/2026-12-27-street/release-review.json',
-    'media-review/2026-12-27-street/generation.json',
+    'media-review/2026-12-27-anatomy/release-review.json',
+    'media-review/2026-12-27-anatomy/generation.json',
 ]
 IMAGE_TYPES = {'.avif': 'image/avif', '.gif': 'image/gif', '.webp': 'image/webp'}
 local = threading.local()

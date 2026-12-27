@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.27-tools";
+    const APP_VERSION = "v2026.12.27-anatomy";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",

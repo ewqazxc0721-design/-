@@ -2,7 +2,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const root=path.resolve(__dirname,'../..');
 const read=name=>JSON.parse(fs.readFileSync(path.join(root,name),'utf8'));
 const reviewPath='media-review/2026-12-19-ai/release-review.json';
-const streetReview='media-review/2026-12-27-street/release-review.json';
+const streetReview='media-review/2026-12-27-anatomy/release-review.json';
 
 function audit(){
  const data=read('训练动作库/actions.json');

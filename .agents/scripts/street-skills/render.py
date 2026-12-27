@@ -1,4 +1,4 @@
-"""Render original motion diagrams; no third-party illustrations or video required."""
+"""Historical joint diagrams only. These are not the anatomy animations used by the app."""
 
 import concurrent.futures
 import hashlib
@@ -17,8 +17,7 @@ catalogue = json.loads((root / "训练动作库/actions.json").read_text(encodin
 actions = {
     a["exerciseKey"]: a
     for a in catalogue["actions"]
-    if a.get("media", {}).get("approvalReceipt")
-    == "media-review/2026-12-27-street/release-review.json"
+    if "street-skill" in a.get("normalizationTags", [])
 }
 if len(sys.argv) < 2:
     raise SystemExit("Usage: python render.py OUTPUT_DIR [fl|pl|oap|exercise-key ...]")

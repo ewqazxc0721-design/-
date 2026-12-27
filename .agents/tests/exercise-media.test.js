@@ -38,7 +38,7 @@ test('the entire library uses individually identified AI animations with smaller
  assert.ok(webp<gif*.6);assert.ok(avif<webp*.5);
 });
 test('street diagrams cover 94 separate movements with reviewed poses and matching playback timing',()=>{
- const dir=path.join(root,'media-review/2026-12-27-street');
+ const dir=path.join(root,'media-review/2026-12-27-anatomy');
  const review=JSON.parse(fs.readFileSync(path.join(dir,'release-review.json'),'utf8'));
  const generation=JSON.parse(fs.readFileSync(path.join(dir,'generation.json'),'utf8'));
  const actions=catalogue.filter(a=>a.normalizationTags.includes('street-skill'));
@@ -49,6 +49,19 @@ test('street diagrams cover 94 separate movements with reviewed poses and matchi
  assert.equal(generation.sequences.length,94);
  for(const [i,a] of actions.entries()){
   const seq=generation.sequences[i],s=review.samples[i],entry=manifest.assets[s.path];
+  assert.equal(s.exerciseKey,a.exerciseKey);
+  assert.equal(seq.sampleId,s.sampleId);
+  assert.equal(entry.sourceSha256,s.sourceSha256);
+  assert.deepEqual(s.primaryMuscles,a.primaryMuscles);
+  assert.deepEqual(s.secondaryMuscles,a.secondaryMuscles);
+  assert.ok(s.visualCheck.length>10);
+  const sheet=generation.sheets[seq.sheet];
+  assert.match(sheet.sheetSha256,/^[0-9a-f]{64}$/);
+  assert.ok(sheet.prompt.length>100);
+  assert.equal(seq.cells.length,entry.frames);
+  assert.ok(seq.cells.every(id=>Number.isInteger(id)&&id>=0&&id<sheet.columns*sheet.rows*2));
+  assert.ok(seq.posterFrame>=0&&seq.posterFrame<entry.frames);
+  if(a.recordingMode==='time')assert.ok(seq.durationMs[seq.posterFrame]>=1500);
   assert.equal(s.name,a.displayName);
   assert.equal(a.media.reviewSampleId,seq.sampleId);
   assert.equal(a.media.path,s.path);
@@ -67,6 +80,19 @@ test('street diagrams cover 94 separate movements with reviewed poses and matchi
   assert.equal(seq.order[0],0);
   assert.equal(seq.order.at(-1),negative?seq.frames-1:1);
   assert.ok(seq.order.slice(1).every((v,j)=>Math.abs(v-seq.order[j])===1));
+  if(a.exerciseKey==='oap-typewriter'){
+   // Pull to centre, travel to both sides with a centre stop, then lower.
+   assert.deepEqual(seq.cells,[0,1,2,3,5,6,7,6,5,3,13,14,15,14,13,3,2,1]);
+  }else if(a.exerciseKey.endsWith('-switches')){
+   // Each leg extends and returns to tuck once per loop.
+   assert.deepEqual(seq.order,[0,1,2,3,2,1,0,1,2,3,2,1]);
+   assert.deepEqual(seq.cells,a.exerciseKey==='fl-switches'
+    ?[0,1,2,3,2,1,4,5,6,7,6,5]:[3,2,1,0,1,2,4,5,6,7,6,5]);
+  }else{
+   const poses=seq.cells.slice(0,Math.max(...seq.order)+1);
+   assert.deepEqual(seq.cells,seq.order.map(i=>poses[i]));
+   if(negative)assert.equal(new Set(seq.cells).size,entry.frames);
+  }
  }
 });
 test('each generated sequence maps to the recorded keyframes, playback durations and source files',()=>{
