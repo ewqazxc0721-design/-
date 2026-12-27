@@ -66,7 +66,7 @@ test("liquid glass functional UI copy preserves the production feature surface",
 });
 
 const glassStyle = "./training-glass.css?v=6";
-const glassModule = "./training-glass.js?v=8";
+const glassModule = "./training-glass.js?v=9";
 const vendor = "./vendor/moerat-0.1.0/";
 
 // Follow the emitted files, including the lazy capture and worker imports.
@@ -580,4 +580,76 @@ test("page titles and short controls share typography, inset and minimum hit tar
   assert.match(plan,/@media \(max-width:360px\)[^@]*--card-heading-size:16px/);
   assert.match(plan,/\.card > h2,\s*:is\(#plan,#library,#tools,#te-logs,#history\) > \.card > :is\(\.collapsible-card-head,\.te-head\) > h2\s*\{[^}]*font-size:var\(--card-heading-size\)[^}]*color:var\(--text\)/);
   assert.match(plan,/\.collapsible-card-head > \.btn-outline[^{}]*\{[^}]*width:var\(--card-action-width\)[^}]*min-height:44px/);
+});
+
+test("borderless plan exercises have a 20px group gap without stretching controls or moving reminders", () => {
+  for(const file of ["training-plan.css","index.html","index-liquid-glass-functional.html"]){
+    const source = fs.readFileSync(path.join(ROOT,file),"utf8");
+    const rule = selector => {
+      const start = source.indexOf(selector + "{");
+      assert.notEqual(start,-1,file+" missing "+selector);
+      return source.slice(start+selector.length+1,source.indexOf("}",start));
+    };
+    const items = rule(".plan-day-items");
+    assert.match(items,/(?:^|;)\s*display:\s*grid\s*(?:;|$)/,file);
+    assert.match(items,/(?:^|;)\s*(?:row-)?gap:\s*20px\s*(?:;|$)/,file);
+    assert.match(rule(".plan-day-items > .day-row"),/margin-top:\s*0(?:;|$)/,file);
+    const row = rule("#planContainer .day-row");
+    assert.match(row,/gap:\s*5px 9px(?:;|$)/,file);
+    assert.match(row,/padding:\s*8px 12px(?:;|$)/,file);
+    for(const selector of [".te-record-open",".check-btn"]){
+      const control = rule("#planContainer .day-row>"+selector);
+      assert.match(control,/grid-row:\s*2(?:;|$)/,file);
+      assert.match(control,/(?:min-)?height:\s*44px(?:;|$)/,file);
+    }
+    assert.match(rule("#planContainer .day-row>.plan-progress-chip"),/grid-column:2;grid-row:1;place-self:end end/,file);
+    for(const selector of [".day-item",".check-btn"]){
+      assert.match(rule("#planContainer .day-row.day-reminder>"+selector),/grid-row:\s*1(?:;|$)/,file);
+    }
+  }
+});
+
+test("tool capture skips only cards above the dock, including when scrolled or resized", () => {
+  const source = fs.readFileSync(path.join(ROOT,"training-glass.js"),"utf8").replace(/^import .*;$/gm,"");
+  const callbacks = [], scope = { scrollY:0, addEventListener(){},removeEventListener(){} };
+  class Observer {
+    constructor(fn){ callbacks.push(fn); }
+    observe(){}
+    disconnect(){}
+  }
+  const ctx = { window:scope, MutationObserver:Observer, ResizeObserver:Observer,
+    installPress:()=>()=>{}, matchMedia:()=>({matches:true,addEventListener(){}}),
+    document:{body:{hasAttribute:()=>false}} };
+  vm.runInNewContext(source,ctx);
+  const tools={ classList:{contains:()=>true} }, nav={ getBoundingClientRect:()=>({top:760}) };
+  const card=(top,bottom)=>({parentElement:tools, top,bottom, ignored:false,querySelector:()=>null,
+    getBoundingClientRect(){return {top:this.top,bottom:this.bottom,height:this.bottom-this.top}},
+    hasAttribute(){return this.ignored},
+    setAttribute(name){assert.equal(name,"data-lg-ignore");this.ignored=true;},
+    removeAttribute(name){assert.equal(name,"data-lg-ignore");this.ignored=false;}
+  });
+  const counter=card(0,190), timer=card(200,560), near=card(575,745), lower=card(770,880);
+  const cards=[counter,timer,near,lower];
+  tools.querySelectorAll=()=>cards.filter(el=>el.parentElement===tools);
+  let dirty=0;
+  const stop=ctx.limitToolCapture(tools,nav,{invalidate(node){assert.equal(node,tools);dirty++}});
+  const check=list=>{callbacks.forEach(fn=>fn());assert.deepEqual(cards.map(c=>c.ignored),list)};
+  check([true,true,false,false]);
+  const initial=dirty;
+  check([true,true,false,false]);
+  assert.equal(dirty,initial,"no extra work at unchanged bounds");
+  timer.querySelector=()=>({});
+  check([true,false,false,false]);
+  timer.querySelector=()=>null;
+  check([true,true,false,false]);
+  timer.parentElement={};
+  check([true,false,false,false]);
+  timer.parentElement=tools;scope.scrollY=310;
+  for(const el of cards){el.top-=310;el.bottom-=310}
+  check([true,true,false,false]);
+  nav.getBoundingClientRect=()=>({top:490});
+  check([true,false,false,false]);
+  assert.ok(dirty>initial);
+  stop();
+  assert.ok(!cards.some(c=>c.ignored));
 });

@@ -13,6 +13,51 @@ const contrast = matchMedia("(forced-colors:active),(prefers-contrast:more),(pre
 let engine;
 const resetPress = installPress(() => engine?.scene);
 
+// The only glass on the tools page is the fixed bottom rail. A card above
+// its sampling area at scrollTop 0 can only move farther away on scroll.
+// Skip those subtrees in the backdrop recorder, never in the actual DOM.
+function limitToolCapture(tools, nav, scene) {
+  const skipped = new Set();
+  function refreshBounds() {
+    const active = tools.classList.contains("active");
+    const cutoff = active ? nav.getBoundingClientRect().top - Math.max(0,window.scrollY) - 80 : 0;
+    const next = new Set();
+    if (cutoff > 0) {
+      for (const card of tools.querySelectorAll(":scope > .card")) {
+        if (!skipped.has(card) && card.hasAttribute("data-lg-ignore")) continue;
+        const box = card.getBoundingClientRect();
+        if (box.height && box.bottom < cutoff && !card.querySelector(controls)) next.add(card);
+      }
+    }
+    let changed = false;
+    for (const card of skipped) if (!next.has(card)) {
+      card.removeAttribute("data-lg-ignore");
+      skipped.delete(card);
+      changed = true;
+    }
+    for (const card of next) if (!skipped.has(card)) {
+      card.setAttribute("data-lg-ignore", "");
+      skipped.add(card);
+      changed = true;
+    }
+    if (changed && active) scene.invalidate(tools);
+  }
+  // Recheck on entry, rotation and when the timer moves to a workout sheet.
+  const change = new MutationObserver(refreshBounds);
+  change.observe(tools, {attributeFilter:["class"],childList:true});
+  const resize = new ResizeObserver(refreshBounds);
+  resize.observe(tools);
+  resize.observe(nav);
+  window.addEventListener("resize", refreshBounds);
+  refreshBounds();
+  return () => {
+    window.removeEventListener("resize", refreshBounds);
+    change.disconnect();
+    resize.disconnect();
+    for (const card of skipped) card.removeAttribute("data-lg-ignore");
+  };
+}
+
 function start() {
   const tracked = new Map();
   const nav = document.querySelector(".tabs");
@@ -115,7 +160,14 @@ function start() {
     if (state.visible) show(el);
     else viewport.observe(el);
   }
+  let stopTools;
+  function watchTools() {
+    if (!nav || stopTools) return;
+    const tools = document.querySelector("#tools");
+    if (tools) stopTools = limitToolCapture(tools, nav, scene);
+  }
   const changes = new MutationObserver(records => {
+    watchTools();
     let prune = false;
     const rebuilt = new Set();
     for (const { addedNodes, removedNodes, target } of records) {
@@ -144,11 +196,13 @@ function start() {
     }
   });
   changes.observe(document.body, { childList:true, subtree:true });
+  watchTools();
   visit(document.body, controls, watch);
   return {
     scene,
     stop() {
       resetPress();
+      stopTools?.();
       changes.disconnect();
       viewport.disconnect();
       for (const state of tracked.values()) {

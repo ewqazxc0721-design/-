@@ -25,7 +25,7 @@
     })();
   </script>
   <script src="./training-vault.js?v=3" defer></script>
-  <link rel="preload" href="./training-app.js?v=20261227-classic-rails" as="script" fetchpriority="high" />
+  <link rel="preload" href="./training-app.js?v=20261227-tools" as="script" fetchpriority="high" />
   <link rel="preload" href="./训练动作库/actions.json?v=20261227-street" as="fetch" crossorigin="anonymous" />
   <script id="trainingRuntimeAssets" type="application/json">
     {
@@ -37,7 +37,7 @@
         "./training-records.js?v=3",
         "./training-workout.js?v=5",
         "./training-cloud-transport.js?v=1",
-        "./training-app.js?v=20261227-classic-rails",
+        "./training-app.js?v=20261227-tools",
         "./training-copies.js?v=1",
         "./training-inspection.js?v=20261227-street",
         "./training-workout-ui.js?v=16",
@@ -268,7 +268,7 @@ font-weight:600;
 padding:5px 11px;
 border-radius:14px;
 }
-.plan-day-items{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:12px}
+.plan-day-items{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;margin-top:12px}
 .plan-day-items > .day-row{margin-top:0}
 .day-panel .plan-note{overflow-wrap:anywhere;white-space:pre-wrap}
 .day-panel .plan-note b{margin-right:.65em}
@@ -1610,6 +1610,6 @@ if(typeof window === "object" && window.trainingCheckRedirect !== true && docume
     </section>
 
   </div>
-  <script type="module" src="./training-glass.js?v=8" async fetchpriority="low"></script>
+  <script type="module" src="./training-glass.js?v=9" async fetchpriority="low"></script>
 </body>
 </html>
