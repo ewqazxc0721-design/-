@@ -531,7 +531,46 @@
     box.innerHTML=`<div class="te"><h2>${esc(a.displayName)}</h2><p class="te-note">${esc(a.englishName||'')}</p><div>${C.list(a.equipment).map(k=>`<span class="te-badge">${esc(equipmentNames[k]||k)}</span>`).join('')}<span class="te-badge">${a.recordingMode==='time'?'计时动作':'次数动作'}${a.laterality==='unilateral'?' · 分左右侧':''}</span></div>${a.media?.path?renderGuideMediaCard(a.media,{fallbackLabel:a.displayName}):'<div class="te-empty">暂无精确配图，请按下方文字步骤操作。</div>'}${a.media?.path&&a.mediaMatch!=='exact'?'<p class="te-note">现有媒体为轨迹参考，具体变式以下方文字为准。</p>':''}${workout.personalRecord(a)}<p>${esc(a.description||'')}</p><div class="softbox">主练：${esc(names(a.primaryMuscles))}<br>辅助：${esc(names(a.secondaryMuscles))}</div>${a.instructions?.length?`<ol class="te-guide-steps">${a.instructions.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:`<div class="guide-diagram">${esc(a.guide?.diagram||'')}</div>`}<h3>动作提示与注意事项</h3><ul class="te-guide-steps">${C.list(a.guide?.cautions).map(x=>`<li>${esc(x)}</li>`).join('')}</ul><p class="te-note">别名：${esc(C.list(a.aliases).join('、'))}</p>${a.provenance?`<details class="te-source"><summary>来源与修订</summary><p>${esc(a.provenance.note||'本地中文审校')} · ${esc(a.provenance.checkedAt||'')}</p>${a.provenance.url?`<a href="${esc(a.provenance.url)}" target="_blank" rel="noopener noreferrer">查看动作来源</a>`:''}<p>${esc(a.provenance.commit||'')}<br>${esc(a.provenance.license||'')}</p></details>`:''}</div>`;
     $('planGuideModal').style.zIndex='10020';$('planGuideModal').style.display='flex';
   }
-  function filterLibrary(actions){return actions.filter(a=>(!muscleFilter||C.list(a.primaryMuscles).includes(muscleFilter)||C.list(a.secondaryMuscles).includes(muscleFilter))&&(!equipmentFilter||C.list(a.equipment).includes(equipmentFilter))&&(!typeFilter||a.recordingMode===typeFilter||(typeFilter==='recovery'&&a.category==='recovery')));}
+  // Use the existing exercise keys only for browsing. Loading a new catalogue or
+  // filtering a progression must never reorder the shared library used by plans.
+  const streetProgressions=new Map([
+    ["front-lever",{name:"前水平",keys:[
+      "fl-active-hang","fl-inverted-hang","fl-lean-pullup","fl-tuck-negative","fl-tuck",
+      "fl-l-pullup","fl-tuck-raise","fl-uneven","fl-dragon-negative","fl-advanced-negative",
+      "fl-advanced","fl-tuck-row","fl-band","fl-advanced-raise","fl-dragon","fl-single",
+      "fl-open-half","fl-switches","fl-advanced-row","fl-advanced-single","fl-single-raise",
+      "fl-pike-straddle","fl-straddle-negative","fl-straddle","fl-half","fl-single-row",
+      "fl-ice-cream","fl-straddle-raise","fl-narrow","fl-negative","fl-full","fl-raise",
+      "fl-straddle-row","fl-row"
+    ]}],
+    ["planche",{name:"俄挺",keys:[
+      "pl-knee-lean","pl-lean","pl-rocks","pl-straddle-lean","pl-pike-lean","pl-elevated-lean",
+      "pl-pseudo-pushup","pl-l-sit","pl-supported-tuck","pl-crane","pl-single-crane","pl-tuck",
+      "pl-lean-tuck","pl-l-tuck","pl-tuck-lift","pl-uneven","pl-advanced","pl-extensions",
+      "pl-bent","pl-tuck-pushup","pl-frog","pl-pike-straddle","pl-open-half","pl-single",
+      "pl-switches","pl-band","pl-straddle","pl-half","pl-straddle-pushup","pl-full",
+      "pl-negative","pl-pushup"
+    ]}],
+    ["one-arm-pullup",{name:"单手引体",keys:[
+      "oap-band-pullup","oap-narrow","oap-wide","oap-hang","oap-active-hang","oap-weighted",
+      "oap-offset","oap-scapular","oap-rotation","oap-archer","oap-typewriter","oap-wrist",
+      "oap-forearm","oap-towel","oap-band-hand","oap-fingers","oap-assisted-hold",
+      "oap-assisted-negative","oap-pulley","oap-band-foot","oap-band-knee","oap-hold",
+      "oap-lockoff","oap-negative","oap-upper","oap-lower","oap-chin","oap-full"
+    ]}]
+  ]);
+  function filterLibrary(actions){
+    const progression=streetProgressions.get(typeFilter);
+    if(progression){
+      const byKey=new Map(actions.map(a=>[a.exerciseKey,a]));
+      actions=progression.keys.map(key=>byKey.get(key)).filter(Boolean);
+    }
+    return actions.filter(a=>
+      (!muscleFilter||C.list(a.primaryMuscles).includes(muscleFilter)||C.list(a.secondaryMuscles).includes(muscleFilter))&&
+      (!equipmentFilter||C.list(a.equipment).includes(equipmentFilter))&&
+      (progression||!typeFilter||a.recordingMode===typeFilter||(typeFilter==='recovery'&&a.category==='recovery'))
+    );
+  }
   function guardIntent(intent){
     if(!intent||intent.action!=='write'||intent.recordType!=='training_fact'||intent.sourceType==='set_records')return null;
     if(/另外|又做|再做|加做|新增|额外/.test(intent.originalText||intent.currentValue?.text||''))return null;
@@ -548,14 +587,28 @@
     const plan=$('planContainer')?.closest('.card');if(!plan)return;
     planMapDock=createLiquidDock($('planMapNav'),'.view-tab',selectPlanMapView,{allowVerticalScroll:true});
     historyDock=createLiquidDock($('historyNav'),'.view-tab',selectHistoryView,{allowVerticalScroll:true});
-    const toolbar=document.createElement('div');toolbar.className='te te-toolbar';toolbar.innerHTML=`<label>肌群 <select id="te-library-muscle"><option value="">全部</option>${Object.entries(C.REGIONS).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></label><label>器材 <select id="te-library-equipment"><option value="">全部</option>${Object.entries(equipmentNames).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></label><label>类型 <select id="te-library-type"><option value="">全部</option><option value="reps">次数</option><option value="time">计时</option><option value="recovery">恢复活动</option></select></label>`;$('exerciseLibrarySearch').parentElement.after(toolbar);
+    const toolbar=document.createElement('div');
+    toolbar.className='te te-toolbar';
+    toolbar.innerHTML=`
+      <label>肌群 <select id="te-library-muscle"><option value="">全部</option>${Object.entries(C.REGIONS).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></label>
+      <label>器材 <select id="te-library-equipment"><option value="">全部</option>${Object.entries(equipmentNames).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></label>
+      <label>类别 <select id="te-library-type">
+        <option value="">全部</option>
+        <option value="reps">次数</option>
+        <option value="time">计时</option>
+        <option value="recovery">恢复活动</option>
+        <optgroup label="街健专项">
+          ${Array.from(streetProgressions,([tag,p])=>`<option value="${tag}">${p.name}</option>`).join('')}
+        </optgroup>
+      </select></label>`;
+    $('exerciseLibrarySearch').parentElement.after(toolbar);
     const overlay=document.createElement('div');overlay.id='te-overlay';overlay.className='te te-overlay';overlay.hidden=true;overlay.innerHTML='<div class="te-sheet" role="dialog" aria-modal="true" aria-label="训练记录"><div class="te-sheet-head"></div><div class="te-sheet-body"></div><div class="te-sheet-foot"></div></div>';document.body.append(overlay);
   }
 
   const workout=window.createWorkoutUI({$,esc,openSheet,closeSheet,planGroupContext,attachTimer,notify,showDay,
     editorEntry:()=>editor?.entry,applyEditorLoad,renderEditor,savePlanChecks});
   window.TrainingEnhancements={downloadCloudCopy:()=>workout.click('wo-cloud-download'),finishWithSets,checkBatch,refresh,refreshPlan(){renderPlanMap();workout.sessionChanged();},
-    refreshHistory,filterLibrary,showGuide,guardIntent,openEditor,openPlan,openDetailedPlan,
+    refreshHistory,filterLibrary,streetCategory:()=>streetProgressions.get(typeFilter)?.name,showGuide,guardIntent,openEditor,openPlan,openDetailedPlan,
     togglePlanCheck:toggleQuickPlanCheck,completeDay:completeQuickDay,checkCard:workout.checkCard,planCards:workout.planCards,
     sessionChanged:workout.sessionChanged,refreshEstimate:workout.refreshEstimate,accountChanging:workout.persist,
     planLibrary:workout.openLibrary,closePlanLibrary:()=>{if($('te-overlay')?.dataset.workout==='plan-library')closeSheet();},
@@ -568,7 +621,13 @@
     const t=event.target;
     if(t.closest('.te-period'))renderStats();
     if(t.id==='te-trend-key'){trendKey=t.value;renderStats();}if(t.id==='te-trend-metric'){trendMetric=t.value;renderStats();}
-    if(t.id==='te-library-muscle')muscleFilter=t.value;if(t.id==='te-library-equipment')equipmentFilter=t.value;if(t.id==='te-library-type')typeFilter=t.value;if(t.id.startsWith('te-library-'))renderExerciseLibrary();
+    if(t.id==='te-library-muscle')muscleFilter=t.value;
+    if(t.id==='te-library-equipment')equipmentFilter=t.value;
+    if(t.id==='te-library-type')typeFilter=t.value;
+    if(t.id.startsWith('te-library-')){
+      renderExerciseLibrary();
+      if(t.id==='te-library-type')$('exerciseLibraryList').scrollTop=0;
+    }
     if(t.id==='te-rest-auto')localStorage.setItem('gain-set-rest-auto',t.checked?'1':'0');
   });
   document.addEventListener('keydown',event=>{

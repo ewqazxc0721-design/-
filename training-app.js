@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.27-street";
+    const APP_VERSION = "v2026.12.27-street-categories";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -1638,7 +1638,10 @@
       const library = getExerciseLibrary();
       const actions = getFilteredExerciseLibrary(library);
       if(status){
-        const text = actions.length===library.length ? "" : `找到 ${actions.length} 个动作`;
+        const category = window.TrainingEnhancements?.streetCategory?.();
+        const text = category && actions.length > 1
+          ? `${category} · ${actions.length} 个动作 · 由易到难`
+          : actions.length===library.length ? "" : `找到 ${actions.length} 个动作`;
         if(status.textContent !== text) status.textContent = text;
       }
       if(activeExerciseLibraryKey && !actions.some((action) => action.exerciseKey === activeExerciseLibraryKey)){

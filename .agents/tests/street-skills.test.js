@@ -23,6 +23,60 @@ async function app(){
   return {c,search,el:id=>document.getElementById(id)};
 }
 
+test("street categories keep all 94 drills in progression order through search and combined filters",async()=>{
+  const {c,search,el}=await app();
+  const original=search(""),order=rows=>Array.from(rows,a=>a.exerciseKey);
+  let change,toolbar;
+  c.window.createWorkoutUI=()=>({});
+  c.createLiquidDock=()=>({});
+  c.document.addEventListener=(type,fn)=>{if(type==="change")change=fn;};
+  c.document.body.append=()=>{};
+  el("planContainer").closest=()=>el("card");
+  el("exerciseLibrarySearch").parentElement={after:node=>{toolbar=node;}};
+  vm.runInContext(read("training-ui.js"),c);
+  const choose=(value,field="type")=>{
+    const target=el("te-library-"+field);
+    target.value=value;
+    change({target});
+  };
+  const steps=[
+    ["fl-active-hang","fl-tuck","fl-advanced","fl-single","fl-straddle","fl-full","fl-raise","fl-row"],
+    ["pl-knee-lean","pl-lean","pl-crane","pl-tuck","pl-advanced","pl-straddle","pl-full","pl-pushup"],
+    ["oap-band-pullup","oap-offset","oap-archer","oap-wrist","oap-forearm","oap-assisted-negative","oap-negative","oap-full"]
+  ];
+  for(const [i,[tag,n,[name]]] of families.entries()){
+    el("exerciseLibraryList").scrollTop=900;
+    choose(tag);
+    const rows=search(""),ids=order(rows);
+    assert.equal(rows.length,n,name);
+    assert.equal(el("exerciseLibraryList").scrollTop,0);
+    assert.deepEqual(keys(rows),keys(skills.filter(a=>a.normalizationTags.includes(tag))));
+    assert.deepEqual(ids.filter(key=>steps[i].includes(key)),steps[i]);
+    assert.equal(ids[0],steps[i][0]);
+    assert.equal(ids.at(-1),steps[i].at(-1));
+    assert.deepEqual(order(search(name)),ids);
+    assert.deepEqual(order(search("没有这个专项")),[]);
+    assert.deepEqual(order(c.window.TrainingEnhancements.filterLibrary([...original].reverse())),ids);
+    choose("band","equipment");
+    const bands=rows.filter(a=>a.equipment.includes("band"));
+    assert.ok(bands.length);
+    assert.deepEqual(order(search("")),order(bands));
+    const muscle=bands[0].primaryMuscles[0];
+    choose(muscle,"muscle");
+    assert.deepEqual(order(search(name)),order(bands.filter(a=>[...a.primaryMuscles,...a.secondaryMuscles].includes(muscle))));
+    choose("","equipment");choose("","muscle");
+    assert.deepEqual(order(search("")),ids);
+  }
+  const group=toolbar.innerHTML.match(/<optgroup label="街健专项">([\s\S]*?)<\/optgroup>/);
+  assert.ok(group);
+  assert.deepEqual(Array.from(group[1].matchAll(/<option value="([^"]+)">([^<]+)<\/option>/g),m=>m.slice(1)),
+    families.map(([tag,,[name]])=>[tag,name]));
+  for(const type of ["time","reps","recovery",""]){
+    choose(type);
+    assert.deepEqual(order(search("")),order(original.filter(a=>!type||a.recordingMode===type||(type==="recovery"&&a.category==="recovery"))));
+  }
+});
+
 test("street skill search expands families only in the library and template picker, keeping filters",async()=>{
   const {c,search,el}=await app();
   assert.equal(skills.length,94);

@@ -163,6 +163,10 @@ body #exerciseLibrarySearch[data-field-search]:placeholder-shown{padding-inline-
       gap:8px;
       margin:8px 0;
     }
+/* Leave room for four characters and the native select arrow on narrow screens. */
+#exerciseLibraryBody .te-toolbar:has(#te-library-type option[value="one-arm-pullup"]:checked){
+      grid-template-columns:repeat(2,minmax(0,1fr)) minmax(100px,1fr);
+    }
 #exerciseLibraryBody .te-toolbar label{
       display:grid;
       grid-template-columns:minmax(0,1fr);

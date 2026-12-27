@@ -621,6 +621,7 @@
         {
           "testFile": ".agents/tests/street-skills.test.js",
           "tests": [
+            "street categories keep all 94 drills in progression order through search and combined filters",
             "street skill search expands families only in the library and template picker, keeping filters",
             "exercise names and aliases resolve a single movement, including English before shorter partial names",
             "manual skill selection keeps keys, record units, per-side quantities and previously recorded facts",
