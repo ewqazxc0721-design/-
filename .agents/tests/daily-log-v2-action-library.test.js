@@ -180,7 +180,8 @@ test("history revisits reuse month cells but reflect changes to the log, day and
   assert.equal(document.getElementById("calendarDetail").innerHTML, "", "closed detail is not built");
   assert.equal(writes, 1);
   run('trainingRecords.storage.setItem(DAILY_LOGS_KEY,JSON.stringify({"2026-05-12":{completedCount:2,totalItems:4}}));renderHistory()');
-  assert.match(html, /完成 2\/4/);
+  assert.match(html, /<div class="calendar-day-sub">完成 2\/<wbr>4<\/div>/);
+  assert.match(html.replaceAll("<wbr>", ""), /完成 2\/4/);
   run('selectedCalendarDate="2026-05-13";renderHistory();renderHistory()');
   assert.match(html, /aria-pressed="true" aria-label="2026-05-13"/);
   assert.equal(writes, 3);

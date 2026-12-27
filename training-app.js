@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.27-anatomy";
+    const APP_VERSION = "v2026.12.27-calendar";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -17368,7 +17368,7 @@
           <button type="button" aria-pressed="${key === selectedCalendarDate}" aria-label="${key}" aria-haspopup="dialog" aria-controls="calendarDayModal" class="calendar-cell ${log ? "has-log" : ""} ${key === selectedCalendarDate ? "selected" : ""} ${key === todayKey ? "today" : ""}" data-calendar-date="${key}">
             <div class="calendar-day-num">${day}</div>
             ${label ? `<div class="calendar-day-tag">${escapeHtml(label)}</div>` : ``}
-            ${completedText ? `<div class="calendar-day-sub">完成 ${escapeHtml(completedText)}</div>` : ``}
+            ${completedText ? `<div class="calendar-day-sub">完成 ${escapeHtml(completedText).replace("/", "/<wbr>")}</div>` : ``}
           </button>
         `);
       }

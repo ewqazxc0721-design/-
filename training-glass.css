@@ -262,9 +262,6 @@ body button.calendar-cell.selected .calendar-day-num {
   background:var(--dark-glass-surface);
   color:white;
   border-radius:999px;
-  padding:5px;
-  min-width:24px;
-  margin:-5px;
 }
 body .te-muscle-list button[aria-pressed=true] { color:var(--text); font-weight:750 }
 body .exercise-library-entry.active .exercise-library-entry-title { font-weight:750 }

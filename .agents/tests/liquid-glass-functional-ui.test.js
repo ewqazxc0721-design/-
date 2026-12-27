@@ -65,7 +65,7 @@ test("liquid glass functional UI copy preserves the production feature surface",
   assert.match(liquid, /#tools\.section\.active\s*\{[\s\S]*grid-template-columns:1fr/);
 });
 
-const glassStyle = "./training-glass.css?v=6";
+const glassStyle = "./training-glass.css?v=7";
 const glassModule = "./training-glass.js?v=9";
 const vendor = "./vendor/moerat-0.1.0/";
 
@@ -652,4 +652,22 @@ test("tool capture skips only cards above the dock, including when scrolled or r
   assert.ok(dirty>initial);
   stop();
   assert.ok(!cards.some(c=>c.ignored));
+});
+
+test("mixed calendar days share one number track without shifting for logs, selection or health", () => {
+  const css = fs.readFileSync(path.join(ROOT,"training-app.css"),"utf8");
+  const glass = fs.readFileSync(path.join(ROOT,"training-glass.css"),"utf8");
+  const rule = (file,name) => {
+    const i = file.indexOf(name+"{");
+    assert.ok(i>=0, name);
+    return file.slice(i,file.indexOf("}",i));
+  };
+  const cell=rule(css,"#calendarGrid .calendar-cell");
+  assert.match(cell,/display:grid/);
+  assert.match(cell,/align-content:start/);
+  assert.match(cell,/grid-template-columns:minmax\(0,1fr\)/);
+  assert.match(rule(css,"#calendarGrid .calendar-day-num"),/font-variant-numeric:tabular-nums/);
+  assert.match(rule(css,".calendar-cell.has-health .calendar-day-num::after"),/position:absolute/);
+  assert.doesNotMatch(rule(glass,"body button.calendar-cell.selected .calendar-day-num "),/margin|padding|width|height/);
+  assert.doesNotMatch(css,/#te-logs\s+\.calendar-cell\s*\{[^}]*justify-content:center/);
 });
