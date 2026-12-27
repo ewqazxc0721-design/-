@@ -65,7 +65,7 @@ test("liquid glass functional UI copy preserves the production feature surface",
   assert.match(liquid, /#tools\.section\.active\s*\{[\s\S]*grid-template-columns:1fr/);
 });
 
-const glassStyle = "./training-glass.css?v=7";
+const glassStyle = "./training-glass.css?v=8";
 const glassModule = "./training-glass.js?v=9";
 const vendor = "./vendor/moerat-0.1.0/";
 
@@ -582,7 +582,27 @@ test("page titles and short controls share typography, inset and minimum hit tar
   assert.match(plan,/\.collapsible-card-head > \.btn-outline[^{}]*\{[^}]*width:var\(--card-action-width\)[^}]*min-height:44px/);
 });
 
-test("borderless plan exercises have a 20px group gap without stretching controls or moving reminders", () => {
+test("adjacent training entries use a single inset separator without changing controls or outlining cards", () => {
+  const glass = fs.readFileSync(path.join(ROOT,"training-glass.css"),"utf8");
+  const dividers = glass.slice(glass.indexOf("/* List dividers"),glass.indexOf("/* Keep input hit areas"));
+  for(const pair of [
+    ".plan-day-items > .day-row + .day-row",
+    ".exercise-library-list > .exercise-library-entry + .exercise-library-entry",
+    ".calendar-progress-list > .calendar-progress-item + .calendar-progress-item",
+    "#historyList > .history-card + .history-card",
+    ".te-muscle-list > button + button",
+    ".te-records > .te-record-row + .te-record-row",
+    ".te-sheet-body > .te-record-row + .te-record-row",
+    ".te-set + .te-set",
+    ".wo-records > .wo-record + .wo-record",
+    "#weeklyScheduleList > .pe-week-row + .pe-week-row",
+    "#pe-rows > .pe-row + .pe-row",
+    ".character-card-list > .character-card-item + .character-card-item",
+    ".planner-week article > ul > li + li",
+    "article.cp-box > .cp-row + .cp-row",
+  ])assert.ok(dividers.includes(pair),pair);
+  assert.match(dividers,/::before\s*\{[^}]*content:\s*""[^}]*position:\s*absolute[^}]*height:\s*1px[^}]*background:\s*var\(--line\)[^}]*pointer-events:\s*none/);
+  assert.doesNotMatch(dividers,/border\s*:|box-shadow|\.calendar-cell|\.wo-item|\.pe-result/);
   for(const file of ["training-plan.css","index.html","index-liquid-glass-functional.html"]){
     const source = fs.readFileSync(path.join(ROOT,file),"utf8");
     const rule = selector => {
@@ -592,7 +612,7 @@ test("borderless plan exercises have a 20px group gap without stretching control
     };
     const items = rule(".plan-day-items");
     assert.match(items,/(?:^|;)\s*display:\s*grid\s*(?:;|$)/,file);
-    assert.match(items,/(?:^|;)\s*(?:row-)?gap:\s*20px\s*(?:;|$)/,file);
+    assert.match(items,/(?:^|;)\s*(?:row-)?gap:\s*8px\s*(?:;|$)/,file);
     assert.match(rule(".plan-day-items > .day-row"),/margin-top:\s*0(?:;|$)/,file);
     const row = rule("#planContainer .day-row");
     assert.match(row,/gap:\s*5px 9px(?:;|$)/,file);

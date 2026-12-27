@@ -250,6 +250,66 @@ body :is(
   -webkit-backdrop-filter:none !important;
   backdrop-filter:none !important;
 }
+/* List dividers align to the content, never to the card outline. Keep them out
+   of layout so scrolling, focus rectangles and drag indices stay unchanged. */
+:where(
+  .plan-day-items > .day-row,
+  .exercise-library-list > .exercise-library-entry,
+  .calendar-progress-list > .calendar-progress-item,
+  #historyList > .history-card,
+  .te-muscle-list > button,
+  .te-records > .te-record-row,
+  .te-sheet-body > .te-record-row,
+  .te-set,
+  .wo-records > .wo-record,
+  #weeklyScheduleList > .pe-week-row,
+  #pe-rows > .pe-row,
+  .character-card-list > .character-card-item,
+  .planner-week article > ul > li,
+  article.cp-box > .cp-row
+) { position:relative }
+:where(
+  .plan-day-items > .day-row + .day-row,
+  .exercise-library-list > .exercise-library-entry + .exercise-library-entry,
+  .calendar-progress-list > .calendar-progress-item + .calendar-progress-item,
+  #historyList > .history-card + .history-card,
+  .te-muscle-list > button + button,
+  .te-records > .te-record-row + .te-record-row,
+  .te-sheet-body > .te-record-row + .te-record-row,
+  .te-set + .te-set,
+  .wo-records > .wo-record + .wo-record,
+  #weeklyScheduleList > .pe-week-row + .pe-week-row,
+  #pe-rows > .pe-row + .pe-row,
+  .character-card-list > .character-card-item + .character-card-item,
+  .planner-week article > ul > li + li,
+  article.cp-box > .cp-row + .cp-row
+)::before {
+  content:"";
+  position:absolute;
+  inset-inline:12px;
+  top:-4px;
+  height:1px;
+  background:var(--line);
+  pointer-events:none;
+}
+.exercise-library-list > .exercise-library-entry + .exercise-library-entry::before { top:calc(var(--gap) / -2) }
+#historyList > .history-card + .history-card::before { top:-5px; inset-inline:14px }
+.te-muscle-list > button + button::before { top:-3px; inset-inline:9px }
+.te-records > .te-record-row + .te-record-row::before { inset-inline:11px }
+.te-sheet-body > .te-record-row + .te-record-row::before { top:0; inset-inline:11px }
+.te-set + .te-set::before,.character-card-list > .character-card-item + .character-card-item::before { top:-5px }
+.planner-week article > ul > li + li::before { inset-inline:0 }
+article.cp-box > .cp-row + .cp-row::before { top:-5px; inset-inline:0 }
+/* The editor clips its swipe-to-delete affordance. Draw inside its padding. */
+#pe-rows > .pe-row + .pe-row::before { top:4px }
+#pe-rows .pe-row.pe-dragging::before { display:none }
+@media (max-width:480px) {
+  #pe-rows > .pe-row + .pe-row::before { inset-inline:10px }
+  .te-muscle-list > button + button::before { inset-inline:10px }
+}
+@media (max-width:350px) {
+  #weeklyScheduleList > .pe-week-row + .pe-week-row::before { inset-inline:8px }
+}
 /* Keep input hit areas and keyboard focus distinct from borderless content.
    Selected days use the date itself, without outlining the surrounding cell. */
 body :is(.cp-stack select,.cp-stack input,.cp-stack textarea,.wo-fields input,.wo-input input),
