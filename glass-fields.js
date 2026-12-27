@@ -295,8 +295,11 @@ function mountSearch(el, scene, signal) {
   el.dataset.fieldSearch = '';
   el.before(glass);
   el.after(clear);
-  const surface = scene.addSurface(glass, { radius: 'capsule', body: true, labelsInGlass: false });
-  const observer = new ResizeObserver(() => fitSearchRing(ring, glass.offsetWidth, glass.offsetHeight));
+  const surface = scene.addSurface(glass, { radius: 'capsule', body: true, labelsInGlass: false,
+    specular: el.id !== 'exerciseLibrarySearch' });
+  const observer = new ResizeObserver(() => {
+    if (glass.offsetWidth) fitSearchRing(ring, glass.offsetWidth, glass.offsetHeight);
+  });
   observer.observe(glass);
   function reset(event) {
     if (!el.value || el.readOnly || el.matches(':disabled')) return;

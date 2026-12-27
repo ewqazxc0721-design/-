@@ -78,6 +78,7 @@ function loadScriptApi() {
   vm.runInContext(`
     globalThis.__testApi = {
       createLiquidDock, dockLens, dockGeometry, nearestDockIndex, dayWindowStart, dragDayWindow,
+      focusDock(dock){mainDock=dock;layoutNavigation({cancel:false});},
       buildCharacterChatLogHtml
     };
   `, context);
@@ -233,8 +234,8 @@ test("bottom navigation drag keeps the iOS touch chain locked until release", ()
   assert.doesNotMatch(html, /document\.body\.style\.touchAction/);
 });
 
-test("an upward touch with initial sideways jitter cancels the dock without switching tabs", () => {
-  const { createLiquidDock } = loadScriptApi();
+test("the bottom dock handles vertical jitter, fast release and focus during a drag", () => {
+  const { createLiquidDock, focusDock } = loadScriptApi();
   const classes = new Set(), selected = [], events = {};
   const buttons = slots(290, 4).map((box, i) => ({
     classList: { add() {}, remove() {}, contains: name => name === "active" && i === 1 },
@@ -249,7 +250,7 @@ test("an upward touch with initial sideways jitter cancels the dock without swit
     setPointerCapture() { captured = true; }, hasPointerCapture: () => captured,
     releasePointerCapture() { captured = false; }, contains: el => buttons.includes(el)
   };
-  createLiquidDock(root, ".tab", button => selected.push(button));
+  const dock = createLiquidDock(root, ".tab", button => selected.push(button));
   const touch = (type, clientX, clientY) => events[type]({
     target:{ closest: () => buttons[1] }, pointerId:1, pointerType:"touch",
     button:0, isPrimary:true, clientX, clientY
@@ -266,6 +267,22 @@ test("an upward touch with initial sideways jitter cancels the dock without swit
   touch("pointermove", 180, 732);
   touch("pointerup", 180, 732);
   assert.deepEqual(selected, [buttons[2]]);
+  // A busy compositor may deliver the release before any move sample.
+  touch("pointerdown", 110, 730);
+  touch("pointerup", 248, 731);
+  assert.deepEqual(selected, [buttons[2], buttons[3]]);
+  touch("pointerdown", 110, 730);
+  touch("pointerup", 119, 707);
+  assert.equal(selected.length, 2, "vertical motion still cancels");
+  touch("pointerdown", 110, 730);
+  touch("pointerup", 111, 731);
+  assert.equal(selected[2], buttons[1], "jitter still counts as a tap");
+  touch("pointerdown", 110, 730);
+  focusDock(dock);
+  assert.equal(captured, true, "a focus event between down and move must preserve the new gesture");
+  touch("pointermove", 181, 730);
+  touch("pointerup", 181, 730);
+  assert.equal(selected[3], buttons[2]);
 });
 
 test("mobile bottom navigation centers the active pill on edge tabs", () => {

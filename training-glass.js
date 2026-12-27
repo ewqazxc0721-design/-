@@ -2,10 +2,13 @@
 import { createGlassScene, solveSpring } from "./vendor/moerat-0.1.0/index.js?v=3";
 import { mountDock } from "./glass-docks.js?v=4";
 import { installPress } from "./glass-press.js?v=3";
-import { mountField } from "./glass-fields.js?v=3";
+import { mountField } from "./glass-fields.js?v=4";
 import { mountSwitch } from "./glass-switch.js?v=3";
 
 const docks = ".tabs,.day-tabs,.view-switch";
+// These five permanent controls belong to the page shell. The scene culls
+// their hidden surfaces; preserve the last painted pixels across tab changes.
+const persistent = ".tabs,#dayTabs,#historyNav,#planMapNav,#exerciseLibrarySearch";
 const panels = ".te-sheet,.ai-coach-panel-card,.record-dialog,#planGuideModal>div,#timerDoneModal>div,.ai-coach-bubble";
 const fields = "input:not([type=file],[type=hidden]),textarea,select";
 const controls = [docks, panels, fields, ".wo-switch"].join(",");
@@ -86,10 +89,10 @@ function start() {
     for (const { target, isIntersecting } of entries) {
       if (!tracked.has(target)) continue;
       if (isIntersecting) show(target);
-      // A rail crossing a viewport edge keeps its canvas, selection and
-      // glyph textures. The scene culls it off screen. Detached nodes are
-      // still disposed by the mutation observer below.
-      else if (!target.matches(docks) || !target.getClientRects().length) hide(target);
+      // A temporary rail can scroll out of view without losing its canvas.
+      // Detached nodes (including permanent controls) are still disposed below.
+      else if (tracked.get(target) && !target.matches(persistent) &&
+               (!target.matches(docks) || !target.getClientRects().length)) hide(target);
     }
   }, { rootMargin:"60px" });
   function watch(el) {

@@ -928,6 +928,10 @@ test('split movement counts agree across the calendar and the coach, and uncheck
  assert.match(progress().pending[0],/^弹力绳肩外旋/);
  const grid=ui.calendarProgress(saved);
  assert.deepEqual([grid.completed,grid.total],[2,7]);
+ const monthTargets=new Map();
+ assert.equal(ui.calendarProgress(saved,monthTargets).completed,2);
+ const targetCount=monthTargets.size;
+ assert.ok(targetCount>0);
  assert.equal(JSON.stringify(saved),original);
  const detail=a.api.renderCalendarDetailForDate(a.date);
  assert.match(detail,/完成项：2\/7/);
@@ -940,6 +944,9 @@ test('split movement counts agree across the calendar and the coach, and uncheck
  tapCard(a,0);
  assert.equal(progress().pending.length,6);
  assert.equal(ui.calendarProgress(a.log()).completed,1);
+ assert.equal(ui.calendarProgress(a.log(),monthTargets).completed,1);
+ assert.equal(monthTargets.size,targetCount);
+ assert.equal(ui.calendarProgress(saved,monthTargets).completed,2);
  assert.match(a.api.renderCalendarDetailForDate(a.date),/完成项：1\/7/);
  assert.match(a.api.renderCalendarDetailForDate(a.date),/9 \/ 11 \/ 13次 · 共33次/);
  // An old calendar date still reflects the plan from that day.

@@ -153,6 +153,64 @@ function loadApp({ localStorageValues = {}, now = new Date(2026, 4, 11, 12, 0, 0
   return { api: context.__testApi, localStorage, document, context };
 }
 
+test("returning to the library retains the existing buttons until the filtered rows change", () => {
+  const { api, context, document } = loadApp();
+  document.getElementById("library").classList.contains = name => name === "active";
+  const list = document.getElementById("exerciseLibraryList");
+  let writes = 0, html;
+  Object.defineProperty(list, "innerHTML", { set(value){ writes++; html = value; } });
+  api.renderExerciseLibrary();
+  api.renderExerciseLibrary();
+  assert.equal(writes, 1);
+  assert.match(html, /data-exercise-key/);
+  vm.runInContext('exerciseLibraryQuery="__no_result__";renderExerciseLibrary()', context);
+  assert.match(html, /没有找到/);
+  vm.runInContext('exerciseLibraryQuery="";renderExerciseLibrary()', context);
+  assert.equal(writes, 3);
+  assert.match(html, /data-exercise-key/);
+});
+
+test("history revisits reuse month cells but reflect changes to the log, day and active catalogue", () => {
+  const { context, document } = loadApp();
+  const grid = document.getElementById("calendarGrid");
+  let writes = 0, html;
+  Object.defineProperty(grid, "innerHTML", { set(value){ writes++; html = value; } });
+  const run = script => vm.runInContext(script, context);
+  run('calendarCursor=new Date(2026,4,1);renderHistory();renderHistory()');
+  assert.equal(document.getElementById("calendarDetail").innerHTML, "", "closed detail is not built");
+  assert.equal(writes, 1);
+  run('trainingRecords.storage.setItem(DAILY_LOGS_KEY,JSON.stringify({"2026-05-12":{completedCount:2,totalItems:4}}));renderHistory()');
+  assert.match(html, /完成 2\/4/);
+  run('selectedCalendarDate="2026-05-13";renderHistory();renderHistory()');
+  assert.match(html, /aria-pressed="true" aria-label="2026-05-13"/);
+  assert.equal(writes, 3);
+  run('getExerciseLibrary({refresh:true});renderHistory()');
+  assert.equal(writes, 4);
+  run('calendarCursor=new Date(2026,5,1);renderHistory()');
+  assert.match(html, /2026-06-01/);
+  run('document.getElementById("calendarDayModal").open=true;renderHistory()');
+  assert.ok(document.getElementById("calendarDetail").innerHTML);
+});
+
+test("the weekly list is reused, invalidated by edits to the same id and cleared on deletion", () => {
+  const { context, document, localStorage } = loadApp();
+  const box = document.getElementById("historyList"), added = [];
+  box.appendChild = card => added.push(card.innerHTML);
+  const show = list => {
+    localStorage.setItem("gain-tracker-history", JSON.stringify(list));
+    vm.runInContext("renderHistory();renderHistory()", context);
+  };
+  show([{id:12,weekLabel:"saved"}]);
+  assert.equal(added.length, 1);
+  show([{id:12,weekLabel:"edited"}]);
+  assert.equal(added.length, 2);
+  assert.match(added[1], /edited/);
+  show([]);
+  assert.match(box.textContent, /暂无周记录/);
+  show([{id:12,weekLabel:"edited"}]);
+  assert.equal(added.length, 3);
+});
+
 test("DailyLog v2 snapshots separate training days from note-only recovery days", () => {
   const { api } = loadApp();
 

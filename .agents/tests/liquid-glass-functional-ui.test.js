@@ -65,8 +65,8 @@ test("liquid glass functional UI copy preserves the production feature surface",
   assert.match(liquid, /#tools\.section\.active\s*\{[\s\S]*grid-template-columns:1fr/);
 });
 
-const glassStyle = "./training-glass.css?v=3";
-const glassModule = "./training-glass.js?v=5";
+const glassStyle = "./training-glass.css?v=4";
+const glassModule = "./training-glass.js?v=6";
 const vendor = "./vendor/moerat-0.1.0/";
 
 // Follow the emitted files, including the lazy capture and worker imports.

@@ -151,21 +151,21 @@ window.createWorkoutUI = function(ui){
     return btn('wo-log','查看记录'+icon('down',14),'wo-link wo-log-link','aria-expanded="false"')+`<div class="wo-log" hidden>${rows}</div>`;
   }
   // All three screens count movements, not the storage slots of older combined rows.
-  function movementCards(day,index,log,checks,snapshots){
-    const rows=projectedPlanRows(day,index,log,snapshots?null:checks,snapshots);
+  function movementCards(day,index,log,checks,snapshots,targets){
+    const rows=projectedPlanRows(day,index,log,snapshots?null:checks,snapshots,targets);
     return W.dayGroups(rows,C.planGroupParts);
   }
   function dayProgress(day,index,log,checks){
     const cards=movementCards(day,index,log||{},checks);
     return C.movementProgress(cards,day.items.length);
   }
-  function calendarProgress(log){
+  function calendarProgress(log,targets){
     // Historical dates use their original snapshot, even after a week is rearranged.
     if(!log)return null;
     const items=getCalendarPlanProgressItems(log);
     if(!items.length)return null;
     const day={dayType:log.dayType,items:items.map(p=>p.snapshotItemText||p.snapshotDisplayName||'')};
-    const cards=movementCards(day,0,log,{},items);
+    const cards=movementCards(day,0,log,{},items,targets);
     const changed=c=>c.items.some(x=>x.spec.recordedAs)||c.done!==(c.source?.status==='completed');
     if(cards.every(c=>c.simple&&!changed(c)))return null;
     const parts=new Map();

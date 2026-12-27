@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.26-fluid-dock";
+    const APP_VERSION = "v2026.12.27-steady-tabs";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -1536,9 +1536,8 @@
     let exerciseLibraryQuery = "";
     let activeExerciseLibraryKey = "";
 
-    function getFilteredExerciseLibrary(){
+    function getFilteredExerciseLibrary(library){
       const query = String(exerciseLibraryQuery || "").trim();
-      const library = getExerciseLibrary();
       const filtered = window.TrainingEnhancements ? window.TrainingEnhancements.filterLibrary(library) : library;
       if(!query) return filtered;
       return filtered.filter((entry) => isExerciseLibraryMatch(entry, query) || String(entry.englishName || "").toLowerCase().includes(query.toLowerCase()));
@@ -1603,20 +1602,31 @@
       return { status:"opened", action };
     }
 
+    let libraryView;
     function renderExerciseLibrary(){
       if(!$("library")?.classList.contains("active")) return;
       window.ExerciseMedia?.prepare?.();
+      renderLibraryRows();
+    }
+
+    function renderLibraryRows(){
       const list = $("exerciseLibraryList");
       const status = $("exerciseLibraryStatus");
       if(!list) return;
-      const actions = getFilteredExerciseLibrary();
       const library = getExerciseLibrary();
+      const actions = getFilteredExerciseLibrary(library);
       if(status){
-        status.textContent = actions.length===library.length ? "" : `找到 ${actions.length} 个动作`;
+        const text = actions.length===library.length ? "" : `找到 ${actions.length} 个动作`;
+        if(status.textContent !== text) status.textContent = text;
       }
       if(activeExerciseLibraryKey && !actions.some((action) => action.exerciseKey === activeExerciseLibraryKey)){
         activeExerciseLibraryKey = "";
       }
+      // The catalogue is replaced on reload. A filter may change the rows
+      // without replacing it, so compare the visible keys in order as well.
+      if(libraryView?.list === list && libraryView.catalogue === exerciseLibraryCache &&
+         libraryView.selected === activeExerciseLibraryKey && libraryView.keys.length === actions.length &&
+         actions.every((action,i) => action.exerciseKey === libraryView.keys[i])) return;
       list.innerHTML = actions.map((action) => `
         <button class="exercise-library-entry ${action.exerciseKey === activeExerciseLibraryKey ? "active" : ""}" data-exercise-key="${escapeHtml(action.exerciseKey)}" aria-pressed="${action.exerciseKey === activeExerciseLibraryKey}" type="button">
           <div class="exercise-library-entry-title">${escapeHtml(action.displayName)}</div>
@@ -1624,6 +1634,8 @@
         </button>
       `).join("") || `<div class="softbox">没有找到匹配动作。</div>`;
       renderExerciseLibraryDetail(actions.find(action => action.exerciseKey === activeExerciseLibraryKey));
+      libraryView = { list, catalogue:exerciseLibraryCache, selected:activeExerciseLibraryKey,
+        keys:actions.map(action => action.exerciseKey) };
     }
 
     function bindExerciseLibraryControls(){
@@ -1642,6 +1654,7 @@
           button.classList.add("active");
           button.setAttribute("aria-pressed", "true");
           renderExerciseLibraryDetail(action);
+          if(libraryView?.list === list) libraryView.selected = activeExerciseLibraryKey;
         });
       }
       const input = $("exerciseLibrarySearch");
@@ -6060,7 +6073,7 @@
 
     // Read the target from the visible plan before looking at any observations.
     // Saved calendar rows may refer to a different week or an earlier dose.
-    function projectedPlanRows(day,index,log={},checks=null,snapshots=null){
+    function projectedPlanRows(day,index,log={},checks=null,snapshots=null,targets=null){
       const C=window.TrainingCore,items=C.list(day?.items),stored=C.list(log.planProgressItems);
       const noteOnly=(day.dayType||getPlanDayType(day))==='note_only';
       const rows=items.map((text,i)=>{
@@ -6075,7 +6088,14 @@
         const prescribed=C.planSourceText(log,source)||text;
         const simple=C.isReminderText(text)||(noteOnly&&!isTrackablePlanProgressItemText(text)&&(!source||source.unit==='项'));
         const ref=day.exerciseKeys?.[i]||(!day.weekday&&source?.exerciseRef)||null;
-        const specs=simple?[]:getPlanGroupSpecs(prescribed,{},null,ref).specs;
+        // A month usually repeats the same prescription many times. Only
+        // share the empty prescription; project each day's own sets below.
+        const targetKey=targets&&!simple?JSON.stringify([prescribed,ref]):null;
+        let specs=simple?[]:targets?.get(targetKey);
+        if(!specs){
+          specs=getPlanGroupSpecs(prescribed,{},null,ref).specs;
+          targets?.set(targetKey,specs);
+        }
         return {key,text,source,done,specs};
       });
       return C.projectPlanRows(rows,log);
@@ -10154,7 +10174,7 @@
     }
 
     function bindDefaultCollapsedCards(){
-      bindDefaultCollapsedCard("weeklyHistoryCollapseBtn", "weeklyHistoryBody");
+      bindDefaultCollapsedCard("weeklyHistoryCollapseBtn", "weeklyHistoryBody", renderWeeklyHistory);
       bindDefaultCollapsedCard("healthManualBtn", "healthManualBody");
     }
 
@@ -15424,14 +15444,19 @@
         preview(lens.index);
       }
 
+      function dragAxis(event){
+        const dx = Math.abs(event.clientX - pointer.start);
+        const dy = Math.abs(event.clientY - pointer.startY);
+        if(dy > 6 && dy > dx) return "vertical";
+        return dx >= (pointer.pan || event.pointerType === "touch" ? 6 : 2) && dx >= dy ? "horizontal" : "tap";
+      }
       root.addEventListener("pointermove", event => {
         if(!pointer || pointer.id !== event.pointerId) return;
         // The vertical axis only decides whether to start a horizontal drag.
         if(!pointer.dragging){
-          const dx = Math.abs(event.clientX - pointer.start);
-          const dy = Math.abs(event.clientY - pointer.startY);
-          if(dy > 6 && dy > dx) return finish(false);
-          if(dx < (pointer.pan || event.pointerType === "touch" ? 6 : 2) || dx < dy) return;
+          const axis = dragAxis(event);
+          if(axis === "vertical") return finish(false);
+          if(axis === "tap") return;
           pointer.dragging = true;
           if(pointer.pan) pointer.index = -1;
           root.classList.add("tracking", "dragging");
@@ -15440,6 +15465,13 @@
       });
       root.addEventListener("pointerup", event => {
         if(!pointer || pointer.id !== event.pointerId) return;
+        // A short flick can finish between two animation frames. Use the
+        // same intent and release position even without a pointermove.
+        if(!pointer.dragging && selector === ".tab"){
+          const axis = dragAxis(event);
+          if(axis === "vertical") return finish(false);
+          pointer.dragging = axis === "horizontal";
+        }
         if(pointer.dragging){
           track(event.clientX);
           return finish(true);
@@ -15482,9 +15514,11 @@
 
 
     let mainDock, dayDock;
-    function layoutNavigation(){
-      mainDock?.cancel();
-      dayDock?.cancel();
+    function layoutNavigation({cancel=true}={}){
+      if(cancel){
+        mainDock?.cancel();
+        dayDock?.cancel();
+      }
       mainDock?.sync();
       dayDock?.sync();
     }
@@ -17265,24 +17299,33 @@
       label.textContent=log?"云端："+getDailyLogCloudStatus(log):"尚未记录";
     }
 
+    let calendarView;
     function renderCalendar(){
       if(trainingRecords.busy)return trainingRecords.after("renderCalendar",renderCalendar);
       const grid = $("calendarGrid");
       const monthLabel = $("calendarMonthLabel");
       if(!grid || !monthLabel) return;
 
-      const logs = getDailyLogs();
       const year = calendarCursor.getFullYear();
       const month = calendarCursor.getMonth();
-      monthLabel.textContent = formatMonthLabel(calendarCursor);
+      const todayKey = formatDateKey(new Date());
+      // Check the same committed storage used by getDailyLogs. A sync, local
+      // edit, month rollover or catalogue reload must invalidate the cells.
+      const source = (window.TrainingRecordStorage || localStorage).getItem(DAILY_LOGS_KEY);
+      const progress = window.TrainingEnhancements?.calendarProgress;
+      if(calendarView?.grid === grid && calendarView.year === year && calendarView.month === month &&
+         calendarView.todayKey === todayKey && calendarView.selected === selectedCalendarDate &&
+         calendarView.source === source && calendarView.catalogue === exerciseLibraryCache &&
+         calendarView.progress === progress && calendarView.health === window.AppleHealth) return;
       window.AppleHealth?.month(year,month);
+      const logs = getDailyLogs();
+      monthLabel.textContent = formatMonthLabel(calendarCursor);
 
       const firstDay = new Date(year, month, 1);
       const firstWeekday = (firstDay.getDay() + 6) % 7;
       const daysInMonth = new Date(year, month + 1, 0).getDate();
-      const todayKey = formatDateKey(new Date());
 
-      const cells = [];
+      const cells = [], targets = new Map();
       for(let i = 0; i < firstWeekday; i += 1){
         cells.push(`<div class="calendar-cell empty"></div>`);
       }
@@ -17292,7 +17335,7 @@
         const key = formatDateKey(date);
         const log = logs[key];
         const label = log ? getDayTypeLabel(log.focus || log.planDay || "") : "";
-        const movements=window.TrainingEnhancements?.calendarProgress?.(log);
+        const movements=window.TrainingEnhancements?.calendarProgress?.(log,targets);
         const completedText = log ? `${movements?.completed ?? log.completedCount ?? 0}/${movements?.total ?? log.totalItems ?? 0}` : "";
         cells.push(`
           <button type="button" aria-pressed="${key === selectedCalendarDate}" aria-label="${key}" aria-haspopup="dialog" aria-controls="calendarDayModal" class="calendar-cell ${log ? "has-log" : ""} ${key === selectedCalendarDate ? "selected" : ""} ${key === todayKey ? "today" : ""}" data-calendar-date="${key}">
@@ -17312,6 +17355,8 @@
           openRecordDialog("calendarDayModal");
         };
       });
+      calendarView = { grid, year, month, todayKey, selected:selectedCalendarDate, source,
+        catalogue:exerciseLibraryCache, progress, health:window.AppleHealth };
     }
 
     function formatCalendarProgressAmount(value, unit = "项"){
@@ -17802,19 +17847,30 @@
       closeHistoryRecordModal();
     }
 
+    let weeklyView;
     function renderHistory(){
       if(trainingRecords.busy)return trainingRecords.after("renderHistory",renderHistory);
       refreshWeeklyFeedback();
       renderCalendar();
-      renderCalendarDetail();
+      if($("calendarDayModal")?.open) renderCalendarDetail();
       window.TrainingEnhancements?.refreshHistory();
+      if(!$("weeklyHistoryBody")?.classList.contains("collapsed")) renderWeeklyHistory();
+    }
 
-      const list = getHistory();
+    function renderWeeklyHistory(){
+      if(trainingRecords.busy)return trainingRecords.after("renderWeeklyHistory",renderWeeklyHistory);
       const box = $("historyList");
-
+      // The visible month and statistics above refresh independently. Keep
+      // weekly card nodes and their click handlers while the records match.
+      let source;
+      try { source = trainingRecords.storage.getItem(HISTORY_KEY); }
+      catch { /* getHistory handles unavailable storage. Never reuse a stale view. */ }
+      if(source !== undefined && weeklyView?.box === box && weeklyView.source === source) return;
+      const list = getHistory();
       if(!list.length){
         box.className = "muted";
         box.textContent = "暂无周记录。";
+        weeklyView = { box, source };
         return;
       }
 
@@ -17862,6 +17918,7 @@
           if(confirm("确定删除这条周记录吗？"))removeWeeklyRecord(btn.dataset.del);
         };
       });
+      weeklyView = { box, source };
     }
 
     function triggerBestEffortHaptic(duration = 8){
@@ -17929,6 +17986,9 @@
         if(selected) button.setAttribute("aria-current", "page");
         else button.removeAttribute("aria-current");
       });
+      // Measure the fixed bottom rail before changing the document layout.
+      // Its ResizeObserver handles a viewport or scrollbar width change.
+      mainDock?.sync({ animate });
       document.querySelectorAll(".section").forEach(panel => {
         panel.classList.toggle("active", panel === section);
       });
@@ -17936,7 +17996,6 @@
       if(name === "history" || name === "tools") window.AppleHealth?.refresh();
       if(name === "library") renderExerciseLibrary();
       if(name === "plan") dayDock?.sync();
-      mainDock?.sync({ animate });
     }
 
     function copyText(text, successMessage = "已复制"){
@@ -19053,6 +19112,10 @@
       bindPlanSwipeNavigation();
       watchPlanWeek();
       bindNavigation();
+      // Only build static button nodes while idle. Media and history stay lazy.
+      runWhenIdle(() => {
+        if(!libraryView && !$("library")?.classList.contains("active")) renderLibraryRows();
+      });
       if(isSmokeTestMode()){
         await loadExternalScript("./training-smoke.js?v=6");
       }else if("serviceWorker" in navigator){
@@ -19113,7 +19176,9 @@
       scheduleCloudCheck("返回页面");
       handleTimerWakeCheck();
       maybeTriggerLateNightSleepReminder().catch((err) => console.error("深夜睡觉提醒检查失败", err));
-      layoutNavigation();
+      // The first pointerdown can itself give this window focus. Blur already
+      // cancelled the old gesture; sync leaves any fresh capture untouched.
+      layoutNavigation({cancel:false});
     });
     }
 
