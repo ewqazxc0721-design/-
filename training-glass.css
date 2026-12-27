@@ -2,7 +2,7 @@
 @import "./glass-switch.css";
 
 /* Solid controls. training-plan.css owns the palette and the dark primary
-   fill. Glass is reserved for the bottom navigation and switch controls. */
+   fill. The dock, in-page segmented controls and training switches retain glass. */
 :root {
   --control-spring:cubic-bezier(.2,1.3,.3,1);
   --control-edge:#283b5424;
@@ -47,7 +47,6 @@ body button[data-planner="choose"][aria-pressed=true] {
 }
 button.exercise-library-entry,button.calendar-cell { --control-radius:18px }
 button.exercise-library-entry.active .exercise-library-entry-meta { color:#385571 }
-body button.calendar-cell.selected { outline:2px solid #3476cb; outline-offset:-1px }
 body button.calendar-cell:focus-visible { outline-offset:1px }
 .te-body [data-muscle]:is(:hover,:focus-visible) { filter:drop-shadow(0 1px 3px #244d605c) }
 #coachWelcome:not([hidden]) { background:#fff }
@@ -84,7 +83,7 @@ body #exerciseLibrarySearch {
 body #exerciseLibrarySearch:placeholder-shown { padding-inline-end:10px }
 
 /* The native indicator remains available before the first painted frame. */
-body .tabs {
+body :is(.tabs,.view-switch) {
   box-shadow:var(--glass-rim),0 0 0 .75px #283b5421,var(--control-float);
   -webkit-backdrop-filter:blur(18px) saturate(155%);
   backdrop-filter:blur(18px) saturate(155%);
@@ -96,12 +95,8 @@ body .ai-coach-avatar {
   backdrop-filter:none;
 }
 body :is(.day-tabs,.view-switch) {
-  background:#fff;
-  box-shadow:none;
-  outline:1px solid #e5e5ea;
-  outline-offset:-1px;
-  -webkit-backdrop-filter:none;
-  backdrop-filter:none;
+  background-color:#edf1f5;
+  box-shadow:var(--glass-rim),0 0 0 .75px #283b541b,0 3px 8px #132a470b;
 }
 body :is(.tabs,.day-tabs,.view-switch) > [data-lens],
 body :is(.tabs,.day-tabs,.view-switch):not(.ready) .active {
@@ -142,7 +137,8 @@ body [data-lg-segmented]:not([data-lg-labels],[data-lg-lifted]) > canvas[data-lg
 }
 body [data-lg-segmented]:is([data-lg-labels],[data-lg-lifted]) > [data-lens] { visibility:hidden }
 body [data-lg-segmented][data-lg-lifted] :is(.tab,.day-tab,.view-tab) { color:#263447 }
-body .tabs[data-lg-entered]:is([data-lg-labels],[data-lg-lifted]):not([data-lg-fallback]) {
+body .day-tabs[data-lg-surface] { overflow:visible }
+body :is(.tabs,.day-tabs,.view-switch)[data-lg-entered]:is([data-lg-labels],[data-lg-lifted]):not([data-lg-fallback]) {
   background:transparent !important;
   box-shadow:none !important;
   -webkit-backdrop-filter:none !important;
@@ -201,7 +197,7 @@ body button.wo-switch:active span { scale:1.14 1.06 }
   body button.wo-switch:active span { scale:1 }
 }
 @media (prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active) {
-  body :is(.tabs,.ai-coach-avatar) {
+  body :is(.tabs,.day-tabs,.view-switch,.ai-coach-avatar) {
     background-color:#f1f5f9; -webkit-backdrop-filter:none; backdrop-filter:none;
   }
   body :is(button,a.btn,a.btn-outline):not(.tab,.day-tab,.view-tab):not(:focus-visible) {
@@ -216,6 +212,7 @@ body button.wo-switch:active span { scale:1.14 1.06 }
 body .card,body .te-sheet,body .ai-coach-panel-card,body .record-dialog[open],
 body #timerDoneModal > div,body #planGuideModal > div,body .ai-coach-bubble,
 body .te-sheet-head,body .te-sheet-body,body .te-sheet-foot,body .cp-head {
+  border:0 !important;
   background:#fff !important;
   box-shadow:none !important;
   -webkit-backdrop-filter:none !important;
@@ -227,11 +224,6 @@ body :is(.te-overlay,.ai-coach-panel-modal),.record-dialog::backdrop {
   -webkit-backdrop-filter:none;
   backdrop-filter:none;
 }
-body :is(.day-tabs,.view-switch) > [data-lens],
-body :is(.day-tabs,.view-switch):not(.ready) .active {
-  background:#1f2937;
-  box-shadow:none;
-}
 #tabSmoothness > summary {font-size:16px; font-weight:650; padding-block:10px}
 #tabSmoothness .help {line-height:1.65; overflow-wrap:anywhere; font-variant-numeric:tabular-nums}
 #tabSmoothness .tool-row {margin-top:12px}
@@ -241,39 +233,40 @@ body :is(.day-tabs,.view-switch):not(.ready) .active {
    the state of switches, action buttons, charts and completion chips. */
 body :is(
   .softbox,.greenbox,.day-row,.guide-result,.guide-diagram,
-  .calendar-cell,.exercise-library-entry,.exercise-media-card,.exercise-media-stage,.exercise-media-placeholder,
+  .calendar-cell,.calendar-day-tag,.exercise-library-entry,.exercise-media-card,.exercise-media-stage,.exercise-media-placeholder,
   .calendar-detail-card,.calendar-progress-item,.history-card,.mini,
   .te-body,.te-metric,.te-record-row,.te-set,.te-warning,.te-empty,
   .wo-list,.wo-manual,.wo-counter,.wo-record,.wo-review-warn,
-  .cp-stack select,.cp-stack input,.cp-stack textarea,.wo-fields input,.wo-input input,
   .pe-row,.pe-week-row,.pe-results,.weekly-schedule-row,.sleep-csv-import-card,
   .character-card-item,.character-chat-log,.character-chat-msg,.ai-coach-chat-box,
   .character-chat-composer,.character-chat-actions,.training-capture-card,.training-capture-recent-entry,
-  .cp-box,.cp-memo,.cp-metrics > div,.planner-error
+  .cp-box,.cp-memo,.cp-metrics > div,.planner-error,.te-muscle-list button,.wo-best,.wo-review-pair > div
 ),
-#quickTimerSlot #timerTool,#characterChatInput,#coachWelcome:not([hidden]),
+#quickTimerSlot #timerTool,#coachWelcome:not([hidden]),#pe-status:not([hidden]),
 #te-overlay[data-workout] .te-status:not(:empty) {
+  border:0 !important;
   background:#fff !important;
   box-shadow:none !important;
   -webkit-backdrop-filter:none !important;
   backdrop-filter:none !important;
 }
-body :is(.day-row,.softbox,.greenbox,.guide-result,.calendar-detail-card,.calendar-progress-item,
-  .mini,.wo-list,.wo-manual,.wo-counter,.pe-results,.pe-row,.pe-week-row,.weekly-schedule-row,
-  .character-chat-log,.character-chat-composer,.character-card-item,.exercise-media-card) {
-  border-color:#e6e8ec;
+/* Keep input hit areas and keyboard focus distinct from borderless content.
+   Selected days use the date itself, without outlining the surrounding cell. */
+body :is(.cp-stack select,.cp-stack input,.cp-stack textarea,.wo-fields input,.wo-input input),
+#characterChatInput { background:#fff !important; box-shadow:none !important }
+body :is(.calendar-cell,.exercise-library-entry,.character-card-item,.day-row,.pe-row,.te-set):not(:focus-visible) {
+  outline:none !important;
 }
-/* An inset hairline leaves the measured row widths and snap points intact. */
-body :is(.exercise-library-entry,.te-metric,.te-record-row,.te-empty,.wo-record,.cp-memo,
-  .cp-metrics > div,.history-card,.character-chat-msg.user,.day-row):not(:focus-visible) {
-  outline:1px solid #e6e8ec;
-  outline-offset:-1px;
-}
-body button.calendar-cell:not(.selected):not(:focus-visible) { outline:1px solid #e6e8ec; outline-offset:-1px }
 body button.calendar-cell.has-log .calendar-day-num { text-decoration:underline; text-underline-offset:3px }
-body button.exercise-library-entry.active:not(:focus-visible) {
-  outline-color:#8291a3;
+body button.calendar-cell.selected .calendar-day-num {
+  background:var(--dark-glass-surface);
+  color:white;
+  border-radius:999px;
+  padding:5px;
+  min-width:24px;
+  margin:-5px;
 }
+body .te-muscle-list button[aria-pressed=true] { color:var(--text); font-weight:750 }
 body .exercise-library-entry.active .exercise-library-entry-title { font-weight:750 }
 body .character-chat-msg.user { color:var(--text,#1f2937) !important }
 body :is(.day-row,.exercise-library-entry,.character-card-item,.calendar-cell,summary) { transition:none }

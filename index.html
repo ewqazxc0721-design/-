@@ -25,19 +25,19 @@
     })();
   </script>
   <script src="./training-vault.js?v=3" defer></script>
-  <link rel="preload" href="./training-app.js?v=20261227-categories" as="script" fetchpriority="high" />
+  <link rel="preload" href="./training-app.js?v=20261227-classic-rails" as="script" fetchpriority="high" />
   <link rel="preload" href="./训练动作库/actions.json?v=20261227-street" as="fetch" crossorigin="anonymous" />
   <script id="trainingRuntimeAssets" type="application/json">
     {
-      "styles": ["./training-enhancements.css?v=13","./exercise-media.css?v=5","./plan-editor.css?v=14","./training-app.css?v=25","./training-glass.css?v=5"],
+      "styles": ["./training-enhancements.css?v=13","./exercise-media.css?v=5","./plan-editor.css?v=14","./training-app.css?v=26","./training-glass.css?v=6"],
       "scripts": [
         "./training-controls.js?v=2",
-        "./training-feature-shell.js?v=30",
+        "./training-feature-shell.js?v=31",
         "./training-core.js?v=20261223-storage",
         "./training-records.js?v=3",
         "./training-workout.js?v=5",
         "./training-cloud-transport.js?v=1",
-        "./training-app.js?v=20261227-categories",
+        "./training-app.js?v=20261227-classic-rails",
         "./training-copies.js?v=1",
         "./training-inspection.js?v=20261227-street",
         "./training-workout-ui.js?v=16",
@@ -71,15 +71,16 @@
 #planContainer .day-row.day-reminder>.check-btn{grid-row:1}
 #planContainer .day-item.has-progress{grid-column:1;grid-row:1}
 #planContainer .day-row>.plan-progress-chip{grid-column:2;grid-row:1;place-self:end end;width:max-content;max-width:96px;overflow-wrap:anywhere;text-align:center;font-variant-numeric:tabular-nums}
+:root{--card-heading-size:20px}
 @media(max-width:600px){
 #plan .collapsible-card-head{align-items:center;gap:8px}
-#plan .collapsible-card-head h2{font-size:19px;min-width:0;line-height:1.35}
+:root{--card-heading-size:19px}
 }
 :root{
 --glass-spring:cubic-bezier(.2,.86,.24,1);
 --dark-glass-surface:rgba(31,41,55,.88);
 --glass-rim:inset 0 0 0 1px #ffffff90;
---bg:#f2f2f7;
+--bg:#f6f8fb;
 --card:#ffffff;
 --text:#0f172a;
 --muted:#64748b;
@@ -220,7 +221,7 @@ position:relative;
 overflow:hidden;
 background:#fff;
 border-radius:var(--lg-card-outer-radius) !important;
-border:1px solid #fff;
+border:0;
 padding:18px;
 margin-bottom:14px;
 }
@@ -247,7 +248,7 @@ font-size:20px;
 }
 .softbox{
 background:#fff;
-border:1px solid rgba(148,163,184,.18);
+border:0;
 border-radius:18px;
 padding:12px 14px;
 font-size:14px;
@@ -273,8 +274,8 @@ border-radius:14px;
 .day-panel .plan-note b{margin-right:.65em}
 .greenbox{
 background:#fff;
-color:var(--accent-text);
-border:1px solid rgba(16,185,129,.16);
+color:var(--text);
+border:0;
 border-radius:18px;
 padding:12px 14px;
 font-size:14px;
@@ -405,17 +406,12 @@ padding:calc(env(safe-area-inset-top,0px) + 14px) 10px max(118px, calc(env(safe-
 padding:16px var(--mobile-card-pad-x);
 margin-bottom:12px;
 }
-.section > .card > h2,
-.collapsible-card-head h2{
-font-size:20px;
-line-height:1.2;
-}
 .collapsible-card-head{
 align-items:center;
 gap:10px;
 }
 #plan > .card:first-child{
-padding:16px 14px 18px;
+padding-block:16px 18px;
 }
 #planContainer .day-panel.active{
 display:grid;
@@ -430,13 +426,8 @@ line-height:1.15;
 }
 #planContainer .plan-day-items{margin-top:0}
 .day-row{
-border:1px solid rgba(148,163,184,.12);
 border-radius:18px;
 background:#fff;
-}
-.day-row.done{
-background:#fff;
-border-color:rgba(16,185,129,.18);
 }
 .day-item{
 padding-right:2px;
@@ -454,13 +445,21 @@ line-height:1.55;
 .greenbox{
 margin-top:2px;
 background:#fff;
-border:1px solid rgba(16,185,129,.14);
 }
 }
 @media (max-width:360px){
+:root{--card-heading-size:16px}
 .card{
 padding:14px 12px;
 }
+}
+:is(#plan,#library,#tools,#te-logs,#history) > .card > h2,
+:is(#plan,#library,#tools,#te-logs,#history) > .card > :is(.collapsible-card-head,.te-head) > h2{
+min-width:0;
+font-size:var(--card-heading-size);
+font-weight:700;
+line-height:1.35;
+color:var(--text);
 }
   </style>
   <style id="trainingStartupStyles">
@@ -507,7 +506,7 @@ padding:14px 12px;
       border-radius:999px;
       background:#fff;
     }
-    .tabs {
+    .tabs, .day-tabs, .view-switch {
       background:rgba(255,255,255,.76);
       box-shadow:var(--glass-rim),0 0 0 .5px #2637541c,var(--floating-depth);
       -webkit-backdrop-filter:blur(14px) saturate(185%);
@@ -1611,6 +1610,6 @@ if(typeof window === "object" && window.trainingCheckRedirect !== true && docume
     </section>
 
   </div>
-  <script type="module" src="./training-glass.js?v=7" async fetchpriority="low"></script>
+  <script type="module" src="./training-glass.js?v=8" async fetchpriority="low"></script>
 </body>
 </html>

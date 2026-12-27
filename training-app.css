@@ -370,9 +370,7 @@ pre{
       --surface:#e4efffc9;
       --edge:#427eca45;
     }
-.calendar-cell.selected{
-      outline:2px solid rgba(59,130,246,.28);
-    }
+
 .calendar-cell.today .calendar-day-num{
       color:#2563eb;
     }
@@ -536,7 +534,6 @@ pre{
 #aiToggleKeyBtn{min-width:66px}
 @media (max-width:370px){
   #tools>.card>.collapsible-card-head{gap:8px}
-  #tools>.card>.collapsible-card-head h2{font-size:clamp(16px,5.15vw,19px)}
   #te-overlay[data-workout="tool-settings"] .wo-head h2{font-size:18px}
 }
 .tool-settings-body .help{padding:0 3px}
@@ -1742,7 +1739,6 @@ html:has(.record-dialog[open]),body:has(.record-dialog[open]){overflow:hidden;ov
   display:flex;align-items:center;justify-content:center;text-align:center;min-width:0;padding-inline:10px;line-height:1.35
 }
 .record-shortcut .collapsible-card-head{gap:8px}
-.record-shortcut .collapsible-card-head h2{font-size:19px;line-height:1.35}
 .record-shortcut .collapsible-card-head button{min-width:66px;flex:none;padding:10px 15px}
 .record-shortcut #historyList{margin-top:12px;overflow-wrap:anywhere}
 .record-shortcut .history-top>div:first-child{min-width:0}

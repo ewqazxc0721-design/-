@@ -5,7 +5,9 @@ import { installPress } from "./glass-press.js?v=4";
 import { mountField } from "./glass-fields.js?v=5";
 import { mountSwitch } from "./glass-switch.js?v=4";
 
-const controls = ".tabs,input[type=search],.wo-switch";
+const controls = ".tabs,.day-tabs,.view-switch,input[type=search],.wo-switch";
+// The scene culls hidden controls. Preserve their last paint across page changes.
+const persistent = "#dayTabs,#planMapNav,#historyNav";
 const privateContent = "input,textarea,select,[contenteditable],[data-lens],.character-chat-log,#aiCoachPanelContent,#summary,video,iframe,img[src^='http']";
 const contrast = matchMedia("(forced-colors:active),(prefers-contrast:more),(prefers-reduced-transparency:reduce)");
 let engine;
@@ -13,6 +15,8 @@ const resetPress = installPress(() => engine?.scene);
 
 function start() {
   const tracked = new Map();
+  const nav = document.querySelector(".tabs");
+  const presented = "[data-lg-entered]:is([data-lg-labels],[data-lg-lifted])";
   function visit(root, selector, apply) {
     if (root.matches(selector)) apply(root);
     root.querySelectorAll(selector).forEach(apply);
@@ -21,72 +25,122 @@ function start() {
   visit(document.body, privateContent, protect);
   const scene = createGlassScene({ root:document.body, appearance:"light", adaptive:false, specular:true });
 
-  function hide(el) {
-    tracked.get(el)?.();
-    tracked.set(el, null);
+  function hide(state) {
+    state.dispose?.();
+    state.dispose = null;
   }
   function show(el) {
-    if (tracked.get(el) || !el.isConnected || scene.error) return;
-    const dock = el.matches(".tabs");
-    if (dock && (el.classList.contains("tracking") || resume || !el.querySelector("[data-lens]"))) return;
-    const mount = dock ? mountDock : el.matches("input") ? mountField : mountSwitch;
+    const state = tracked.get(el);
+    if (!state?.visible || state.dispose || !el.isConnected || scene.error) return;
+    if (state.rail && (state.resume || state.held || el.classList.contains("tracking") || !el.querySelector("[data-lens]"))) return;
+    // All rails share the worker. A cold in-page mount can start its first
+    // render even after the tab bar itself has deferred startup.
+    if (state.rail && nav && el !== nav && !tracked.get(nav)?.dispose &&
+        (nav.classList.contains("tracking") || tracked.get(nav)?.resume)) return;
+    const mount = state.rail ? mountDock : el.matches("input") ? mountField : mountSwitch;
     try {
-      tracked.set(el, mount(el, scene));
+      state.dispose = mount(el, scene);
     } catch (err) {
       scene.surfaceOf(el)?.remove();
       console.warn("Glass control unavailable", err.name);
     }
   }
-  // There is exactly one tab rail. Never switch from DOM labels to a canvas
-  // midway through the first gesture, even if the worker finishes under it.
-  const nav = document.querySelector(".tabs");
-  let resume = 0;
-  function handoff() {
-    if (!nav || !tracked.has(nav) || scene.error) return;
-    if (nav.matches("[data-lg-entered]:is([data-lg-labels],[data-lg-lifted])")) return;
-    clearTimeout(resume);
-    resume = 0;
-    if (nav.classList.contains("tracking")) {
-      if (tracked.get(nav)) hide(nav);
-      return;
+  // Keep each rail independent. A first touch must never swap native labels
+  // for a canvas under the finger, nor reset an already painted neighbour.
+  function protectGesture(el, state) {
+    let firstPress = true;
+    function handoff() {
+      if (scene.error || el.matches(presented)) return;
+      clearTimeout(state.resume);
+      state.resume = 0;
+      if (state.held || el.classList.contains("tracking")) {
+        hide(state);
+        // Cancel only work queued at boot. A later press may overlap the
+        // next page entering the viewport and must leave its surface intact.
+        if (el === nav && firstPress) {
+          firstPress = false;
+          for (const [peer, other] of tracked) {
+            if (other.rail && other.dispose && !peer.matches("[data-lg-entered]")) hide(other);
+          }
+        }
+        return;
+      }
+      // Let both the 300 ms native snap and a burst of swipes finish.
+      if (state.visible && !state.dispose) state.resume = setTimeout(() => {
+        state.resume = 0;
+        show(el);
+        if (el === nav) for (const [peer, other] of tracked) {
+          if (peer !== nav && other.rail && other.visible && !other.dispose) show(peer);
+        }
+      }, 320);
     }
-    // Let both the 300 ms native snap and any burst of swipes finish.
-    if (!tracked.get(nav)) resume = setTimeout(() => {
-      resume = 0;
-      if (tracked.has(nav)) show(nav);
-    }, 320);
+    const gestures = new MutationObserver(handoff);
+    gestures.observe(el, { attributeFilter:["class"] });
+    // Panning from an unselected day captures before crossing the drag threshold.
+    function capture(event) {
+      if (!event.isPrimary) return;
+      state.held = event.type === "gotpointercapture";
+      handoff();
+    }
+    if (el.matches(".day-tabs")) {
+      el.addEventListener("gotpointercapture", capture);
+      el.addEventListener("lostpointercapture", capture);
+    }
+    return () => {
+      clearTimeout(state.resume);
+      gestures.disconnect();
+      if (el.matches(".day-tabs")) {
+        el.removeEventListener("gotpointercapture", capture);
+        el.removeEventListener("lostpointercapture", capture);
+      }
+    };
   }
-  const gestures = new MutationObserver(handoff);
-  if (nav) gestures.observe(nav, { attributeFilter:["class"] });
   const viewport = new IntersectionObserver(entries => {
     for (const { target, isIntersecting } of entries) {
-      if (!tracked.has(target)) continue;
+      const state = tracked.get(target);
+      if (!state) continue;
+      state.visible = isIntersecting;
       if (isIntersecting) show(target);
-      else if (tracked.get(target)) hide(target);
+      else if (state.dispose && !target.matches(persistent) &&
+               (!state.rail || !target.getClientRects().length)) hide(state);
     }
   }, { rootMargin:"60px" });
   function watch(el) {
     if (tracked.has(el)) return;
-    tracked.set(el, null);
+    const fixed = el.matches(".tabs");
+    const state = { rail:fixed || el.matches(".day-tabs,.view-switch"), visible:fixed || el.matches("input") };
+    tracked.set(el, state);
+    if (state.rail) state.stopGesture = protectGesture(el, state);
     // The fixed tab bar and the small search adornments need no layout probe.
-    if (el.matches(".wo-switch")) viewport.observe(el);
-    else show(el);
+    if (state.visible) show(el);
+    else viewport.observe(el);
   }
   const changes = new MutationObserver(records => {
     let prune = false;
-    for (const { addedNodes, removedNodes } of records) {
+    const rebuilt = new Set();
+    for (const { addedNodes, removedNodes, target } of records) {
       if (removedNodes.length) prune = true;
+      // Plan edits replace the week strip. Rebind only when the lens itself
+      // changes, never when the active button or the page changes.
+      if (tracked.get(target)?.rail &&
+          [...addedNodes, ...removedNodes].some(n => n.nodeType === 1 && n.matches("[data-lens]"))) rebuilt.add(target);
       for (const node of addedNodes) {
         if (node.nodeType !== 1 || node.hasAttribute("data-lg-canvas")) continue;
         visit(node, privateContent, protect);
         visit(node, controls, watch);
       }
     }
-    if (prune) for (const el of tracked.keys()) {
+    if (prune) for (const [el, state] of tracked) {
       if (el.isConnected) continue;
       viewport.unobserve(el);
-      hide(el);
+      state.stopGesture?.();
+      hide(state);
       tracked.delete(el);
+    }
+    for (const el of rebuilt) {
+      if (!tracked.has(el)) continue;
+      hide(tracked.get(el));
+      show(el);
     }
   });
   changes.observe(document.body, { childList:true, subtree:true });
@@ -95,11 +149,12 @@ function start() {
     scene,
     stop() {
       resetPress();
-      clearTimeout(resume);
-      gestures.disconnect();
       changes.disconnect();
       viewport.disconnect();
-      for (const dispose of tracked.values()) dispose?.();
+      for (const state of tracked.values()) {
+        state.stopGesture?.();
+        hide(state);
+      }
       tracked.clear();
       scene.destroy();
     }

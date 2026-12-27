@@ -13,15 +13,16 @@
 #planContainer .day-row.day-reminder>.check-btn{grid-row:1}
 #planContainer .day-item.has-progress{grid-column:1;grid-row:1}
 #planContainer .day-row>.plan-progress-chip{grid-column:2;grid-row:1;place-self:end end;width:max-content;max-width:96px;overflow-wrap:anywhere;text-align:center;font-variant-numeric:tabular-nums}
+:root{--card-heading-size:20px}
 @media(max-width:600px){
 #plan .collapsible-card-head{align-items:center;gap:8px}
-#plan .collapsible-card-head h2{font-size:19px;min-width:0;line-height:1.35}
+:root{--card-heading-size:19px}
 }
 :root{
       --glass-spring:cubic-bezier(.2,.86,.24,1);
       --dark-glass-surface:rgba(31,41,55,.88);
       --glass-rim:inset 0 0 0 1px #ffffff90;
-      --bg:#f2f2f7;
+      --bg:#f6f8fb;
       --card:#ffffff;
       --text:#0f172a;
       --muted:#64748b;
@@ -162,7 +163,7 @@ body.has-custom-bg #pageBgLayer{
       overflow:hidden;
       background:#fff;
       border-radius:var(--lg-card-outer-radius) !important;
-      border:1px solid #fff;
+      border:0;
       padding:18px;
       margin-bottom:14px;
     }
@@ -189,7 +190,7 @@ h2{
     }
 .softbox{
       background:#fff;
-      border:1px solid rgba(148,163,184,.18);
+      border:0;
       border-radius:18px;
       padding:12px 14px;
       font-size:14px;
@@ -215,8 +216,8 @@ h2{
 .day-panel .plan-note b{margin-right:.65em}
 .greenbox{
       background:#fff;
-      color:var(--accent-text);
-      border:1px solid rgba(16,185,129,.16);
+      color:var(--text);
+      border:0;
       border-radius:18px;
       padding:12px 14px;
       font-size:14px;
@@ -349,18 +350,12 @@ body.ios-standalone .wrap{
         padding:16px var(--mobile-card-pad-x);
         margin-bottom:12px;
       }
-/* A collapsible row owns its spacing. Only standalone headings have a bottom margin. */
-.section > .card > h2,
-      .collapsible-card-head h2{
-        font-size:20px;
-        line-height:1.2;
-      }
 .collapsible-card-head{
         align-items:center;
         gap:10px;
       }
 #plan > .card:first-child{
-        padding:16px 14px 18px;
+        padding-block:16px 18px;
       }
 #planContainer .day-panel.active{
         display:grid;
@@ -375,13 +370,8 @@ body.ios-standalone .wrap{
       }
 #planContainer .plan-day-items{margin-top:0}
 .day-row{
-        border:1px solid rgba(148,163,184,.12);
         border-radius:18px;
         background:#fff;
-      }
-.day-row.done{
-        background:#fff;
-        border-color:rgba(16,185,129,.18);
       }
 .day-item{
         padding-right:2px;
@@ -399,11 +389,21 @@ body.ios-standalone .wrap{
 .greenbox{
         margin-top:2px;
         background:#fff;
-        border:1px solid rgba(16,185,129,.14);
       }
 }
 @media (max-width:360px){
+:root{--card-heading-size:16px}
 .card{
         padding:14px 12px;
       }
+}
+
+/* The four pages use the same heading baseline, including cards with actions. */
+:is(#plan,#library,#tools,#te-logs,#history) > .card > h2,
+:is(#plan,#library,#tools,#te-logs,#history) > .card > :is(.collapsible-card-head,.te-head) > h2{
+  min-width:0;
+  font-size:var(--card-heading-size);
+  font-weight:700;
+  line-height:1.35;
+  color:var(--text);
 }

@@ -1,4 +1,4 @@
-const CACHE_NAME = "gain-tracker-pwa-v116-street-categories";
+const CACHE_NAME = "gain-tracker-pwa-v117-classic-rails";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CATALOGUE = "./训练动作库/actions.json?v=20261227-street";
 // Cover unversioned CSS and module chunks as well as explicit module versions.
@@ -18,23 +18,23 @@ const GLASS_IMPORTS = [
 const CORE_ASSETS = [
   "./index.html",
   "./apple-health.html",
-  "./apple-health.html?v=10",
-  "./training-plan.css?v=8",
+  "./apple-health.html?v=11",
+  "./training-plan.css?v=9",
   "./training-enhancements.css?v=13",
   "./exercise-media.css?v=5",
   "./plan-editor.css?v=14",
-  "./training-app.css?v=25",
-  "./training-glass.css?v=5",
-  "./training-glass.js?v=7",
+  "./training-app.css?v=26",
+  "./training-glass.css?v=6",
+  "./training-glass.js?v=8",
   ...GLASS_IMPORTS,
   "./index-liquid-glass-functional.html",
   "./training-vault.js?v=3",
   "./training-cloud-transport.js?v=1",
   "./training-controls.js?v=2",
   "./vendor/supabase-js/supabase-2.120.1.js",
-  "./training-feature-shell.js?v=30",
+  "./training-feature-shell.js?v=31",
   "./training-workout.js?v=5",
-  "./training-app.js?v=20261227-categories",
+  "./training-app.js?v=20261227-classic-rails",
   "./training-copies.js?v=1",
   "./training-inspection.js?v=20261227-street",
   "./coach-engine.js?v=10",

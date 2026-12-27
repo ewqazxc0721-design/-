@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.27-street-categories";
+    const APP_VERSION = "v2026.12.27-classic-rails";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -15119,7 +15119,7 @@
         ? `<div class="guide-meta" style="margin-top:6px;"><a class="guide-source-link" href="${escapeHtml(media.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(media.sourceLabel || "素材来源")}</a></div>`
         : "";
       return `
-        <div style="margin-top:14px;border-radius:18px;overflow:hidden;border:1px solid rgba(148,163,184,.16);background:#fff;">
+        <div class="exercise-media-card">
           <img class="exercise-library-media" src="${escapeHtml(path)}" alt="${escapeHtml(label)} 动图" style="display:block;width:100%;max-height:min(42vh,360px);object-fit:contain;background:#ffffff;padding:8px;margin-top:0;" loading="lazy" decoding="async" />
           <div style="padding:12px 14px;">
             <div style="font-size:14px;font-weight:700;line-height:1.5;">${escapeHtml(label)}</div>

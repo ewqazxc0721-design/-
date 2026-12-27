@@ -65,8 +65,8 @@ test("liquid glass functional UI copy preserves the production feature surface",
   assert.match(liquid, /#tools\.section\.active\s*\{[\s\S]*grid-template-columns:1fr/);
 });
 
-const glassStyle = "./training-glass.css?v=5";
-const glassModule = "./training-glass.js?v=7";
+const glassStyle = "./training-glass.css?v=6";
+const glassModule = "./training-glass.js?v=8";
 const vendor = "./vendor/moerat-0.1.0/";
 
 // Follow the emitted files, including the lazy capture and worker imports.
@@ -480,9 +480,11 @@ test("cold-start glass waits for the end of a swipe burst and keeps a ready dock
     matches:s => s === ".tabs" || (s.includes("data-lg-entered") && ready),
     querySelector:s => s === "[data-lens]" ? {} : null
   };
+  let paint = 0, visible;
+  const day = { ...nav, classList:{contains:() => false}, matches:s => s===".day-tabs,.view-switch" || s===".day-tabs", addEventListener(){}, removeEventListener(){} };
   const body = {
     matches:() => false, hasAttribute:() => false,
-    querySelectorAll:s => s.split(",").includes(".tabs") ? [nav] : []
+    querySelectorAll:s => s.split(",").includes(".tabs") ? [nav,day] : []
   };
   // Run the production observers and replace just the GPU and event sources.
   const source = fs.readFileSync(path.join(ROOT,"training-glass.js"),"utf8").replace(/^import .*;$/gm,"");
@@ -490,17 +492,20 @@ test("cold-start glass waits for the end of a swipe burst and keeps a ready dock
     document:{body,querySelector:s => s === ".tabs" ? nav : null},
     matchMedia:() => ({matches:false,addEventListener(){}}),
     installPress:() => () => {}, createGlassScene:() => ({destroy(){}}),
-    mountDock(el) { assert.equal(el,nav); mounted++; return () => removed++; },
+    mountDock(el) { if(el===day){paint++;return ()=>paint--;}
+      assert.equal(el,nav); mounted++; return () => removed++; },
     MutationObserver:class {
       constructor(fn){ this.fn = fn; }
       observe(el){ if(el === nav) changed = this.fn; }
       disconnect(){}
     },
-    IntersectionObserver:class { disconnect(){} },
+    IntersectionObserver:class { constructor(fn){ visible=fn; } observe(){} disconnect(){} },
     setTimeout(fn,delay){ assert.ok(delay > 0); timers.set(++next,fn); return next; },
     clearTimeout(id){ timers.delete(id); }
   };
   vm.runInNewContext(source,ctx);
+  visible([{target:day,isIntersecting:true}]);
+  assert.equal(paint,0,"do not start a second renderer under a cold dock swipe");
   const move = value => { tracking = value; changed(); };
   const resume = () => {
     move(false);
@@ -513,19 +518,22 @@ test("cold-start glass waits for the end of a swipe burst and keeps a ready dock
   assert.equal(timers.size,0,"a second press cancels the delayed handoff");
   resume();
   assert.equal(mounted,1);
+  assert.equal(paint,1,"release must resume all visible rails");
   move(true);
   assert.equal(removed,1,"discard an unfinished first frame during the new press");
+  assert.equal(paint,1,"a repeat press must preserve the in-page surface during handoff");
   resume();
   ready = true;
   move(true); move(false);
+  assert.equal(paint,1,"a ready dock swipe must preserve its neighbour");
   assert.deepEqual([mounted,removed,timers.size],[2,1,0]);
 });
 
-test("cards, sheets, fields and in-page selectors have no glass mount or opening animation", () => {
+test("opaque cards never own a glass surface or an opening animation", () => {
   const read = file => fs.readFileSync(path.join(ROOT,file),"utf8");
   const source = read("training-glass.js"), css = read("training-glass.css");
   assert.deepEqual(source.match(/const controls = "([^"]+)"/)[1].split(",").sort(),
-    [".tabs",".wo-switch","input[type=search]"]);
+    [".day-tabs",".tabs",".view-switch",".wo-switch","input[type=search]"]);
   assert.doesNotMatch(source + read("glass-fields.js"),/\.addSurface\(|mountPanel|data-glass-opening/);
   assert.doesNotMatch(css,/data-glass-opening|--glass-panel-/);
   const panels = css.match(/body \.card,[^{}]*\.te-sheet[^{}]*\.record-dialog[^{}]*\{([^}]*)\}/);
@@ -533,5 +541,43 @@ test("cards, sheets, fields and in-page selectors have no glass mount or opening
   for(const rule of [/background:\s*#fff\s*!important/,/backdrop-filter:\s*none/,/animation:\s*none/,/transition:\s*none/]){
     assert.match(panels[1],rule);
   }
-  assert.match(css,/body :is\(\.day-tabs,\.view-switch\)\s*\{[^}]*background:\s*#fff[^}]*backdrop-filter:\s*none/);
+  assert.match(panels[1],/border:\s*0\s*!important/);
+  const nested = css.match(/body :is\(\s*\.softbox,[^{}]*\.day-row,[^{}]*\.pe-row[^{}]*\{([^}]*)\}/);
+  assert.ok(nested);
+  for(const name of [".calendar-day-tag","#pe-status:not([hidden])",".exercise-media-card"]){
+    assert.ok(nested[0].includes(name),name+" must use the borderless white surface");
+  }
+  const fallback = read("training-app.js").split("function renderGuideMediaCard(")[1].split("function doesGuideMatchQuery(")[0];
+  assert.match(fallback,/class="exercise-media-card"/);
+  assert.doesNotMatch(fallback,/border(?:-(?:left|top|right|bottom))?:/);
+  for(const rule of [/border:\s*0\s*!important/,/background:\s*#fff\s*!important/,/box-shadow:\s*none\s*!important/]){
+    assert.match(nested[1],rule);
+  }
+  assert.doesNotMatch(css,/outline:\s*1px solid #e6e8ec|outline-color:\s*#8291a3/);
+});
+
+test("all segmented controls keep their glass renderer and the same charcoal selection", () => {
+  const css = fs.readFileSync(path.join(ROOT,"training-glass.css"),"utf8");
+  const js = fs.readFileSync(path.join(ROOT,"training-glass.js"),"utf8");
+  const dock = fs.readFileSync(path.join(ROOT,"glass-docks.js"),"utf8");
+  assert.match(js,/\.day-tabs,\.view-switch/);
+  assert.match(js,/state\.rail \? mountDock/);
+  assert.match(css,/body :is\(\.tabs,\.day-tabs,\.view-switch\)\[data-lg-entered\]/);
+  assert.match(css,/\.day-tabs\[data-lg-surface\]\s*\{\s*overflow:visible/);
+  assert.match(css,/body :is\(\.day-tabs,\.view-switch\)\s*\{[^}]*background-color:#edf1f5/);
+  assert.match(dock,/resolveColor\("var\(--dark-glass-surface\)"/);
+  const fills = [...css.matchAll(/([^{}]*> \[data-lens\][^{}]*)\{([^}]*)\}/g)]
+    .filter(([,s,r]) => !s.includes(".tracking") && /background(?:-color)?\s*:/.test(r));
+  assert.equal(fills.length,1,"a second fill would separate the day and record selectors from the dock");
+  assert.match(fills[0][2],/var\(--dark-glass-surface\)/);
+});
+
+test("page titles and short controls share typography, inset and minimum hit targets", () => {
+  const plan = fs.readFileSync(path.join(ROOT,"training-plan.css"),"utf8");
+  assert.match(plan,/--text:#0f172a;/);
+  assert.match(plan,/--bg:#f6f8fb;/);
+  assert.match(plan,/@media\(max-width:600px\)[^@]*--card-heading-size:19px/);
+  assert.match(plan,/@media \(max-width:360px\)[^@]*--card-heading-size:16px/);
+  assert.match(plan,/\.card > h2,\s*:is\(#plan,#library,#tools,#te-logs,#history\) > \.card > :is\(\.collapsible-card-head,\.te-head\) > h2\s*\{[^}]*font-size:var\(--card-heading-size\)[^}]*color:var\(--text\)/);
+  assert.match(plan,/\.collapsible-card-head > \.btn-outline[^{}]*\{[^}]*width:var\(--card-action-width\)[^}]*min-height:44px/);
 });
