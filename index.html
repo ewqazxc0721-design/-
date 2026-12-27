@@ -25,19 +25,19 @@
     })();
   </script>
   <script src="./training-vault.js?v=3" defer></script>
-  <link rel="preload" href="./training-app.js?v=20261227-tabs" as="script" fetchpriority="high" />
+  <link rel="preload" href="./training-app.js?v=20261227-cards" as="script" fetchpriority="high" />
   <link rel="preload" href="./训练动作库/actions.json?v=1" as="fetch" crossorigin="anonymous" />
   <script id="trainingRuntimeAssets" type="application/json">
     {
-      "styles": ["./training-enhancements.css?v=12","./exercise-media.css?v=5","./plan-editor.css?v=13","./training-app.css?v=23","./training-glass.css?v=4"],
+      "styles": ["./training-enhancements.css?v=13","./exercise-media.css?v=5","./plan-editor.css?v=14","./training-app.css?v=24","./training-glass.css?v=5"],
       "scripts": [
-        "./training-controls.js?v=1",
-        "./training-feature-shell.js?v=29",
+        "./training-controls.js?v=2",
+        "./training-feature-shell.js?v=30",
         "./training-core.js?v=20261223-storage",
         "./training-records.js?v=3",
         "./training-workout.js?v=5",
         "./training-cloud-transport.js?v=1",
-        "./training-app.js?v=20261227-tabs",
+        "./training-app.js?v=20261227-cards",
         "./training-copies.js?v=1",
         "./training-inspection.js?v=7",
         "./training-workout-ui.js?v=16",
@@ -79,14 +79,13 @@
 --glass-spring:cubic-bezier(.2,.86,.24,1);
 --dark-glass-surface:rgba(31,41,55,.88);
 --glass-rim:inset 0 0 0 1px #ffffff90;
---bg:#f6f8fb;
+--bg:#f2f2f7;
 --card:#ffffff;
 --text:#0f172a;
 --muted:#64748b;
 --line:#e2e8f0;
 --soft:#f1f5f9;
 --accent-text:#065f46;
---shadow:0 8px 24px rgba(15,23,42,.08);
 --glass-line:rgba(148,163,184,.20);
 }
 *{
@@ -216,35 +215,14 @@ max-width:720px;
 margin:0 auto;
 padding:calc(env(safe-area-inset-top,0px) + 18px) 14px 128px;
 }
-.section > :is(.card,.view-switch):first-child{
--webkit-backdrop-filter:none;
-backdrop-filter:none;
-}
 .card{
 position:relative;
 overflow:hidden;
-background:rgba(255,255,255,.84);
+background:#fff;
 border-radius:var(--lg-card-outer-radius) !important;
-background-clip:padding-box;
-border:1px solid rgba(148,163,184,.18);
-box-shadow:
-var(--shadow),
-0 0 0 1px rgba(255,255,255,.20);
-backdrop-filter:blur(18px) saturate(150%);
--webkit-backdrop-filter:blur(18px) saturate(150%);
+border:1px solid #fff;
 padding:18px;
 margin-bottom:14px;
-}
-.card::before{
-content:"";
-position:absolute;
-inset:0;
-border-radius:inherit;
-pointer-events:none;
-background:transparent;
-border:1px solid rgba(255,255,255,.24);
-box-shadow:inset 0 1px 0 rgba(255,255,255,.20);
-z-index:0;
 }
 .card > *{
 position:relative;
@@ -268,9 +246,8 @@ margin:0 0 12px;
 font-size:20px;
 }
 .softbox{
-background:rgba(241,245,249,.94);
+background:#fff;
 border:1px solid rgba(148,163,184,.18);
-box-shadow:inset 0 1px 0 rgba(255,255,255,.30);
 border-radius:18px;
 padding:12px 14px;
 font-size:14px;
@@ -295,10 +272,9 @@ border-radius:14px;
 .day-panel .plan-note{overflow-wrap:anywhere;white-space:pre-wrap}
 .day-panel .plan-note b{margin-right:.65em}
 .greenbox{
-background:rgba(236,253,245,.95);
+background:#fff;
 color:var(--accent-text);
 border:1px solid rgba(16,185,129,.16);
-box-shadow:inset 0 1px 0 rgba(255,255,255,.28);
 border-radius:18px;
 padding:12px 14px;
 font-size:14px;
@@ -310,7 +286,7 @@ display:grid;
 grid-template-columns:1fr auto;
 gap:10px;
 align-items:center;
-background:var(--soft);
+background:#fff;
 border-radius:16px;
 padding:10px 12px;
 margin-top:8px;
@@ -320,7 +296,6 @@ font-size:14px;
 line-height:1.5;
 word-break:break-word;
 }
-.day-row.done{background:#ecfdf5;}
 .plan-progress-chip{
 display:inline-flex;
 align-items:center;
@@ -421,7 +396,6 @@ background-clip:padding-box;
 --lg-card-inset-radius:14px;
 --mobile-card-radius:22px;
 --mobile-card-pad-x:14px;
---mobile-card-shadow:0 14px 34px rgba(15,23,42,.075), 0 2px 8px rgba(15,23,42,.035), inset 0 1px 0 rgba(255,255,255,.72);
 }
 .wrap{
 max-width:430px;
@@ -430,13 +404,6 @@ padding:calc(env(safe-area-inset-top,0px) + 14px) 10px max(118px, calc(env(safe-
 .card{
 padding:16px var(--mobile-card-pad-x);
 margin-bottom:12px;
-background:rgba(255,255,255,.90);
-border-color:rgba(148,163,184,.16);
-box-shadow:var(--mobile-card-shadow);
-}
-.card::before{
-border-color:rgba(255,255,255,.34);
-box-shadow:inset 0 1px 0 rgba(255,255,255,.28);
 }
 .section > .card > h2,
 .collapsible-card-head h2{
@@ -465,11 +432,10 @@ line-height:1.15;
 .day-row{
 border:1px solid rgba(148,163,184,.12);
 border-radius:18px;
-background:#f4f7fa;
-box-shadow:inset 0 1px 0 rgba(255,255,255,.72);
+background:#fff;
 }
 .day-row.done{
-background:#e8f9f1;
+background:#fff;
 border-color:rgba(16,185,129,.18);
 }
 .day-item{
@@ -487,7 +453,7 @@ line-height:1.55;
 }
 .greenbox{
 margin-top:2px;
-background:rgba(236,253,245,.72);
+background:#fff;
 border:1px solid rgba(16,185,129,.14);
 }
 }
@@ -539,6 +505,9 @@ padding:14px 12px;
       box-sizing:border-box;
       border:0;
       border-radius:999px;
+      background:#fff;
+    }
+    .tabs {
       background:rgba(255,255,255,.76);
       box-shadow:var(--glass-rim),0 0 0 .5px #2637541c,var(--floating-depth);
       -webkit-backdrop-filter:blur(14px) saturate(185%);
@@ -1642,6 +1611,6 @@ if(typeof window === "object" && window.trainingCheckRedirect !== true && docume
     </section>
 
   </div>
-  <script type="module" src="./training-glass.js?v=6" async fetchpriority="low"></script>
+  <script type="module" src="./training-glass.js?v=7" async fetchpriority="low"></script>
 </body>
 </html>

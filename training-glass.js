@@ -1,60 +1,15 @@
 // Optional enhancement, independent of the vault, sync and startup queue.
-import { createGlassScene, solveSpring } from "./vendor/moerat-0.1.0/index.js?v=3";
-import { mountDock } from "./glass-docks.js?v=4";
-import { installPress } from "./glass-press.js?v=3";
-import { mountField } from "./glass-fields.js?v=4";
-import { mountSwitch } from "./glass-switch.js?v=3";
+import { createGlassScene } from "./vendor/moerat-0.1.0/index.js?v=4";
+import { mountDock } from "./glass-docks.js?v=5";
+import { installPress } from "./glass-press.js?v=4";
+import { mountField } from "./glass-fields.js?v=5";
+import { mountSwitch } from "./glass-switch.js?v=4";
 
-const docks = ".tabs,.day-tabs,.view-switch";
-// These five permanent controls belong to the page shell. The scene culls
-// their hidden surfaces; preserve the last painted pixels across tab changes.
-const persistent = ".tabs,#dayTabs,#historyNav,#planMapNav,#exerciseLibrarySearch";
-const panels = ".te-sheet,.ai-coach-panel-card,.record-dialog,#planGuideModal>div,#timerDoneModal>div,.ai-coach-bubble";
-const fields = "input:not([type=file],[type=hidden]),textarea,select";
-const controls = [docks, panels, fields, ".wo-switch"].join(",");
+const controls = ".tabs,input[type=search],.wo-switch";
 const privateContent = "input,textarea,select,[contenteditable],[data-lens],.character-chat-log,#aiCoachPanelContent,#summary,video,iframe,img[src^='http']";
 const contrast = matchMedia("(forced-colors:active),(prefers-contrast:more),(prefers-reduced-transparency:reduce)");
 let engine;
 const resetPress = installPress(() => engine?.scene);
-
-function mountPanel(el, scene) {
-  const surface = scene.addSurface(el, {
-    floating:true, shadowLift:1, specular:false, overhang:28, steady:true, tintAmount:"tinted"
-  });
-  let stop;
-  // Upstream dialog.tsx uses the alert spring for centered panels and a
-  // separate shift and fade for bottom sheets. Keep the original content
-  // and its focus trap together. Closing remains synchronous in the app.
-  if (!scene.reducedMotion && !el.matches(".ai-coach-bubble")) {
-    const sheet = el.matches(".te-sheet") && getComputedStyle(el.parentElement).alignItems === "flex-end";
-    const travel = sheet ? el.offsetHeight + 40 : 0;
-    const alert = { dampingRatio:1, response:2 * Math.PI * .404 / 9.233413476 };
-    const shift = { dampingRatio:.82, response:.32 };
-    const fade = { dampingRatio:1, response:.16 };
-    const start = performance.now();
-    const clear = () => {
-      el.style.removeProperty("--glass-panel-scale");
-      el.style.removeProperty("--glass-panel-shift");
-      el.style.removeProperty("--glass-panel-alpha");
-      el.removeAttribute("data-glass-opening");
-    };
-    el.setAttribute("data-glass-opening", "");
-    const cancel = scene.animate(now => {
-      const t = Math.max(0, now - start) / 1000;
-      if (t >= .404 || scene.reducedMotion || !el.isConnected) {
-        stop();
-        return false;
-      }
-      const residual = solveSpring(sheet ? fade : alert, 1, 0, t).offset;
-      el.style.setProperty("--glass-panel-alpha", 1 - residual);
-      if (sheet) el.style.setProperty("--glass-panel-shift", solveSpring(shift, travel, 0, t).offset + "px");
-      else el.style.setProperty("--glass-panel-scale", 1 + .2 * residual);
-      return true;
-    });
-    stop = () => { cancel(); clear(); stop = null; };
-  }
-  return () => { stop?.(); surface.remove(); };
-}
 
 function start() {
   const tracked = new Map();
@@ -72,10 +27,9 @@ function start() {
   }
   function show(el) {
     if (tracked.get(el) || !el.isConnected || scene.error) return;
-    const dock = el.matches(docks);
-    if (dock && !el.querySelector("[data-lens]")) return;
-    const mount = dock ? mountDock : el.matches(fields) ? mountField :
-      el.matches(".wo-switch") ? mountSwitch : mountPanel;
+    const dock = el.matches(".tabs");
+    if (dock && (el.classList.contains("tracking") || resume || !el.querySelector("[data-lens]"))) return;
+    const mount = dock ? mountDock : el.matches("input") ? mountField : mountSwitch;
     try {
       tracked.set(el, mount(el, scene));
     } catch (err) {
@@ -83,33 +37,49 @@ function start() {
       console.warn("Glass control unavailable", err.name);
     }
   }
-  // The catalogue and hidden tabs share one renderer. The number of live
-  // surfaces follows the viewport, including sheets inserted after boot.
+  // There is exactly one tab rail. Never switch from DOM labels to a canvas
+  // midway through the first gesture, even if the worker finishes under it.
+  const nav = document.querySelector(".tabs");
+  let resume = 0;
+  function handoff() {
+    if (!nav || !tracked.has(nav) || scene.error) return;
+    if (nav.matches("[data-lg-entered]:is([data-lg-labels],[data-lg-lifted])")) return;
+    clearTimeout(resume);
+    resume = 0;
+    if (nav.classList.contains("tracking")) {
+      if (tracked.get(nav)) hide(nav);
+      return;
+    }
+    // Let both the 300 ms native snap and any burst of swipes finish.
+    if (!tracked.get(nav)) resume = setTimeout(() => {
+      resume = 0;
+      if (tracked.has(nav)) show(nav);
+    }, 320);
+  }
+  const gestures = new MutationObserver(handoff);
+  if (nav) gestures.observe(nav, { attributeFilter:["class"] });
   const viewport = new IntersectionObserver(entries => {
     for (const { target, isIntersecting } of entries) {
       if (!tracked.has(target)) continue;
       if (isIntersecting) show(target);
-      // A temporary rail can scroll out of view without losing its canvas.
-      // Detached nodes (including permanent controls) are still disposed below.
-      else if (tracked.get(target) && !target.matches(persistent) &&
-               (!target.matches(docks) || !target.getClientRects().length)) hide(target);
+      else if (tracked.get(target)) hide(target);
     }
   }, { rootMargin:"60px" });
   function watch(el) {
     if (tracked.has(el)) return;
     tracked.set(el, null);
-    viewport.observe(el);
+    // The fixed tab bar and the small search adornments need no layout probe.
+    if (el.matches(".wo-switch")) viewport.observe(el);
+    else show(el);
   }
   const changes = new MutationObserver(records => {
     let prune = false;
-    const rebuilt = new Set();
-    for (const { addedNodes, removedNodes, target } of records) {
+    for (const { addedNodes, removedNodes } of records) {
       if (removedNodes.length) prune = true;
       for (const node of addedNodes) {
         if (node.nodeType !== 1 || node.hasAttribute("data-lg-canvas")) continue;
         visit(node, privateContent, protect);
         visit(node, controls, watch);
-        if (target.matches(docks) && node.matches("[data-lens]")) rebuilt.add(target);
       }
     }
     if (prune) for (const el of tracked.keys()) {
@@ -118,11 +88,6 @@ function start() {
       hide(el);
       tracked.delete(el);
     }
-    // The app replaces the entire week strip when editing plans.
-    for (const el of rebuilt) {
-      hide(el);
-      if (el.offsetWidth) show(el);
-    }
   });
   changes.observe(document.body, { childList:true, subtree:true });
   visit(document.body, controls, watch);
@@ -130,6 +95,8 @@ function start() {
     scene,
     stop() {
       resetPress();
+      clearTimeout(resume);
+      gestures.disconnect();
       changes.disconnect();
       viewport.disconnect();
       for (const dispose of tracked.values()) dispose?.();

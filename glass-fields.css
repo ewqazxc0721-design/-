@@ -1,27 +1,3 @@
-/* The scene supplies the menu rows and glass. Keep its portal above the
-   training sheets, with the existing text and focus colors. */
-body [data-lg-select-popup] {
-  position:fixed;
-  z-index:12010;
-  border-radius:28px;
-  --lg-menu-radius:28px;
-  --lg-row-tint:#1678de18;
-  color:var(--text,#14223b);
-}
-body [data-lg-select-popup] [data-lg-menu-label] {
-  overflow:hidden;
-  white-space:nowrap;
-  text-overflow:ellipsis;
-}
-body [data-lg-select-popup] [aria-disabled=true] { cursor:default }
-body select[data-field-open] { opacity:var(--field-face,1) }
-body [data-field-backdrop] { position:absolute; pointer-events:none }
-body :is(input,select,textarea)[data-field-focus],
-body input[data-field-search] {
-  position:relative;
-  background-color:transparent !important;
-}
-
 /* Keep the search input in its original grid, including the compact plan
    editor. Its text never enters the scene's capture or its canvas. */
 body :is([data-lg-field=search],[data-field-search],[data-field-clear]) {
@@ -33,12 +9,15 @@ body :is([data-lg-field=search],[data-field-search],[data-field-clear]) {
 }
 body [data-lg-field=search] {
   align-self:stretch;
+  display:flex;
+  align-items:center;
+  z-index:1;
   min-height:0;
   padding-inline:12px;
   pointer-events:none;
   color:var(--text,#14223b);
 }
-body [data-lg-field=search] > svg:not([data-lg-search-ring]),
+body [data-lg-field=search] > svg,
 body button[data-field-clear] > svg {
   width:19px;
   height:19px;
@@ -46,13 +25,6 @@ body button[data-field-clear] > svg {
   stroke:currentColor;
   stroke-width:2;
   stroke-linecap:round;
-}
-@media (forced-colors:none) {
-  body [data-lg-field=search]:has(+ input:focus-visible) > [data-lg-search-ring] {
-    opacity:1;
-    stroke:var(--control-focus,#1678de);
-  }
-  body input[data-field-search]:focus-visible { outline:none !important }
 }
 body input[data-field-search] {
   width:100%;
@@ -62,6 +34,7 @@ body input[data-field-search] {
 body input[data-field-search]::-webkit-search-cancel-button { appearance:none }
 body button[data-field-clear] {
   position:relative;
+  z-index:1;
   display:grid;
   place-items:center;
   width:34px;
@@ -83,11 +56,6 @@ body input:is(:placeholder-shown,:disabled,[readonly]) + [data-field-clear] {
   visibility:hidden;
   pointer-events:none;
   scale:.75;
-}
-@media (prefers-reduced-motion:no-preference) {
-  body button[data-field-clear] {
-    transition:opacity .14s,scale .24s var(--control-spring),visibility .14s;
-  }
 }
 @media (max-width:480px) {
   .pe-filters [data-lg-field=search] { padding-inline:8px }

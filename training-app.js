@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.27-steady-tabs";
+    const APP_VERSION = "v2026.12.27-white-cards";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -10211,14 +10211,12 @@
       updateAiPetVisibility();
       bubble.textContent = text;
       bubble.style.display = "block";
-      requestAnimationFrame(() => bubble.classList.add("show"));
+      bubble.classList.add("show");
       pet.classList.add("talking");
       clearTimeout(aiBubbleHideTimer);
       aiBubbleHideTimer = setTimeout(() => {
         bubble.classList.remove("show");
-        setTimeout(() => {
-          if(!bubble.classList.contains("show")) bubble.style.display = "none";
-        }, 240);
+        bubble.style.display = "none";
         pet.classList.remove("talking");
       }, Math.max(1500, durationMs || settings.bubbleDurationMs || 4000));
     }
@@ -15093,7 +15091,7 @@
         ? `<div class="guide-meta" style="margin-top:6px;"><a class="guide-source-link" href="${escapeHtml(media.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(media.sourceLabel || "素材来源")}</a></div>`
         : "";
       return `
-        <div style="margin-top:14px;border-radius:18px;overflow:hidden;border:1px solid rgba(148,163,184,.16);background:rgba(255,255,255,.62);">
+        <div style="margin-top:14px;border-radius:18px;overflow:hidden;border:1px solid rgba(148,163,184,.16);background:#fff;">
           <img class="exercise-library-media" src="${escapeHtml(path)}" alt="${escapeHtml(label)} 动图" style="display:block;width:100%;max-height:min(42vh,360px);object-fit:contain;background:#ffffff;padding:8px;margin-top:0;" loading="lazy" decoding="async" />
           <div style="padding:12px 14px;">
             <div style="font-size:14px;font-weight:700;line-height:1.5;">${escapeHtml(label)}</div>
@@ -15527,6 +15525,7 @@
       const tabs = document.querySelector(".tabs");
       const days = $("dayTabs");
       mainDock = createLiquidDock(tabs, ".tab", button => switchTab(button.dataset.tab));
+      if(document.body.classList.contains("ios-standalone")) installTabSmoothnessCheck(tabs, $("tabSmoothness"));
       dayDock = createLiquidDock(days, ".day-tab", (button, options) => setActivePlanDay(Number(button.dataset.planTab), options), {
         allowVerticalScroll:true
       });

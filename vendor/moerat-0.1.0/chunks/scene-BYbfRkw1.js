@@ -1465,12 +1465,12 @@ function eu(e = {}) {
 		if (ta = 0, L || R) return;
 		let e = !1, t = h.matches ? 40 : 12;
 		for (let n of F.values()) {
-			n.enterFrom > 0 && U >= n.enterFrom ? (n.enterPolls += 1, !sa(n) && n.enterPolls < 12 && (e = !0)) : aa(n) && (n.labelsPolls += 1, sa(n) || (e = !0));
+			n.enterFrom > 0 && U >= n.enterFrom ? (n.enterPolls += 1, !sa(n) && n.enterPolls < 12 && (e = !0)) : aa(n) && (n.labelsPolls === 0 && o && (n.labelsAfter = performance.now() + 120), (n.labelsPolls < 6 || !o || performance.now() >= n.labelsAfter) && (n.labelsPolls += 1), sa(n) || (e = !0));
 			let r = n.pendingGeometry;
 			if (!r) continue;
 			r.polls += 1;
-			let i = n.canvas, { boxes: a } = r, o = r.polls > t ? a.length - 1 : us(i, a, U, window.devicePixelRatio || 1);
-			o >= 0 && (cc(i, a[o]), a.splice(0, o + 1), r.polls = 0), a.length ? e = !0 : n.pendingGeometry = null;
+			let i = n.canvas, { boxes: a } = r, s = r.polls > t ? a.length - 1 : us(i, a, U, window.devicePixelRatio || 1);
+			s >= 0 && (cc(i, a[s]), a.splice(0, s + 1), r.polls = 0), a.length ? e = !0 : n.pendingGeometry = null;
 		}
 		e ? ta = requestAnimationFrame(ra) : dn !== 0 && U >= dn && W();
 	}, ia = () => {
@@ -2147,6 +2147,7 @@ function eu(e = {}) {
 				labelsShown: !1,
 				labelsFrom: 0,
 				labelsPolls: 0,
+				labelsAfter: 0,
 				rank: 0,
 				handle: l
 			};
@@ -2217,7 +2218,7 @@ function eu(e = {}) {
 			}
 		}
 	};
-	return Y.wake(), dl ? dr(dl.createRenderClient, dl.createCapture) : Promise.all([import("./client-DXosGg5m.js"), import("./capture-B1Yx5_91.js")]).then(([e, t]) => {
+	return Y.wake(), dl ? dr(dl.createRenderClient, dl.createCapture) : Promise.all([import("./client-DSMyIeJ0.js"), import("./capture-Fr0Csn8l.js")]).then(([e, t]) => {
 		(function(e, t) {
 			dl = {
 				createRenderClient: e,

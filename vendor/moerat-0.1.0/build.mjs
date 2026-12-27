@@ -35,6 +35,16 @@ patch("src/protocol.ts", [
   ["export interface SurfaceFrame {", "export interface SurfaceFrame {\n  readonly copyByRegion?: boolean;"],
 ]);
 patch("src/scene/scene.ts", [
+  // Seven polls can be under 50 ms on high-refresh touch displays. Keep
+  // the native dock responsive until the first packed frame has settled.
+  ["labelsPolls: number;", "labelsPolls: number;\n  labelsAfter: number;"],
+  ["labelsPolls: 0,", "labelsPolls: 0,\n      labelsAfter: 0,"],
+  ["record.labelsPolls += 1;", [
+    "if (record.labelsPolls === 0 && gesture) record.labelsAfter = performance.now() + 120;",
+    "        if (record.labelsPolls < LABELS_OVERLAP - 1 || !gesture || performance.now() >= record.labelsAfter) {",
+    "          record.labelsPolls += 1;",
+    "        }",
+  ].join("\n")],
   // A canvas inside a fixed rail has no sibling mirror style. Its bleed
   // belongs to the viewport and must not follow the document's overflow.
   ['if (record.style?.position !== "fixed") {', 'if (record.computedStyle?.position !== "fixed") {'],

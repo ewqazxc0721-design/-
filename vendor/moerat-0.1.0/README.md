@@ -6,7 +6,9 @@ The app imports the complete DOM renderer, including DOM capture, the inline Web
 
 [build.mjs](./build.mjs) documents the full delta against the pinned source. Both texture dimensions round up within the GPU limit so a fractional device pixel cannot invalidate the last row of frost tiles. An explicit selection tint bypasses the shader's vertical brightening. The app supplies the existing dark CSS token as that tint.
 
-On iOS the fixed tab bar and scrolling segmented controls share a packed WebGL frame. Each canvas copies only its assigned rectangle through a synchronized 2D context. The scene requests this path before the first glyph capture finishes, because the first context obtained for an OffscreenCanvas is permanent. Unlabeled panels keep the upstream direct transfer path.
+In the training app only the bottom navigation and workout switches use the renderer. The calendar, search and in-page selectors use HTML and CSS. On iOS, the native rail stays interactive during the initial seven presentation polls and for at least 120 ms from the first poll. The first drag can therefore start before the worker settles. The app defers a pending handoff through the end of the drag and its 300 ms snap.
+
+On iOS labeled surfaces can share a packed WebGL frame. Each canvas copies only its assigned rectangle through a synchronized 2D context. The scene requests this path before the first glyph capture finishes, because the first context obtained for an OffscreenCanvas is permanent. Unlabeled panels keep the upstream direct transfer path.
 
 The scene checks each surface's computed position before trimming canvas margins to document bounds. A fixed rail keeps the same margins when the library list scrolls or the browser toolbar changes the available height. The separate mirror style is available only for sibling canvases.
 

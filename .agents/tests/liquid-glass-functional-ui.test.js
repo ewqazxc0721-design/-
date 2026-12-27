@@ -65,8 +65,8 @@ test("liquid glass functional UI copy preserves the production feature surface",
   assert.match(liquid, /#tools\.section\.active\s*\{[\s\S]*grid-template-columns:1fr/);
 });
 
-const glassStyle = "./training-glass.css?v=4";
-const glassModule = "./training-glass.js?v=6";
+const glassStyle = "./training-glass.css?v=5";
+const glassModule = "./training-glass.js?v=7";
 const vendor = "./vendor/moerat-0.1.0/";
 
 // Follow the emitted files, including the lazy capture and worker imports.
@@ -136,7 +136,7 @@ test("the service worker precaches every local glass dependency, including lazy 
   await Promise.all(pending);
 
   const modules = glassAssets(glassModule);
-  assert.ok(modules.has(vendor + "index.js?v=3"), "the app must import the full engine");
+  assert.ok(modules.has(vendor + "index.js?v=4"), "the app must import the full engine");
   const expected = [...glassAssets(glassStyle).keys(), ...modules.keys()];
   const installed = [...cached].filter(url => /^\.\/(?:training-glass\.|glass-)/.test(url) || url.startsWith(vendor));
   assert.deepEqual(installed.sort(), expected.sort(), "precache must match actual imports, including their versions");
@@ -170,6 +170,8 @@ test("iOS rails present separate regions even before the first label capture is 
   const graph = glassAssets(glassModule);
   const scene = [...graph.values()].find(source => source.includes("copyByRegion:"));
   assert.match(scene, /copyByRegion:\s*\w+\.options\.labelsInGlass/);
+  assert.match(scene, /labelsAfter = performance\.now\(\) \+ 120/);
+  assert.match(scene, /performance\.now\(\) >= \w+\.labelsAfter/);
   const bundle = [...graph.values()].find(source => source.includes("new Worker("));
   assert.match(bundle, /this\.open\([^)]*\.surface\.copyByRegion\)/);
   // Run the actual worker's presentation methods, without a GPU. The two
@@ -380,4 +382,156 @@ test("dock gestures lift a clear lens above the dark pill and respect cancellati
     checkCorners("right");
     unmount();
   }
+});
+
+test("home screen counters isolate the first committed gesture and recent swipe bursts", async () => {
+  assert.match(readAppScripts(),/mainDock = createLiquidDock\([^\n]+\n\s*if\(document\.body\.classList\.contains\("ios-standalone"\)\) installTabSmoothnessCheck\(tabs, \$\("tabSmoothness"\)\)/);
+  const node = () => ({
+    children: [], listeners: {}, attributes: new Set(),
+    appendChild(el) { this.children.push(el); },
+    addEventListener(name, fn) { this.listeners[name] = fn; },
+    setAttribute(name) { this.attributes.add(name); },
+    hasAttribute(name) { return this.attributes.has(name); },
+    emit(name, props = {}) {
+      this.listeners[name]({isTrusted:true, isPrimary:true, button:0, pointerId:7, target:{closest:() => this}, ...props});
+    }
+  });
+  let now = 0, id = 0, page = "plan", canvas, clipboard;
+  const frames = new Map(), nav = node(), host = node(), window = node(), document = node();
+  nav.querySelector = selector => selector === ".tab.active" ? {dataset:{tab:page}} : canvas;
+  document.createElement = node;
+  host.hidden = true;
+  // No storage, layout, fetch or training APIs are available to the observer.
+  const ctx = {window, document, performance:{now:() => now},
+    navigator:{clipboard:{writeText:text => {clipboard = text;}}},
+    requestAnimationFrame(fn) { frames.set(++id,fn); return id; },
+    cancelAnimationFrame(key) { frames.delete(key); }
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT,"training-controls.js"),"utf8"),ctx);
+  ctx.installTabSmoothnessCheck(nav,host);
+  assert.equal(host.hidden,false);
+  const [,first,rapid,,row] = host.children, [reset,copy] = row.children;
+  function frame(ms = 16) {
+    assert.equal(frames.size,1,"only one sampling loop may run");
+    const [fn] = frames.values();
+    frames.clear();
+    fn(now += ms);
+  }
+  function release(name) {
+    page = name;
+    nav.emit("pointerup");
+    nav.emit("lostpointercapture");
+  }
+  function settle() {
+    for(let i=0; i<24 && frames.size; i++) frame();
+    assert.equal(frames.size,0);
+  }
+  nav.emit("pointerdown",{isTrusted:false});
+  assert.equal(frames.size,0);
+  for(const cancel of ["pointercancel","lostpointercapture"]){
+    nav.emit("pointerdown"); frame(); nav.emit(cancel);
+    assert.equal(frames.size,0);
+  }
+  nav.emit("pointerdown"); frame(); release("plan");
+  assert.equal(frames.size,0);
+  nav.emit("pointerdown"); frame();
+  canvas = {width:300,height:65};
+  nav.setAttribute("data-lg-entered");
+  nav.setAttribute("data-lg-labels");
+  release("tools"); frame(45);
+  nav.setAttribute("data-lg-fallback"); frame();
+  nav.attributes.delete("data-lg-fallback");
+  canvas = {...canvas}; settle();
+  assert.equal(first.textContent,"","keep the closed report idle");
+  host.open = true; host.emit("toggle");
+  assert.match(first.textContent,/1 次切页.*最长 45\.0 毫秒.*超过 25 毫秒 1\//);
+  assert.match(first.textContent,/未就绪 1 帧.*兜底 1 帧.*中断 1 帧.*画布更换 1 次/);
+  const original = first.textContent;
+  for(const name of ["library","plan","history"]){
+    now += 900;
+    nav.emit("pointerdown"); frame(); release(name); settle();
+  }
+  assert.match(rapid.textContent,/暂无/);
+  now += 900;
+  for(const name of ["plan","library","tools"]){
+    nav.emit("pointerdown"); frame(); release(name); frame();
+  }
+  settle();
+  assert.equal(first.textContent,original);
+  assert.match(rapid.textContent,/3 次切页.*最长 16\.0 毫秒/);
+  await copy.onclick();
+  assert.equal(clipboard,original+"\n"+rapid.textContent);
+  reset.onclick();
+  nav.emit("pointerdown"); frame(); window.emit("blur");
+  nav.emit("pointerdown"); frame(); document.emit("visibilitychange");
+  nav.emit("pointerdown"); frame(3100);
+  assert.equal(frames.size,0);
+  assert.ok(copy.disabled);
+  assert.match(first.textContent,/暂无/);
+  nav.emit("pointerdown"); now += 150; release("plan"); frame(10); settle();
+  assert.match(first.textContent,/最长 160\.0 毫秒.*超过 25 毫秒 1\//,"count a blocked first callback");
+});
+
+test("cold-start glass waits for the end of a swipe burst and keeps a ready dock", () => {
+  const timers = new Map();
+  let tracking = true, ready = false, mounted = 0, removed = 0, changed, next = 0;
+  const nav = {
+    isConnected:true, classList:{contains:key => key === "tracking" && tracking},
+    matches:s => s === ".tabs" || (s.includes("data-lg-entered") && ready),
+    querySelector:s => s === "[data-lens]" ? {} : null
+  };
+  const body = {
+    matches:() => false, hasAttribute:() => false,
+    querySelectorAll:s => s.split(",").includes(".tabs") ? [nav] : []
+  };
+  // Run the production observers and replace just the GPU and event sources.
+  const source = fs.readFileSync(path.join(ROOT,"training-glass.js"),"utf8").replace(/^import .*;$/gm,"");
+  const ctx = {
+    document:{body,querySelector:s => s === ".tabs" ? nav : null},
+    matchMedia:() => ({matches:false,addEventListener(){}}),
+    installPress:() => () => {}, createGlassScene:() => ({destroy(){}}),
+    mountDock(el) { assert.equal(el,nav); mounted++; return () => removed++; },
+    MutationObserver:class {
+      constructor(fn){ this.fn = fn; }
+      observe(el){ if(el === nav) changed = this.fn; }
+      disconnect(){}
+    },
+    IntersectionObserver:class { disconnect(){} },
+    setTimeout(fn,delay){ assert.ok(delay > 0); timers.set(++next,fn); return next; },
+    clearTimeout(id){ timers.delete(id); }
+  };
+  vm.runInNewContext(source,ctx);
+  const move = value => { tracking = value; changed(); };
+  const resume = () => {
+    move(false);
+    assert.equal(timers.size,1);
+    const [fn] = timers.values();
+    timers.clear(); fn();
+  };
+  assert.equal(mounted,0,"boot completed under a pressed finger");
+  move(false); move(true);
+  assert.equal(timers.size,0,"a second press cancels the delayed handoff");
+  resume();
+  assert.equal(mounted,1);
+  move(true);
+  assert.equal(removed,1,"discard an unfinished first frame during the new press");
+  resume();
+  ready = true;
+  move(true); move(false);
+  assert.deepEqual([mounted,removed,timers.size],[2,1,0]);
+});
+
+test("cards, sheets, fields and in-page selectors have no glass mount or opening animation", () => {
+  const read = file => fs.readFileSync(path.join(ROOT,file),"utf8");
+  const source = read("training-glass.js"), css = read("training-glass.css");
+  assert.deepEqual(source.match(/const controls = "([^"]+)"/)[1].split(",").sort(),
+    [".tabs",".wo-switch","input[type=search]"]);
+  assert.doesNotMatch(source + read("glass-fields.js"),/\.addSurface\(|mountPanel|data-glass-opening/);
+  assert.doesNotMatch(css,/data-glass-opening|--glass-panel-/);
+  const panels = css.match(/body \.card,[^{}]*\.te-sheet[^{}]*\.record-dialog[^{}]*\{([^}]*)\}/);
+  assert.ok(panels,"app cards and dialogs share their opaque surface");
+  for(const rule of [/background:\s*#fff\s*!important/,/backdrop-filter:\s*none/,/animation:\s*none/,/transition:\s*none/]){
+    assert.match(panels[1],rule);
+  }
+  assert.match(css,/body :is\(\.day-tabs,\.view-switch\)\s*\{[^}]*background:\s*#fff[^}]*backdrop-filter:\s*none/);
 });

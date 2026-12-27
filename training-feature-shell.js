@@ -316,6 +316,7 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
         <button class="btn-outline full" id="resetAllBtn">清空全部本地记录</button>
       </div>
 
+      <details class="card" id="tabSmoothness" hidden><summary>切屏流畅度自测</summary></details>
       <div class="help" id="appVersionText" style="text-align:center;margin-top:6px;">当前版本：-</div>
     </section>
 
@@ -340,7 +341,7 @@ document.body.insertAdjacentHTML("beforeend", String.raw`
 
   <div id="aiCoachPanelModal" class="ai-coach-panel-modal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:998;align-items:center;justify-content:center;padding:20px;">
     <div id="trainingCaptureToastStack" class="training-capture-toast-stack" aria-live="polite"></div>
-    <div class="ai-coach-panel-card" role="dialog" aria-modal="true" aria-labelledby="coachTitle" style="width:min(520px,100%);max-height:min(80vh,760px);overflow:auto;background:rgba(255,255,255,.94);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);border-radius:24px;padding:22px;box-shadow:0 20px 50px rgba(15,23,42,.2);">
+    <div class="ai-coach-panel-card" role="dialog" aria-modal="true" aria-labelledby="coachTitle" style="width:min(520px,100%);max-height:min(80vh,760px);overflow:auto;background:#fff;border-radius:24px;padding:22px;">
       <header class="cp-head">
         <div><b id="coachTitle">AI 教练</b><span id="coachSubtitle">训练助手</span></div>
         <button id="closeAiCoachPanelBtn" aria-label="关闭教练" type="button"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button>
@@ -496,7 +497,7 @@ document.body.insertAdjacentHTML("beforeend", String.raw`
   </dialog>
 
   <div id="planGuideModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:998;align-items:center;justify-content:center;padding:20px;">
-    <div style="width:min(560px,100%);max-height:min(80vh,760px);overflow:auto;background:rgba(255,255,255,.92);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);border-radius:24px;padding:22px;box-shadow:0 20px 50px rgba(15,23,42,.2);">
+    <div style="width:min(560px,100%);max-height:min(80vh,760px);overflow:auto;background:#fff;border-radius:24px;padding:22px;">
       <div id="planGuideModalContent"></div>
       <div style="display:flex;justify-content:center;margin-top:14px;">
         <button id="closePlanGuideModalBtn" class="btn-outline" style="min-width:140px;">关闭</button>
@@ -505,7 +506,7 @@ document.body.insertAdjacentHTML("beforeend", String.raw`
   </div>
 
   <div id="timerDoneModal" role="alertdialog" aria-modal="true" aria-label="倒计时结束" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:10030;align-items:center;justify-content:center;padding:20px;">
-    <div style="width:min(420px,100%);background:#fff;border-radius:24px;padding:22px;box-shadow:0 20px 50px rgba(15,23,42,.2);text-align:center;">
+    <div style="width:min(420px,100%);background:#fff;border-radius:24px;padding:22px;text-align:center;">
       <div style="font-size:24px;font-weight:800;margin-bottom:10px;">倒计时结束</div>
       <div style="font-size:14px;color:#64748b;line-height:1.7;margin-bottom:18px;">
         铃声会持续响，直到你手动关闭。

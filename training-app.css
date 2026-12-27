@@ -193,7 +193,7 @@ html:has(#library.active){overscroll-behavior-y:none;}
       grid-template-columns:minmax(0,1fr);
       gap:var(--gap);
       margin-top:8px;
-      
+
       padding:calc(var(--gap) / 2);
       max-height:calc((var(--row-size) + var(--gap)) * var(--row-count));
       overflow-y:auto;
@@ -593,24 +593,14 @@ select{
       width:min(320px,calc(100vw - 28px));
       padding:10px 14px;
       border-radius:18px;
-      background:rgba(255,255,255,.9);
+      background:#fff;
       color:var(--text);
-      border:1px solid rgba(148,163,184,.22);
-      box-shadow:var(--floating-depth);
-      -webkit-backdrop-filter:blur(18px) saturate(160%);
-      backdrop-filter:blur(18px) saturate(160%);
+      border:1px solid var(--line);
       font-size:13px;
       line-height:1.55;
       word-break:break-word;
-      opacity:0;
-      transform:translateY(6px) scale(.98);
       pointer-events:auto;
       cursor:pointer;
-      transition:opacity .22s ease, transform .22s var(--glass-spring);
-    }
-.ai-coach-bubble.show{
-      opacity:1;
-      transform:translateY(0) scale(1);
     }
 .footer-space{height:12px;}
 @media (max-width:480px){
@@ -861,21 +851,18 @@ select{
     }
 .training-capture-card{
       border:1px solid rgba(20,184,166,.22);
-      background:rgba(236,253,245,.86);
+      background:#fff;
       border-radius:16px;
       padding:12px;
       color:#0f172a;
-      box-shadow:0 10px 24px rgba(15,23,42,.08);
+
     }
 .training-capture-toast-stack .training-capture-card{
       pointer-events:auto;
       position:relative;
       border-radius:18px;
       padding:13px 52px 13px 16px;
-      box-shadow:0 16px 36px rgba(15,23,42,.16), inset 0 1px 0 rgba(255,255,255,.62);
-      backdrop-filter:blur(18px) saturate(150%);
-      -webkit-backdrop-filter:blur(18px) saturate(150%);
-      animation:training-capture-toast-in .22s var(--glass-spring);
+
     }
 .training-capture-toast-close{
       position:absolute;
@@ -891,17 +878,13 @@ select{
       line-height:1;
       font-weight:600;
     }
-@keyframes training-capture-toast-in{
-      from{ opacity:0; transform:translateY(-10px) scale(.98); }
-      to{ opacity:1; transform:translateY(0) scale(1); }
-    }
 .training-capture-card.warn{
       border-color:rgba(245,158,11,.28);
-      background:rgba(255,251,235,.9);
+      background:#fff;
     }
 .training-capture-card.error{
       border-color:rgba(239,68,68,.28);
-      background:rgba(254,242,242,.92);
+      background:#fff;
     }
 .training-capture-card-title{
       font-size:13px;
@@ -1059,15 +1042,8 @@ select{
       min-width:0;
       isolation:isolate;
       border-radius:34px;
-      background:rgba(255,255,255,.76);
-      border:1px solid rgba(255,255,255,.58);
-      box-shadow:
-        0 16px 36px rgba(15,23,42,.12),
-        0 5px 14px rgba(15,23,42,.06),
-        inset 0 1px 0 rgba(255,255,255,.78),
-        inset 0 -1px 0 rgba(15,23,42,.05);
-      backdrop-filter:blur(28px) saturate(190%) brightness(1.06);
-      -webkit-backdrop-filter:blur(28px) saturate(190%) brightness(1.06);
+      background:#fff;
+      border:1px solid var(--line);
     }
 .character-chat-input-row{
       display:grid;
@@ -1594,7 +1570,7 @@ input,
   --muted:#5e697e;--night:#263244;--pale:#edf1f5;
   flex-direction:column;isolation:isolate;color:#172137;gap:12px;
   height:min(780px,88dvh);max-height:calc(100dvh - 28px)!important;
-  border:1px solid #ffffffda;background:#fafbfded!important;
+  border:1px solid #ffffffda;background:#fff!important;
   padding:clamp(14px,3vw,22px)!important;font-size:14px;
 }
 #aiCoachPanelModal [hidden]{display:none!important}
@@ -1644,7 +1620,7 @@ input,
 .cp-stack select,.cp-stack input,.cp-stack textarea{padding:10px 13px;box-sizing:border-box;background:#f4f6f9;color:#172137;min-width:0;min-height:44px;border-radius:15px;border:1px solid #dce3ea;font-size:16px;width:100%}
 #coachWelcome:not([hidden]){
   padding:16px;margin-bottom:18px;border:1px solid var(--glass-line);border-radius:20px;
-  background:linear-gradient(120deg,#f7fafeee,#e9f0f7dd);color:var(--text)
+  background:#fff;color:var(--text)
 }
 #coachWelcome strong,.coach-planner strong{font-size:15px;line-height:1.45}
 #coachWelcome p{margin:7px 0 13px;font-size:14px;line-height:1.65;color:#475569}
@@ -1722,10 +1698,9 @@ html:has(.record-dialog[open]),body:has(.record-dialog[open]){overflow:hidden;ov
   max-height:min(780px,calc(100vh - 32px))!important;
   max-height:min(780px,calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 32px))!important;
   overflow:hidden;margin:auto;border-radius:var(--lg-modal-radius,28px);
-  box-shadow:0 20px 50px #0f172a33;
-  backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);
+  box-shadow:none;
 }
-.record-dialog[open]{display:flex;background:rgba(248,249,252,.99)!important}
+.record-dialog[open]{display:flex;background:#fff!important}
 .record-dialog .cp-head:focus{outline:none}
 #calendarDetail .mini-grid .mini:last-child{grid-column:1/-1;background:none;padding:0 2px;box-shadow:none;border:0}
 #calendarDetail .help,#historyRecordModalContent .help{padding-left:0}

@@ -1,10 +1,10 @@
 // DOM equivalent of upstream useActionPress. Preserve native click targets,
 // form semantics, author transforms and solid fills for custom surfaces.
-import { createPressMachine, forecast, lookAhead, press } from "./vendor/moerat-0.1.0/index.js?v=3";
+import { createPressMachine, forecast, lookAhead, press } from "./vendor/moerat-0.1.0/index.js?v=4";
 
 const quiet = matchMedia("(prefers-reduced-motion: reduce)");
 const passive = { capture:true, passive:true };
-const target = "button,a[href],summary,[data-lg-select-option],select:not([multiple]),[role=button],.day-row.guide-clickable";
+const target = "button,a[href],summary,[data-lg-select-option],select:not([multiple]),[role=button]";
 const rows = ".wo-item,.wo-history-bar,.day-row,summary,.exercise-library-entry,[role=option]";
 const actions = ".wo-link,.pe-grip,.pe-remove,svg [data-muscle],[data-lg-menu-item],a:not(.btn,.btn-outline)";
 const current = new WeakMap();
@@ -14,7 +14,7 @@ export function installPress(getScene) {
   const running = new Set();
 
   function begin(el, event) {
-    if (!el || quiet.matches || el.matches(":disabled,[aria-disabled=true],.tab,.day-tab,.view-tab,.wo-switch")) return;
+    if (!el || quiet.matches || el.matches(":disabled,[aria-disabled=true],.tab,.day-tab,.view-tab,.wo-switch,.day-row,.calendar-cell,.exercise-library-entry,.wo-item,.wo-history-bar,.character-card-item,summary")) return;
     finish();
     const old = current.get(el);
     old?.stop();
