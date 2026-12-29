@@ -22,7 +22,8 @@ function login(disk,uid){
 function page(disk=memory(),tab=memory(),getUser){
   const listeners={};
   const context=vm.createContext({
-    URL,URLSearchParams,crypto,console,AbortController,Response,setTimeout,clearTimeout,
+    URL,URLSearchParams,crypto,console,AbortController,Response,setTimeout,clearTimeout,atob,btoa,
+    fflate:require('../../vendor/fflate-0.8.2/fflate.js'),
     localStorage:disk,sessionStorage:tab,location:{href:"https://example.test/",reload(){}},
     history:{replaceState(){}},addEventListener:(type,cb)=>listeners[type]=cb,
     document:{addEventListener(){}},supabase:{
@@ -84,6 +85,68 @@ test("guest and two accounts keep isolated records, drafts, session timers, chec
   assert.equal(again.v.storage.getItem("gain-quick-draft-v1:A:1"),"A-draft");
   assert.equal(again.v.journalKey("before-first-edit"),base);
   assert.equal(a.v.active("A"),false,"A -> B -> A rejects the first login's callbacks");
+});
+function logsFixture(){
+  return JSON.stringify({'2026-12-01':{note:'中文 💪',exerciseEntries:Array.from({length:32},(_,i)=>({
+    id:'row-'+i,exerciseKey:'fl-tuck',sets:[{id:'s-'+i,status:'completed',durationSeconds:30}]
+  }))}});
+}
+test("compact logs survive restart, a read-only MCP attach and a subsequent check without crossing profiles",async()=>{
+  const disk=memory(),key='gain-daily-logs',text=logsFixture();
+  login(disk,'A');
+  const a=page(disk);
+  await a.v.bootstrap();
+  a.v.storage.setItem(key,text);
+  a.v.storage.setItem('gain-account-loaded-v2','empty');
+  const old=page(disk);
+  await old.v.bootstrap();
+  const physical=a.v.journalKey(key);
+  assert.equal(disk.getItem(physical),text);
+  assert.equal(a.v.compactDailyLogs(),true);
+  assert.ok(disk.getItem(physical).length<text.length);
+  assert.throws(()=>old.v.storage.setItem(key,'{}'),/存档/);
+  assert.equal(a.v.storage.getItem(key),text);
+  assert.equal(a.v.compactDailyLogs(),false);
+  const next=page(disk);
+  assert.equal((await next.v.bootstrap({preferLocal:true})).local,true);
+  assert.equal(next.v.storage.getItem(key),text);
+  const reader=page(disk);
+  reader.v.mount('A',{attach:true,readOnly:true});
+  assert.equal(reader.v.storage.getItem(key),text);
+  assert.throws(()=>reader.v.compactDailyLogs(),/只读/);
+  const updated=text.replace('30','29');
+  next.v.storage.setItem(key,updated);
+  assert.equal(reader.v.storage.getItem(key),updated);
+  assert.ok(disk.getItem(physical).length<updated.length);
+  login(disk,'B');
+  const other=page(disk);
+  await other.v.bootstrap();
+  assert.equal(other.v.storage.getItem(key),null);
+  assert.equal(reader.v.storage.getItem(key),null);
+});
+test("compact guest logs remain readable on import and a damaged stream cannot look like an empty day",async()=>{
+  const {v,disk,tab}=page(),key='gain-daily-logs',text=logsFixture();
+  await v.bootstrap();
+  const physical=v.journalKey(key);
+  v.storage.setItem(key,text);
+  v.compactDailyLogs();
+  v.rememberGuest();
+  login(disk,'A');
+  const account=page(disk,tab);
+  await account.v.bootstrap();
+  assert.equal(account.v.guest().getItem(key),text);
+  const saved=disk.getItem(physical);
+  disk.setItem(physical,saved.slice(0,-6)+'AAAAAA');
+  assert.throws(()=>account.v.guest().getItem(key),/校验失败/);
+});
+test("an unsuccessful compact write preserves the original JSON",async()=>{
+  const {v,disk}=page(),key='gain-daily-logs',text=logsFixture();
+  await v.bootstrap();
+  v.storage.setItem(key,text);
+  const put=disk.setItem;
+  disk.setItem=(k,t)=>{if(k.endsWith(key))throw new DOMException('full','QuotaExceededError');put(k,t);};
+  assert.throws(()=>v.compactDailyLogs(),{name:'QuotaExceededError'});
+  assert.equal(v.storage.getItem(key),text);
 });
 test("local startup only reopens the initialized current account outside OAuth",async()=>{
   const disk=memory(),tab=memory();

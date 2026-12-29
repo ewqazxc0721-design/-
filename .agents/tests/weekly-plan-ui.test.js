@@ -832,7 +832,7 @@ function visibleExerciseCards(app){
 }
 function tapCard(app,index){
  const card=visibleExerciseCards(app)[index];
- app.context.window.TrainingEnhancements.checkCard({dataset:{check:card.key,workoutCard:String(index)}});
+  return app.context.window.TrainingEnhancements.checkCard({dataset:{check:card.key,workoutCard:String(index)}});
 }
 test('one card per movement keeps legacy plan slots independent, including repeated movements',()=>{
  const a=checklist();
@@ -1695,6 +1695,109 @@ test('restoring one set of a cancelled entry never restores its unselected sibli
 });
 
 // Real plan snapshots, a bounded Storage and a detached copy of the journal.
+// Exercise the actual card handler with a bounded store and an isolated journal.
+async function quotaCards({room=0,first=false,tiny=false}={}){
+ const a=checklist(),{context:c,localStorage:s}=a;
+ await c.loadExerciseLibraryFromFiles({ok:true,json:async()=>require('../../训练动作库/actions.json')});
+ trainingDay(a,['深蹲 3组 × 8次','平板支撑 2组 × 15秒','引体向上 5组 × 5次',
+   '弹力绳面拉 3组 × 20次','团身前水平 3组 × 30秒','卷腹 3组 × 10次']);
+ for(let i=0;i<4;i++)await tapCard(a,i);
+ const key='gain-training-v3-backup',journal=new Map(),alerts=[],denied=[];
+ s.removeItem('gain-plan-editor-v1-backup');
+ s.removeItem('gain-cloud-marker-v2');
+ if(first)s.removeItem(key);
+ else if(tiny)s.setItem(key,JSON.stringify({values:{old:'x'.repeat(350)}}));
+ else s.setItem(key,JSON.stringify({createdAt:'2026-10-01',values:{'gain-daily-logs':s.getItem('gain-daily-logs')}}));
+ const initial={...s._store},put=s.setItem;
+ // The VM's basic fake stores its keys under _store. Enumerate like the vault.
+ c.localStorage=new Proxy(s,{
+   ownKeys:()=>Object.keys(s._store),
+   getOwnPropertyDescriptor:(_,k)=>Object.getOwnPropertyDescriptor(s._store,k)
+ });
+ const size=values=>Object.entries(values).reduce((n,[k,v])=>n+k.length+v.length,0);
+ let limit=size(initial)+room;
+ s.setItem=(k,v)=>{
+   if(size({...s._store,[k]:v})>limit){
+     denied.push(k);
+     throw new DOMException('The quota has been exceeded.','QuotaExceededError');
+   }
+   put(k,v);
+ };
+ c.alert=message=>alerts.push(message);
+ c.window.TrainingVault={id:'g-a',uid:'',active:()=>true};
+ // The vault tests cover the physical codec. Here model only its recovered capacity.
+ if(tiny)c.window.TrainingVault.compactDailyLogs=()=>{limit+=9000;return true;};
+ c.window.indexedDB={open(){}};
+ c.cloudJournal=async(k,v,{keepExisting=false}={})=>{
+   if(v!==undefined&&(!keepExisting||!journal.has(k)))journal.set(k,structuredClone(v));
+   return structuredClone(journal.get(k));
+ };
+ return {a,c,s,key,alerts,denied,initial,journal};
+}
+for(const tiny of [false,true])test('check-in quota: timed card keeps four checked rows and a '+(tiny?'tiny':'full')+' backup',async()=>{
+ const {a,c,s,key,alerts,denied,initial}=await quotaCards({tiny});
+ const before=structuredClone(a.log().exerciseEntries);
+ await tapCard(a,4);
+ assert.deepEqual(denied,['gain-daily-logs']);
+ assert.deepEqual(alerts,[]);
+ const again=checklist(s._store);
+ const entries=again.log().exerciseEntries;
+ assert.deepEqual(structuredClone(entries.slice(0,4)),before);
+ assert.equal(entries.length,5);
+ assert.equal(entries[4].exerciseKey,'fl-tuck');
+ assert.deepEqual(Array.from(entries[4].sets,r=>r.durationSeconds),[30,30,30]);
+ assert.equal(again.api.getPlanChecks().d5_i4,true);
+ assert.deepEqual(structuredClone(await c.readTrainingBackup(key)),JSON.parse(initial[key]));
+ assert.ok(JSON.parse(s.getItem('gain-cloud-marker-v2')).dirty);
+});
+test('check-in quota: initial copy goes directly to the journal when it cannot fit alongside records',async()=>{
+ const {a,c,s,key,alerts,denied,initial}=await quotaCards({first:true,room:9000});
+ await tapCard(a,4);
+ assert.deepEqual(denied,[key]);
+ assert.deepEqual(alerts,[]);
+ assert.ok(JSON.parse(s.getItem(key)).journal);
+ assert.equal(a.api.getPlanChecks().d5_i4,true);
+ assert.deepEqual(structuredClone((await c.readTrainingBackup(key)).values),initial);
+});
+test('check-in quota: changes to logs, drafts or the active profile during recovery stop the retry',async()=>{
+ for(const mode of ['logs','draft','profile','next week']){
+   const {a,c,s,alerts,denied}=await quotaCards({room:100});
+   const journal=c.cloudJournal;
+   c.cloudJournal=async(...args)=>{
+     const saved=await journal(...args);
+     if(mode==='profile')c.window.TrainingVault.active=()=>false;
+     if(mode==='next week')a.advanceTo(new Date(2026,11,28,12));
+     if(mode==='draft')s.setItem('gain-quick-draft-v1:fixture','other draft');
+     if(mode==='logs')s.setItem('gain-daily-logs','{"2026-12-14":{"note":"new"}}');
+     return saved;
+   };
+   await tapCard(a,4);
+   assert.deepEqual(denied,['gain-daily-logs']);
+   assert.match(alerts[0],/已变化/);
+   assert.ok(!a.api.getPlanChecks().d5_i4);
+   if(mode==='draft')assert.equal(s.getItem('gain-quick-draft-v1:fixture'),'other draft');
+   if(mode==='logs')assert.equal(a.api.getDailyLogs()['2026-12-14'].note,'new');
+ }
+});
+test('check-in quota: repeated taps during recovery cannot add a second batch or undo the initial check',async()=>{
+ const {a,alerts,denied}=await quotaCards();
+ await Promise.all([tapCard(a,4),tapCard(a,4)]);
+ assert.deepEqual(denied,['gain-daily-logs']);
+ assert.match(alerts[0],/正在整理/);
+ assert.equal(a.api.getPlanChecks().d5_i4,true);
+ assert.equal(a.log().exerciseEntries.flatMap(e=>e.sets).length,16);
+});
+test('check-in quota: unavailable or unverifiable storage leaves original logs and backup untouched',async()=>{
+ for(const invalid of [false,true]){
+   const {a,c,s,initial,alerts,denied}=await quotaCards();
+   c.cloudJournal=async()=>{if(invalid)return 'corrupt';throw Error('offline');};
+   await tapCard(a,4);
+   assert.deepEqual(denied,['gain-daily-logs']);
+   assert.deepEqual({...s._store},initial);
+   assert.match(alerts[0],invalid?/校验失败/:/本机网页存储空间不足/);
+ }
+});
+
 // No device data or Supabase session participates in these quota tests.
 const scheduleBackupKey='gain-plan-editor-v1-backup';
 let scheduleLogFixture;

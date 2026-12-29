@@ -289,13 +289,16 @@ window.createWorkoutUI = function(ui){
     logs[date]=buildCardLog(state,rows,session?.date===date?session.id:'');
     commitTrainingEntries(logs,{},{planDates:[date],consumedDrafts});
   }
-  function checkCard(button){
+  async function checkCard(button){
     try{
       const key=button.dataset.check,dayIndex=parsePlanCheckKey(key).dayIndex;
       const card=cache.get(dayIndex)?.cards[Number(button.dataset.workoutCard)];
       if(!card||card.key!==key)throw Error('计划已变化，请重新打开');
-      if(card.items.length)cardState(dayIndex,card,getDailyLogs());
-      ui.savePlanChecks(card.items.length?card.items.map(r=>r.key):[key],!card.done,{card});
+      const keys=card.items.length?card.items.map(r=>r.key):[key],done=!card.done;
+      await saveTrainingCheck(()=>{
+        if(card.items.length)cardState(dayIndex,card,getDailyLogs());
+        ui.savePlanChecks(keys,done,{card});
+      });
     }catch(e){alert('未能更新打卡，'+e.message);}
   }
   function checkedGear(row,action){
@@ -458,7 +461,7 @@ window.createWorkoutUI = function(ui){
     closeSheet();
     refreshEstimate();
   }
-  function saveQuickGroups(){
+  async function saveQuickGroups(){
     const q=quick;
     if(!q||q.saving||view!=='record'||$('te-overlay').hidden)return;
     if(q.scope!==scope())throw Error('账号已切换，请重新打开');
@@ -466,8 +469,6 @@ window.createWorkoutUI = function(ui){
     if(Number($('quick-count-0').value)!==q.count)adjustCount();
     // Final writes, including auto-completion, must use the same draft revision as autosave.
     if(!currentDraft(q))return;
-    const logs=getDailyLogs(),state=cardState(q.dayIndex,q.card,logs);
-    if(state.signature!==q.signature)throw Error('记录已变化，请收起后重新打开核对');
     const rows=q.rows.slice(0,q.count);
     for(const [i,row] of rows.entries()){
       try{
@@ -478,7 +479,15 @@ window.createWorkoutUI = function(ui){
     }
     q.saving=true;
     try{
-      commitCard(state,logs,rows,q.version?[{id:q.id,version:q.version}]:[]);
+      const input=JSON.stringify([q.version,q.count,rows]);
+      const recovery=saveTrainingCheck(()=>{
+        if(quick!==q||view!=='record'||qClosed()||q.scope!==scope()||
+            input!==JSON.stringify([q.version,q.count,q.rows.slice(0,q.count)]))throw Error('输入已变化，请核对后重新保存');
+        const logs=getDailyLogs(),state=cardState(q.dayIndex,q.card,logs);
+        if(state.signature!==q.signature)throw Error('记录已变化，请收起后重新打开核对');
+        commitCard(state,logs,rows,q.version?[{id:q.id,version:q.version}]:[]);
+      });
+      if(recovery)await recovery;
       dirty=false;clearTimeout(delay);
       quick=null;closeSheet();
     }catch(e){q.saving=false;throw e;}
@@ -539,7 +548,7 @@ window.createWorkoutUI = function(ui){
     input.value=stepCounter(before,delta,200);
     if(before===Number(input.value))return;
     adjustCount();
-    if(delta===1&&before+1===quick.target)saveQuickGroups();
+    if(delta===1&&before+1===quick.target)return saveQuickGroups();
   }
   function showDetails(){
     const q=quick,time=q.action.recordingMode==='time',unit=time?'秒':'次';

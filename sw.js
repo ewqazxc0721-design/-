@@ -1,4 +1,4 @@
-const CACHE_NAME = "gain-tracker-pwa-v121-lists";
+const CACHE_NAME = "gain-tracker-pwa-v122-checkin";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CATALOGUE = "./训练动作库/actions.json?v=20261227-anatomy";
 // Cover unversioned CSS and module chunks as well as explicit module versions.
@@ -28,13 +28,14 @@ const CORE_ASSETS = [
   "./training-glass.js?v=9",
   ...GLASS_IMPORTS,
   "./index-liquid-glass-functional.html",
-  "./training-vault.js?v=3",
+  "./vendor/fflate-0.8.2/fflate.js?v=1",
+  "./training-vault.js?v=4",
   "./training-cloud-transport.js?v=1",
   "./training-controls.js?v=2",
   "./vendor/supabase-js/supabase-2.120.1.js",
   "./training-feature-shell.js?v=31",
   "./training-workout.js?v=5",
-  "./training-app.js?v=20261227-lists",
+  "./training-app.js?v=20261229-checkin",
   "./training-copies.js?v=1",
   "./training-inspection.js?v=20261227-anatomy",
   "./coach-engine.js?v=10",
@@ -45,8 +46,8 @@ const CORE_ASSETS = [
   "./coach-panel.js?v=8",
   "./training-core.js?v=20261223-storage",
   "./training-records.js?v=3",
-  "./training-workout-ui.js?v=16",
-  "./training-ui.js?v=38",
+  "./training-workout-ui.js?v=17",
+  "./training-ui.js?v=39",
   "./exercise-media.js?v=20261227-anatomy",
   "./训练动作库/media-manifest.json?v=20261227-anatomy",
   "./training-template-io.js?v=1",

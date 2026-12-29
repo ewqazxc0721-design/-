@@ -77,6 +77,58 @@ window.TrainingVault = (() => {
   function requireActive(){
     if(!active())throw Error(mismatch);
   }
+  // Last resort when archiving recovery copies frees too little. Keep the
+  // synchronous storage contract and a single atomic value for the daily log.
+  // Callers (including exports, guest imports and MCP) always see plain JSON.
+  const logsKey='gain-daily-logs',packedPrefix='daily-z1:',maxLogBytes=32*1024*1024;
+  let decoded;
+  function unpackLogs(raw){
+    if(!raw?.startsWith('daily-z'))return raw;
+    if(decoded?.raw===raw)return decoded.text;
+    try{
+      if(!raw.startsWith(packedPrefix))throw Error();
+      const sep=raw.indexOf(':',packedPrefix.length),length=Number(raw.slice(packedPrefix.length,sep));
+      if(sep<0||!Number.isSafeInteger(length)||length<2||length>maxLogBytes)throw Error();
+      const codec=window.fflate,compressed=codec.strToU8(atob(raw.slice(sep+1)),true);
+      const bytes=codec.unzlibSync(compressed,{out:new Uint8Array(length)});
+      // Verify the zlib Adler-32 trailer as well as the size before exposing
+      // anything to callers that treat malformed JSON as an empty collection.
+      let a=1,b=0;
+      for(const byte of bytes){a=(a+byte)%65521;b=(b+a)%65521;}
+      const sum=new DataView(compressed.buffer,compressed.byteOffset,compressed.byteLength).getUint32(compressed.length-4);
+      if(bytes.length!==length||sum!==b*65536+a)throw Error();
+      const text=codec.strFromU8(bytes);
+      JSON.parse(text);
+      decoded={raw,text};
+      return text;
+    }catch{
+      throw Error('本机训练日志解压校验失败，请联网重新加载最新版，保留本站数据。');
+    }
+  }
+  function packLogs(text){
+    const codec=window.fflate,bytes=codec.strToU8(text);
+    if(bytes.length>maxLogBytes)throw Error('训练日志过大，请先导出记录。');
+    const data=codec.zlibSync(bytes,{level:1});
+    const raw=packedPrefix+bytes.length+':'+btoa(codec.strFromU8(data,true));
+    if(unpackLogs(raw)!==text)throw Error('训练日志压缩校验失败，原记录已保留。');
+    return raw;
+  }
+  function compactDailyLogs(){
+    requireActive();
+    if(readOnly)throw Error('只读连接不能修改存档。');
+    const key=keyPrefix(current.id)+logsKey,prior=disk.getItem(key);
+    if(!prior||prior.startsWith(packedPrefix)||!window.fflate)return false;
+    const raw=packLogs(prior);
+    if(raw.length>=prior.length)return false;
+    requireActive();
+    if(disk.getItem(key)!==prior)throw Error(mismatch);
+    // Retire already open tabs that may still use a JSON-only reader.
+    const next=JSON.stringify({...activeRecord(),epoch:makeID()});
+    disk.setItem(currentKey,next);
+    stamp=next;
+    disk.setItem(key,raw);
+    return true;
+  }
   function hideOldPage(){
     if(locked)return;
     locked=true;
@@ -171,12 +223,22 @@ window.TrainingVault = (() => {
       getItem(key){
         if(!active())return null;
         if(key===tokenKey)return authStorage.getItem(key);
-        return storage.getItem(scoped(String(key)));
+        const value=storage.getItem(scoped(String(key)));
+        return storage===disk&&key===logsKey?unpackLogs(value):value;
       },
       setItem(key,value){
         requireActive();
         if(readOnly||key===tokenKey)throw Error('只读连接不能修改存档。');
-        storage.setItem(scoped(String(key)),String(value));
+        const name=scoped(String(key)),text=String(value);
+        if(storage===disk&&key===logsKey){
+          const prior=storage.getItem(name);
+          if(prior?.startsWith('daily-z')){
+            unpackLogs(prior);
+            storage.setItem(name,packLogs(text));
+            return;
+          }
+        }
+        storage.setItem(name,text);
       },
       removeItem(key){
         requireActive();
@@ -263,7 +325,10 @@ window.TrainingVault = (() => {
     if(!current.uid)return [];
     return guestIds(current.uid).flatMap(id=>{
       const prefix=keyPrefix(id),keys=names(disk,prefix).filter(k=>copyKey(k)||k.startsWith('gain-quick-draft-v1:'));
-      return keys.length?[source(id,keys,key=>disk.getItem(prefix+key))]:[];
+      return keys.length?[source(id,keys,key=>{
+        const value=disk.getItem(prefix+key);
+        return key===logsKey?unpackLogs(value):value;
+      })]:[];
     });
   }
   function guest(id){
@@ -447,7 +512,7 @@ window.TrainingVault = (() => {
     return {client,user:data.user};
   }
   return Object.freeze({
-    storage,session,authStorage,mount,active,journalKey,bootstrap,switchTo,newGuest,resume,removeLocal,
+    storage,session,authStorage,mount,active,journalKey,bootstrap,switchTo,newGuest,resume,removeLocal,compactDailyLogs,
     guest,guests,legacy,rememberGuest,forgetGuest,continueGuest,credential,
     get user(){return user;},
     get localStartup(){return !!current?.uid&&!user&&!readOnly;},

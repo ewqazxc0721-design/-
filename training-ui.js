@@ -305,16 +305,20 @@
     }
     if(byDate.size)commitTrainingEntries(logs,{},{planDates:[...byDate.keys()],noteChecks,consumedDrafts});
   }
-  function toggleQuickPlanCheck(key){
-    try{savePlanChecks([key],!getPlanChecks()[key]);}catch(e){alert('组数未保存：'+e.message);}
+  async function toggleQuickPlanCheck(key){
+    try{
+      const done=!getPlanChecks()[key];
+      await saveTrainingCheck(()=>savePlanChecks([key],done));
+    }catch(e){alert('组数未保存：'+e.message);}
   }
   function checkBatch(keys){
     savePlanChecks(keys,true,{requireEmpty:true});
   }
-  function completeQuickDay(dayIndex){
+  async function completeQuickDay(dayIndex){
     try{
       const day=getPlanDays()[dayIndex];if(!day)return;
-      savePlanChecks(day.items.map((_,i)=>'d'+dayIndex+'_i'+i),true);
+      const keys=day.items.map((_,i)=>'d'+dayIndex+'_i'+i);
+      await saveTrainingCheck(()=>savePlanChecks(keys,true));
     }catch(e){alert('组数未保存：'+e.message);}
   }
   function openDetailedPlan(dayIndex,text){
@@ -649,8 +653,8 @@
       if(cmd.startsWith('wo-')||cmd==='my-equipment'||cmd==='workout-settings'){workout.click(cmd,b);return;}
       if(cmd==='flip')showMuscleSide(b.closest('#te-plan-map,#te-statistics'));
       if(cmd==='open-plan')openPlan(Number(b.dataset.day),b.dataset.text,b.dataset.item,b.dataset.workoutCard);
-      if(cmd==='step-groups')workout.step(b);
-      if(cmd==='save-quick-groups')workout.saveQuickGroups();
+      if(cmd==='step-groups')await workout.step(b);
+      if(cmd==='save-quick-groups')await workout.saveQuickGroups();
       if(cmd==='bound-action'){
         const plan=editor?.plan,action=plan?.actions.find(a=>a.exerciseKey===b.dataset.key);
         if(action){storeEditorDraft();openBoundPlanAction(action,plan);}

@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.27-lists";
+    const APP_VERSION = "v2026.12.29-checkin";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -14505,7 +14505,7 @@
       // No transaction spans an await. A second tab may have edited the plan
       // or created its own backup while the database was opening.
       if(localStorage.getItem(key)!==previous||
-         (!previous&&keys.some(k=>localStorage.getItem(k)!==backup.values[k]))){
+         (!previous&&Object.keys(backup.values).some(k=>localStorage.getItem(k)!==backup.values[k]))){
         throw Error("本机记录已变化，请重新核对后再保存。");
       }
       localStorage.setItem(key,pointer);
@@ -14526,6 +14526,17 @@
       return backup;
     }
 
+    async function freeTrainingBackupSpace(id){
+      let freed=0;
+      for(const key of window.TrainingCore.backupKeys){
+        checkBackupProfile(id);
+        const prior=localStorage.getItem(key);
+        if(prior&&await archiveTrainingBackup(key))freed+=prior.length-localStorage.getItem(key).length;
+      }
+      checkBackupProfile(id);
+      return freed;
+    }
+
     async function withTrainingBackupSpace(operation){
       const id=window.TrainingVault?.id;
       try{return await operation();}
@@ -14533,15 +14544,59 @@
         // Retry once, only after a verified recovery copy freed some room.
         // Never replay a committed edit or an incomplete rollback.
         if(!id||!isStorageQuotaError(error))throw error;
-        checkBackupProfile(id);
-        let freed=false;
-        for(const key of window.TrainingCore.backupKeys){
-          if(await archiveTrainingBackup(key))freed=true;
-        }
-        if(!freed)throw error;
-        checkBackupProfile(id);
+        if(!await freeTrainingBackupSpace(id))throw error;
         return operation();
       }
+    }
+
+    // Only called around a synchronous check / set transaction. The normal
+    // path stays synchronous. A quota error escapes only after full rollback.
+    let recoveringCheck=false;
+    function saveTrainingCheck(operation){
+      if(recoveringCheck)throw Error("正在整理本机备份，请稍后再试。");
+      try{return operation();}
+      catch(error){
+        if(!isStorageQuotaError(error)||trainingRecords.busy)throw error;
+        return recoverTrainingCheck(operation,error);
+      }
+    }
+
+    async function recoverTrainingCheck(operation,quota){
+      recoveringCheck=true;
+      try{
+        const id=window.TrainingVault?.id;
+        if(!id)throw quota;
+        checkBackupProfile(id);
+        // Another tab, cloud restore or a week boundary could retarget a
+        // checkbox while IndexedDB is open. Never toggle a different row.
+        const today=formatDateKey(new Date());
+        const drafts=()=>Object.keys(localStorage).filter(k=>k.startsWith("gain-quick-draft-v1:"));
+        const draftKeys=drafts();
+        const before=[DAILY_LOGS_KEY,PLAN_CHECKS_KEY,PLAN_CHECK_META_KEY,PLAN_TEMPLATE_KEY,
+          TEMP_DAILY_PLAN_OVERRIDES_KEY,TRAINING_SESSION_KEY,PERSONAL_EQUIPMENT_KEY,
+          CUSTOM_EXERCISE_LIBRARY_KEY,CLOUD_MARKER_KEY,...draftKeys].map(k=>[k,localStorage.getItem(k)]);
+        function unchanged(){
+          checkBackupProfile(id);
+          if(formatDateKey(new Date())!==today||drafts().length!==draftKeys.length||
+             before.some(([k,v])=>localStorage.getItem(k)!==v)){
+            throw Error("记录或计划已变化，请核对后再打卡。");
+          }
+        }
+        const freed=await freeTrainingBackupSpace(id);
+        unchanged();
+        // A tiny first-use backup may save only a few hundred characters.
+        // Allow space for the sets, summary, checks and persistent sync marker.
+        const compacted=freed<16*1024&&window.TrainingVault.compactDailyLogs?.();
+        const key="gain-training-v3-backup";
+        // The very first check may have failed creating its upgrade backup.
+        const created=!localStorage.getItem(key)&&await archiveTrainingBackup(key,Object.keys(localStorage));
+        if(!freed&&!created&&!compacted)throw quota;
+        unchanged();
+        return operation();
+      }catch(error){
+        if(!isStorageQuotaError(error))throw error;
+        throw Error("本机网页存储空间不足，本次未保存。请先导出训练记录，保留本站数据。");
+      }finally{recoveringCheck=false;}
     }
 
     async function saveTrainingScheduleWithBackup(scope,ids,signature){
