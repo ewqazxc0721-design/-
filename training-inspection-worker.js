@@ -5,7 +5,7 @@ const localStorage = Object.freeze({getItem:key=>memory.get(key)??null});
 importScripts('./training-plan-view.js?v=20261230-cache30');
 self.window=self;
 importScripts('./training-core.js?v=20261230-cache30','./training-workout.js?v=5',
-  './training-records.js?v=4','./training-app.js?v=20261230-cache30','./mcp-inspect.js?v=4');
+  './training-records.js?v=4','./training-app.js?v=20261230-frames','./mcp-inspect.js?v=4');
 
 const fields=createAppStateSchema();
 const keys=[...cloudFields,'lastCloudSyncAt','localStateMeta'].map(name=>fields[name].key);

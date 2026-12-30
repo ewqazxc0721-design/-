@@ -1,4 +1,4 @@
-import { C as e, S as t, _ as n, b as r, x as i } from "./scene-BYbfRkw1.js";
+import { C as e, S as t, v as n, w as r, x as i } from "./scene-DQry31Yv.js";
 import { M as a } from "./styles-GBgQeC-w.js";
 // src/capture/snapshot.ts
 var o = /* @__PURE__ */ new WeakSet();
@@ -195,16 +195,16 @@ function y(e, t, n, r, i) {
 	};
 }
 var b = (e) => /^-?[\d.]+(?:e-?\d+)?(px)?$/i.test(e);
-function x(t, n) {
-	if (t === "none" || t === "") return [];
-	let r = [];
-	for (let i of m(t, ",")) {
-		let t = m(i, " ");
-		if (t.includes("inset")) continue;
+function x(e, t) {
+	if (e === "none" || e === "") return [];
+	let n = [];
+	for (let i of m(e, ",")) {
+		let e = m(i, " ");
+		if (e.includes("inset")) continue;
 		let a = [], o = "";
-		for (let e of t) b(e) ? a.push(p(e) * n) : o = o ? `${o} ${e}` : e;
-		let s = e(o || "currentcolor");
-		!s || s[3] <= 0 || a.length < 2 || r.push({
+		for (let n of e) b(n) ? a.push(p(n) * t) : o = o ? `${o} ${n}` : n;
+		let s = r(o || "currentcolor");
+		!s || s[3] <= 0 || a.length < 2 || n.push({
 			x: a[0] ?? 0,
 			y: a[1] ?? 0,
 			blur: Math.max(0, a[2] ?? 0),
@@ -212,23 +212,23 @@ function x(t, n) {
 			color: s
 		});
 	}
-	return r;
+	return n;
 }
-function S(t) {
-	if (t === "none" || t === "") return [];
-	let n = [];
-	for (let r of m(t, ",")) {
-		let t = [], i = "";
-		for (let e of m(r, " ")) b(e) ? t.push(p(e)) : i = i ? `${i} ${e}` : e;
-		let a = e(i || "currentcolor");
-		!a || a[3] <= 0 || n.push([
-			t[0] ?? 0,
-			t[1] ?? 0,
-			Math.max(0, t[2] ?? 0),
+function S(e) {
+	if (e === "none" || e === "") return [];
+	let t = [];
+	for (let n of m(e, ",")) {
+		let e = [], i = "";
+		for (let t of m(n, " ")) b(t) ? e.push(p(t)) : i = i ? `${i} ${t}` : t;
+		let a = r(i || "currentcolor");
+		!a || a[3] <= 0 || t.push([
+			e[0] ?? 0,
+			e[1] ?? 0,
+			Math.max(0, e[2] ?? 0),
 			i
 		]);
 	}
-	return n.slice(0, 4);
+	return t.slice(0, 4);
 }
 var C = /^matrix\(([^,]+),\s*([^,]+),\s*([^,]+),\s*([^,]+),/, w = /^matrix3d\(([^,]+),\s*([^,]+),\s*([^,]+),\s*[^,]+,\s*([^,]+),\s*([^,]+),/;
 function T(e, t, n) {
@@ -943,16 +943,16 @@ var rn = {
 	"150%": "extra-expanded",
 	"200%": "ultra-expanded"
 };
-function Y(t, n) {
-	let r = t.webkitTextFillColor || t.color, i = e(r);
+function Y(e, t) {
+	let n = e.webkitTextFillColor || e.color, i = r(n);
 	if (!i || i[3] <= 0) return null;
-	let a = p(t.fontSize);
+	let a = p(e.fontSize);
 	if (!(a > 0)) return null;
-	let o = t.fontStyle.startsWith("oblique") ? "oblique" : t.fontStyle, s = t.fontVariantCaps || "normal", c = rn[t.fontStretch] ?? (t.fontStretch.endsWith("%") ? "normal" : t.fontStretch || "normal"), l = t.fontWeight, u = `${o} ${s === "small-caps" ? "small-caps " : ""}${l} ${a}px ${t.fontFamily}`, d = t.letterSpacing === "normal" ? 0 : p(t.letterSpacing), f = t.wordSpacing === "normal" ? 0 : p(t.wordSpacing), m = t.textAlign, h = m === "justify", g = t.whiteSpace, _ = t.textTransform, v = t.direction === "rtl" ? "rtl" : "ltr", y = t.fontKerning || "auto", b = S(t.textShadow), x = Number.parseFloat(t.tabSize) || 8, C = n.map((e) => `${e.underline ? "u" : ""}${e.overline ? "o" : ""}${e.lineThrough ? "s" : ""}${e.color}/${e.thickness}/${e.offset}`).join(";");
+	let o = e.fontStyle.startsWith("oblique") ? "oblique" : e.fontStyle, s = e.fontVariantCaps || "normal", c = rn[e.fontStretch] ?? (e.fontStretch.endsWith("%") ? "normal" : e.fontStretch || "normal"), l = e.fontWeight, u = `${o} ${s === "small-caps" ? "small-caps " : ""}${l} ${a}px ${e.fontFamily}`, d = e.letterSpacing === "normal" ? 0 : p(e.letterSpacing), f = e.wordSpacing === "normal" ? 0 : p(e.wordSpacing), m = e.textAlign, h = m === "justify", g = e.whiteSpace, _ = e.textTransform, v = e.direction === "rtl" ? "rtl" : "ltr", y = e.fontKerning || "auto", b = S(e.textShadow), x = Number.parseFloat(e.tabSize) || 8, C = t.map((e) => `${e.underline ? "u" : ""}${e.overline ? "o" : ""}${e.lineThrough ? "s" : ""}${e.color}/${e.thickness}/${e.offset}`).join(";");
 	return {
 		font: u,
 		size: a,
-		color: r,
+		color: n,
 		direction: v,
 		letterSpacing: d,
 		wordSpacing: f,
@@ -964,11 +964,11 @@ function Y(t, n) {
 		caps: s,
 		kerning: y,
 		shadows: b,
-		decorations: n,
+		decorations: t,
 		tabSize: x,
 		key: [
 			u,
-			r,
+			n,
 			v,
 			d,
 			f,
@@ -1475,25 +1475,25 @@ function es(e, t) {
 	let r = Number.parseFloat(e);
 	return Number.isFinite(r) && r === 0 ? 0 : null;
 }
-function ts(t, n) {
-	let r = [];
-	for (let i of t) {
-		let t = m(i, " "), a = [];
-		for (; t.length > 1 && lo.test(t[t.length - 1] ?? "");) a.unshift(t.pop() ?? "");
-		if (t.length === 1 && lo.test(t[0] ?? "")) continue;
-		let o = e(t.join(" "));
+function ts(e, t) {
+	let n = [];
+	for (let i of e) {
+		let e = m(i, " "), a = [];
+		for (; e.length > 1 && lo.test(e[e.length - 1] ?? "");) a.unshift(e.pop() ?? "");
+		if (e.length === 1 && lo.test(e[0] ?? "")) continue;
+		let o = r(e.join(" "));
 		if (o) {
-			a.length || r.push({
+			a.length || n.push({
 				color: o,
 				pos: null
 			});
-			for (let e of a) r.push({
+			for (let e of a) n.push({
 				color: o,
-				pos: es(e, n)
+				pos: es(e, t)
 			});
 		}
 	}
-	return r;
+	return n;
 }
 function ns(e) {
 	if (!e.length) return [];
@@ -1572,16 +1572,16 @@ function cs(e, t, n, r) {
 	];
 }
 var ls = 8, us = (e, t) => e[0] === t[0] && e[1] === t[1] && e[2] === t[2] && e[3] === t[3];
-function ds(e, n, r, i, a) {
+function ds(t, n, r, i, a) {
 	let o = i - r || 1, s = (e) => Math.min(1, Math.max(0, (e - r) / o));
 	for (let o = 0; o < n.length; o += 1) {
 		let c = n[o];
 		if (!c) continue;
-		e.addColorStop(s(c.pos), t(c.color));
+		t.addColorStop(s(c.pos), e(c.color));
 		let l = n[o + 1];
 		if (!(!l || l.pos <= c.pos || us(c.color, l.color)) && !(c.pos < r && l.pos < r || c.pos > i && l.pos > i)) for (let n = 1; n < ls; n += 1) {
 			let r = n / ls;
-			e.addColorStop(s(c.pos + (l.pos - c.pos) * r), t(cs(c.color, l.color, r, a)));
+			t.addColorStop(s(c.pos + (l.pos - c.pos) * r), e(cs(c.color, l.color, r, a)));
 		}
 	}
 }
@@ -2113,12 +2113,12 @@ var ru = class {
 			!r && c && c.parent === e && dl(c.input, n) ? (this.reconcile(c), e.children.push(c)) : e.children.push(this.walk(s, n, e, !0));
 		}
 	}
-	box(t, n, r, a, o, s, c, l, u) {
-		let d = e(n.backgroundColor) ?? i, p = i;
-		for (let t = 0; t < 4; t += 1) {
-			if ((a[t] ?? 0) <= 0) continue;
-			let r = t === 0 ? n.borderTopColor : t === 1 ? n.borderRightColor : t === 2 ? n.borderBottomColor : n.borderLeftColor;
-			p = e(r) ?? i;
+	box(e, n, i, a, o, s, c, l, u) {
+		let d = r(n.backgroundColor) ?? t, p = t;
+		for (let e = 0; e < 4; e += 1) {
+			if ((a[e] ?? 0) <= 0) continue;
+			let i = e === 0 ? n.borderTopColor : e === 1 ? n.borderRightColor : e === 2 ? n.borderBottomColor : n.borderLeftColor;
+			p = r(i) ?? t;
 			break;
 		}
 		let m = p[3] > 0, h = u ? [] : x(n.boxShadow, c);
@@ -2142,32 +2142,32 @@ var ru = class {
 		});
 		if (u) {
 			if (d[3] <= 0) return;
-			let e = g(this.key(t.el, rl), {
+			let t = g(this.key(e.el, rl), {
 				x: 0,
 				y: 0,
 				width: innerWidth,
 				height: innerHeight
 			}, f);
-			e.scroller = 1, e.clip = 0, e.kind === "box" && (e.border = [
+			t.scroller = 1, t.clip = 0, t.kind === "box" && (t.border = [
 				0,
 				0,
 				0,
 				0
-			]), this.adopt(e, t);
+			]), this.adopt(t, e);
 		} else {
 			if (s === "inline") {
-				let e = t.el.getClientRects();
-				if (e.length > 1) {
-					for (let r = 0; r < e.length; r += 1) {
-						let i = e[r];
+				let t = e.el.getClientRects();
+				if (t.length > 1) {
+					for (let r = 0; r < t.length; r += 1) {
+						let i = t[r];
 						if (!i || i.width <= 0 || i.height <= 0) continue;
 						let a = this.frames.normalise(i, o.scroller);
-						this.adopt(g(this.key(t.el, ol(r)), a, _(n, a.width / c, a.height / c, c)), t);
+						this.adopt(g(this.key(e.el, ol(r)), a, _(n, a.width / c, a.height / c, c)), e);
 					}
 					return;
 				}
 			}
-			r.width <= 0 || r.height <= 0 || this.adopt(g(this.key(t.el, rl), r, l()), t);
+			i.width <= 0 || i.height <= 0 || this.adopt(g(this.key(e.el, rl), i, l()), e);
 		}
 	}
 	background(e, t, n, r, i, a, o, s) {
@@ -2300,20 +2300,20 @@ var ru = class {
 			record: s
 		}), g;
 	}
-	marker(t, n, r, a, o, s) {
+	marker(e, n, i, a, o, s) {
 		let c = n.listStyleType;
 		if (c === "none") return;
-		let l = Y(getComputedStyle(t.el, "::marker"), []) ?? Y(n, []);
+		let l = Y(getComputedStyle(e.el, "::marker"), []) ?? Y(n, []);
 		if (!l) return;
-		let u = tr(l), d = r.y + a[0] + p(n.paddingTop) * s, m = (u.ascent + u.descent) * s, h = ou(t.el);
+		let u = tr(l), d = i.y + a[0] + p(n.paddingTop) * s, m = (u.ascent + u.descent) * s, h = ou(e.el);
 		if (h) {
 			this.range.selectNodeContents(h);
 			let e = nr(this.range.getClientRects())[0];
 			e && (d = e.top + this.frames.chain(o.scroller).y, m = e.bottom - e.top);
 		}
-		let g = n.listStylePosition === "inside", _ = n.direction === "rtl", v = r.x + a[3] + p(n.paddingLeft) * s, y = r.x + r.width - a[1] - p(n.paddingRight) * s, b = this.key(t.el, al);
+		let g = n.listStylePosition === "inside", _ = n.direction === "rtl", v = i.x + a[3] + p(n.paddingLeft) * s, y = i.x + i.width - a[1] - p(n.paddingRight) * s, b = this.key(e.el, al);
 		if (c === "disc" || c === "circle" || c === "square") {
-			let n = u.ascent, r = (n * 2 / 3 + 1) / 2, a = d + m * (n / (n + u.descent || 1)), p = l.size * .78, h = r * s, x = _ ? g ? y - h : y + p * s : g ? v : v - (r + p) * s, S = a - n / 2 * s, C = e(l.color) ?? i, w = c === "circle", T = Math.max(1, r / 5) * s;
+			let n = u.ascent, i = (n * 2 / 3 + 1) / 2, a = d + m * (n / (n + u.descent || 1)), p = l.size * .78, h = i * s, x = _ ? g ? y - h : y + p * s : g ? v : v - (i + p) * s, S = a - n / 2 * s, C = r(l.color) ?? t, w = c === "circle", T = Math.max(1, i / 5) * s;
 			this.adopt({
 				kind: "box",
 				key: b,
@@ -2331,7 +2331,7 @@ var ru = class {
 					h / 2,
 					h / 2
 				],
-				fill: w ? i : C,
+				fill: w ? t : C,
 				border: w ? [
 					T,
 					T,
@@ -2343,33 +2343,33 @@ var ru = class {
 					0,
 					0
 				],
-				borderColor: w ? C : i,
+				borderColor: w ? C : t,
 				shadows: []
-			}, t);
+			}, e);
 			return;
 		}
-		let x = uu(t.el, c);
+		let x = uu(e.el, c);
 		if (!x) return;
 		let S = X(x, l) * s, C = X(" ", l) * s, w = _ ? g ? y - S : y + C : g ? v : v - C - S, T = this.run(b, x, l, {
 			x: w,
 			y: d,
 			width: S,
 			height: m
-		}, s, o, !1, t);
-		T && this.adopt(T, t);
+		}, s, o, !1, e);
+		T && this.adopt(T, e);
 	}
 	content(e, t, n, r, i, a, o, s) {
 		let c = e.el, l = () => y(r, i[0] + p(t.paddingTop) * o, i[1] + p(t.paddingRight) * o, i[2] + p(t.paddingBottom) * o, i[3] + p(t.paddingLeft) * o), u = (e) => v(s(), e.y - r.y, r.x + r.width - e.x - e.width, r.y + r.height - e.y - e.height, e.x - r.x);
 		return c instanceof HTMLImageElement ? (this.image(e, c, t, l(), a, o, u), !0) : c instanceof SVGSVGElement ? (this.svg(e, c, t, r, a, o), !0) : c instanceof HTMLVideoElement || c instanceof HTMLCanvasElement ? (this.media(e, c, t, l(), a, o, u), !0) : c instanceof HTMLInputElement || c instanceof HTMLTextAreaElement || c instanceof HTMLSelectElement ? (this.form(e, c, t, r, i, l(), a, o, s), !0) : n === "IFRAME" || n === "OBJECT" || n === "EMBED" || c instanceof SVGElement;
 	}
-	placeholder(e, t, n, r) {
+	placeholder(e, n, r, i) {
 		this.host.tainted(), this.adopt({
 			kind: "box",
 			key: this.key(e.el, sl(0)),
-			...r,
+			...i,
 			order: NaN,
-			rect: t,
-			radii: n,
+			rect: n,
+			radii: r,
 			fill: ac,
 			border: [
 				0,
@@ -2377,7 +2377,7 @@ var ru = class {
 				0,
 				0
 			],
-			borderColor: i,
+			borderColor: t,
 			shadows: []
 		}, e);
 	}
@@ -2658,8 +2658,8 @@ var $ = (e) => {
 	let t = e.parentNode;
 	return t instanceof ShadowRoot ? t.host : null;
 };
-function ad(e, t, i) {
-	let o = t.telemetry, s = i.backdrop, c = !1, l = !0, u = new ee(), f = new d((e) => {
+function ad(e, t, r) {
+	let o = t.telemetry, s = r.backdrop, c = !1, l = !0, u = new ee(), f = new d((e) => {
 		p.ready(e), t.requestFrame();
 	}), p = new B(f), m = new ot(f, () => t.requestFrame(), (e) => an(e)), h = /* @__PURE__ */ new Map(), g = /* @__PURE__ */ new Set(), _ = /* @__PURE__ */ new Set(), v = /* @__PURE__ */ new Set(), y = /* @__PURE__ */ new Set(), b = /* @__PURE__ */ new WeakSet(), x = /* @__PURE__ */ new WeakSet(), S = /* @__PURE__ */ new WeakSet(), C = new AbortController(), w = C.signal, T = new ru(e, u, f, p, {
 		surfaceOf: (e) => t.surfaceOf(e),
@@ -2830,13 +2830,13 @@ function ad(e, t, i) {
 	function ue() {
 		let n = t.scriptedAnimations ? t.scriptedAnimations() : null;
 		if (n === null && typeof e.getAnimations != "function") return;
-		let i = n ?? e.getAnimations({ subtree: !0 });
-		for (let t of i) {
-			if (!r(t) || le.has(t) || t.playState !== "running") continue;
-			let i = t.effect instanceof KeyframeEffect ? t.effect.target : null;
-			if (n !== null && i && e !== document.body && !e.contains(i) || (le.add(t), !i || ae(i))) continue;
-			se(i);
-			let a = () => ce(i);
+		let r = n ?? e.getAnimations({ subtree: !0 });
+		for (let t of r) {
+			if (!i(t) || le.has(t) || t.playState !== "running") continue;
+			let r = t.effect instanceof KeyframeEffect ? t.effect.target : null;
+			if (n !== null && r && e !== document.body && !e.contains(r) || (le.add(t), !r || ae(r))) continue;
+			se(r);
+			let a = () => ce(r);
 			t.addEventListener("finish", a, {
 				once: !0,
 				signal: w

@@ -186,6 +186,26 @@ body #exerciseLibrarySearch[data-field-search]:placeholder-shown{padding-inline-
 /* Keep a fling at either end of the library from moving the viewport
    behind the fixed dock. Outside the list, the page still scrolls. */
 html:has(#library.active){overscroll-behavior-y:none;}
+/* An independently scrolling muscle list must fit above the fixed controls. */
+.te-muscle-list{
+  max-height:calc(100vh - var(--dock-size) - var(--dock-bottom) - 24px);
+  max-height:calc(100dvh - var(--dock-size) - var(--dock-bottom) - 24px);
+  scrollbar-gutter:stable;
+}
+/* Keep the closed catalogue at its real width for text layout. It must
+   occupy no space, receive no focus and never paint behind the dock. */
+@supports (contain:strict) and (overflow:clip){
+  #library.section[inert]:not(.active){
+    display:block;
+    height:0;
+    overflow:clip;
+    contain:strict;
+    visibility:hidden;
+  }
+  #library[inert][data-preparing] [data-await-layout]{display:none}
+  /* Once prepared, changing tabs should not restyle every hidden row. */
+  #library[inert]:not([data-preparing]){content-visibility:hidden}
+}
 .exercise-library-list{
       overscroll-behavior-y:contain;
       touch-action:pan-y pinch-zoom;
@@ -391,7 +411,7 @@ pre{
 /* Clip the previous frame of the rail at the viewport edge during rotation. */
 .wrap:has(> #history.active){overflow-x:clip}
 #history :is(.calendar-cell,.calendar-toolbar button){
-  scroll-margin-block:12px calc(var(--dock-size) + var(--dock-bottom) + 12px);
+  scroll-margin-block:12px;
 }
 #calendarMonthLabel{
   display:grid;
@@ -1348,9 +1368,26 @@ select{
       overflow:hidden !important;
     }
 #planGuideModal > div{
-      overflow:auto;
+      display:flex;
+      flex-direction:column;
+      overflow:hidden;
+      max-height:min(80vh,760px);
+      max-height:min(80dvh,760px);
+    }
+#planGuideModalContent{
+      min-height:0;
+      overflow-y:auto;
+      overscroll-behavior:contain;
+      scrollbar-gutter:stable;
+      overflow-wrap:anywhere;
+      padding:2px 4px;
+      margin:0 -4px;
       -webkit-overflow-scrolling:touch;
     }
+#planGuideModalContent + div{flex:none}
+@media (max-height:475px){
+  #planGuideModal > div{max-height:calc(100dvh - 32px);padding-block:12px !important}
+}
 .character-chat-log{
       border-radius:var(--lg-card-inner-radius) !important;
       padding:12px !important;

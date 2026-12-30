@@ -6,6 +6,7 @@
   let planActual=false,trendKey='',trendMetric='reps',editor=null,previousFocus=null;
   const equipmentNames={bodyweight:'徒手',dumbbell:'哑铃',barbell:'杠铃',band:'弹力带',bench:'训练凳',support:'稳固支撑','pull-up-bar':'单杠','parallel-bars':'双杠','parallel-pull-up-bar':'对握单杠',cable:'拉力器',machine:'固定器械',fingerboard:'指力板',kettlebell:'壶铃',belt:'负重腰带',vest:'负重背心',other:'其他'};
   let muscleFilter='',equipmentFilter='',typeFilter='';
+  let libraryFilterVersion=0;
   const lib=()=>getExerciseLibrary();
   const actionFor=key=>lib().find(a=>a.exerciseKey===key);
   const notify=message=>{if($('te-status'))$('te-status').textContent=message;else alert(message);};
@@ -13,7 +14,7 @@
   function download(name,data){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   function refresh(){renderPlanMap();renderStats();}
   let historyDock,planMapDock;
-  function refreshHistory(){historyDock?.sync();renderStats();}
+  function refreshHistory(){historyDock?.sync({onShow:true});renderStats();}
   function selectViewTab(button,dock){
     for(const tab of button.closest('.view-switch').querySelectorAll('.view-tab')){
       const active=tab===button;
@@ -539,6 +540,7 @@
     const names=keys=>C.list(keys).map(k=>C.REGIONS[k]||k).join('、')||'待分类';
     box.innerHTML=`<div class="te"><h2>${esc(a.displayName)}</h2><p class="te-note">${esc(a.englishName||'')}</p><div>${C.list(a.equipment).map(k=>`<span class="te-badge">${esc(equipmentNames[k]||k)}</span>`).join('')}<span class="te-badge">${a.recordingMode==='time'?'计时动作':'次数动作'}${a.laterality==='unilateral'?' · 分左右侧':''}</span></div>${a.media?.path?renderGuideMediaCard(a.media,{fallbackLabel:a.displayName}):'<div class="te-empty">暂无精确配图，请按下方文字步骤操作。</div>'}${a.media?.path&&a.mediaMatch!=='exact'?'<p class="te-note">现有媒体为轨迹参考，具体变式以下方文字为准。</p>':''}${workout.personalRecord(a)}<p>${esc(a.description||'')}</p><div class="softbox">主练：${esc(names(a.primaryMuscles))}<br>辅助：${esc(names(a.secondaryMuscles))}</div>${a.instructions?.length?`<ol class="te-guide-steps">${a.instructions.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:`<div class="guide-diagram">${esc(a.guide?.diagram||'')}</div>`}<h3>动作提示与注意事项</h3><ul class="te-guide-steps">${C.list(a.guide?.cautions).map(x=>`<li>${esc(x)}</li>`).join('')}</ul><p class="te-note">别名：${esc(C.list(a.aliases).join('、'))}</p>${a.provenance?`<details class="te-source"><summary>来源与修订</summary><p>${esc(a.provenance.note||'本地中文审校')} · ${esc(a.provenance.checkedAt||'')}</p>${a.provenance.url?`<a href="${esc(a.provenance.url)}" target="_blank" rel="noopener noreferrer">查看动作来源</a>`:''}<p>${esc(a.provenance.commit||'')}<br>${esc(a.provenance.license||'')}</p></details>`:''}</div>`;
     $('planGuideModal').style.zIndex='10020';$('planGuideModal').style.display='flex';
+    box.scrollTop=0;
   }
   // Use the existing exercise keys only for browsing. Loading a new catalogue or
   // filtering a progression must never reorder the shared library used by plans.
@@ -617,7 +619,8 @@
   const workout=window.createWorkoutUI({$,esc,openSheet,closeSheet,planGroupContext,attachTimer,notify,showDay,
     editorEntry:()=>editor?.entry,applyEditorLoad,renderEditor,savePlanChecks});
   window.TrainingEnhancements={downloadCloudCopy:()=>workout.click('wo-cloud-download'),finishWithSets,checkBatch,refresh,refreshPlan(){renderPlanMap();workout.sessionChanged();},
-    refreshHistory,filterLibrary,streetCategory:()=>streetProgressions.get(typeFilter)?.name,showGuide,guardIntent,openEditor,openPlan,openDetailedPlan,
+    refreshHistory,filterLibrary,libraryFilterVersion:()=>libraryFilterVersion,
+    streetCategory:()=>streetProgressions.get(typeFilter)?.name,showGuide,guardIntent,openEditor,openPlan,openDetailedPlan,
     togglePlanCheck:toggleQuickPlanCheck,completeDay:completeQuickDay,checkCard:workout.checkCard,planCards:workout.planCards,
     sessionChanged:workout.sessionChanged,refreshEstimate:workout.refreshEstimate,accountChanging:workout.persist,
     planLibrary:workout.openLibrary,closePlanLibrary:()=>{if($('te-overlay')?.dataset.workout==='plan-library')closeSheet();},
@@ -634,6 +637,7 @@
     if(t.id==='te-library-equipment')equipmentFilter=t.value;
     if(t.id==='te-library-type')typeFilter=t.value;
     if(t.id.startsWith('te-library-')){
+      libraryFilterVersion++;
       renderExerciseLibrary();
       if(t.id==='te-library-type')$('exerciseLibraryList').scrollTop=0;
     }

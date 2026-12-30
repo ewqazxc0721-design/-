@@ -67,8 +67,8 @@ test("liquid glass functional UI copy preserves the production feature surface",
   assert.match(liquid, /#tools\.section\.active\s*\{[\s\S]*grid-template-columns:1fr/);
 });
 
-const glassStyle = "./training-glass.css?v=9";
-const glassModule = "./training-glass.js?v=12";
+const glassStyle = "./training-glass.css?v=10";
+const glassModule = "./training-glass.js?v=13";
 const vendor = "./vendor/moerat-0.1.0/";
 
 // Follow the emitted files, including the lazy capture and worker imports.
@@ -138,7 +138,7 @@ test("the service worker precaches every local glass dependency, including lazy 
   await Promise.all(pending);
 
   const modules = glassAssets(glassModule);
-  assert.ok(modules.has(vendor + "index.js?v=4"), "the app must import the full engine");
+  assert.ok(modules.has(vendor + "index.js?v=5"), "the app must import the full engine");
   const expected = [...glassAssets(glassStyle).keys(), ...modules.keys()];
   const installed = [...cached].filter(url => /^\.\/(?:training-glass\.|glass-)/.test(url) || url.startsWith(vendor));
   assert.deepEqual(installed.sort(), expected.sort(), "precache must match actual imports, including their versions");
@@ -278,6 +278,93 @@ test("rail and switch paint stays inside rounded bounds without shrinking the dr
   assert.match(compact,/\.exercise-library-list\s*\{[^}]*--row-size:\s*62px/);
 });
 
+test("glass backgrounds cannot replace the native ink or escape the control", () => {
+  const read = f => fs.readFileSync(path.join(ROOT,f),"utf8");
+  const dock = read("glass-docks.js"), css = read("training-glass.css");
+  assert.match(dock,/labelsInGlass:\s*false,\s*steady:\s*true/);
+  assert.match(dock,/data-lg-native-labels/);
+  // Horizontal scale also scales the translated offset on the fallback lens.
+  assert.match(css,/\.tracking > \[data-lens\]\s*\{[^}]*scale:1 1\.08/);
+  assert.match(css,/\[data-lg-segmented\][^{]*,\s*body [^{]*\[data-lg-switch\][^{]*\{[^}]*clip-path:\s*inset\(0 round 999px\)/);
+  assert.match(css,/canvas\[data-lg-canvas\][^{]*\{[^}]*z-index:\s*-1/);
+  assert.match(css,/\[data-lg-segmented\][^{]*\.day-window[^{]*\{[^}]*z-index:\s*1/);
+  assert.match(css,/\[data-lg-guard\][^{]*\{[^}]*pointer-events:\s*none/);
+  // White difference text inverts each channel during a drag. Check the
+  // lightest possible backing, including when the entire canvas is white.
+  const guard = css.match(/\[data-lg-guard\]\s*\{[^}]*background:#([a-f\d]{6});/i)[1];
+  const rgb = guard.match(/../g).map(c => parseInt(c,16));
+  const luminance = color => color.reduce((sum,c,i) => {
+    const s = c/255;
+    return sum + [0.2126,0.7152,0.0722][i] * (s <= 0.04045 ? s/12.92 : ((s+0.055)/1.055)**2.4);
+  },0);
+  const contrast = (luminance(rgb.map(c=>255-c))+0.05)/(luminance(rgb)+0.05);
+  assert.ok(contrast >= 4.5,"moving label contrast on a white canvas: " + contrast);
+  const [,r,g,b,a] = read("training-plan.css").match(/--dark-glass-surface:\s*rgba\((\d+),(\d+),(\d+),([\d.]+)\)/);
+  assert.deepEqual(rgb,[r,g,b].map(c => Math.round(c*a + 255*(1-a))),"cap brightness at the normal selection on white");
+  const scene=[...glassAssets(glassModule).values()].find(source=>source.includes("copyByRegion:"));
+  assert.match(scene,/copyByRegion:\s*\w+\.options\.labelsInGlass\s*\|\|\s*\w+\.options\.steady/);
+});
+
+test("steady rail startup survives a delayed first bitmap and stops polling if the GPU stalls", () => {
+  const bundle=[...glassAssets(glassModule).values()].find(s=>s.includes("copyByRegion:"));
+  const body=bundle.match(/function (\w+)\(\w+\) \{\s*if \(!\w+\.options\.steady\) return \w+\.enterPolls < 12;[^{}]*\.bitmapUntil[^{}]*\}/);
+  assert.ok(body,"bounded wait must be in the shipped renderer");
+  let now=100;
+  const pending=vm.runInNewContext("("+body[0]+")",{performance:{now:()=>now}});
+  const rail={options:{steady:true},enterPolls:0,bitmapUntil:0,labelsAfter:0};
+  assert.equal(pending(rail),true);
+  now+=145;
+  rail.enterPolls=21;
+  assert.equal(pending(rail),true,"a 144 Hz display can exceed twelve polls before first paint");
+  assert.equal(pending({...rail,options:{steady:false}}),false);
+  now+=505;
+  assert.equal(pending(rail),false,"a permanently stalled worker must go idle");
+  rail.labelsAfter=now+50;
+  assert.equal(pending(rail),true,"honor the touch handoff after a late delivery");
+  now+=60;
+  assert.equal(pending(rail),false);
+});
+
+test("the guide scrolls independently of close and focus targets clear the fixed rail", () => {
+  const read=f=>fs.readFileSync(path.join(ROOT,f),"utf8");
+  assert.match(read("index.html"),/scroll-padding-bottom:\s*calc\(var\(--dock-size\) \+ var\(--dock-bottom\) \+ \d+px\)/);
+  const css=read("training-app.css");
+  assert.match(css,/#planGuideModal > div\s*\{[^}]*flex-direction:column[^}]*overflow:hidden/);
+  assert.match(css,/#planGuideModalContent\s*\{[^}]*min-height:0[^}]*overflow-y:auto[^}]*overscroll-behavior:contain/);
+  assert.match(css,/#planGuideModalContent \+ div\s*\{[^}]*flex:none/);
+  assert.match(read("training-ui.js"),/box\.scrollTop\s*=\s*0/);
+});
+
+test("bottom navigation has a fixed surface independent of page scroll and dialogs", () => {
+  const read=f=>fs.readFileSync(path.join(ROOT,f),"utf8");
+  for(const f of ["index.html","index-liquid-glass-functional.html"]){
+    const html=read(f);
+    assert.match(html,/<div class="dock-area">\s*<nav class="tabs"[\s\S]*?<\/nav>\s*<\/div>\s*<section id="plan"/);
+    assert.match(html,/\.dock-area\s*\{[^}]*position:fixed[^}]*height:calc\(var\(--dock-size\) \+ var\(--dock-bottom\) \+ 4px\)[^}]*background:var\(--bg\)/);
+    assert.match(html,/\.tabs\s*\{\s*position:fixed/);
+  }
+  assert.doesNotMatch(read("training-controls.js"),/installDockBoundary|\.clipPath\s*=/);
+  assert.match(read("training-app.css"),/\.te-muscle-list\s*\{[^}]*100dvh - var\(--dock-size\) - var\(--dock-bottom\)/);
+});
+
+test("switch thumb retains a visible face when the renderer goes white", () => {
+  const source=fs.readFileSync(path.join(ROOT,"glass-switch.js"),"utf8");
+  const fn=source.match(/function faceOpacity\(progress\) \{[^}]+\}/)?.[0];
+  assert.ok(fn);
+  const face=vm.runInNewContext("("+fn+")");
+  assert.equal(face(0),1);
+  for (const t of [.1,.5,1,1.15]) assert.ok(face(t)>=.6&&face(t)<1);
+  const css=fs.readFileSync(path.join(ROOT,"training-glass.css"),"utf8");
+  assert.match(css,/\[data-lg-thumb-stage\]\s*\{[^}]*mix-blend-mode:multiply/);
+  const bound=source.match(/function thumbOffset\(offset, travel, rtl\) \{[^}]+\}/)?.[0];
+  assert.ok(bound);
+  const place=vm.runInNewContext("("+bound+")");
+  assert.deepEqual([-15,0,11,22,40].map(dx=>place(dx,22,false)),[0,0,11,22,22]);
+  assert.deepEqual([-45,-22,-7,6].map(dx=>place(dx,22,true)),[-22,-22,-7,0]);
+  assert.doesNotMatch(source,/face\.style\.inset|scale\(\$\{r\.width/);
+  assert.match(source,/ahead\?\.plan\(f => \(\{ opacity: String\(faceOpacity\(f.progress\)\)/);
+});
+
 test("dock gestures lift a clear lens above the dark pill and respect cancellation", async t => {
   const { mountDock } = await import("../../glass-docks.js");
   // Give the real adapter and spring engine fixed DOM measurements. Record the
@@ -297,7 +384,10 @@ test("dock gestures lift a clear lens above the dark pill and respect cancellati
     }));
     const events = {};
     const state = new Set();
+    const guard = {style:{}, setAttribute() {}, remove() {state.delete("guard");}};
     const nav = {
+      ownerDocument:{createElement:()=>guard}, append(e){assert.equal(e,guard);state.add("guard");},
+      toggleAttribute(name,on){if(on)state.add(name);else state.delete(name);},
       classList: { contains: name => state.has(name) },
       setAttribute() {}, removeAttribute() {},
       matches: selector => selector === ".tabs" && tabBar, get offsetWidth(){ return width; }, offsetHeight: 60,
@@ -307,6 +397,8 @@ test("dock gestures lift a clear lens above the dark pill and respect cancellati
     };
     const unmount = mountDock(nav, {
       addSurface(nav, options) {
+        assert.equal(options.labelsInGlass,false);
+        assert.equal(options.steady,true);
         assert.ok(options.bleed >= 14 && options.bleed <= 24, "bound the canvas but leave room for the lifted lens");
         return { update() {}, remove() {}, setShapes(next) { shapes = next; } };
       },
@@ -322,6 +414,8 @@ test("dock gestures lift a clear lens above the dark pill and respect cancellati
     }
     function checkCorners(edge) {
       const { body, pill } = advance();
+      assert.ok(guard.style.transform.startsWith("translate3d("+pill.rect.x+"px,"+pill.rect.y+"px,"),"the contrast backing tracks the real spring");
+      assert.equal(state.has("data-lg-moving"),false);
       const side = edge === "left" ? pill.rect.x : body.rect.width - pill.rect.x - pill.rect.width;
       const top = pill.rect.y, bottom = body.rect.height - pill.rect.y - pill.rect.height;
       for (const inset of [side,top,bottom]) assert.ok(Math.abs(inset - 5) < .01, edge + " inset " + inset);
@@ -431,6 +525,9 @@ test("dock gestures lift a clear lens above the dark pill and respect cancellati
     assert.deepEqual(body.selectionColor, [1, 1, 1, 1]);
     assert.deepEqual(pill.tint, [31 / 255, 41 / 255, 55 / 255, .88]);
     send("pointercancel", 250);
+    for(let j=0;j<54;j++) draw(now+=1000/144,1/144);
+    const restored=shapes.find(s=>s.role==="pill").rect;
+    assert.ok(Math.abs(restored.x+restored.width/2-50)<1,"cancel must restore the center within 375 ms");
     assert.ok(advance().pill.rect.x < 10, "cancel must restore the previous selection");
     send("pointerdown", 50);
     send("pointermove", 250);
@@ -528,6 +625,60 @@ test("home screen counters isolate the first committed gesture and recent swipe 
   assert.match(first.textContent,/暂无/);
   nav.emit("pointerdown"); now += 150; release("plan"); frame(10); settle();
   assert.match(first.textContent,/最长 160\.0 毫秒.*超过 25 毫秒 1\//,"count a blocked first callback");
+});
+
+test("rail shaders warm once after a successful boot without reading the page or delaying dismissal", async () => {
+  const source = fs.readFileSync(path.join(ROOT,"training-glass.js"),"utf8").replace(/^import .*;$/gm,"");
+  function boot({ native = false, contrast = false } = {}){
+    let starting = true, leaving = false, update, resolveModule;
+    const counts = { loads:0, workers:0, scenes:0 };
+    const cover = { classList:{ contains:name => name === "leaving" && leaving } };
+    const body = { hasAttribute:() => starting, matches:() => false, querySelectorAll:() => [] };
+    const context = {
+      document:{body, querySelector:s => s === "#trainingBoot" ? cover : native && s.includes("#summary") ? {} : null},
+      matchMedia:() => ({matches:contrast,addEventListener(){}}),
+      installPress:() => () => {},
+      loadRenderClient:() => { counts.loads++; return new Promise(resolve => { resolveModule = resolve; }); },
+      createGlassScene:() => { counts.scenes++; return {}; },
+      IntersectionObserver:class {},
+      MutationObserver:class {
+        constructor(fn){ this.fn = fn; }
+        observe(el, options){ if(el === cover || options.attributeFilter) update = this.fn; }
+        disconnect(){}
+      }
+    };
+    vm.runInNewContext(source,context);
+    return { counts, fade(){ leaving = true; update(); }, dismiss(){ starting = false; update(); },
+      async load(){ resolveModule({warmRenderWorker(){ counts.workers++; }}); await Promise.resolve(); } };
+  }
+  const normal = boot();
+  assert.deepEqual(normal.counts,{loads:0,workers:0,scenes:0});
+  normal.fade(); normal.fade(); await normal.load();
+  assert.deepEqual(normal.counts,{loads:1,workers:1,scenes:0});
+  normal.dismiss();
+  assert.equal(normal.counts.scenes,1);
+  const slow = boot();
+  slow.fade(); slow.dismiss(); await slow.load();
+  assert.deepEqual(slow.counts,{loads:1,workers:0,scenes:1});
+  const reduced = boot();
+  reduced.dismiss();
+  assert.deepEqual(reduced.counts,{loads:0,workers:0,scenes:1});
+  for(const opts of [{native:true},{contrast:true}]){
+    const skipped = boot(opts);
+    skipped.fade(); skipped.dismiss();
+    assert.deepEqual(skipped.counts,{loads:0,workers:0,scenes:0});
+  }
+});
+
+test("the shipped renderer queues both rail states and dispersion without guessing menu work", () => {
+  const graph = glassAssets(glassModule);
+  const client = [...graph.values()].find(source => source.includes("new Worker("));
+  assert.match(client,/as warmRenderWorker/);
+  assert.match(client,/this\.begin\(this\.resolve\(\w+\.Pills\)\),this\.begin\(this\.resolve\(\w+\.Bar\)\),this\.begin\(\w+\.TabDispersion\)/);
+  const order = client.match(/function \w+\(\w+\)\{let \w+=\[\];for\(let \w+ of \w+\)[^{}]*?\.TabDispersion\);return\[\.\.\.new Set\(\w+\)\]\}/)?.[0];
+  assert.ok(order,"keep speculative work limited to the installed controls");
+  assert.match(order,/\.Switch/);
+  assert.doesNotMatch(order,/\.(Multi|Extended|Slider)/);
 });
 
 test("cold-start glass waits for the end of a swipe burst and keeps a ready dock", () => {

@@ -28,17 +28,26 @@ patch("src/index.ts", [['export * from "./motion/index";', [
   'export { press } from "./motion/constants";',
   'export * from "./react/search-ring";',
   'export { resolveColor } from "./core/color";',
+  'import { primeEngineModules } from "./scene/scene";',
+  'export function loadRenderClient() {',
+  '  const client = import("./render/client");',
+  '  Promise.all([client, import("./capture")]).then(([render, capture]) => {',
+  '    primeEngineModules(render.createRenderClient, capture.createCapture);',
+  '  }).catch(() => {}); // startEngine retries when the page is ready.',
+  '  return client;',
+  '}',
 ].join("\n")]]);
-// The first frame chooses a permanent canvas context. Use the requested
-// label mode, even while the first glyph capture is still pending.
+// The first frame chooses a permanent canvas context. Steady rails also
+// need separate regions when their foreground is entirely native.
 patch("src/protocol.ts", [
   ["export interface SurfaceFrame {", "export interface SurfaceFrame {\n  readonly copyByRegion?: boolean;"],
 ]);
 patch("src/scene/scene.ts", [
   // Seven polls can be under 50 ms on high-refresh touch displays. Keep
   // the native dock responsive until the first packed frame has settled.
-  ["labelsPolls: number;", "labelsPolls: number;\n  labelsAfter: number;"],
-  ["labelsPolls: 0,", "labelsPolls: 0,\n      labelsAfter: 0,"],
+  ["labelsPolls: number;", "labelsPolls: number;\n  labelsAfter: number;\n  bitmapUntil: number;"],
+  ["labelsPolls: 0,", "labelsPolls: 0,\n      labelsAfter: 0,\n      bitmapUntil: 0,"],
+  ["record.enterPolls = 0;", "record.enterPolls = 0;\n          record.bitmapUntil = record.labelsAfter = 0;"],
   ["record.labelsPolls += 1;", [
     "if (record.labelsPolls === 0 && gesture) record.labelsAfter = performance.now() + 120;",
     "        if (record.labelsPolls < LABELS_OVERLAP - 1 || !gesture || performance.now() >= record.labelsAfter) {",
@@ -48,7 +57,30 @@ patch("src/scene/scene.ts", [
   // A canvas inside a fixed rail has no sibling mirror style. Its bleed
   // belongs to the viewport and must not follow the document's overflow.
   ['if (record.style?.position !== "fixed") {', 'if (record.computedStyle?.position !== "fixed") {'],
-  ["bleed: record.bleed,\n        labelsInGlass,", "bleed: record.bleed,\n        copyByRegion: record.options.labelsInGlass,\n        labelsInGlass,"],
+  ["bleed: record.bleed,\n        labelsInGlass,", "bleed: record.bleed,\n        copyByRegion: record.options.labelsInGlass || record.options.steady,\n        labelsInGlass,"],
+  // Native ink has no labelsFrom handshake. Keep the same first-touch
+  // delay before revealing its background, including on 120 Hz screens.
+  ["record.enterFrom = -1;", [
+    "if (record.options.steady && !record.options.labelsInGlass && touchQuery.matches) {",
+    "        if (!record.labelsAfter) record.labelsAfter = performance.now() + (gesture ? 120 : 0);",
+    "        if (record.enterPolls < LABELS_OVERLAP || performance.now() < record.labelsAfter) return false;",
+    "      }",
+    "      record.enterFrom = -1;",
+  ].join("\n")],
+  // A presentation acknowledgement can arrive before the placeholder
+  // is resized. Twelve refreshes take only 83 ms at 144 Hz. Bound the
+  // extra polling by time, even if the first bitmap never arrives.
+  ["const pollGeometry = () => {", [
+    "function waitForBitmap(record: SurfaceRecord) {",
+    "    if (!record.options.steady) return record.enterPolls < 12;",
+    "    const now = performance.now();",
+    "    if (!record.bitmapUntil) record.bitmapUntil = now + 500;",
+    "    return record.enterPolls < 12 || now < Math.max(record.bitmapUntil, record.labelsAfter);",
+    "  }",
+    "  const pollGeometry = () => {",
+  ].join("\n")],
+  ["!reveal(record) && record.enterPolls < 12", "!reveal(record) && waitForBitmap(record)"],
+  ["(record.enterPolls < 12 || overlapping(record))", "(waitForBitmap(record) || overlapping(record))"],
 ]);
 patch("src/render/renderer.ts", [
   // Keep the last frost tile when the CSS viewport ends between device pixels.
@@ -64,6 +96,19 @@ patch("src/render/renderer.ts", [
   ["if (this.desynchronized && area >= DIRECT_AREA", "const fast = this.desynchronized && !copyByRegion;\n    if (fast && area >= DIRECT_AREA"],
   ["desynchronized: this.desynchronized });", "desynchronized: fast });"],
   ["slot.context || (this.desynchronized && direct())", "slot.context || (fast && direct())"],
+]);
+// Queue the actual rail programs in the worker before its first draw.
+// Preserve CompactBar on drivers without parallel compilation. Menus and
+// sliders are native here, so leave their extra programs on demand.
+patch("src/render/glass.ts", [
+  ["this.parallel = this.completion !== null;", [
+    "this.parallel = this.completion !== null;",
+    "    this.begin(this.resolve(GlassVariant.Pills));",
+    "    this.begin(this.resolve(GlassVariant.Bar));",
+    "    this.begin(GlassVariant.TabDispersion);",
+  ].join("\n")],
+  ["order.push(GlassVariant.Switch, GlassVariant.Slider);", "order.push(GlassVariant.Switch);"],
+  ["  order.push(GlassVariant.Multi, GlassVariant.Pills, GlassVariant.Extended);\n", ""],
 ]);
 // A custom pill tint is an exact solid color, including in light appearance.
 patch("src/render/shaders/glass.frag.glsl", [

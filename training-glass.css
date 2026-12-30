@@ -117,7 +117,8 @@ body :is(.tabs,.day-tabs,.view-switch).tracking > [data-lens] {
 @media (prefers-reduced-motion:no-preference) {
   body .ready:not(.tracking) > [data-lens] { transition:transform .3s var(--control-spring),scale .24s var(--control-spring) }
   body .day-tabs.ready:not(.tracking) > [data-lens] { transition-duration:.09s,.22s }
-  body .tracking > [data-lens] { scale:1.035 1.08 }
+  /* Scaling X would also move a translated lens away from the pressed tab. */
+  body .tracking > [data-lens] { scale:1 1.08 }
   body .tracking .day-tab.preview .day-tab-content { transform:scale(1.05) }
   body .tabs.tracking .tab.preview .tab-content { transform:scale(1.07) }
   body button:where(:not(.tab,.day-tab,.view-tab,.exercise-library-entry,.wo-item,.wo-history-bar,
@@ -134,8 +135,7 @@ body :is(.tabs,.day-tabs,.view-switch).tracking > [data-lens] {
   }
 }
 
-/* The worker takes ownership only after its first frame. The text
-   capture must never sample the middle of a CSS fade to transparent. */
+/* Ink belongs to the button throughout startup, press and release. */
 body :is(.tabs,.day-tabs,.view-switch).tracking :is(.tab,.view-tab,.day-tab) {
   transition:none;
 }
@@ -147,16 +147,40 @@ body :is(.tabs,.day-tabs,.view-switch)[data-lg-surface] :is(.tab-content,.day-ta
   transform:none;
   transition:none;
 }
-/* On touch devices the engine can signal "entered" several frames before
-   the labels are ready. Switch the rail, ink and pill as one unit. */
-body [data-lg-segmented]:not([data-lg-labels],[data-lg-lifted]) > canvas[data-lg-canvas] {
-  opacity:0;
+/* Each rail owns a local stack. Its canvas stays below the moving contrast
+   backing, then the real controls. Dialog and page z-indices are independent. */
+body [data-lg-segmented] > :is(.tab,.view-tab,.day-window) {
+  position:relative;
+  z-index:1;
 }
-body [data-lg-segmented]:is([data-lg-labels],[data-lg-lifted]) > [data-lens] { visibility:hidden }
-body [data-lg-segmented][data-lg-lifted] :is(.tab,.day-tab,.view-tab) { color:#263447 }
+body [data-lg-segmented] > [data-lg-guard] {
+  position:absolute;
+  inset:0 auto auto 0;
+  z-index:0;
+  visibility:hidden;
+  pointer-events:none;
+  transform-origin:0 0;
+  border-radius:999px;
+  clip-path:inset(1px round 999px);
+  /* Upper bound for the moving pill, even on an all-white frame. This
+     is --dark-glass-surface over white. Darker glass still shows through. */
+  background:#3a434f;
+  mix-blend-mode:darken;
+}
+body [data-lg-segmented]:is(:not([data-lg-entered]),[data-lg-fallback]) > canvas[data-lg-canvas] { opacity:0 }
+body [data-lg-native-labels][data-lg-entered]:not([data-lg-fallback]) > [data-lens] { visibility:hidden }
+body [data-lg-native-labels][data-lg-entered]:not([data-lg-fallback]) > [data-lg-guard] { visibility:visible }
+/* Use the actual light/dark boundary while the lens crosses a glyph.
+   The weekday window blends as one layer because its strip transforms. */
+body [data-lg-native-labels][data-lg-entered][data-lg-moving]:not([data-lg-fallback]) > :is(.tab,.view-tab,.day-window) {
+  mix-blend-mode:difference;
+}
+body [data-lg-native-labels][data-lg-entered][data-lg-moving]:not([data-lg-fallback]) :is(.tab,.day-tab,.view-tab) {
+  color:#fff;
+}
 body .day-tabs[data-lg-surface] { overflow:visible }
-body :is(.tabs,.day-tabs,.view-switch)[data-lg-entered]:is([data-lg-labels],[data-lg-lifted]):not([data-lg-fallback]) {
-  background:transparent !important;
+body :is(.tabs,.day-tabs,.view-switch)[data-lg-entered][data-lg-native-labels]:not([data-lg-fallback]) {
+  background:#edf1f5 !important;
   box-shadow:none !important;
   -webkit-backdrop-filter:none !important;
   backdrop-filter:none !important;
@@ -166,13 +190,27 @@ body :is(.tabs,.day-tabs,.view-switch)[data-lg-entered]:is([data-lg-labels],[dat
 @media (max-width:324px) {
   :root { --dock-edge:8px; --dock-gap:6px }
 }
-body canvas[data-lg-canvas] { pointer-events:none; position:absolute; margin:0; max-width:none; max-height:none }
-/* Clip the composited surface to its own capsule, leaving the lifted lens
-   room to overshoot. overflow:hidden would move the canvas outside the rail. */
-body [data-lg-segmented][data-lg-entered],
+body canvas[data-lg-canvas] { pointer-events:none; position:absolute; z-index:-1; margin:0; max-width:none; max-height:none }
+/* Clip even the initial frame. overflow:hidden would make the renderer
+   place the canvas outside its owner and could affect the scroll range. */
+body [data-lg-segmented],
 body button.wo-switch[data-lg-switch] {
-  clip-path:inset(-10px round 999px);
+  isolation:isolate;
+  clip-path:inset(0 round 999px);
 }
+/* A white iOS travel canvas cannot bleach the off/on track. A moving
+   desktop canvas is confined to the thumb itself. */
+body button.wo-switch[data-lg-switch] [data-lg-thumb-stage] { mix-blend-mode:multiply }
+body button.wo-switch[data-lg-switch] [data-lg-switch-thumb][data-lg-surface] {
+  clip-path:inset(-1px round 999px);
+}
+body button.wo-switch[data-lg-switch] [data-lg-switch-thumb] { z-index:1 }
+body button.wo-switch[data-lg-switch] [data-lg-thumb-face] {
+  z-index:1;
+  --lg-thumb-shadow:0 0 0 1px #20345177,0 1px 4px #17395738;
+}
+body button.wo-switch[data-lg-switch] [data-lg-thumb-face]::before { box-shadow:inset 0 0 0 1px #20345130 }
+body button.wo-switch[data-lg-switch]:focus-visible { outline-offset:-2px }
 
 body svg [data-muscle][data-glass-press] { transform-box:fill-box; transform-origin:center }
 

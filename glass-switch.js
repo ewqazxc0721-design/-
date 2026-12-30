@@ -1,4 +1,4 @@
-import { createSwitchMachine, forecast, lookAhead, sameShapes, thumbShapes } from './vendor/moerat-0.1.0/index.js?v=4';
+import { createSwitchMachine, forecast, lookAhead, sameShapes, thumbShapes } from './vendor/moerat-0.1.0/index.js?v=5';
 
 function decoration(name, value = '') {
   const node = document.createElement('i');
@@ -7,12 +7,16 @@ function decoration(name, value = '') {
   return node;
 }
 
-function thumbTransform(size, shapes, offset) {
-  const r = shapes[0]?.rect;
-  const dx = r ? r.x + (r.width - size.width) / 2 : 0;
-  const dy = r ? r.y + (r.height - size.height) / 2 : 0;
-  const scale = r ? ` scale(${r.width / size.width},${r.height / size.height})` : '';
-  return `translate3d(${offset + dx}px,${dy}px,0)${scale}`;
+// Keep the native thumb perceptible even at full glass lift, including the
+// predicted frames the iOS compositor may play without a main-thread draw.
+function faceOpacity(progress) {
+  return Math.max(.65, 1 - progress);
+}
+
+// The decorative lens can stretch past the end stops. The native state
+// indicator must keep its entire silhouette inside the 28px track.
+function thumbOffset(offset, travel, rtl) {
+  return rtl ? Math.max(-travel, Math.min(0, offset)) : Math.min(travel, Math.max(0, offset));
 }
 
 // DOM adapter for moerat's Switch. The workout page owns the checked state
@@ -43,7 +47,7 @@ export function mountSwitch(el, scene) {
   const { signal } = controller;
   let surface, pad, stop, resize, observer;
   let active = null, releasedAt = -Infinity;
-  let previous = [], offset, opacity, fill, rtl, thumbSize;
+  let previous = [], offset, opacity, fill, rtl, travel, thumbSize;
   let awake = true, lastSize;
 
   function wake() {
@@ -60,7 +64,7 @@ export function mountSwitch(el, scene) {
       height: parseFloat(style.height) || thumb.offsetHeight || 24
     };
     const inset = parseFloat(style.insetInlineStart) || 0;
-    const travel = Math.max(0, width - thumbSize.width - 2 * inset);
+    travel = Math.max(0, width - thumbSize.width - 2 * inset);
     machine.layout({ width, travel, rtl, thumbSize });
     wake();
   }
@@ -72,17 +76,18 @@ export function mountSwitch(el, scene) {
     const ahead = stage && frame.moving
       ? lookAhead(machine.revision, () => forecast(machine, (dt, at) => machine.advance(dt, now + at * 1000)))
       : null;
-    if (!stage && offset !== frame.offset) {
-      offset = frame.offset;
+    const x = thumbOffset(frame.offset, travel, rtl);
+    if (!stage && offset !== x) {
+      offset = x;
       thumb.style.translate = offset + 'px 0';
     }
     if (fill !== frame.well) {
       fill = frame.well;
       well.style.opacity = String(fill);
     }
-    if (ahead || opacity !== 1 - frame.progress) {
-      opacity = 1 - frame.progress;
-      scene.glide(face, { opacity: String(opacity) }, ahead?.plan(f => ({ opacity: String(1 - f.progress) })));
+    if (ahead || opacity !== faceOpacity(frame.progress)) {
+      opacity = faceOpacity(frame.progress);
+      scene.glide(face, { opacity: String(opacity) }, ahead?.plan(f => ({ opacity: String(faceOpacity(f.progress)) })));
     }
     el.toggleAttribute('data-lg-on', frame.on);
     const size = stage ? thumbSize : surface.size;
@@ -91,8 +96,8 @@ export function mountSwitch(el, scene) {
     // face in the compositor. Other browsers move the canvas with the thumb.
     if (stage) {
       const base = rtl ? surface.size.width - size.width : 0;
-      scene.glide(thumb, { transform: thumbTransform(size, shapes, frame.offset) },
-        ahead?.plan(f => ({ transform: thumbTransform(size, thumbShapes(size, f), f.offset) })));
+      const placement = f => ({ transform:'translate3d(' + thumbOffset(f.offset, travel, rtl) + 'px,0,0)' });
+      scene.glide(thumb, placement(frame), ahead?.plan(placement));
       shapes = shapes.map(shape => ({
         ...shape, rect: { ...shape.rect, x: shape.rect.x + base + frame.offset }
       }));
@@ -100,12 +105,6 @@ export function mountSwitch(el, scene) {
     if (!sameShapes(previous, shapes)) {
       previous = shapes;
       surface.setShapes(shapes, 'thumb');
-      if (!stage) {
-        const r = shapes[0]?.rect;
-        face.style.inset = r
-          ? [r.y, size.width - r.x - r.width, size.height - r.y - r.height, r.x].map(v => v + 'px').join(' ')
-          : '0px';
-      }
     }
     awake = frame.moving;
     return awake;

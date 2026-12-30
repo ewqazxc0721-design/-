@@ -1,14 +1,15 @@
 // Optional enhancement, independent of the vault, sync and startup queue.
-import { createGlassScene } from "./vendor/moerat-0.1.0/index.js?v=4";
-import { mountDock } from "./glass-docks.js?v=7";
-import { installPress } from "./glass-press.js?v=6";
+import { createGlassScene, loadRenderClient } from "./vendor/moerat-0.1.0/index.js?v=5";
+import { mountDock } from "./glass-docks.js?v=8";
+import { installPress } from "./glass-press.js?v=7";
 import { mountField } from "./glass-fields.js?v=5";
-import { mountSwitch } from "./glass-switch.js?v=4";
+import { mountSwitch } from "./glass-switch.js?v=5";
 
 const controls = ".tabs,.day-tabs,.view-switch,input[type=search],.wo-switch";
 // The scene culls hidden controls. Preserve their last paint across page changes.
 const persistent = "#dayTabs,#planMapNav,#historyNav";
-const privateContent = "input,textarea,select,[contenteditable],[data-lens],.character-chat-log,#aiCoachPanelContent,#summary,video,iframe,img[src^='http']";
+// Native labels never belong in the backdrop, even while they are moving.
+const privateContent = "input,textarea,select,[contenteditable],[data-lens],.tab,.day-window,.view-tab,.character-chat-log,#aiCoachPanelContent,#summary,video,iframe,img[src^='http']";
 const contrast = matchMedia("(forced-colors:active),(prefers-contrast:more),(prefers-reduced-transparency:reduce)");
 let engine;
 const resetPress = installPress(() => engine?.scene);
@@ -64,8 +65,8 @@ function limitToolCapture(tools, nav, scene) {
   };
 }
 
-// A visible glass rail always contains dark ink or a selected pill. Check
-// only the rail's own bitmap, once a stationary hold has settled.
+// The foreground stays visible even if this read fails. Check the rail's
+// own bitmap only once a stationary hold has settled to recover the effect.
 function blankRail(el) {
   const canvas = el.querySelector("canvas[data-lg-canvas]");
   if (!canvas?.width || !canvas.height) return false;
@@ -89,7 +90,7 @@ function blankRail(el) {
 function start() {
   const tracked = new Map();
   const nav = document.querySelector(".tabs");
-  const presented = "[data-lg-entered]:is([data-lg-labels],[data-lg-lifted])";
+  const presented = "[data-lg-entered]:is([data-lg-labels],[data-lg-lifted],[data-lg-native-labels])";
   function visit(root, selector, apply) {
     if (root.matches(selector)) apply(root);
     root.querySelectorAll(selector).forEach(apply);
@@ -125,7 +126,7 @@ function start() {
     const stationary = () => (state.held || el.classList.contains("tracking")) && !el.classList.contains("dragging");
     function checkRail(retry = false) {
       if (document.hidden || !state.visible || !state.dispose || !stationary() ||
-          !el.matches("[data-lg-entered][data-lg-labels]:not([data-lg-fallback])") || !blankRail(el)) return;
+          !el.matches("[data-lg-entered]:is([data-lg-labels],[data-lg-native-labels]):not([data-lg-fallback])") || !blankRail(el)) return;
       // Give a transient empty frame a chance to repaint. Only this rail
       // falls back to its live DOM controls until release and handoff.
       if (retry) hide(state);
@@ -261,11 +262,12 @@ function start() {
   };
 }
 
+const nativeOnly = () => document.querySelector("meta[http-equiv='Content-Security-Policy' i],#summary");
 function refresh() {
   if (contrast.matches) { engine?.stop(); engine = null; }
   // The standalone connection and diagnostic pages use native controls
   // and solid actions. Never capture their pairing codes or open a worker.
-  else if (!engine && !document.querySelector("meta[http-equiv='Content-Security-Policy' i],#summary")) {
+  else if (!engine && !nativeOnly()) {
     engine = start();
   }
 }
@@ -274,10 +276,24 @@ function ready() {
   contrast.addEventListener("change", refresh);
 }
 if (document.body.hasAttribute("data-training-starting")) {
-  const boot = new MutationObserver(() => {
-    if (document.body.hasAttribute("data-training-starting")) return;
-    boot.disconnect();
-    ready();
-  });
+  const cover = document.querySelector("#trainingBoot");
+  let warming = false;
+  function onBoot() {
+    if (!document.body.hasAttribute("data-training-starting")) {
+      boot.disconnect();
+      ready();
+      return;
+    }
+    // After successful startup, compile shaders while the cover fades.
+    // The worker needs no page data and the scene still waits for dismissal.
+    if (warming || !cover?.classList.contains("leaving") || contrast.matches || nativeOnly()) return;
+    warming = true;
+    loadRenderClient().then(({warmRenderWorker}) => {
+      if (!engine && !contrast.matches && !nativeOnly()) warmRenderWorker();
+    }).catch(() => {}); // Scene startup retries the optional import.
+  }
+  const boot = new MutationObserver(onBoot);
+  if (cover) boot.observe(cover, { attributeFilter:["class"] });
   boot.observe(document.body, { attributeFilter:["data-training-starting"] });
+  onBoot();
 } else ready();

@@ -170,6 +170,78 @@ test("returning to the library retains the existing buttons until the filtered r
   assert.match(html, /data-exercise-key/);
 });
 
+test("library revisits skip catalogue copies until search, filters, status or data change", () => {
+  const { context, document, api } = loadApp();
+  document.getElementById("library").classList.contains = key => key === "active";
+  const list = document.getElementById("exerciseLibraryList");
+  const status = document.getElementById("exerciseLibraryStatus");
+  const run = source => vm.runInContext(source, context);
+  run(`
+    let copies = 0, filter = 0;
+    const readCatalogue = getExerciseLibrary;
+    getExerciseLibrary = options => { copies++; return readCatalogue(options); };
+    window.TrainingEnhancements = {
+      libraryFilterVersion: () => filter,
+      filterLibrary: rows => filter ? rows.slice(0,1) : rows
+    };
+    renderExerciseLibrary();
+  `);
+  const initial = run("copies");
+  for(let i = 0; i < 8; i++) api.renderExerciseLibrary();
+  assert.equal(run("copies"), initial);
+  run("filter++; renderExerciseLibrary()");
+  assert.equal(list.innerHTML.match(/data-exercise-key/g).length, 1);
+  run('exerciseLibraryQuery = "__missing__"; renderExerciseLibrary()');
+  assert.match(list.innerHTML, /没有找到/);
+  run('filter = 0; exerciseLibraryQuery = ""; renderExerciseLibrary()');
+  assert.ok(list.innerHTML.match(/data-exercise-key/g).length > 10);
+  status.textContent = "正在刷新动作库...";
+  api.renderExerciseLibrary();
+  assert.equal(status.textContent, "");
+  run("getExerciseLibrary({refresh:true})");
+  const refreshed = run("copies");
+  api.renderExerciseLibrary();
+  assert.ok(run("copies") > refreshed);
+  run("delete window.TrainingEnhancements.libraryFilterVersion; filter = 1; renderExerciseLibrary()");
+  assert.equal(list.innerHTML.match(/data-exercise-key/g).length, 1);
+  run("filter = 0; renderExerciseLibrary()");
+  assert.ok(list.innerHTML.match(/data-exercise-key/g).length > 10);
+});
+
+test("library preparation spreads layout across frames without warming media or touching replacement results", () => {
+  const { context, document, api } = loadApp();
+  const list = document.getElementById("exerciseLibraryList");
+  const panel = document.getElementById("library");
+  const attrs = new Set();
+  panel.setAttribute = key => attrs.add(key);
+  panel.removeAttribute = key => attrs.delete(key);
+  const frames = [];
+  let media = 0, revealed = 0;
+  context.requestAnimationFrame = fn => frames.push(fn);
+  context.window.ExerciseMedia = { prepare(){ media++; } };
+  Object.defineProperty(list, "children", { get(){
+    return (list.innerHTML.match(/data-exercise-key/g)||[]).map(() => ({
+      removeAttribute(){ revealed++; }
+    }));
+  } });
+  vm.runInContext("prepareLibraryRows()", context);
+  assert.ok(attrs.has("inert") && attrs.has("data-preparing"));
+  assert.equal(media, 0);
+  const count = list.children.length;
+  assert.ok(count > 32 && frames.length === 1);
+  frames.shift()();
+  assert.ok(revealed > 0 && revealed < count && frames.length === 1);
+  const before = revealed;
+  panel.classList.contains = key => key === "active";
+  vm.runInContext('exerciseLibraryQuery = "__missing__"', context);
+  api.renderExerciseLibrary();
+  assert.equal(media, 1);
+  while(frames.length) frames.shift()();
+  assert.equal(revealed, before);
+  assert.ok(!attrs.has("data-preparing"));
+  assert.match(list.innerHTML, /没有找到/);
+});
+
 test("history revisits reuse month cells but reflect changes to the log, day and active catalogue", () => {
   const { context, document } = loadApp();
   const grid = document.getElementById("calendarGrid");
@@ -299,7 +371,9 @@ test("opening another exercise starts at the top of the shared guide", () => {
   document.getElementById("planGuideModalContent").parentElement = panel;
   assert.equal(api.openExerciseLibraryGuideModal("db-calf-raise").status, "opened");
   panel.scrollTop = 325;
+  document.getElementById("planGuideModalContent").scrollTop = 325;
   assert.equal(api.openExerciseLibraryGuideModal("俯卧撑").status, "opened");
+  assert.equal(document.getElementById("planGuideModalContent").scrollTop, 0);
   assert.equal(panel.scrollTop, 0);
 });
 

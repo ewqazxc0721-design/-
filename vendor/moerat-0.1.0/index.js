@@ -1,5 +1,5 @@
-import { a as e, c as t, d as n, f as r, g as i, h as a, i as o, l as s, m as c, n as l, o as u, p as d, r as f, s as p, t as m, u as h, v as g, w as _ } from "./chunks/scene-BYbfRkw1.js";
-import { $ as v, B as y, H as b, I as x, L as S, R as C, U as w, V as T, X as E, Y as D, Z as O, _ as k, a as A, at as j, c as M, d as N, et as P, f as F, g as I, h as L, i as R, it as z, l as B, n as V, o as H, p as U, q as W, r as G, rt as K, s as q, t as J, tt as Y, u as X, x as Z } from "./chunks/styles-GBgQeC-w.js";
+import { T as e, _ as t, a as n, c as r, d as i, f as a, g as o, h as s, i as c, l, m as u, n as d, o as f, p, r as m, s as h, t as g, u as _, y as v } from "./chunks/scene-DQry31Yv.js";
+import { $ as y, B as b, H as x, I as S, L as C, R as w, U as T, V as E, X as D, Y as O, Z as k, _ as A, a as j, at as M, c as ee, d as N, et as P, f as F, g as I, h as L, i as R, it as z, l as B, n as V, o as H, p as U, q as W, r as G, rt as K, s as q, t as J, tt as Y, u as X, x as Z } from "./chunks/styles-GBgQeC-w.js";
 // src/react/search-ring.ts
 function Q(e, t) {
 	let n = Math.min(e, t) / 2;
@@ -22,4 +22,11 @@ function $(e, t, n) {
 		for (let t of e.children) t.setAttribute("d", r);
 	}
 }
-export { g as TelemetryCounter, W as capsuleRadii, x as clamped, D as concentricRadii, R as contentBlur, i as createGlassScene, u as createHighlightMachine, t as createLensMachine, A as createMorph, n as createPressMachine, m as createSliderMachine, S as createSpring, l as createSwitchMachine, f as createThumbMachine, C as cubicBezier, E as fitRadii, $ as fitSearchRing, J as forecast, V as forecastSprings, O as fromBox, p as highlightShapes, s as lensRoom, h as lensShapes, G as lookAhead, v as mixRect, H as morphFrame, P as outset, Z as press, r as pressScale, d as pressShapes, _ as resolveColor, Y as resolveRadii, q as retarget, L as rubberBand, I as rubberBandInverse, k as rubberBandPull, c as sameShapes, M as saveMorph, K as scaleRect, Q as searchRingPath, B as setFilter, a as shape, N as snapValue, y as solveSpring, T as springSet, b as springTo, X as stepMorph, w as stepSpring, o as thumbLensRect, e as thumbShapes, z as toBox, j as uniformRadii, F as valueAt, U as valueFraction };
+// src/index.ts
+function te() {
+	let e = import("./chunks/client-D-RjXt2G.js");
+	return Promise.all([e, import("./chunks/capture-DKyKAURb.js")]).then(([e, n]) => {
+		t(e.createRenderClient, n.createCapture);
+	}).catch(() => {}), e;
+}
+export { v as TelemetryCounter, W as capsuleRadii, S as clamped, O as concentricRadii, R as contentBlur, o as createGlassScene, f as createHighlightMachine, r as createLensMachine, j as createMorph, i as createPressMachine, g as createSliderMachine, C as createSpring, d as createSwitchMachine, m as createThumbMachine, w as cubicBezier, D as fitRadii, $ as fitSearchRing, J as forecast, V as forecastSprings, k as fromBox, h as highlightShapes, l as lensRoom, _ as lensShapes, te as loadRenderClient, G as lookAhead, y as mixRect, H as morphFrame, P as outset, Z as press, a as pressScale, p as pressShapes, e as resolveColor, Y as resolveRadii, q as retarget, L as rubberBand, I as rubberBandInverse, A as rubberBandPull, u as sameShapes, ee as saveMorph, K as scaleRect, Q as searchRingPath, B as setFilter, s as shape, N as snapValue, b as solveSpring, E as springSet, x as springTo, X as stepMorph, T as stepSpring, c as thumbLensRect, n as thumbShapes, z as toBox, M as uniformRadii, F as valueAt, U as valueFraction };

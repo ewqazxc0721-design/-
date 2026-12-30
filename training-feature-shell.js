@@ -285,7 +285,7 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
         <div id="healthBody" class="tool-settings-body" hidden>
           <div class="tool-row">
             <a class="btn" href="./TrainingHealth.zip?v=6" download="TrainingHealth.zip">下载 ZIP</a>
-            <a class="btn-outline" href="./apple-health.html?v=13" target="_blank" rel="noopener">设置教程</a>
+            <a class="btn-outline" href="./apple-health.html?v=14" target="_blank" rel="noopener">设置教程</a>
           </div>
           <div class="help">解压并打开 TrainingHealth.shortcut，粘贴 64 位上传令牌。首次解锁运行并授权后，可用「特定时间」自动同步，无需打开「健康」。</div>
           <a class="btn-outline full" href="./TrainingHealth.shortcut?v=6" download="TrainingHealth.shortcut">直接下载 .shortcut</a>
@@ -524,8 +524,8 @@ document.body.insertAdjacentHTML("beforeend", String.raw`
   </dialog>
 
   <div id="planGuideModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:998;align-items:center;justify-content:center;padding:20px;">
-    <div style="width:min(560px,100%);max-height:min(80vh,760px);overflow:auto;background:#fff;border-radius:24px;padding:22px;">
-      <div id="planGuideModalContent"></div>
+    <div role="dialog" aria-label="动作说明" style="width:min(560px,100%);background:#fff;border-radius:24px;padding:22px;">
+      <div id="planGuideModalContent" tabindex="0"></div>
       <div style="display:flex;justify-content:center;margin-top:14px;">
         <button id="closePlanGuideModalBtn" class="btn-outline" style="min-width:140px;">关闭</button>
       </div>

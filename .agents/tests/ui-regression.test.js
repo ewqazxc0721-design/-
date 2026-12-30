@@ -32,7 +32,7 @@ function createElement(id) {
   };
 }
 
-function loadScriptApi() {
+function loadScriptApi({ ResizeObserver } = {}) {
   const elements = new Map();
   const document = {
     body: createElement("body"),
@@ -52,6 +52,7 @@ function loadScriptApi() {
   };
   const context = vm.createContext({
     console,
+    ResizeObserver,
     document,
     window: {
       document,
@@ -283,6 +284,82 @@ test("the bottom dock handles vertical jitter, fast release and focus during a d
   touch("pointermove", 181, 730);
   touch("pointerup", 181, 730);
   assert.equal(selected[3], buttons[2]);
+});
+
+test("a bottom rail release reuses current gesture geometry and measures again on the next press", () => {
+  const { createLiquidDock } = loadScriptApi();
+  const events = {}, lens = { style:{} };
+  let reads = 0, active = 0, width = 300;
+  const buttons = Array.from({ length:4 }, (_, i) => ({
+    classList:{ add(){}, remove(){}, contains:key => key === "active" && active === i },
+    getBoundingClientRect(){ reads++; return slots(width, 4)[i]; }
+  }));
+  const root = {
+    addEventListener(type, fn){ events[type] = fn; },
+    classList:{ add(){}, remove(){} },
+    querySelectorAll:() => buttons, querySelector:q => q === "[data-lens]" ? lens : null,
+    getBoundingClientRect(){ reads++; return { left:0, width, top:700, bottom:760 }; },
+    setPointerCapture(){}, hasPointerCapture:() => false,
+    contains:node => node === lens || buttons.includes(node)
+  };
+  const dock = createLiquidDock(root, ".tab", button => {
+    active = buttons.indexOf(button);
+    dock.sync({ animate:true });
+  });
+  const touch = (type, x) => events[type]({
+    target:{ closest:() => buttons[active] }, pointerId:3, pointerType:"touch",
+    button:0, isPrimary:true, clientX:x, clientY:730
+  });
+  touch("pointerdown", 40);
+  const pressed = reads;
+  touch("pointermove", 176);
+  touch("pointerup", 199);
+  assert.equal(active, 2);
+  assert.equal(reads, pressed, "no forced layout between drag and release");
+  width = 360;
+  touch("pointerdown", 221);
+  assert.ok(reads > pressed);
+  touch("pointerup", 315);
+  assert.equal(active, 3);
+  assert.equal(lens.style.width, slots(width, 4)[3].width + "px");
+  const after = reads;
+  dock.sync();
+  assert.ok(reads > after, "programmatic selection uses live bounds");
+});
+
+test("returning to a measured rail avoids forced layout but still handles replacement and a hidden edit", () => {
+  let observe, reads = 0, width = 208, active = 0, lens = { style:{} };
+  const { createLiquidDock } = loadScriptApi({
+    ResizeObserver:class { constructor(fn){ observe = fn; } observe(){} }
+  });
+  const buttons = [0,1].map(i => ({
+    classList:{ contains:name => name === "active" && active === i },
+    getBoundingClientRect:() => slots(width, 2)[i]
+  }));
+  const rail = createLiquidDock({
+    addEventListener(){}, classList:{add(){}}, contains:node => node === lens,
+    querySelectorAll:() => buttons, querySelector:q => q === "[data-lens]" ? lens : null,
+    getBoundingClientRect(){ reads++; return { left:0, width, top:12, bottom:56 }; }
+  }, ".view-tab", () => {});
+  const show = () => rail.sync({ onShow:true });
+  show(); show();
+  assert.equal(reads, 1);
+  width = 0;
+  observe([{contentRect:{width:0}}]);
+  width = 208;
+  show();
+  assert.equal(reads, 1, "hiding a stable rail must not discard its alignment");
+  width = 280;
+  observe();
+  assert.equal(lens.style.width,"135px");
+  lens = { style:{} };
+  show();
+  assert.equal(lens.style.width,"135px");
+  width = 0; active = 1;
+  rail.sync();
+  width = 280;
+  show();
+  assert.equal(lens.style.transform, "translate3d(140px,0,0)");
 });
 
 test("long presses on interactive training rows and rail gaps leave editable text and normal scrolling alone", () => {

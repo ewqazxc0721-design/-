@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.30-cache30";
+    const APP_VERSION = "v2026.12.30-frames";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -1635,10 +1635,45 @@
       renderLibraryRows();
     }
 
-    function renderLibraryRows(){
+    // The boot cover is still leaving. Lay out a screenful first, then let
+    // the browser shape the remaining labels in small groups. All buttons
+    // already exist and become usable at once if the user opens the tab.
+    const libraryFirstRows = 12;
+    function prepareLibraryRows(){
+      const panel = $("library");
+      if(!panel || panel.classList.contains("active") || libraryView) return;
+      panel.setAttribute("inert", "");
+      panel.setAttribute("data-preparing", "");
+      renderLibraryRows(true);
+      const view = libraryView;
+      let next = libraryFirstRows;
+      function prepareBatch(){
+        // Leave the last group one frame to lay out before suspending it.
+        if(!view || libraryView !== view || next >= view.list.children.length){
+          panel.removeAttribute("data-preparing");
+          return;
+        }
+        const rows = view.list.children;
+        const end = Math.min(rows.length, next + 32);
+        for(; next < end; next++) rows[next].removeAttribute("data-await-layout");
+        requestAnimationFrame(prepareBatch);
+      }
+      requestAnimationFrame(prepareBatch);
+    }
+
+    function renderLibraryRows(preparing = false){
       const list = $("exerciseLibraryList");
       const status = $("exerciseLibraryStatus");
       if(!list) return;
+      // Only trust providers that can identify their filter state. A failed
+      // reload can keep the same catalogue but leave a pending status message.
+      const filters = window.TrainingEnhancements;
+      const revision = filters ? filters.libraryFilterVersion?.() : 0;
+      const view = libraryView;
+      if(revision != null && exerciseLibraryCache && view?.list === list &&
+         view.catalogue === exerciseLibraryCache && view.filters === filters &&
+         view.revision === revision && view.query === exerciseLibraryQuery &&
+         view.selected === activeExerciseLibraryKey && view.status === status?.textContent) return;
       const library = getExerciseLibrary();
       const actions = getFilteredExerciseLibrary(library);
       if(status){
@@ -1653,17 +1688,21 @@
       }
       // The catalogue is replaced on reload. A filter may change the rows
       // without replacing it, so compare the visible keys in order as well.
-      if(libraryView?.list === list && libraryView.catalogue === exerciseLibraryCache &&
-         libraryView.selected === activeExerciseLibraryKey && libraryView.keys.length === actions.length &&
-         actions.every((action,i) => action.exerciseKey === libraryView.keys[i])) return;
-      list.innerHTML = actions.map((action) => `
-        <button class="exercise-library-entry ${action.exerciseKey === activeExerciseLibraryKey ? "active" : ""}" data-exercise-key="${escapeHtml(action.exerciseKey)}" aria-pressed="${action.exerciseKey === activeExerciseLibraryKey}" type="button">
+      const state = { filters, revision, query:exerciseLibraryQuery, status:status?.textContent };
+      if(view?.list === list && view.catalogue === exerciseLibraryCache &&
+         view.selected === activeExerciseLibraryKey && view.keys.length === actions.length &&
+         actions.every((action,i) => action.exerciseKey === view.keys[i])){
+        Object.assign(view, state);
+        return;
+      }
+      list.innerHTML = actions.map((action, i) => `
+        <button class="exercise-library-entry ${action.exerciseKey === activeExerciseLibraryKey ? "active" : ""}" data-exercise-key="${escapeHtml(action.exerciseKey)}" aria-pressed="${action.exerciseKey === activeExerciseLibraryKey}" type="button"${preparing && i >= libraryFirstRows ? " data-await-layout" : ""}>
           <div class="exercise-library-entry-title">${escapeHtml(action.displayName)}</div>
           <div class="exercise-library-entry-meta">${escapeHtml(formatExerciseLibraryMeta(action))}</div>
         </button>
       `).join("") || `<div class="softbox">没有找到匹配动作。</div>`;
       renderExerciseLibraryDetail(actions.find(action => action.exerciseKey === activeExerciseLibraryKey));
-      libraryView = { list, catalogue:exerciseLibraryCache, selected:activeExerciseLibraryKey,
+      libraryView = { ...state, list, catalogue:exerciseLibraryCache, selected:activeExerciseLibraryKey,
         keys:actions.map(action => action.exerciseKey) };
     }
 
@@ -15381,8 +15420,10 @@
       const modal = $("planGuideModal");
       if(!modal) return;
       modal.style.display = "flex";
-      // The same scroll container is reused for every library and plan detail.
-      const panel = $("planGuideModalContent")?.parentElement;
+      // Both the guide and its legacy shell can survive between exercises.
+      const content = $("planGuideModalContent");
+      const panel = content?.parentElement;
+      if(content) content.scrollTop = 0;
       if(panel) panel.scrollTop = 0;
     }
 
@@ -15550,19 +15591,29 @@
       const measure = () => dockGeometry(root, selector);
       let pointer = null;
       let ignoreClick = false;
+      let releasing = null;
+      let lastIndicator, lastX;
 
       function paint(indicator, x){
+        if(lastIndicator === indicator && lastX === x) return;
         indicator.style.transform = "translate3d(" + x + "px,0,0)";
+        lastIndicator = indicator;
+        lastX = x;
       }
 
       function shiftStrip(m, first){
         m.strip.style.setProperty("--day-start", String(first));
       }
 
-      function sync({ animate = false, revealNeighbors = true } = {}){
+      function sync({ animate = false, revealNeighbors = true, onShow = false } = {}){
         if(pointer) return;
-        const m = measure();
-        if(!m) return;
+        // A previously aligned in-page rail is observed across display changes.
+        // A new strip or a hidden edit still needs its first alignment.
+        if(onShow && typeof ResizeObserver === "function" && lastIndicator && root.contains(lastIndicator)) return;
+        // The fixed rail has already been measured on press. Reading its
+        // bounds again after changing classes forces layout on release.
+        const m = releasing || measure();
+        if(!m){ lastIndicator = null; return; }
         const index = m.buttons.findIndex(b => b.classList.contains("active"));
         const box = m.boxes[index];
         if(!box) return;
@@ -15600,7 +15651,9 @@
         // reveals its neighbors only after release, never under the finger.
         const browsing = p.pan && p.dragging;
         if(commit && root.contains(button) && !(browsing && p.index === p.active)){
-          select(button, { revealNeighbors:!browsing });
+          if(selector === ".tab") releasing = p.metrics;
+          try{ select(button, { revealNeighbors:!browsing }); }
+          finally{ releasing = null; }
         }else{
           sync({ animate:true, revealNeighbors:false });
         }
@@ -15701,7 +15754,10 @@
         target.focus({ preventScroll:true });
         select(target);
       });
-      function resize(){
+      function resize(entries){
+        // display:none also reports a resize. Keep the last good alignment
+        // until there is a visible box, unless we must cancel a pointer.
+        if(!pointer && entries?.[0]?.contentRect?.width === 0) return;
         if(pointer&&Math.abs(root.getBoundingClientRect().width-pointer.metrics.width)>0.5)finish(false);
         sync();
       }
@@ -18201,16 +18257,20 @@
         if(selected) button.setAttribute("aria-current", "page");
         else button.removeAttribute("aria-current");
       });
-      // Measure the fixed bottom rail before changing the document layout.
+      // Align the fixed bottom rail before changing the document layout.
       // Its ResizeObserver handles a viewport or scrollbar width change.
       mainDock?.sync({ animate });
       document.querySelectorAll(".section").forEach(panel => {
+        if(panel.id === "library") panel.toggleAttribute("inert", panel !== section);
         panel.classList.toggle("active", panel === section);
       });
       if(name === "history") renderHistory();
       if(name === "history" || name === "tools") window.AppleHealth?.refresh();
-      if(name === "library") renderExerciseLibrary();
-      if(name === "plan") dayDock?.sync();
+      if(name === "library"){
+        section.removeAttribute("data-preparing");
+        renderExerciseLibrary();
+      }
+      if(name === "plan") dayDock?.sync({onShow:true});
     }
 
     function copyText(text, successMessage = "已复制"){
@@ -19373,10 +19433,8 @@
       bindPlanSwipeNavigation();
       watchPlanWeek();
       bindNavigation();
-      // Only build static button nodes while idle. Media and history stay lazy.
-      runWhenIdle(() => {
-        if(!libraryView && !$("library")?.classList.contains("active")) renderLibraryRows();
-      });
+      // Safari may have no idle callback. Start while the boot cover leaves.
+      requestAnimationFrame(prepareLibraryRows);
       if(isSmokeTestMode()){
         await loadExternalScript("./training-smoke.js?v=6");
       }else if("serviceWorker" in navigator){
