@@ -193,6 +193,14 @@ test("first-use welcome waits for cloud and ignores empty daily snapshots",async
   existing.c.ensureDailyLogSnapshot("2026-12-16",{persist:true});
   existing.c.togglePlanCheck("d2_i0");
   existing.panel.planner.ready();assert.equal(existing.el("coachWelcome").hidden,true);
+  const returning=await app();
+  let trained=false;
+  returning.w.TrainingVault={cache:{summaries:()=>({"2025-11-06":{trained}})}};
+  returning.panel.planner.ready();
+  assert.equal(returning.el("coachWelcome").hidden,false,"empty archived shells still allow onboarding");
+  trained=true;
+  returning.panel.planner.refreshWelcome();
+  assert.equal(returning.el("coachWelcome").hidden,true,"past training remains visible to onboarding after trimming");
   const custom=await app();
   custom.c.setPlanTemplate(P.buildTemplate(defaults,bodyweight,saved));
   custom.panel.planner.ready();assert.equal(custom.el("coachWelcome").hidden,true);

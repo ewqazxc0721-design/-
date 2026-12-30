@@ -356,7 +356,13 @@
 
 保存训练顺序时，[saveTrainingScheduleWithBackup](../training-app.js) 在当前存档下保留一次性计划备份。IndexedDB 写入后按原串回读校验，检测到账号、备份或计划数据变化就停止提交。旧版完整备份仍可读取。仅当本机空间不足时，再尝试转存其他一次性恢复副本并重试一次。实际训练、草稿和其他账号的记录不参与转存。启动期间空间不足且无法恢复时，可在启动页导出已保存的记录。见[低空间回归](../.agents/tests/weekly-plan-ui.test.js)。
 
-勾选动作、整日打卡和保存快捷组数通过 [saveTrainingCheck](../training-app.js) 写入。正常写入保持同步。遇到配额错误且事务已回滚时，优先转存当前存档的一次性备份。若释放不足 16,384 个字符，[compactDailyLogs](../training-vault.js) 尝试将本机日志转为带长度和校验的 zlib 数据，逐字回读一致且更小时才替换原值。首次转换会使同一存档的旧页面失效，需重新加载。导出、同步、游客导入与 MCP 通过同一个存档接口读取原始 JSON。账号、日期、训练内容或草稿有变化就停止重试。见[存档隔离与校验测试](../.agents/tests/training-vault.test.js)。
+<a name="indexeddb-history-cache"></a>
+
+#### 按日存储和 30 天离线窗口
+
+[TrainingVault](../training-vault.js) 逐项核对原始 JSON 或 zlib 存档后启用 [IndexedDB](../training-cache.js)。[训练写入](../training-records.js) 将有变化的日期、草稿与标记打包提交。已同步的旧明细可转换成统计摘要。待上传、冲突、训练中的日期与游客记录留在本机。
+
+[工具 → 存储管理](../training-feature-shell.js) 显示占用、待同步天数、草稿、最后同步时间和可清理范围。[历史读取与清理](../training-history.js) 按月读取旧日期，只对同账号、同版本的已核对数据执行本机清理。显式完整导出会核对并补回旧明细和图片。见[存储说明](storage-cache.md)和[恢复与同步回归](../.agents/tests/history-cache.test.js)。
 
 #### 账号存档和云同步 V2（v2026.12.23-cloud-vault.2）
 

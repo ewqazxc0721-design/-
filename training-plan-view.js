@@ -465,6 +465,10 @@ function inferPlanWeekday(day, index = 0){
 }
 
 function getDailyLogs(){
+  if(window.TrainingRecordStorage?.getLogs){
+    const days=window.TrainingRecordStorage.getLogs(window.TrainingCore?.normalizePlanLog);
+    if(days)return days;
+  }
   const logs=safeJsonParse((window.TrainingRecordStorage || localStorage).getItem(DAILY_LOGS_KEY), {}) || {};
   if(window.TrainingCore?.normalizePlanLog){
     for(const date of Object.keys(logs))logs[date]=window.TrainingCore.normalizePlanLog(logs[date]);
@@ -732,6 +736,7 @@ if(typeof window === "object" && window.trainingCheckRedirect !== true && docume
       if(!window.TrainingVault)throw Error("本机存档组件未能加载，请刷新。");
       boot.step("确认本机存档");
       await window.TrainingVault.bootstrap({preferLocal:true});
+      await window.TrainingVault.openCache();
       let previewDay;
       try{previewDay=startTrainingPlanPreview();}catch{ /* The full view retries after loading the catalogue. */ }
       await loadTrainingRuntime(boot,previewDay);

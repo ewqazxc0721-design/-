@@ -15,18 +15,21 @@ const resetPress = installPress(() => engine?.scene);
 
 // The only glass on the tools page is the fixed bottom rail. A card above
 // its sampling area at scrollTop 0 can only move farther away on scroll.
-// Skip those subtrees in the backdrop recorder, never in the actual DOM.
+// Exclude lower cards only until they approach the rail on scroll.
+// This affects the backdrop recorder, never the actual DOM.
 function limitToolCapture(tools, nav, scene) {
   const skipped = new Set();
   function refreshBounds() {
     const active = tools.classList.contains("active");
-    const cutoff = active ? nav.getBoundingClientRect().top - Math.max(0,window.scrollY) - 80 : 0;
+    const dock = active && nav.getBoundingClientRect();
+    const cutoff = active ? dock.top - Math.max(0,window.scrollY) - 80 : 0;
+    const below = active && Number.isFinite(dock.bottom) ? dock.bottom + 80 : Infinity;
     const next = new Set();
-    if (cutoff > 0) {
+    if (active) {
       for (const card of tools.querySelectorAll(":scope > .card")) {
         if (!skipped.has(card) && card.hasAttribute("data-lg-ignore")) continue;
         const box = card.getBoundingClientRect();
-        if (box.height && box.bottom < cutoff && !card.querySelector(controls)) next.add(card);
+        if (box.height && (box.bottom < cutoff || box.top > below) && !card.querySelector(controls)) next.add(card);
       }
     }
     let changed = false;
@@ -48,9 +51,12 @@ function limitToolCapture(tools, nav, scene) {
   const resize = new ResizeObserver(refreshBounds);
   resize.observe(tools);
   resize.observe(nav);
+  const scroll = () => { if (tools.classList.contains("active")) refreshBounds(); };
+  window.addEventListener("scroll", scroll, {passive:true});
   window.addEventListener("resize", refreshBounds);
   refreshBounds();
   return () => {
+    window.removeEventListener("scroll", scroll);
     window.removeEventListener("resize", refreshBounds);
     change.disconnect();
     resize.disconnect();

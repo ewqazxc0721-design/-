@@ -13,6 +13,44 @@
   ],
   "features": [
     {
+      "id": "indexeddb-history-cache",
+      "name": "按日保存、30 天离线记录、历史按月读取与安全清理",
+      "status": "covered",
+      "changeRisk": "缓存缺失不能触发删除。迁移中断、草稿冲突或上传回执缺失时要保留本机副本。",
+      "coverage": [
+        {
+          "testFile": ".agents/tests/history-cache.test.js",
+          "tests": [
+            "the app, offline bundle, account inspector and MCP request the same cloud transport",
+            "a missing local day never becomes a wire deletion without an explicit day tombstone",
+            "the offline horizon is today and 29 preceding local dates, including leap days",
+            "a compact day preserves totals, volume, timed and sided records without notes or entry IDs",
+            "month projection requests only real dates, checks identity, revision and response completeness",
+            "compressed vault migration verifies all dates and a subsequent check writes exactly one IDB day",
+            "interrupted migration or corruption cannot retire the only original",
+            "30-day retention protects dirty days, unresolved conflicts, sessions and quick drafts across restarts",
+            "a failed day transaction keeps the previous log and the consumed draft together",
+            "a stale tab cannot overwrite a committed day or adopt a different vault",
+            "a stale day editor never drops a newly retrieved month or overwrites another pending edit",
+            "real V2 SQL: cold restart uses delta, edits never truncate history, and two devices detect conflicting old-day changes",
+            "a pending upload, review or recovery marker prevents eviction and reset cannot leave phantom summaries",
+            "guest days and drafts stay local on restart and a verified handoff never leaks to a second account",
+            "real V2 SQL: losing a write response keeps the old edit pinned until restart and confirmation without a duplicate upload",
+            "real V2 SQL: quick drafts sync, survive a restart and competing edits, and are consumed with the saved date",
+            "real V2 SQL: old-month edits, complete backup, media cleanup and restore are revision bound",
+            "archived stats and coach records keep ordering, last load, and body trends",
+            "real V2 SQL: a full fallback preserves cold days, removal requires a tombstone and refreshed summaries follow the server",
+            "real V2 SQL: an existing legacy checkpoint is retired only after an exact durable upgrade"
+          ]
+        }
+      ],
+      "manualChecks": [
+        "在工具的存储管理中查看待同步天数、最近同步时间和可清理范围。",
+        "断网打卡并重开，联网后同步，再查看上月日历和个人纪录。",
+        "用隔离账号验证清理前后完整导出一致，游客无法清理。"
+      ]
+    },
+    {
       "id": "static-app-shell-pwa",
       "name": "Static app shell, PWA assets, and functional copy",
       "status": "covered",
@@ -39,7 +77,9 @@
         {
           "testFile": ".agents/tests/liquid-glass-functional-ui.test.js",
           "tests": [
-            "liquid glass functional UI copy preserves the production feature surface"
+            "liquid glass functional UI copy preserves the production feature surface",
+            "tool capture skips only cards above the dock, including when scrolled or resized",
+            "storage and other tool cards below the glass capture area return before scrolling into view"
           ]
         }
       ]

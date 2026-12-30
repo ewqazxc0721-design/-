@@ -48,7 +48,7 @@
       open.onblocked=()=>reject(Error('本机版本库忙，请稍后检查。'));
       open.onsuccess=()=>{if(signal.aborted){open.result.close();resolve(null);}else resolve(open.result);};
     });
-    if(!db)return null;
+    if(!db)return window.TrainingVault?.cache?.commonSnapshot(marker)?.checkpoint.base||null;
     try{
       if(!db.objectStoreNames.contains('snapshots'))return null;
       const found=await new Promise((resolve,reject)=>{
@@ -65,7 +65,8 @@
         };
         tx.onabort=()=>{signal.removeEventListener('abort',cancel);reject(tx.error);};
       });
-      return marker.version?(found?.version===marker.version?found.base:null):found||null;
+      const active=window.TrainingVault?.cache?.commonSnapshot(marker);
+      return active?.checkpoint.base??(marker.version?(found?.version===marker.version?found.base:null):found||null);
     }finally{db.close();}
   }
 
@@ -96,7 +97,7 @@
     let worker,value;
     try{
       value=await bounded(s=>new Promise((resolve,reject)=>{
-        worker=new Worker('./training-inspection-worker.js?v=20261227-anatomy');
+        worker=new Worker('./training-inspection-worker.js?v=20261230-cache30');
         worker.onerror=()=>reject(Error('诊断组件未能加载，请联网刷新页面。'));
         worker.onmessage=({data})=>{
           if(s.aborted)return;
@@ -104,6 +105,21 @@
             if(data.error)throw Error(data.error);
             if(data.keys){
               const values=Object.fromEntries(data.keys.map(k=>[k,localStorage.getItem(k)]));
+              if(action==='sync_status'&&window.TrainingVault?.cache){
+                const cache=window.TrainingVault.cache;
+                const days=JSON.parse(values['gain-daily-logs']||'{}');
+                for(const [d,log] of Object.entries(raw.daily_logs_json||{}))if(cache.cold(d)){
+                  days[d]??=log;
+                  if(base?.dailyLogs)base.dailyLogs[d]??=log;
+                }
+                values['gain-daily-logs']=JSON.stringify(days);
+                for(const k of cache.inventory().media){
+                  const bg=k==='__pageBackground',key=bg?'gain-page-bg-data':'gain-ai-pet-icon';
+                  const val=raw.form_json[k]||'';
+                  values[key]??=val;
+                  if(base)base[bg?'pageBackground':'aiPetIcon']=val;
+                }
+              }
               worker.postMessage({values,marker,base,automatic,raw,library,action,args});
             }else resolve(data.value);
           }catch(e){reject(e);}

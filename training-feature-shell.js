@@ -45,6 +45,7 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
             <div class="calendar-weekday">日</div>
           </div>
           <div id="calendarGrid" class="calendar-grid"></div>
+          <p id="calendarArchiveStatus" class="help" role="status" hidden></p>
         </div>
 
         <div class="card record-shortcut">
@@ -250,6 +251,32 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
         </div>
       </div>
 
+      <div class="card" id="storageSettings">
+        <div class="collapsible-card-head">
+          <h2>存储管理</h2>
+          <button id="storageSettingsBtn" class="btn-outline" type="button" data-te="wo-tool-settings" aria-haspopup="dialog" aria-controls="te-overlay" aria-label="存储管理">查看</button>
+        </div>
+        <div id="storageBody" class="tool-settings-body" hidden>
+          <p class="help">本机保留最近 30 天的训练明细。查看更早的日期时，按月从云端读取。</p>
+          <dl class="training-storage-list">
+            <div><dt>本机训练数据</dt><dd id="storageBytes">正在读取…</dd></div>
+            <div><dt>本机记录</dt><dd id="storageDays">—</dd></div>
+            <div><dt>离线范围</dt><dd id="storageRange">—</dd></div>
+            <div><dt>待同步记录</dt><dd id="storagePending">—</dd></div>
+            <div><dt>训练草稿</dt><dd id="storageDrafts">—</dd></div>
+            <div><dt>最后同步</dt><dd id="storageLast">—</dd></div>
+            <div><dt>可清理缓存</dt><dd id="storageEligible">—</dd></div>
+          </dl>
+          <p class="help">占用为当前存档数据估算，不含离线网页和独立恢复库。清理只移除云端已确认的旧明细和图片，保留本周计划、动作模板、未同步数据和草稿。</p>
+          <p class="help" role="status" id="storageStatus"></p>
+          <div class="tool-row">
+            <button id="storageSync" type="button" class="btn">立即同步</button>
+            <button id="storageExport" type="button" class="btn-outline">导出备份</button>
+          </div>
+          <button id="storageClean" type="button" class="btn-outline full" disabled>清理已同步缓存</button>
+          <button id="storagePictures" type="button" class="btn-outline full" hidden>取回背景和头像</button>
+        </div>
+      </div>
       <div class="card" id="healthSettings">
         <div class="collapsible-card-head">
           <h2>苹果健康</h2>
@@ -258,7 +285,7 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
         <div id="healthBody" class="tool-settings-body" hidden>
           <div class="tool-row">
             <a class="btn" href="./TrainingHealth.zip?v=6" download="TrainingHealth.zip">下载 ZIP</a>
-            <a class="btn-outline" href="./apple-health.html?v=12" target="_blank" rel="noopener">设置教程</a>
+            <a class="btn-outline" href="./apple-health.html?v=13" target="_blank" rel="noopener">设置教程</a>
           </div>
           <div class="help">解压并打开 TrainingHealth.shortcut，粘贴 64 位上传令牌。首次解锁运行并授权后，可用「特定时间」自动同步，无需打开「健康」。</div>
           <a class="btn-outline full" href="./TrainingHealth.shortcut?v=6" download="TrainingHealth.shortcut">直接下载 .shortcut</a>

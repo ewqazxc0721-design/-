@@ -1562,6 +1562,7 @@ const TrainingRecords = (function(){
   // the outer boundary. Never keep a draft open across an await.
   function create({storage:base,canCapture}){
     let revision=0, draft=null;
+    const daily="gain-daily-logs";
     const begin=()=>canCapture()?revision:null;
     const allowed=permit=>permit!==null&&permit===revision&&canCapture();
     function cancel(){revision++;}
@@ -1570,7 +1571,20 @@ const TrainingRecords = (function(){
       else base.setItem(key,value);
     }
     const storage={
-      getItem(key){return draft?.values.has(key)?draft.values.get(key):base.getItem(key);},
+      getItem(key){
+        if(!draft?.values.has(key))return base.getItem(key);
+        const v=draft.values.get(key);
+        return key===daily&&v&&typeof v==="object"?JSON.stringify(v):v;
+      },
+      getLogs(normalize){
+        if(!base.records||draft?.values.has(daily))return null;
+        return base.records.logs(normalize);
+      },
+      setLogs(logs){
+        if(!base.records)return storage.setItem(daily,JSON.stringify(logs));
+        if(draft)draft.values.set(daily,logs);
+        else base.records.commit(new Map([[daily,logs]]));
+      },
       setItem(key,value){if(draft)draft.values.set(key,String(value));else write(key,String(value));},
       removeItem(key){if(draft)draft.values.set(key,null);else write(key,null);},
       get length(){return base.length;},
@@ -1581,14 +1595,16 @@ const TrainingRecords = (function(){
       else effect();
     }
     function flush(values){
-      const applied=[];
+      const applied=[],changes=new Map();
       try{
         for(const [key,value] of values){
+          if(base.records&&window.TrainingCache.managed(key)){changes.set(key,value);continue;}
           const before=base.getItem(key);
           if(before===value)continue;
           write(key,value);
           applied.push([key,before]);
         }
+        if(changes.size)base.records.commit(changes);
       }catch(error){
         let incomplete=false;
         for(const [key,before] of applied.reverse()){
@@ -1622,6 +1638,8 @@ const TrainingRecords = (function(){
       try{
         const result=command();
         if(typeof result?.then==="function")throw new TypeError("预览不支持异步写入");
+        if(batch.values.get(daily)&&typeof batch.values.get(daily)==="object")
+          batch.values.set(daily,JSON.stringify(batch.values.get(daily)));
         return {result,values:batch.values};
       }finally{draft=null;}
     }
@@ -1632,6 +1650,7 @@ const TrainingRecords = (function(){
       return run(()=>{
         for(const [key,value] of Object.entries(updates)){
           if(value==null)storage.removeItem(key);
+          else if(key===daily)storage.setLogs(value);
           else storage.setItem(key,JSON.stringify(value));
         }
       });

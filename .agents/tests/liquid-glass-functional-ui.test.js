@@ -68,7 +68,7 @@ test("liquid glass functional UI copy preserves the production feature surface",
 });
 
 const glassStyle = "./training-glass.css?v=9";
-const glassModule = "./training-glass.js?v=11";
+const glassModule = "./training-glass.js?v=12";
 const vendor = "./vendor/moerat-0.1.0/";
 
 // Follow the emitted files, including the lazy capture and worker imports.
@@ -785,4 +785,56 @@ test("mixed calendar days share one number track without shifting for logs, sele
   assert.match(rule(css,".calendar-cell.has-health .calendar-day-num::after"),/position:absolute/);
   assert.doesNotMatch(rule(glass,"body button.calendar-cell.selected .calendar-day-num "),/margin|padding|width|height/);
   assert.doesNotMatch(css,/#te-logs\s+\.calendar-cell\s*\{[^}]*justify-content:center/);
+});
+
+test("storage and other tool cards below the glass capture area return before scrolling into view", () => {
+  const source = fs.readFileSync(path.join(ROOT,"training-glass.js"),"utf8").replace(/^import .*;$/gm,"");
+  const events = new Map();
+  const scope = {
+    scrollY:0,
+    addEventListener(type,fn,options) {
+      if (type === "scroll") assert.equal(options.passive,true);
+      events.set(type,fn);
+    },
+    removeEventListener(type,fn) { assert.equal(events.get(type),fn); events.delete(type); }
+  };
+  class Observer { observe(){} disconnect(){} }
+  const ctx = { window:scope, MutationObserver:Observer, ResizeObserver:Observer,
+    installPress:()=>()=>{}, matchMedia:()=>({matches:true,addEventListener(){}}),
+    document:{body:{hasAttribute:()=>false}} };
+  vm.runInNewContext(source,ctx);
+  const card = (y,control=false,ignored=false) => ({
+    ignored, querySelector:()=>control,
+    getBoundingClientRect:()=>({top:y-scope.scrollY,bottom:y+80-scope.scrollY,height:80}),
+    hasAttribute(){return this.ignored},
+    setAttribute(name){assert.equal(name,"data-lg-ignore");this.ignored=true;},
+    removeAttribute(name){assert.equal(name,"data-lg-ignore");this.ignored=false;}
+  });
+  const cards = [card(899),card(940),card(1150,true),card(1300,false,true)];
+  let bottom = 820, active = true, dirty = 0;
+  const tools = {classList:{contains:()=>active},querySelectorAll:()=>cards};
+  const nav = {getBoundingClientRect:()=>({top:bottom-60,bottom})};
+  const stop = ctx.limitToolCapture(tools,nav,{invalidate(){dirty++}});
+  const check = hidden => assert.deepEqual(cards.map(c=>c.ignored),[false,hidden,false,true]);
+  check(true);
+  scope.scrollY = 200;
+  events.get("scroll")();
+  check(false);
+  const count = dirty;
+  events.get("scroll")();
+  assert.equal(dirty,count);
+  scope.scrollY = 0;
+  events.get("scroll")();
+  check(true);
+  bottom = 960;
+  events.get("resize")();
+  check(false);
+  bottom = 820;
+  events.get("resize")();
+  check(true);
+  active = false;
+  events.get("resize")();
+  check(false);
+  stop();
+  assert.equal(events.size,0);
 });

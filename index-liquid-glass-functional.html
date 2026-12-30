@@ -25,29 +25,31 @@
     })();
   </script>
   <script src="./vendor/fflate-0.8.2/fflate.js?v=1" defer></script>
-  <script src="./training-vault.js?v=4" defer></script>
-  <link rel="preload" href="./training-app.js?v=20261230-touch" as="script" fetchpriority="high" />
+  <script src="./training-cache.js?v=1" defer></script>
+  <script src="./training-vault.js?v=5" defer></script>
+  <link rel="preload" href="./training-app.js?v=20261230-cache30" as="script" fetchpriority="high" />
   <link rel="preload" href="./训练动作库/actions.json?v=20261227-anatomy" as="fetch" crossorigin="anonymous" />
   <script id="trainingRuntimeAssets" type="application/json">
     {
-      "styles": ["./training-enhancements.css?v=13","./exercise-media.css?v=5","./plan-editor.css?v=14","./training-app.css?v=29","./training-glass.css?v=9"],
+      "styles": ["./training-enhancements.css?v=14","./exercise-media.css?v=5","./plan-editor.css?v=14","./training-app.css?v=29","./training-glass.css?v=9"],
       "scripts": [
         "./training-controls.js?v=2",
-        "./training-feature-shell.js?v=32",
-        "./training-core.js?v=20261223-storage",
-        "./training-records.js?v=3",
+        "./training-feature-shell.js?v=33",
+        "./training-core.js?v=20261230-cache30",
+        "./training-records.js?v=4",
         "./training-workout.js?v=5",
-        "./training-cloud-transport.js?v=1",
-        "./training-app.js?v=20261230-touch",
-        "./training-copies.js?v=1",
-        "./training-inspection.js?v=20261227-anatomy",
-        "./training-workout-ui.js?v=17",
-        "./training-ui.js?v=39",
-        "./coach-engine.js?v=10",
+        "./training-cloud-transport.js?v=2",
+        "./training-app.js?v=20261230-cache30",
+        "./training-history.js?v=1",
+        "./training-copies.js?v=2",
+        "./training-inspection.js?v=20261230-cache30",
+        "./training-workout-ui.js?v=18",
+        "./training-ui.js?v=40",
+        "./coach-engine.js?v=11",
         "./apple-health.js?v=10",
-        "./coach-runtime.js?v=13",
+        "./coach-runtime.js?v=14",
         "./coach-planner.js?v=20261227-street",
-        "./coach-planner-ui.js?v=5",
+        "./coach-planner-ui.js?v=6",
         "./coach-panel.js?v=8",
         "./exercise-media.js?v=20261227-anatomy",
         "./training-template-io.js?v=1",
@@ -1221,6 +1223,10 @@ function inferPlanWeekday(day, index = 0){
 }
 
 function getDailyLogs(){
+  if(window.TrainingRecordStorage?.getLogs){
+    const days=window.TrainingRecordStorage.getLogs(window.TrainingCore?.normalizePlanLog);
+    if(days)return days;
+  }
   const logs=safeJsonParse((window.TrainingRecordStorage || localStorage).getItem(DAILY_LOGS_KEY), {}) || {};
   if(window.TrainingCore?.normalizePlanLog){
     for(const date of Object.keys(logs))logs[date]=window.TrainingCore.normalizePlanLog(logs[date]);
@@ -1488,6 +1494,7 @@ if(typeof window === "object" && window.trainingCheckRedirect !== true && docume
       if(!window.TrainingVault)throw Error("本机存档组件未能加载，请刷新。");
       boot.step("确认本机存档");
       await window.TrainingVault.bootstrap({preferLocal:true});
+      await window.TrainingVault.openCache();
       let previewDay;
       try{previewDay=startTrainingPlanPreview();}catch{ /* The full view retries after loading the catalogue. */ }
       await loadTrainingRuntime(boot,previewDay);
@@ -1644,6 +1651,6 @@ if(typeof window === "object" && window.trainingCheckRedirect !== true && docume
     </section>
 
   </div>
-  <script type="module" src="./training-glass.js?v=11" async fetchpriority="low"></script>
+  <script type="module" src="./training-glass.js?v=12" async fetchpriority="low"></script>
 </body>
 </html>

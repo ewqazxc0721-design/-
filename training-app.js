@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.30-touch";
+    const APP_VERSION = "v2026.12.30-cache30";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -276,7 +276,7 @@
           // Interrupted upgrade or an offline edit with no marker: keep it for comparison.
           return;
         }
-        const row=await withCloudOperationTimeout(signal=>fetchCloudSnapshot(uid,signal),"首次下载云端记录",60000);
+        const row=await withCloudOperationTimeout(signal=>fetchCloudSnapshot(uid,signal,true),"首次下载云端记录",60000);
         const valid=()=>vault.active(uid)&&cloudAccount===uid&&needsFirstCloudRead()&&sameCloudValue(cloudContent(current),cloudContent(appState.load()));
         if(!valid())throw Error("账号或本机内容已变，请重新载入。");
         if(!row){
@@ -290,7 +290,7 @@
         }
         const incoming=readCloudAdapterSnapshot(createSupabaseCloudAdapter(),row);
         const base=checkpointContent(incoming),version=cloudRevision(row),epoch=row.cloud_v2?.epoch;
-        await cloudJournal("base:"+uid+":0",{version,base,epoch});
+        await stageTrainingBase(uid,0,{version,base,epoch},row);
         if(!valid())throw Error("本机记录已变化，未替换。");
         suppressAutoSync=true;
         try{
@@ -299,6 +299,7 @@
           knownTrainingBase=base; initialCloudBase=null;
           applyAppStateToUi(state,{reason:"首次下载",stopTimers:false});
         }finally{suppressAutoSync=false;}
+        await finishTrainingBase(uid);
         setCloudStatus("已载入 "+(base.planTemplate?.modules?.length||0)+" 个模板、"+Object.keys(base.dailyLogs).length+" 天记录");
         const issues=cloudColumnDifferences(row);
         if(issues.length)setCloudHint("旧档存在两份不同的"+issues.join("、")+"，已保留云端原件，请核对。");
@@ -321,6 +322,9 @@
             await firstCloudRead();
             window.CoachPanel?.planner?.ready();
             return true;
+          }
+          if(vault.cache&&navigator.onLine!==false&&isAutoSyncEnabled()){
+            void window.TrainingHistory?.images().catch(()=>{ /* May be retried from Storage. */ });
           }
           if(vault.localStartup){
             setCloudHint("已打开本机记录，联网验证账号后可同步。");
@@ -1856,7 +1860,8 @@
       }
       return Object.freeze({
         setJson(key, value){
-          target.setItem(key, JSON.stringify(value));
+          if(key===DAILY_LOGS_KEY&&storage?.setLogs)storage.setLogs(value);
+          else target.setItem(key, JSON.stringify(value));
           remember("setJson", key);
           return value;
         },
@@ -1979,6 +1984,7 @@
         form: { ...defaultForm },
         history: [],
         dailyLogs: {},
+        quickDrafts: {},
         recordDeletions: {},
         lastCloudSyncAt: "",
         planChecks: {},
@@ -2026,6 +2032,7 @@
           return normalize(safeJsonParse(raw || "null", cloneAppStateValue(fallback)));
         },
         write(storage, value){
+          if(key===DAILY_LOGS_KEY&&storage.setLogs){storage.setLogs(normalize(value));return;}
           storage.setItem(key, JSON.stringify(normalize(value)));
         }
       });
@@ -2077,6 +2084,7 @@
         form: jsonField(FORM_KEY, defaultForm, normalizeAppStateForm),
         history: jsonField(HISTORY_KEY, [], (value) => asArray(value, [])),
         dailyLogs: jsonField(DAILY_LOGS_KEY, {}, (value) => asPlainObject(value, {})),
+        quickDrafts: jsonField("gain-active-drafts-v1", {}, value=>asPlainObject(value,{})),
         recordDeletions: jsonField(RECORD_DELETIONS_KEY, {}, value=>asPlainObject(value,{})),
         lastCloudSyncAt: stringField(LAST_CLOUD_SYNC_AT_KEY, ""),
         planChecks: jsonField(PLAN_CHECKS_KEY, {}, (value) => asPlainObject(value, {})),
@@ -2129,6 +2137,7 @@
         __history: "history",
         __pageBackground: "pageBackground",
         __dailyLogs: "dailyLogs",
+        __quickDrafts: "quickDrafts",
         __recordDeletions: "recordDeletions",
         __planChecks: "planChecks",
         __planCheckMeta: "planCheckMeta",
@@ -2185,6 +2194,7 @@
         form: normalizeAppStateForm(form),
         history: asArray(source.history, defaults.history),
         dailyLogs: asPlainObject(source.dailyLogs, defaults.dailyLogs),
+        quickDrafts: asPlainObject(source.quickDrafts,{}),
         recordDeletions: asPlainObject(source.recordDeletions,{}),
         lastCloudSyncAt: normalizeAppStateString(source.lastCloudSyncAt, defaults.lastCloudSyncAt),
         planChecks: asPlainObject(source.planChecks, defaults.planChecks),
@@ -2262,6 +2272,10 @@
         const defaults = createAppStateDefaults();
         const next = { ...defaults };
         Object.entries(schema).forEach(([name, field]) => {
+          if(name==="dailyLogs"&&storage.getLogs){
+            const logs=storage.getLogs();
+            if(logs){next.dailyLogs=logs;return;}
+          }
           const raw = storage.getItem(field.key);
           if(raw === null){
             next[name] = cloneAppStateValue(defaults[name]);
@@ -2294,7 +2308,7 @@
       }
 
       function getState(){
-        return cloneAppStateValue(state);
+        return typeof structuredClone==="function"?structuredClone(state):cloneAppStateValue(state);
       }
 
       function patch(partialState, meta = {}){
@@ -2359,6 +2373,7 @@
           form: snapshot.form,
           history: snapshot.history,
           dailyLogs: snapshot.dailyLogs,
+          quickDrafts: snapshot.quickDrafts,
           recordDeletions: snapshot.recordDeletions,
           lastCloudSyncAt: snapshot.lastCloudSyncAt,
           planChecks: snapshot.planChecks,
@@ -2973,7 +2988,7 @@
     // Device-only fields (timers, drafts, selected day, local connection) never
     // participate in cloud version comparisons. Only serialize the app_state fields.
     const cloudFields = [
-      "form","history","dailyLogs","recordDeletions","planChecks","planCheckMeta",
+      "form","history","dailyLogs","quickDrafts","recordDeletions","planChecks","planCheckMeta",
       "planTemplate","tempDailyPlanOverrides","pageBackground","aiWeeklySummaries","aiSettings",
       "aiFeedbackHistory","aiLastFeedback","aiPetState","aiPetIcon","aiMilestones",
       "characterCards","activeCharacterCardId","characterChatHistory","recordProtocols",
@@ -3046,6 +3061,7 @@
         if(current?.source!=="ai_weekly_summary"||current.weekStart!==start)continue;
         const date=parseDateKey(start);
         if(!date)continue;
+        if(getCurrentWeekRange(date).dates.some(d=>!logs[d]&&window.TrainingVault?.cache?.cold(d)))continue;
         const fresh=buildWeeklyDraft(getCurrentWeekRange(date),logs,current);
         if(!sameCloudValue(fresh.dailyFacts,current.dailyFacts)||fresh.completedItemCount!==current.completedItemCount){
           summaries[start]={...current,...fresh,generatedAt:current.generatedAt,localUpdatedAt:current.localUpdatedAt};
@@ -3442,6 +3458,7 @@
     }
 
     function mergeCloudEdits(base,local,remote,report){
+      local=preserveUnloadedDays(base,local);
       // Detect deletion vs. a new edit before tombstone pruning discards either side.
       for(const [removed,other] of [[local,remote],[remote,local]]){
         for(const [key,generation] of Object.entries(removed.recordDeletions)){
@@ -3464,7 +3481,7 @@
       const realigned=new Set();
       base=alignCloudPlanDays(ancestor,left,right,dates,realigned,report,originalDays);
       const result = {...local};
-      const maps = ["form","planChecks","aiMilestones","personalEquipment"];
+      const maps = ["form","planChecks","aiMilestones","personalEquipment","quickDrafts"];
       const lists = ["history","characterChatHistory","customExerciseLibrary","exerciseTemplateDrafts"];
       const feedback=mergeCoachFeedback(base,left,right);
       for(const key of cloudFields){
@@ -3525,6 +3542,55 @@
       if(missing) return known ? "blocked" : "upload";
       if(!dirty) return sameVersion ? "idle" : "restore";
       return sameVersion ? "upload" : "merge";
+    }
+
+    // Absence is not a user action. This also covers an old backup imported
+    // after migration whose log map contains only the currently cached dates.
+    function preserveUnloadedDays(base,local){
+      let logs;
+      for(const [d,log] of Object.entries(base?.dailyLogs||{})){
+        if(local.dailyLogs?.[d]||!/^\d{4}-\d\d-\d\d$/.test(d))continue;
+        const key="day:"+d;
+        if((local.recordDeletions?.[key]||0)>(base.recordDeletions?.[key]||0))continue;
+        (logs??={...local.dailyLogs})[d]=log;
+      }
+      return logs?{...local,dailyLogs:logs}:local;
+    }
+    async function readTrainingBase(uid,marker){
+      const cache=window.TrainingVault?.cache;
+      if(cache){
+        await cache.flush();
+        const saved=cache.commonSnapshot(marker);
+        if(saved)return saved.checkpoint;
+      }
+      return cloudJournal("base:"+uid+":"+(marker.slot||0));
+    }
+    async function stageTrainingBase(uid,slot,checkpoint,row){
+      const cache=window.TrainingVault?.cache;
+      if(!cache)return cloudJournal("base:"+uid+":"+slot,checkpoint);
+      // The marker swap, per-date ancestors, records and consumed drafts
+      // become durable together. No early pointer to an uncommitted snapshot.
+      cache.stage(slot,checkpoint,cloudColumnDifferences(row).length?null:row);
+    }
+    async function finishTrainingBase(uid){
+      const vault=window.TrainingVault,cache=vault?.cache;
+      if(!cache)return;
+      await cache.flush();
+      if(!vault.active(uid)||!cache.commonSnapshot())throw Error("同步版本未能写入本机，请重新核对。");
+      localStorage.setItem(VAULT_READY,"ready");
+      localStorage.setItem("gain-sync-verified-at",new Date().toISOString());
+      // A timed-out reply may have left the operation ID behind. The
+      // matching, durable server revision is proof that it committed.
+      const pendingKey="gain-cloud-v2-pending:"+uid;
+      const operation=localStorage.getItem(pendingKey);
+      if(operation&&operation===cache.inventory().revision)localStorage.removeItem(pendingKey);
+      await cache.retireLegacyBase(async()=>{
+        // These two rotating ancestors are superseded, unlike recovery copies.
+        for(const slot of [0,1])await cloudJournal("base:"+uid+":"+slot,null);
+      }).catch(()=>{}); // A stale copy can be retried on the next verified sync.
+      await window.TrainingHistory?.maintain();
+      await cache.flush();
+      knownTrainingBase=cache.commonSnapshot()?.checkpoint.base||null;
     }
 
     // IndexedDB holds the last common contents without duplicating large images
@@ -6856,6 +6922,13 @@
 
     function buildWeeklyDraft(range,logs,current){
       const dailyFacts = collectWeeklyDailyFacts(range,logs);
+      // A week can span two months or the rolling cache boundary. Preserve
+      // already derived facts for days whose details are intentionally cold.
+      for(const fact of asArray(current?.dailyFacts)){
+        if(!logs[fact.date]&&range.dates.includes(fact.date)&&window.TrainingVault?.cache?.cold(fact.date))
+          dailyFacts.push(fact);
+      }
+      dailyFacts.sort((a,b)=>a.date.localeCompare(b.date));
       const built = buildAiWeeklySummaryText(dailyFacts);
       const summary = {
         weekStart:range.start,
@@ -11944,7 +12017,7 @@
       let marker;
       try{marker=readSyncMarker();}catch(error){setCloudHint(error.message);refreshCalendarCloudStatus();return;}
       // The edit marker survives a refresh, even if the device is offline.
-      if(!marker.dirty && !marker.owner && initialCloudBase && window.indexedDB){
+      if(!window.TrainingVault?.cache&&!marker.dirty && !marker.owner && initialCloudBase && window.indexedDB){
         firstEditBase = cloudJournal("before-first-edit",initialCloudBase).catch(()=>false);
       }
       try{
@@ -12011,6 +12084,7 @@
       return {
         id: row.id ?? null,
         ...(row.cloud_v2?{cloud_v2:row.cloud_v2}:{}),
+        ...(row.cacheScope?{cacheScope:row.cacheScope}:{}),
         columnUpdatedAt:row.updated_at || "",
         user_id: row.user_id || "",
         form_json: rawForm,
@@ -12077,6 +12151,7 @@
       const richForm = {
         ...normalized.form,
         __dailyLogs: normalized.dailyLogs,
+        __quickDrafts: normalized.quickDrafts,
         __recordDeletions: normalized.recordDeletions,
         __planChecks: normalized.planChecks,
         __planCheckMeta: normalized.planCheckMeta,
@@ -12148,7 +12223,7 @@
     function createSupabaseCloudAdapter(){
       return Object.freeze({
         async pullSnapshot({userId,signal}){
-          return fetchCloudSnapshot(userId,signal);
+          return fetchCloudSnapshot(userId,signal,true);
         },
         async pushSnapshot({userId,snapshot,updatedAt,previous,signal,operationId,replace=false}){
           const client = await getSupabaseClient();
@@ -12160,7 +12235,9 @@
             if(!window.TrainingCloudTransport||previous&&!previous.cloud_v2)throw Error("云端尚未完成升级，本机修改已保留，暂时只允许下载。");
             const row=rows[0];
             row.form_json.__syncRevision=revision;
-            const saved=await window.TrainingCloudTransport.push({client,userId,row,previous,signal,operationId:revision,replace});
+            await window.TrainingVault.flush?.();
+            const saved=await window.TrainingCloudTransport.push({client,userId,row,previous,signal,operationId:revision,replace,
+              windowed:!!window.TrainingVault.cache});
             if(signal?.aborted||!window.TrainingVault.active(userId)||cloudAccount!==userId)throw Error("本次提交结果待核对。");
             if(!saved?.row?.cloud_v2||saved.row.form_json?.__syncRevision!==revision)throw Error("未取得云端版本回执。");
             verifyCloudTrainingWrite(row,saved.row);
@@ -12211,7 +12288,7 @@
       return signal && query && typeof query.abortSignal === "function" ? query.abortSignal(signal) : query;
     }
 
-    async function fetchCloudSnapshot(userId, signal){
+    async function fetchCloudSnapshot(userId, signal, incremental=false){
       const client = await getSupabaseClient();
       // Only retry the SELECT. The parent deadline covers both requests. Never
       // turn a failed read into an empty account or retry an uncertain write.
@@ -12219,7 +12296,10 @@
         if(window.TrainingVault){
           if(!window.TrainingVault.active(userId))throw Error("请重新登录并验证存档所属账号。");
           if(!window.TrainingCloudTransport)throw Error("云同步组件未能加载，请刷新网页。");
-          const v2=await window.TrainingCloudTransport.pull({client,userId,signal:attemptSignal});
+          const cache=window.TrainingVault.cache;
+          const windowed=!!(incremental&&cache);
+          const baseRow=windowed?cache.commonSnapshot()?.wire:null;
+          const v2=await window.TrainingCloudTransport.pull({client,userId,signal:attemptSignal,windowed,baseRow});
           if(v2.supported)return v2.row?[v2.row]:[];
         }
         const {data,error,status}=await applySupabaseAbortSignal(
@@ -12623,6 +12703,7 @@
     }
 
     function reviewTrainingCopies(base,local,remote,answers=null,includeHistory=false,settings={}){
+      local=preserveUnloadedDays(base,local);
       if(!base?.dailyLogs||!base.planTemplate?.days){
         if(answers)throw Error("缺少共同版本，无法判断哪些修改曾被删除。请先核对独立副本。");
         return {items:[{kind:"other",date:"",id:"r0",title:"缺少共同版本",reason:"本机和云端均保留原件，可先下载独立副本。",
@@ -12670,6 +12751,16 @@
         }
       };
       chooseMap("personalEquipment","equipment","器材规格",n=>n==null?"已删除":String(n)+" 件");
+      if(ancestor.quickDrafts||left.quickDrafts||right.quickDrafts){
+        for(const s of [ancestor,left,right])s.quickDrafts??={};
+        const draftName=k=>{
+          const d=left.quickDrafts[k]||right.quickDrafts[k];
+          const text=safeJsonParse(d?.stamp||"[]",[])?.[0]?.[2];
+          return k.slice(0,10)+(typeof text==="string"?" · "+text.slice(0,60):"");
+        };
+        chooseMap("quickDrafts","other","逐组训练草稿",d=>d?String(d.count??d.rows?.length??0)+" 组 · "+String(d.version).slice(-6):"已保存或取消",
+          draftName);
+      }
       if(incremental){
         const names={weekLabel:"训练周",avgSleep:"平均睡眠",latestSleep:"最近睡眠",trainingDays:"训练天数",
           pushupBest:"俯卧撑最高一组",pullupBest:"引体最高一组",pullupTotal:"引体总量",diet:"饮食",status:"状态",notes:"备注"};
@@ -13298,21 +13389,23 @@
         if(!uid||uid!==cloudAccount)throw Error("请先登录并核对当前账号。");
         return uid;
       };
-      const localCopy=()=>normalizeAppStateSnapshot(reviewCopy(appState.load()));
+      const withHistory=(state,remote)=>window.TrainingHistory?.complete(state,remote)||state;
+      const localCopy=remote=>withHistory(normalizeAppStateSnapshot(reviewCopy(appState.load())),remote);
       async function capture(){
         const uid=await auth(),marker=readSyncMarker();
         if(marker.owner&&marker.owner!==uid)throw Error("本机记录属于其他账号，已停止核对。");
         const row=await withCloudOperationTimeout(signal=>fetchCloudSnapshot(uid,signal),"读取云端",60000);
         if(!row)throw Error("云端暂无存档，请先使用立即同步建立初始版本。");
-        const stored=marker.owner===uid&&marker.version?await cloudJournal("base:"+uid+":"+(marker.slot||0)):null;
-        const base=stored&&stored.version===marker.version?stored.base:null;
+        const stored=marker.owner===uid&&marker.version?await readTrainingBase(uid,marker):null;
+        const remote=readCloudAdapterSnapshot(adapter,row);
+        const base=stored&&stored.version===marker.version?withHistory(stored.base,remote):null;
         if(uid!==await auth()||!sameCloudValue(marker,readSyncMarker()))throw stale();
-        const local=localCopy(),remote=readCloudAdapterSnapshot(adapter,row);
+        const local=localCopy(remote);
         return {uid,marker,row,local,remote,base,week:getCurrentWeekRange().start,at:Date.now()};
       }
       function assertLocal(s){
         if(s.uid!==cloudAccount||s.week!==getCurrentWeekRange().start||Date.now()-s.at>600000||
-          !sameCloudValue(readSyncMarker(),s.marker)||!sameCloudValue(cloudContent(localCopy()),cloudContent(s.local)))throw stale();
+          !sameCloudValue(readSyncMarker(),s.marker)||!sameCloudValue(cloudContent(localCopy(s.remote)),cloudContent(s.local)))throw stale();
       }
       async function recheck(s){
         assertLocal(s);
@@ -13327,7 +13420,7 @@
           aiFeedbackHistory:"教练反馈",aiLastFeedback:"最近反馈",form:"周反馈",history:"已保存的周记录",trainingSession:"训练会话"};
         return [...new Set(Object.keys(s).map(k=>fields[k]||"其他设置"))].join("、");
       };
-      const mapped=new Set(["dailyLogs","recordDeletions","planChecks","planCheckMeta","tempDailyPlanOverrides","personalEquipment","aiWeeklySummaries","form"]);
+      const mapped=new Set(["dailyLogs","quickDrafts","recordDeletions","planChecks","planCheckMeta","tempDailyPlanOverrides","personalEquipment","aiWeeklySummaries","form"]);
       // Save only the affected fields and dates. Each inverse patch has an
       // expected post-image, so later edits outside the patch can survive undo.
       function delta(before,after){
@@ -13508,7 +13601,7 @@
         await recheck(s);
         const version=cloudRevision(s.row),epoch=s.row.cloud_v2?.epoch,slot=s.marker.slot?0:1;
         const base=checkpointContent(s.remote);
-        await cloudJournal("base:"+uid+":"+slot,{base,version,epoch});
+        await stageTrainingBase(uid,slot,{base,version,epoch},s.row);
         await recheck(s);
         const syncMarker={owner:uid,vault:true,slot,version,epoch,dirty:hold?opaque():"",hold:!!hold};
         const incoming={...s.local,...cloudContent(local),aiSettings:local.aiSettings,updatedAt:at,lastCloudSyncAt:at};
@@ -13517,6 +13610,7 @@
           cloudSync.restoreSnapshot(incoming,{source:"已核对的本机替换",syncMarker});
           knownTrainingBase=base;reviewedDates.clear();pendingTrainingDates.clear();
         }finally{suppressAutoSync=false;}
+        await finishTrainingBase(uid);
         const receipt={id,at,changes,canUndo:false};
         last={uid,token:p.token,receipt};prepared=null;opened=null;
         await cloudJournal(receiptKey(uid),receipt).catch(()=>setCloudHint("记录已载入，请在备份与恢复中核对。"));
@@ -13585,7 +13679,7 @@
           const base=undo&&p.undoBase?
             acknowledgedReviewBase(p.undoBase,comparable(p.local),comparable(acknowledged)):
             checkpointContent(acknowledged);
-          await cloudJournal("base:"+uid+":"+slot,{version,base,epoch:row.cloud_v2?.epoch});
+          await stageTrainingBase(uid,slot,{version,base,epoch:row.cloud_v2?.epoch},readBack);
           assertLocal(s);
           const dirty=undo||!sameCloudValue(comparable(p.local),comparable(acknowledged));
           const syncMarker={owner:uid,version,slot,dirty:dirty?opaque():"",hold:!!undo,...(window.TrainingVault?{vault:true,epoch:row.cloud_v2?.epoch}:{})};
@@ -13596,6 +13690,7 @@
             knownTrainingBase=base;
           }finally{suppressAutoSync=false;}
         }
+        if(!p.finalize)await finishTrainingBase(uid);
         const receipt={id,at,changes:recover?.changes||changes,canUndo:!undo&&!p.full};
         await cloudJournal(receiptKey(uid),receipt);
         await cloudJournal(outbox(uid),null);
@@ -13663,7 +13758,7 @@
       if(marker.owner && marker.owner!==uid && !forceRestore){
         throw new Error("本机记录属于其他账号。请切回原账号，或备份后从当前账号恢复。");
       }
-      const stored = await cloudJournal("base:"+uid+":"+(marker.slot || 0));
+      const stored = await readTrainingBase(uid,marker);
       const checkpoint = marker.owner===uid && stored?.version===marker.version ? stored : null;
       knownTrainingBase=checkpoint?.base||null;
       if(marker.version && !checkpoint && !forceRestore && !window.TrainingVault){
@@ -13712,13 +13807,29 @@
       }
       if(result.blocked||result.action==="blocked"){
         reviewedDates=new Set(result.review?.items.map(i=>i.date).filter(Boolean)||[]);
+        // A fully blocked exchange has no new checkpoint. Keep its review
+        // count across reloads without advancing the acknowledged version.
+        const unresolved=result.review?.items.length||0;
+        if(!forceRestore&&window.TrainingVault?.cache&&unresolved&&usedMarker?.owner===uid&&
+           usedMarker.unresolved!==unresolved&&sameCloudValue(readSyncMarker(),usedMarker)){
+          localStorage.setItem(CLOUD_MARKER_KEY,JSON.stringify({...usedMarker,unresolved}));
+          await window.TrainingVault.flush();
+        }
         throw Error(result.message||"需要核对双方记录，已暂停写入");
       }
       reviewedDates.clear();
       if(result.action==="idle"){
         pendingTrainingDates.clear();
-        if(usedMarker?.dirty && readSyncMarker().dirty===usedMarker.dirty){
-          localStorage.setItem(CLOUD_MARKER_KEY,JSON.stringify({...usedMarker,dirty:"",keyIntent:undefined,unresolved:0}));
+        const cache=window.TrainingVault?.cache;
+        if(result.remote&&checkpoint&&cache&&!cache.commonSnapshot()&&sameCloudValue(readSyncMarker(),usedMarker)){
+          await stageTrainingBase(uid,usedMarker.slot||0,{...checkpoint,epoch:result.remote.cloud_v2?.epoch},result.remote);
+        }
+        if((usedMarker?.dirty||cache&&checkpoint)&&sameCloudValue(readSyncMarker(),usedMarker)&&
+           sameCloudValue(cloudContent(appState.load()),cloudContent(result.local))){
+          localStorage.setItem(CLOUD_MARKER_KEY,JSON.stringify({...usedMarker,slot:usedMarker.slot||0,
+            epoch:result.remote?.cloud_v2?.epoch||usedMarker.epoch,
+            dirty:"",keyIntent:undefined,unresolved:0}));
+          if(cache&&checkpoint)await finishTrainingBase(uid);
         }
         return "本机与云端版本一致";
       }
@@ -13735,7 +13846,7 @@
       if(partial)reviewedDates=new Set(partial.items.map(it=>it.date).filter(Boolean));
       // Keep the previous common ancestor until all local writes succeed.
       const slot = marker.slot ? 0 : 1;
-      await cloudJournal("base:"+uid+":"+slot,next);
+      await stageTrainingBase(uid,slot,next,result.remote);
       if(!stillCurrent()) throw new Error("账号或同步状态已变更，已停止恢复");
       const currentMarker = readSyncMarker(forceRestore);
       if(currentMarker.version!==marker.version || currentMarker.owner!==marker.owner) throw new Error("其他标签页已完成同步，请重新检查");
@@ -13763,6 +13874,7 @@
       }finally{
         suppressAutoSync = false;
       }
+      await finishTrainingBase(uid);
       if(partial)return "独立修改已同步，"+partial.items.length+" 项待核对";
       return action==="restore" ? "已下载云端最新记录" : action==="merge" ? "已合并并同步两台设备的修改" : "已同步到云端";
     }
@@ -13877,6 +13989,7 @@
         autoSyncInFlight = false;
         lastCloudCheckFinished=Date.now();
         refreshCalendarCloudStatus();
+        window.TrainingHistory?.renderStorage();
         if(autoSyncQueuedWhileInFlight){
           autoSyncQueuedWhileInFlight = false;
           scheduleCloudCheck("重新检查版本",150);
@@ -14066,6 +14179,7 @@
       renderCloudAccount("busy","正在连接 GitHub…");
       try{
         const client = await getSupabaseClient();
+        await window.TrainingVault?.flush?.();
         window.TrainingVault?.rememberGuest();
         const {origin,pathname,search}=window.location;
         const redirectTo=origin+pathname+(new URLSearchParams(search).get("mcp")==="1"?"?mcp=1":"");
@@ -14089,6 +14203,7 @@
       cloudAuthRevision++;
       renderCloudAccount("busy","正在退出 GitHub 登录…");
       try{
+        await window.TrainingVault?.flush?.();
         const client = await getSupabaseClient();
         const { error } = await withCloudOperationTimeout(()=>client.auth.signOut({scope:"local"}),"退出登录",14000);
         if(error) throw error;
@@ -14554,7 +14669,10 @@
     let recoveringCheck=false;
     function saveTrainingCheck(operation){
       if(recoveringCheck)throw Error("正在整理本机备份，请稍后再试。");
-      try{return operation();}
+      try{
+        const result=operation(),cache=window.TrainingVault?.cache;
+        return cache?cache.flush().then(()=>result):result;
+      }
       catch(error){
         if(!isStorageQuotaError(error)||trainingRecords.busy)throw error;
         return recoverTrainingCheck(operation,error);
@@ -16076,7 +16194,8 @@
 
     async function generateTrendAnalysis(){
       const now = new Date();
-      const calendarDailyLogs = getRecentCalendarLogsForTrend(3, now, getDailyLogs());
+      const history=await window.TrainingHistory?.range(formatDateKey(shiftTrendMonths(now,-3)),formatDateKey(now));
+      const calendarDailyLogs = getRecentCalendarLogsForTrend(3, now, history||getDailyLogs());
       const currentForm = getForm();
       const recentHistory = getRecentWeeklyHistoryForTrend(3, now, getHistoryForCoach());
       const planCheckSummary = getPlanCheckSummaryJson();
@@ -17323,7 +17442,7 @@
 
 
     function setDailyLogs(logs){
-      domainPersistence.setJson(DAILY_LOGS_KEY, logs || {});
+      domainPersistence.setJson(DAILY_LOGS_KEY,logs||{});
       trainingRecords.after("history",()=>{
         if($("history")?.classList.contains("active"))renderHistory();
       });
@@ -17393,7 +17512,8 @@
       const todayKey = formatDateKey(new Date());
       // Check the same committed storage used by getDailyLogs. A sync, local
       // edit, month rollover or catalogue reload must invalidate the cells.
-      const source = (window.TrainingRecordStorage || localStorage).getItem(DAILY_LOGS_KEY);
+      window.TrainingHistory?.calendar();
+      const source = window.TrainingVault?.cache?.dayRevision??(window.TrainingRecordStorage || localStorage).getItem(DAILY_LOGS_KEY);
       const progress = window.TrainingEnhancements?.calendarProgress;
       if(calendarView?.grid === grid && calendarView.year === year && calendarView.month === month &&
          calendarView.todayKey === todayKey && calendarView.selected === selectedCalendarDate &&
@@ -17416,11 +17536,13 @@
         const date = new Date(year, month, day);
         const key = formatDateKey(date);
         const log = logs[key];
-        const label = log ? getDayTypeLabel(log.focus || log.planDay || "") : "";
+        const archived=log?null:window.TrainingVault?.cache?.summary(key);
+        const label = log ? getDayTypeLabel(log.focus || log.planDay || "") : archived?.label||"";
         const movements=window.TrainingEnhancements?.calendarProgress?.(log,targets);
-        const completedText = log ? `${movements?.completed ?? log.completedCount ?? 0}/${movements?.total ?? log.totalItems ?? 0}` : "";
+        const completedText = log ? `${movements?.completed ?? log.completedCount ?? 0}/${movements?.total ?? log.totalItems ?? 0}` :
+          archived?archived.completed+"/"+archived.total:"";
         cells.push(`
-          <button type="button" aria-pressed="${key === selectedCalendarDate}" aria-label="${key}" aria-haspopup="dialog" aria-controls="calendarDayModal" class="calendar-cell ${log ? "has-log" : ""} ${key === selectedCalendarDate ? "selected" : ""} ${key === todayKey ? "today" : ""}" data-calendar-date="${key}">
+          <button type="button" aria-pressed="${key === selectedCalendarDate}" aria-label="${key}" aria-haspopup="dialog" aria-controls="calendarDayModal" class="calendar-cell ${log||archived ? "has-log" : ""} ${key === selectedCalendarDate ? "selected" : ""} ${key === todayKey ? "today" : ""}" data-calendar-date="${key}">
             <div class="calendar-day-num">${day}</div>
             ${label ? `<div class="calendar-day-tag">${escapeHtml(label)}</div>` : ``}
             ${completedText ? `<div class="calendar-day-sub">完成 ${escapeHtml(completedText).replace("/", "/<wbr>")}</div>` : ``}
@@ -17430,8 +17552,14 @@
 
       grid.innerHTML = cells.join("");
       grid.querySelectorAll("[data-calendar-date]").forEach((cell) => {
-        cell.onclick = () => {
-          selectedCalendarDate = cell.getAttribute("data-calendar-date");
+        cell.onclick = async () => {
+          const date=cell.getAttribute("data-calendar-date");
+          if(window.TrainingVault?.cache?.cold(date)){
+            const cursor=calendarCursor;
+            try{await window.TrainingHistory.day(date);}catch(e){alert(e.message);return;}
+            if(cursor!==calendarCursor||!$("history")?.classList.contains("active"))return;
+          }
+          selectedCalendarDate = date;
           renderCalendar();
           renderCalendarDetail();
           openRecordDialog("calendarDayModal");
@@ -17797,9 +17925,8 @@
     function backupCurrentDraft(reason = "before_load_history_record"){
       const backup = {
         form: getForm("draft"),
-        planChecks: getPlanChecks(),
-        tempDailyPlanOverrides: getTempDailyPlanOverrides(),
-        dailyLogs: getDailyLogs(),
+        ...(!window.TrainingVault?.cache?{planChecks:getPlanChecks(),
+          tempDailyPlanOverrides:getTempDailyPlanOverrides(),dailyLogs:getDailyLogs()}:{}),
         createdAt: new Date().toISOString(),
         reason
       };
@@ -17823,9 +17950,12 @@
       const ok = confirm("确定恢复上次被覆盖前的草稿吗？当前填写内容会被替换。");
       if(!ok) return;
       setForm(backup.form || {});
-      domainPersistence.setJson(PLAN_CHECKS_KEY, backup.planChecks || {});
-      setTempDailyPlanOverrides(backup.tempDailyPlanOverrides || {}, { sync:false });
-      domainPersistence.setJson(DAILY_LOGS_KEY, backup.dailyLogs || {});
+      // Loading a weekly feedback draft must not roll back later check-ins.
+      if(!window.TrainingVault?.cache&&backup.dailyLogs){
+        domainPersistence.setJson(PLAN_CHECKS_KEY, backup.planChecks || {});
+        setTempDailyPlanOverrides(backup.tempDailyPlanOverrides || {}, { sync:false });
+        domainPersistence.setJson(DAILY_LOGS_KEY, backup.dailyLogs);
+      }
       renderPlan();
       renderHistory();
       updateSummary();
@@ -18109,10 +18239,10 @@
         if(!isStorageQuotaError(error))throw error;
         draft=getForm("draft");
       }
-      exportStoredData(draft);
+      return exportStoredData(draft);
     }
 
-    function exportStoredData(draft){
+    async function exportStoredData(draft,localOnly=false){
       if(window.TrainingVault&&!window.TrainingVault.active())throw Error("存档已变化，请重新载入。");
       appState.load();
       const payload = appState.exportSnapshot();
@@ -18120,7 +18250,26 @@
       payload.aiSettings = getAiSettingsForBackup();
       const ok = confirm("导出的备份可能包含 AI API Key，请不要发送给他人。继续导出吗？");
       if(!ok) return;
-      const date = new Date().toISOString().slice(0, 10);
+      const date = formatDateKey(new Date());
+      if(window.TrainingVault?.cache){
+        const vault=window.TrainingVault;
+        const saveLocal=()=>{
+          const cache=vault.cache;
+          const partial={...payload,cacheOnly:true,archivedDates:Object.keys(cache.summaries()),missingMedia:cache.inventory().media};
+          downloadJson("本机记录_非完整云端备份_"+date+".json",partial);
+        };
+        if(localOnly)return saveLocal();
+        try{
+          await vault.flush();
+          const complete=await window.TrainingHistory.fullExport(payload);
+          if(!vault.active())throw Error("账号已变化，已取消导出。");
+          return downloadJson("增肌记录备份_"+date+".json",complete);
+        }catch(e){
+          if(!vault.active())return;
+          if(confirm(e.message+"\n无法导出完整记录。是否仅保存本机明细和草稿？文件会标明范围。"))saveLocal();
+          return;
+        }
+      }
       downloadJson(`增肌记录备份_${date}.json`, payload);
     }
 
@@ -18141,39 +18290,60 @@
 
     function importData(file){
       const reader = new FileReader();
-      reader.onload = (e) => {
+      reader.onload = async (e) => {
         let imported=false;
         try{
           const payload = parseRecordBackup(e.target.result);
+          if(payload.cacheOnly)throw Error("这是本机部分记录，不能用作整库替换。请保留文件并联网导出完整备份。");
           const days=Object.keys(payload.dailyLogs||{}).length;
           if(!confirm(`备份包含 ${days} 天日志、${payload.history.length} 条周记录。确定用这份备份替换本机记录吗？`))return;
-          suppressAutoSync = true;
-          try{
-            const state = appState.importSnapshot(payload, { source:"导入本地备份" });
-            imported=true;
-            applyAppStateToUi(state, { reason:"导入本地备份" });
-          }finally{
-            suppressAutoSync = false;
-            if(imported)queueAutoSync("导入本地备份");
-          }
+          const apply=()=>{
+            if(window.TrainingVault?.cache&&!payload.quickDrafts&&!payload.form.__quickDrafts)
+              payload.quickDrafts=appState.load().quickDrafts;
+            suppressAutoSync = true;
+            try{
+              const state = appState.importSnapshot(payload, { source:"导入本地备份" });
+              imported=true;
+              applyAppStateToUi(state, { reason:"导入本地备份" });
+            }finally{
+              suppressAutoSync = false;
+              if(imported)queueAutoSync("导入本地备份");
+            }
+          };
+          if(window.TrainingVault?.cache){
+            const original=cloudContent(appState.load());
+            await withCloudSyncLock(async()=>{
+              if(!sameCloudValue(original,cloudContent(appState.load())))throw Error("等待期间有新修改，请重新导入。");
+              await window.TrainingHistory.prepareImport(payload);
+              const current=cloudContent(appState.load());
+              for(const d of Object.keys(current.dailyLogs))if(!original.dailyLogs[d]&&payload.dailyLogs?.[d])
+                delete current.dailyLogs[d];
+              if(!sameCloudValue(original,current))throw Error("核对期间有新修改，请重新导入。");
+              apply();
+              await window.TrainingVault.flush();
+            });
+          }else apply();
           alert(payload.aiSettings ? "导入成功。AI 设置已导入，如包含 API Key，请确认这是你自己的备份文件。" : "导入成功");
           syncToCloud(false).catch(() => {});
         }catch(err){
           console.error(imported?"导入后刷新失败":"导入失败", err);
-          alert(imported?"备份已写入本机，但页面刷新失败，请重新打开网页核对记录。":"导入失败：" + (err.message || "文件格式不对"));
+          alert(window.TrainingVault?.cache?.error?"备份未能写入本机，请保留原文件并检查存储空间。":
+            imported?"备份已写入本机，但页面刷新失败，请重新打开网页核对记录。":"导入失败：" + (err.message || "文件格式不对"));
         }
       };
       reader.onerror=()=>alert("导入失败：无法读取备份文件，未覆盖本机数据。");
       reader.readAsText(file);
     }
 
-    function resetAll(){
+    async function resetAll(){
       const ok = confirm("确定清空全部本地记录并关闭自动同步吗？云端存档会保留。");
       if(!ok) return;
 
       suppressAutoSync = true;
       try{
         const state = appState.clearLocalData({ reason:"清空本地记录" });
+        window.TrainingVault?.cache?.resetIndex();
+        knownTrainingBase=null;reviewedDates.clear();pendingTrainingDates.clear();calendarView=null;
         window.TrainingEnhancements?.clearLocal?.();
         window.PlanEditor?.accountChanged?.(true);
         applyAppStateToUi(state, { reason:"清空本地记录" });
@@ -18184,6 +18354,7 @@
       localStorage.removeItem(CLOUD_MARKER_KEY);
       setAutoSyncEnabled(false);
       initialCloudBase = checkpointContent(appState.load());
+      if(window.TrainingVault?.cache)await window.TrainingVault.flush();
       alert("已清空全部本地记录");
     }
 
@@ -19135,7 +19306,10 @@
     });
 
     $("cloudLoginBtn").onclick = signInWithGitHub;
-    if($("cloudResumeBtn"))$("cloudResumeBtn").onclick=()=>window.TrainingVault.resume();
+    if($("cloudResumeBtn"))$("cloudResumeBtn").onclick=async()=>{
+      await window.TrainingVault.flush?.();
+      window.TrainingVault.resume();
+    };
     if($("cloudSwitchBtn"))$("cloudSwitchBtn").onclick=async()=>{
       if(readSyncMarker().dirty){
         if(confirm("当前账号有待上传记录。确定先同步再切换吗？取消后可选择仅保留在本机。")){
@@ -19182,9 +19356,11 @@
       // Day snapshots and recording controls must use the same catalogue.
       await libraryReady;
       advance("整理训练计划和每日记录");
+      await window.TrainingHistory?.maintain();
       // Building today's empty shell and repairing historical display aliases
       // are hydration, not a user edit. Never mark a cold start as dirty.
       await withTrainingBackupSpace(hydrateTrainingRecords);
+      await window.TrainingVault?.flush?.();
       if(!firstEditBase) initialCloudBase = checkpointContent(appState.load());
       if(isIosDayDockMode()){
         // The selected tab is only a preference. A full store must not
@@ -19211,9 +19387,14 @@
 
     // A pinned PWA may stay open across Monday midnight. Repaint from the
     // template even if no cloud update arrives. Paused timers catch up on wake.
-    let displayedWeekStart="",weekBoundaryTimer;
+    let displayedWeekStart="",displayedDate="",weekBoundaryTimer;
     function watchPlanWeek(){
       const now=new Date(),range=getCurrentWeekRange(now);
+      const today=formatDateKey(now);
+      if(displayedDate&&today!==displayedDate&&window.TrainingVault?.cache){
+        window.TrainingHistory?.rollover();
+      }
+      displayedDate=today;
       if(displayedWeekStart && displayedWeekStart!==range.start){
         if(isIosDayDockMode())activePlanDay=getTodayPlanDayIndex();
         renderPlan();
@@ -19221,8 +19402,8 @@
       }
       displayedWeekStart=range.start;
       clearTimeout(weekBoundaryTimer);
-      const monday=addDays(parseDateKey(range.end),1);
-      weekBoundaryTimer=setTimeout(watchPlanWeek,Math.max(1,monday-now));
+      const midnight=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
+      weekBoundaryTimer=setTimeout(watchPlanWeek,Math.max(1,midnight-now));
     }
 
     if(typeof document !== "undefined"){

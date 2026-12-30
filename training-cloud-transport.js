@@ -1,6 +1,6 @@
 // UID-bound cloud protocol. Reads are pure (including pending operation lookups).
-// The in-memory wire cache is never the application checkpoint. Losing it simply
-// requests a full snapshot. Only a commit response may acknowledge a write.
+// A normal page can resume a verified, date-scoped V2 checkpoint. Explicit
+// exports, MCP and replacement reviews always use the full document lane.
 (function(root){
   "use strict";
   const cache = new WeakMap();
@@ -51,8 +51,9 @@
         columns.some(k=>k==="history_json"?!Array.isArray(row[k]):!object(row[k])))throw invalid();
     return row;
   }
-  function remember(client,userId,row){
-    if(row)cache.set(client,clone(validateRow(row,userId)));
+  function remember(client,userId,row,windowed=false){
+    if(row)validateRow(row,userId);
+    if(row&&!windowed&&!root.TrainingVault?.cache)cache.set(client,clone(row));
     else cache.delete(client);
     return {supported:true,row};
   }
@@ -117,8 +118,9 @@
     return changes;
   }
   async function pull(context){
-    const {client,userId}=context;
-    const cached=cache.get(client);
+    const {client,userId,windowed=false}=context;
+    check(context);
+    const cached=windowed?context.baseRow:cache.get(client);
     const before=cached?.user_id===userId?cached:null;
     const request=base=>rpc(context,{kind:"pull",base:base?.cloud_v2||null});
     let data;
@@ -129,17 +131,40 @@
     }
     if(data.kind==="missing"){
       if(before)throw error("CLOUD_REMOVED","未找到已载入的云端存档，已暂停上传。");
-      return remember(client,userId,null);
+      return remember(client,userId,null,windowed);
     }
     if(data.kind==="delta"){
       if(!before||!validMeta(data.head)||data.head.epoch!==before.cloud_v2.epoch||
           data.head.version<before.cloud_v2.version||data.from!==before.cloud_v2.version||
           !Array.isArray(data.changes)||((data.head.version===data.from)!==(data.changes.length===0)))throw invalid();
       try{
+        // An evicted date is absent in BOTH maps. A V2 delta can restore
+        // it, update it or explicitly remove it on another device.
         const row=applyPatch(before,data.changes);
+        if(windowed){
+          const dates=new Set(before.cacheScope?.dates||[]);
+          const media=new Set(before.cacheScope?.media||[]);
+          for(const {path:[field,key]} of data.changes){
+            if(field==="daily_logs_json"){
+              if(key===undefined)dates.clear();else dates.delete(key);
+            }
+            if(field==="form_json"){
+              if(key===undefined)media.clear();else media.delete(key);
+            }
+          }
+          row.cacheScope={dates:[...dates],media:[...media]};
+          // Private keys never enter the wire checkpoint. Retrieve that one
+          // field at the exact revision, only for an explicitly synced key.
+          if(before.cacheScope?.settings&&!data.changes.some(e=>e.path[0]==="form_json"&&
+            (e.path.length===1||e.path[1]==="__aiSettings"))){
+            const extra=await project(context,["settings:form_json->__aiSettings"],row.form_json.__syncRevision);
+            if(!object(extra.settings))throw invalid();
+            row.form_json.__aiSettings=extra.settings;
+          }
+        }
         row.cloud_v2=data.head;
         row.updated_at=data.updatedAt;
-        return remember(client,userId,row);
+        return remember(client,userId,row,windowed);
       }catch(e){
         // A replaced parent can invalidate a nested path. Never apply a
         // partial response. Read the entire document from the same account.
@@ -148,7 +173,46 @@
       }
     }
     if(data.kind!=="full"||!data.row)throw invalid();
-    return remember(client,userId,data.row);
+    return remember(client,userId,data.row,windowed);
+  }
+  // RLS still governs the existing app_state SELECT. A partial response is
+  // never a checkpoint, a new account, or permission to write.
+  async function project(context,fields,revision){
+    const {client,userId,signal}=context;
+    check(context);
+    if(!revision||!client?.from)throw invalid();
+    let query=client.from("app_state").select(["user_id","revision:form_json->>__syncRevision",...fields].join(","))
+      .eq("user_id",userId).limit(2);
+    if(signal&&query.abortSignal)query=query.abortSignal(signal);
+    const {data,error:e}=await query;
+    check(context);
+    if(e)throw Object.assign(Error(e.message||"历史记录读取失败"),{code:e.code});
+    if(!Array.isArray(data)||data.length!==1||data[0]?.user_id!==userId)throw invalid();
+    if(data[0].revision!==revision)throw changed();
+    if(fields.some(field=>!Object.hasOwn(data[0],field.split(":")[0])))throw invalid();
+    return data[0];
+  }
+  async function month(context){
+    const {month,revision}=context;
+    if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw invalid();
+    const [year,m]=month.split("-").map(Number);
+    const dates=Array.from({length:new Date(Date.UTC(year,m,0)).getUTCDate()},(_,i)=>month+"-"+String(i+1).padStart(2,"0"));
+    const row=await project(context,dates.map((d,i)=>'d'+i+':daily_logs_json->"'+d+'"'),revision);
+    const logs={};
+    for(const [i,date] of dates.entries()){
+      const log=row["d"+i];
+      if(log===null)continue;
+      if(!object(log)||log.date&&log.date!==date)throw invalid();
+      logs[date]=log;
+    }
+    return logs;
+  }
+  async function images(context){
+    const names=context.names;
+    if(!Array.isArray(names)||!names.length||names.some(k=>!["__pageBackground","__aiPetIcon"].includes(k)))throw invalid();
+    const row=await project(context,names.map(k=>k+":form_json->"+k),context.revision);
+    if(names.some(k=>typeof row[k]!=="string"||!row[k]))throw invalid();
+    return Object.fromEntries(names.map(k=>[k,row[k]]));
   }
   function parseReceipt(data,id){
     const r=data.receipt;
@@ -194,6 +258,24 @@
     if(replace&&!previous)throw changed();
     if(previous)validateRow(previous,userId);
     if(!replace&&legacyDifferences(previous).length)throw legacyError();
+    if(previous?.cacheScope&&replace)throw invalid();
+    if(previous&&!replace){
+      // A cache miss, partial import or stale tab is NEVER a delete command.
+      // The paired maps must remain identical even for a sparse V2 delta.
+      if(!sameJSON(row.form_json.__dailyLogs,row.daily_logs_json))throw invalid();
+      for(const day of Object.keys(previous.daily_logs_json)){
+        if(!/^\d{4}-\d\d-\d\d$/.test(day)||Object.hasOwn(row.daily_logs_json,day))continue;
+        const key="day:"+day;
+        if(!(row.form_json.__recordDeletions?.[key]>(previous.form_json.__recordDeletions?.[key]||0)))
+          throw error("CLOUD_INCOMPLETE","日志不完整，缺少明确删除标记，已停止上传。");
+      }
+      for(const date of previous.cacheScope?.dates||[]){
+        if(Object.hasOwn(row.daily_logs_json,date))throw error("CLOUD_INCOMPLETE","请先从日历载入对应月份，再核对这一天的修改。");
+      }
+      for(const name of previous.cacheScope?.media||[]){
+        if(!row.form_json[name])row.form_json[name]=previous.form_json[name];
+      }
+    }
     const key=outbox(userId);
     const pending=storage().getItem(key);
     if(pending&&pending!==operationId)await settle(context,key,pending);
@@ -212,9 +294,11 @@
     // committing, so the ack only needs to carry server-generated values.
     const raw={...row,updated_at:answer.updatedAt,cloud_v2:{epoch:r.epoch,version:r.version}};
     if(answer.id!=null)raw.id=answer.id;
-    remember(client,userId,raw);
+    if(previous?.cacheScope)raw.cacheScope={dates:previous.cacheScope.dates||[],
+      media:(previous.cacheScope.media||[]).filter(k=>!row.form_json[k])};
+    remember(client,userId,raw,!!context.windowed||!!raw.cacheScope);
     if(storage().getItem(key)===operationId)storage().removeItem(key);
     return {ok:true,row:raw,receipt:r};
   }
-  root.TrainingCloudTransport=Object.freeze({pull,push,receipt,backups,backup,legacyDifferences});
+  root.TrainingCloudTransport=Object.freeze({pull,push,receipt,backups,backup,month,images,legacyDifferences});
 })(typeof window==="undefined"?globalThis:window);

@@ -433,6 +433,7 @@ window.createWorkoutUI = function(ui){
       if(!currentDraft(q))return false;
       const version=C.uid('draft');
       drafts.write(q.id,{signature:q.signature,stamp:stamp(q.card),version,rows:q.rows,count:q.count});
+      if(window.TrainingVault?.cache)queueAutoSync('逐组草稿更新');
       q.card.draft={rows:q.rows,count:q.count};
       q.version=version;dirty=false;
       if(q.draftError)draftError('');
@@ -455,6 +456,7 @@ window.createWorkoutUI = function(ui){
     // the version from this sheet, and never touch the committed daily log.
     if(q.version&&q.scope===scope()&&drafts.read(q.id)?.version===q.version){
       drafts.clear(q.id);
+      if(window.TrainingVault?.cache)queueAutoSync('已取消逐组草稿');
     }
     clearTimeout(delay);dirty=false;
     readCardDraft(q.card,q.date);
@@ -825,6 +827,7 @@ window.createWorkoutUI = function(ui){
     button.focus({preventScroll:true});
     panel('tool-settings',card.querySelector('h2').textContent,form);
     if(form.id==='cloudSyncBody')void refreshCloudUi();
+    if(form.id==='storageBody')window.TrainingHistory?.renderStorage();
     if(form.id==='healthBody')window.AppleHealth?.refresh(true);
   }
   // Only choices and opaque review handles live here. The sync layer owns the snapshots,
@@ -1118,7 +1121,10 @@ window.createWorkoutUI = function(ui){
         return;
       }
       if(cmd==='wo-cloud-copy')return copySource();
-      if(cmd==='wo-cloud-continue')return window.TrainingVault.continueGuest(review.source.id);
+      if(cmd==='wo-cloud-continue'){
+        const id=review.source.id;
+        return Promise.resolve(window.TrainingVault.flush?.()).then(()=>window.TrainingVault.continueGuest(id));
+      }
     }
     if(cmd==='wo-cloud-version'&&view==='cloud-backups'){
       const entry=review.backups[Number(b.dataset.index)];
@@ -1281,7 +1287,7 @@ window.createWorkoutUI = function(ui){
       btn('wo-trend',field==='load'?'最大外加重量':h.unit==='秒'?'总时长':'总次数','btn-outline wo-small',`data-field="${field}" aria-pressed="${i===0}"`)).join('')}</div>${charts}</details>`;
   }
   function personalRecord(action){
-    const history=W.recordBook(C.observations(getDailyLogs(),getExerciseLibrary()),action.exerciseKey);
+    const history=W.recordBook(C.observations(getDailyLogs(),getExerciseLibrary(),null,window.TrainingVault?.cache?.summaries()),action.exerciseKey);
     if(!history.length)return '';
     const cards=history.map(h=>{
       const g=h.gear,gear=g?.kind==='body'?'自重':W.item(g?.kind)?.name||'';

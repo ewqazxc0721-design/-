@@ -251,8 +251,36 @@
     if(/^\s*热身\s*[：:]/.test(text||''))return 'warmup';
     return log.dayType==='note_only'||/^\s*不进行/.test(text||'')?'recovery':phase;
   };
-  function observations(logs,library,evidenceByDate){
+  // Compress consecutive equal measurements for a single day. No notes, plan,
+  // chat, set identifiers, deleted facts, or editing state enter the index.
+  // Keep load paired with reps: adding separate maxima inflates volume.
+  function summarizeDay(date,log,library){
+    if(list(log.exerciseEntries).some(e=>list(e.sets).some(s=>s.conflictVersions)))return null;
+    const points=[],seen=new Set();
+    let previous;
+    for(const r of observations({[date]:log},library)){
+      if(r.id&&seen.has(r.id))continue;
+      if(r.id)seen.add(r.id);
+      const tuple=JSON.stringify([r.exerciseKey,r.name,r.phase,r.mode,r.source,r.groups,r.reps,r.seconds,r.load,
+        r.leftReps,r.rightReps,r.leftSeconds,r.rightSeconds,r.gear?.kind,r.gear?.count,r.sessionKey,!!r.planOnly]);
+      // Order matters for the load associated with a daily record.
+      if(tuple===previous)points.at(-1)[0]++;
+      else points.push([1,...JSON.parse(tuple)]);
+      previous=tuple;
+    }
+    return {points};
+  }
+  function observations(logs,library,evidenceByDate,summaries){
     const lib=new Map(list(library).map(a=>[a.exerciseKey,a])),out=[];
+    for(const [date,day] of Object.entries(summaries||{})){
+      if(logs?.[date])continue;
+      for(const [n,exerciseKey,name,phase,mode,source,groups,reps,seconds,load,leftReps,rightReps,
+        leftSeconds,rightSeconds,kind,count,sessionKey,planOnly] of day.points){
+        const action=lib.get(exerciseKey)||{},gear=kind?{kind,count}:undefined;
+        for(let i=0;i<n;i++)out.push({id:'summary-'+out.length,date,exerciseKey,name,phase,mode,source,groups,
+          reps,seconds,load,leftReps,rightReps,leftSeconds,rightSeconds,sessionKey,planOnly,action,gear});
+      }
+    }
     for(const [date,log] of Object.entries(logs||{})){
       const linked=new Set(),covered=new Set(),measured=new Set(),precisePlans=new Set(),preciseRecords=new Set(),aggregateActions=new Set();
       for(const e of list(log.exerciseEntries)){
@@ -331,8 +359,8 @@
     return out;
   }
   const isRecovery=row=>row.phase==='recovery'||row.action.category==='recovery'||['stretch','mobility','cardio'].includes(row.action.exerciseType);
-  function stats(logs,library,period){
-    const rows=observations(logs,library).filter(r=>(!period?.from||r.date>=period.from)&&(!period?.to||r.date<=period.to));
+  function stats(logs,library,period,summaries){
+    const rows=observations(logs,library,null,summaries).filter(r=>(!period?.from||r.date>=period.from)&&(!period?.to||r.date<=period.to));
     const muscles=Object.fromEntries(Object.keys(REGIONS).map(k=>[k,{primary:0,secondary:0,unknown:0,rows:[]}]));
     const days={},actions={},seen=new Set();let groups=0,reps=0,seconds=0,volume=0,legacy=0,detail=0,unknown=0,conflicts=0;
     for(const log of Object.values(logs||{}))for(const e of list(log.exerciseEntries))for(const s of list(e.sets))if(s.conflictVersions)conflicts++;
@@ -783,5 +811,5 @@
     storage.setItem(backupKey,JSON.stringify(buildBackup(storage,keys)));
     if(!storage.getItem(backupKey))throw new Error('备份未能保存');return true;
   }
-  return {REGIONS,list,copy,uid,number,dayKey,range,validateSet,editSet,mergeSets,mergeEntries,normalizePlanLog,alignPlanEntryIds,activeSets,trainingSets,trainingEntries,entryLink,planEvidence,projectPlanRows,dayGroups,movementProgress,mismatchSummary,isReminderText,migrateLogs,observations,stats,weeklyFeedbackMetrics,projection,planGroupParts,planDose,planSourceText,setPlanField,prescribedValue,workSets,setFields,planGroups,groupDetail,planSetTargets,recordPlanGroups,clearQuickGroups,rebuildSetProgress,isRestInstruction,syncReminderProgress,projectWeek,persistBackup,buildBackup,backupKeys:Object.freeze(backupKeys)};
+  return {REGIONS,list,copy,uid,number,dayKey,range,validateSet,editSet,mergeSets,mergeEntries,normalizePlanLog,alignPlanEntryIds,activeSets,trainingSets,trainingEntries,entryLink,planEvidence,projectPlanRows,dayGroups,movementProgress,mismatchSummary,isReminderText,migrateLogs,summarizeDay,observations,stats,weeklyFeedbackMetrics,projection,planGroupParts,planDose,planSourceText,setPlanField,prescribedValue,workSets,setFields,planGroups,groupDetail,planSetTargets,recordPlanGroups,clearQuickGroups,rebuildSetProgress,isRestInstruction,syncReminderProgress,projectWeek,persistBackup,buildBackup,backupKeys:Object.freeze(backupKeys)};
 });

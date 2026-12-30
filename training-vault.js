@@ -18,17 +18,20 @@ window.TrainingVault = (() => {
     return entry?.uid===uid&&Array.isArray(entry.ids)?
       entry.ids.filter(id=>guestId(id)&&disk.getItem(linkedTo(id))===uid):[];
   }
-  function hasGuestContent(id){
-    const own=keyPrefix(id);
-    return names(disk,own).some(key=>{
+  function hasContent(keys,get){
+    return keys.some(key=>{
       if(key.startsWith('gain-quick-draft-v1:'))return true;
       if(!copyKey(key))return false;
-      const raw=disk.getItem(own+key);
-      if(!raw||['{}','[]','null'].includes(raw))return false;
+      const raw=get(key);
+      if(!raw||['{}','[]','null'].includes(raw)||raw.startsWith(indexed+'empty:'))return false;
       if(key!=='gain-tracker-form')return true;
       const form=parse(raw);
       return !form||Object.entries(form).some(([k,v])=>k!=='weekLabel'&&String(v??'').trim());
     });
+  }
+  function hasGuestContent(id){
+    const own=keyPrefix(id);
+    return hasContent(names(disk,own),key=>disk.getItem(own+key));
   }
   function rememberSources(uid,ids){
     // Explicitly reopening A's former guest copy does not make it eligible
@@ -53,7 +56,8 @@ window.TrainingVault = (() => {
   // The SDK may refresh or reject a session before the first mount. A late
   // reply from a different login must not clear a newer tab's credential.
   let bootstrapOwner=credential()?.user.id;
-  let current,stamp,locked=false,client=null,user=null,readOnly=false,temporary=false;
+  let current,stamp,locked=false,client=null,user=null,readOnly=false,temporary=false,cache=null;
+  const guestCopies=new Map();
   // Still compare storage on every read. Only repeat JSON validation when
   // the account mapping or the credential actually changed in another tab.
   let checkedAccount,checkedToken;
@@ -115,6 +119,7 @@ window.TrainingVault = (() => {
   }
   function compactDailyLogs(){
     requireActive();
+    if(cache)return false;
     if(readOnly)throw Error('只读连接不能修改存档。');
     const key=keyPrefix(current.id)+logsKey,prior=disk.getItem(key);
     if(!prior||prior.startsWith(packedPrefix)||!window.fflate)return false;
@@ -132,6 +137,7 @@ window.TrainingVault = (() => {
   function hideOldPage(){
     if(locked)return;
     locked=true;
+    cache?.close();
     const doc=window.document;
     if(!doc?.body)return;
     // A hidden tab can restore a live modal from the back/forward cache.
@@ -164,6 +170,15 @@ window.TrainingVault = (() => {
     // Preserve existing same-profile draft and wake preference listeners.
     const own=keyPrefix(current.id);
     if(event.key.startsWith(own)&&active()){
+      if(event.key===own+logsKey&&event.newValue?.startsWith(indexed)){
+        if(!cache)return;
+        cache.refresh(Number(event.newValue.split(':').at(-1))).then(keys=>{
+          if(!active()||!keys.length)return;
+          for(const key of keys)window.dispatchEvent(new StorageEvent('storage',{key,newValue:storage.getItem(key),url:event.url}));
+          window.dispatchEvent(new Event("training-cache-updated"));
+        }).catch(warnStorage);
+        return;
+      }
       window.dispatchEvent(new StorageEvent('storage',{key:event.key.slice(own.length),
         oldValue:event.oldValue,newValue:event.newValue,url:event.url}));
     }
@@ -211,7 +226,9 @@ window.TrainingVault = (() => {
     }
   };
   function view(storage){
-    const keys=()=>active()?names(storage,keyPrefix(current.id)):[];
+    const db=()=>storage===disk&&cache;
+    const uses=key=>db()&&window.TrainingCache.managed(key);
+    const keys=()=>active()?[...new Set([...names(storage,keyPrefix(current.id)).filter(k=>!uses(k)),...(db()?cache.keys():[])])]:[];
     function scoped(key){
       if(key.startsWith('training-local-v1:')){
         if(!current.uid||key!=='training-local-v1:'+current.uid)throw Error(mismatch);
@@ -220,9 +237,11 @@ window.TrainingVault = (() => {
       return keyPrefix(current.id)+key;
     }
     const target={
+      get records(){return db()||null;},
       getItem(key){
         if(!active())return null;
         if(key===tokenKey)return authStorage.getItem(key);
+        if(uses(key))return cache.getItem(key);
         const value=storage.getItem(scoped(String(key)));
         return storage===disk&&key===logsKey?unpackLogs(value):value;
       },
@@ -230,6 +249,7 @@ window.TrainingVault = (() => {
         requireActive();
         if(readOnly||key===tokenKey)throw Error('只读连接不能修改存档。');
         const name=scoped(String(key)),text=String(value);
+        if(uses(key)){cache.commit(new Map([[key,text]]));return;}
         if(storage===disk&&key===logsKey){
           const prior=storage.getItem(name);
           if(prior?.startsWith('daily-z')){
@@ -243,6 +263,7 @@ window.TrainingVault = (() => {
       removeItem(key){
         requireActive();
         if(readOnly||key===tokenKey)throw Error('只读连接不能修改存档。');
+        if(uses(key)){cache.commit(new Map([[key,null]]));return;}
         storage.removeItem(scoped(String(key)));
       },
       clear(){for(const k of keys())target.removeItem(k);},
@@ -253,13 +274,86 @@ window.TrainingVault = (() => {
     return new Proxy(target,{
       ownKeys:keys,
       getOwnPropertyDescriptor(object,key){
-        if(typeof key==='string'&&active()&&storage.getItem(keyPrefix(current.id)+key)!==null)
+        if(typeof key==='string'&&active()&&(uses(key)?cache.keys().includes(key):storage.getItem(keyPrefix(current.id)+key)!==null))
           return {configurable:true,enumerable:true};
         return Object.getOwnPropertyDescriptor(object,key);
       }
     });
   }
   const storage=view(disk),session=view(tab);
+  const indexed='daily-z2:idb:';
+  function warnStorage(error){
+    if(!active()||!window.document?.body||document.getElementById('trainingStorageWarning'))return;
+    const panel=document.createElement('div'),text=document.createElement('p'),save=document.createElement('button');
+    panel.id='trainingStorageWarning';
+    panel.setAttribute('role','alert');
+    panel.style.cssText='position:fixed;z-index:2147483647;inset:auto 8px 12px;padding:16px;background:white;color:#991b1b;border-radius:16px';
+    text.textContent='最新改动尚未写入本机，已暂停同步。'+(error?.message||'请先导出本页数据。');
+    save.type='button';save.className='btn';save.textContent='导出本页数据';
+    save.onclick=()=>window.exportStoredData?.(undefined,true);
+    panel.append(text,save);
+    document.body.append(panel);
+  }
+  async function openCache(){
+    requireActive();
+    if(cache)return cache;
+    const {id,uid}=current,own=keyPrefix(id),pointer=own+logsKey;
+    const prior=disk.getItem(pointer),installed=!!prior?.startsWith(indexed);
+    if(!window.TrainingCache)throw Error('训练存储组件未能加载，请刷新网页。');
+    if(!window.indexedDB?.open){
+      if(installed)throw Error('无法访问本机训练数据库，请恢复浏览器存储权限。');
+      return null; // Unmigrated browsers retain their original offline store.
+    }
+    if(readOnly&&!installed)return null;
+    const legacy=new Map();
+    const source=()=>new Map(names(disk,own).filter(window.TrainingCache.managed).map(k=>[k,disk.getItem(own+k)]));
+    const original=installed?null:source();
+    if(original)for(const [key,raw] of original)legacy.set(key,key===logsKey?unpackLogs(raw):raw);
+    const signal=rev=>{
+      const content=uid||(cache?hasContent(cache.keys(),k=>k===logsKey?(cache.hasDays?'1':''):cache.getItem(k)):
+        hasContent([...legacy.keys()],k=>legacy.get(k)));
+      return indexed+(content?'':'empty:')+String(rev).padStart(12,'0');
+    };
+    const guard=()=>{requireActive();if(current.id!==id||current.uid!==uid)throw Error(mismatch);};
+    const activate=()=>{
+      guard();
+      const before=source();
+      if(before.size!==original.size||[...original].some(([k,v])=>before.get(k)!==v))throw Error(mismatch);
+      // The fence retires older open tabs. An old z1 reader fails closed on
+      // this small pointer instead of treating missing local data as empty.
+      const next=JSON.stringify({...activeRecord(),epoch:makeID()});
+      disk.setItem(currentKey,next);
+      stamp=next;
+      disk.setItem(pointer,signal(1));
+      if(disk.getItem(pointer)!==signal(1))throw Error(mismatch);
+      for(const [k,v] of original)if(k!==logsKey&&disk.getItem(own+k)===v)disk.removeItem(own+k);
+    };
+    const migratedAccount=uid&&parse(legacy.get('gain-cloud-marker-v2'))?.owner===uid;
+    cache=await window.TrainingCache.open({id,uid,readOnly,guard,installed,legacy,activate,
+      inFlight:()=>uid&&disk.getItem(own+'gain-cloud-v2-pending:'+uid),
+      notify:rev=>{guard();disk.setItem(pointer,signal(rev));},onFailure:warnStorage});
+    guard();
+    if(!readOnly&&(migratedAccount||uid&&installed&&parse(cache.getItem('gain-cloud-marker-v2'))?.owner===uid))
+      disk.setItem(own+'gain-account-loaded-v2','ready');
+    if(!readOnly){
+      window.addEventListener('beforeunload',e=>{
+        if(cache.busy||cache.error){e.preventDefault();e.returnValue='';}
+      });
+      window.addEventListener('pagehide',()=>{if(cache.busy)cache.flush().catch(warnStorage);});
+    }
+    return cache;
+  }
+  async function prepareGuests(){
+    requireActive();
+    if(!current.uid||!window.TrainingCache)return;
+    for(const id of guestIds(current.uid)){
+      if(!disk.getItem(keyPrefix(id)+logsKey)?.startsWith(indexed))continue;
+      const values=await window.TrainingCache.guest(id,k=>copyKey(k)||k.startsWith('gain-quick-draft-v1:'),requireActive);
+      requireActive();
+      if(!guestIds(current.uid).includes(id))throw Error(mismatch);
+      guestCopies.set(id,values);
+    }
+  }
   function activate(record){
     if(current||initial!==disk.getItem(currentKey))throw Error(mismatch);
     const next=JSON.stringify({...record,epoch:makeID()});
@@ -324,7 +418,10 @@ window.TrainingVault = (() => {
     requireActive();
     if(!current.uid)return [];
     return guestIds(current.uid).flatMap(id=>{
+      const saved=guestCopies.get(id);
+      if(saved)return saved.size?[source(id,[...saved.keys()],key=>saved.get(key))]:[];
       const prefix=keyPrefix(id),keys=names(disk,prefix).filter(k=>copyKey(k)||k.startsWith('gain-quick-draft-v1:'));
+      if(disk.getItem(prefix+logsKey)?.startsWith(indexed))return [source(id,[],()=>null)];
       return keys.length?[source(id,keys,key=>{
         const value=disk.getItem(prefix+key);
         return key===logsKey?unpackLogs(value):value;
@@ -407,6 +504,8 @@ window.TrainingVault = (() => {
     requireActive();
     if(readOnly||!uid||current.uid!==uid)throw Error(mismatch);
     const own=keyPrefix(current.id);
+    if(cache)await cache.flush();
+    requireActive();
     // Rotate the ID first so a late transaction cannot populate a replacement.
     const next={uid,id:'a-'+makeID()};
     disk.setItem(accountKey(uid),JSON.stringify(next));
@@ -417,6 +516,7 @@ window.TrainingVault = (() => {
     hideOldPage();
     for(const store of [disk,tab])for(const k of names(store,own))store.removeItem(own+k);
     if(!window.indexedDB)return;
+    if(cache)await window.TrainingCache.remove(current.id);
     return new Promise((resolve,reject)=>{
       const open=window.indexedDB.open('gain-cloud-sync');
       open.onupgradeneeded=()=>open.transaction.abort();
@@ -463,7 +563,8 @@ window.TrainingVault = (() => {
     const marker=parse(disk.getItem(key+'gain-cloud-marker-v2'));
     if(marker?.owner&&marker.owner!==uid)return false;
     const loaded=marker?.vault&&marker.owner===uid&&marker.version;
-    if(!loaded&&disk.getItem(key+'gain-account-loaded-v2')!=='empty')return false;
+    if(!loaded&&disk.getItem(key+'gain-account-loaded-v2')!=='empty'&&
+       !(disk.getItem(key+logsKey)?.startsWith(indexed)&&disk.getItem(key+'gain-account-loaded-v2')==='ready'))return false;
     mount(uid,{attach:true});
     return true;
   }
@@ -512,6 +613,7 @@ window.TrainingVault = (() => {
     return {client,user:data.user};
   }
   return Object.freeze({
+    openCache,prepareGuests,get cache(){return cache;},flush:()=>cache?.flush(),
     storage,session,authStorage,mount,active,journalKey,bootstrap,switchTo,newGuest,resume,removeLocal,compactDailyLogs,
     guest,guests,legacy,rememberGuest,forgetGuest,continueGuest,credential,
     get user(){return user;},

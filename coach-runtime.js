@@ -36,7 +36,7 @@ window.CoachRuntime = (function(E,C){
     const old=ui?.calendarProgress?.(log);
     return old?{total:old.total,pending:old.items.filter(p=>p.status!=='completed').map(p=>p.snapshotItemText)}:null;
   }
-  function analysis(s=state()){return E.analyses(s.logs,s.library,s.today,parseTrendSleepHours);}
+  function analysis(s=state()){return E.analyses(s.logs,s.library,s.today,parseTrendSleepHours,window.TrainingVault?.cache?.summaries());}
   function insights(){
     const r=analysis();
     return {today:r.today,week:r.current,previous:r.previous,correlations:r.links,
@@ -269,7 +269,8 @@ window.CoachRuntime = (function(E,C){
     }
     if(cmd.kind==="adjust"&&window.CoachPanel)return window.CoachPanel.adjust(text,s);
     if(["discussion","query","safety","adjust"].includes(cmd.kind)){
-      const result=cmd.kind==="query"?E.query(text,s,analysis(s),(index,date)=>progress(s,index,date)):null;
+      const result=cmd.kind==="query"?E.query(text,s,analysis(s),(index,date)=>progress(s,index,date),
+        date=>window.TrainingVault?.cache?.summary(date)):null;
       if(result?.answer)return {reply:result.answer};
       const training=/训练|健身|锻炼|动作|肌|重量|体重|睡眠|练|组数|复盘|计划|恢复|饮食|负重|力量|减脂/.test(text)||E.identify(text,s.library).length;
       return {readOnly:true,context:training?(result?.context||insights()):null};

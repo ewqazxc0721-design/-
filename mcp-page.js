@@ -28,6 +28,7 @@
   const uid=verified.data?.user?.id;
   if(verified.error||!uid||uid!==credential.user.id)return status('请返回训练网页重新验证 GitHub 登录。');
   if(!live)vault.mount(uid,{attach:true,readOnly});
+  if(!live&&window.TrainingCache)await vault.openCache();
   const signedIn=()=>{
     const session=vault.credential();
     return vault.active(uid)&&session?.user?.id===uid&&(live||session.access_token===credential.access_token)&&
@@ -218,6 +219,7 @@
     return {...result,verified:true};
   }
   async function saveRevision(client,userId,previous,patch,signal){
+    await window.TrainingVault?.flush?.();
     if(readOnly||!signedIn()||uid!==userId)fail('登录或授权已变化，未提交。');
     // A fresh cloud read alone cannot authorize a stale local profile after
     // the user has replaced or recovered a different generation of the file.

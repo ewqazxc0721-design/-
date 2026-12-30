@@ -327,7 +327,7 @@
         (total==null?"数量未记":"已记 "+total+" "+unit);
     }).join("\n");
   }
-  function analyses(logs,library,today=dayKey(new Date()),parseSleep=Number){
+  function analyses(logs,library,today=dayKey(new Date()),parseSleep=Number,summaries){
     const now=new Date(today+"T12:00:00"), week=range("week",now),last=range("lastWeek",now);
     const cards=new Map(),evidence={};
     if(typeof datedMovementRows==='function'){
@@ -338,7 +338,7 @@
         cards.set(date,C.dayGroups(projected));
       }
     }
-    const rows=C.observations(logs,library,evidence).filter(r=>r.date<=today&&r.phase!=="warmup").map(r=>({...r,setReps:r.source==="sets"?r.reps:null}));
+    const rows=C.observations(logs,library,evidence,summaries).filter(r=>r.date<=today&&r.phase!=="warmup").map(r=>({...r,setReps:r.source==="sets"?r.reps:null}));
     const grouped=new Map();
     for(const r of rows){
       if(!grouped.has(r.exerciseKey))grouped.set(r.exerciseKey,[]);
@@ -371,7 +371,7 @@
         completed:plans.filter(p=>p.done).length,planned:plans.length,plans,
         muscles:Object.entries(stats.muscles).filter(([,m])=>m.rows.length).map(([key,m])=>({name:C.REGIONS[key],primary:m.primary,secondary:m.secondary,unknown:m.unknown}))};
     };
-    const body=Object.entries(logs).filter(([d])=>d<=today&&d>=shift(today,-89)).map(([date,l])=>{
+    const body=Object.entries({...summaries,...logs}).filter(([d])=>d<=today&&d>=shift(today,-89)).map(([date,l])=>{
       const metric=k=>{
         const raw=l.bodyState?.[k]||l[k];
         const n=k==="sleep"?parseSleep(raw):parseFloat(raw);
@@ -393,7 +393,7 @@
     return {today,current:summary(week),previous:summary(last),actions,body,links};
   }
   const show=n=>n==null?"未记录":String(n);
-  function query(text,{library,logs,days,checks,today,session},data,progress){
+  function query(text,{library,logs,days,checks,today,session},data,progress,summary){
     const cmd=parse(text,library);
     if(cmd.kind!=="query")return null;
     const names=identify(text,library);
@@ -403,6 +403,10 @@
     }
     const date=dateFrom(text,today);
     if(!date)return {answer:"请确认日期。"};
+    const rowsFor=day=>{
+      const log=logs[day],saved=!log&&summary?.(day);
+      return C.observations(log?{[day]:log}:{},library,null,saved?{[day]:saved}:{});
+    };
     const dayIndex=(new Date(date+"T12:00:00").getDay()+6)%7;
     if(/剩|未完成|还要|还没|今天.*(练什么|计划|进度)/.test(text)){
       const day=days[dayIndex],view=progress?.(dayIndex,date);
@@ -422,7 +426,7 @@
       if(/最佳|纪录|最多/.test(text))return {answer:a.best?`${a.name} 最高单组 ${a.best.reps} 次，${a.best.date}。`:"没有逐组次数记录。",action:a};
       if(/上次|多重|多少|几次|几组|多久|重量|昨天|前天|^20\d\d|最近|查询|查一下/.test(text)){
         const target=/上次|最近/.test(text)||!/今天|昨天|前天|20\d\d|星期|周[一二三四五六日]/.test(text)?a.history[0].date:date;
-        const items=C.observations({[target]:logs[target]||{}},library).filter(r=>r.exerciseKey===a.key&&r.phase!=="warmup");
+        const items=rowsFor(target).filter(r=>r.exerciseKey===a.key&&r.phase!=="warmup");
         if(!items.length)return {answer:target+" 没有该动作的实际记录。"};
         const h=aggregate(items);
         return {answer:`${target} · ${a.name}\n正式组 ${show(h.groups)}，次数 ${show(h.reps)}，最大负重 ${h.maxLoad==null?"未记录":h.maxLoad+" kg"}`+(h.seconds?`，计时 ${h.seconds} 秒`:"")+(h.partial?"。仅统计已填写的数据。":""),action:a};
@@ -433,7 +437,7 @@
       return {answer:muscles.length?muscles.map(m=>`${m.name} 主练 ${m.primary} 组，辅助 ${m.secondary} 组`).join("\n"):"该周还没有可统计的肌群记录。"};
     }
     if(/(哪天|当天|训练记录|做了什么|练了什么|20\d\d-\d\d|昨天|前天|星期|周[一二三四五六日])/.test(text)&&!/怎么|建议|比较|趋势|进步/.test(text)){
-      const rows=C.observations({[date]:logs[date]||{}},library).filter(r=>r.phase!=="warmup");
+      const rows=rowsFor(date).filter(r=>r.phase!=="warmup");
       return {answer:date+" · "+([...new Set(rows.map(r=>r.name))].join("、")||"没有可核实记录")};
     }
     if(/上次|卧推|多重|练了几组/.test(text))return {answer:"找不到唯一匹配的历史记录，请补充动作全名。"};

@@ -35,7 +35,8 @@ window.createCoachPlanner=function(context){
     if(Object.values(getPlanChecks()).some(Boolean)||Object.values(getTempDailyPlanOverrides()).some(isActivePlanOverride))return false;
     const template=getPlanTemplate(),base=normalizePlanTemplate(DEFAULT_PLAN_TEMPLATE);
     if(template.days.length&&(template.days.length!==base.days.length||template.days.some((d,i)=>!matchesWeeklyModule(d,base.days[i])||d.weekday!==base.days[i].weekday)))return false;
-    return !Object.values(getDailyLogs()).some(log=>P.hasTraining(log,C.activeSets));
+    if(Object.values(getDailyLogs()).some(log=>P.hasTraining(log,C.activeSets)))return false;
+    return !Object.values(window.TrainingVault?.cache?.summaries()||{}).some(day=>day.trained);
   }
   function refreshWelcome(){
     if(!welcome)return;

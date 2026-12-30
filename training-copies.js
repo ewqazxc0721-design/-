@@ -31,9 +31,13 @@ window.TrainingCopies=(()=>{
   const stale=()=>Error("来源、目标存档或登录已变，请重新核对。");
   let current;
   async function list(kind,id){
+    if(kind==="guest")await window.TrainingVault.prepareGuests?.();
     const vault=window.TrainingVault,uid=vault.uid,src=getSource(kind,id);
     if(!uid||!vault.active(uid)||!src)throw stale();
-    const source=snapshot(src),local=appState.load(),marker=readSyncMarker();
+    const source=snapshot(src);
+    const months=new Set(Object.keys(source.dailyLogs).filter(d=>vault.cache?.cold(d)).map(d=>d.slice(0,7)));
+    for(const month of months)await window.TrainingHistory.month(month);
+    const local=appState.load(),marker=readSyncMarker();
     const index=localStorage.getItem(ledgerKey)||"{}",ledger=JSON.parse(index);
     const entries=[],templates=catalog(local.planTemplate);
     function add(type,key,info,value,overlap=false){
@@ -140,6 +144,7 @@ window.TrainingCopies=(()=>{
     if(blocked)throw Error(blocked.blocked);
     return withCloudSyncLock(async()=>{
       const vault=window.TrainingVault;
+      if(kind==="guest")await vault.prepareGuests?.();
       const validate=()=>{if(!vault.active(uid)||uid!==cloudAccount||autoSyncInFlight||trainingRecords.busy||
         Date.now()-state.at>600000||state!==current||!sameCloudValue(marker,readSyncMarker())||
         !sameCloudValue(cloudContent(local),cloudContent(appState.load()))||
@@ -203,6 +208,7 @@ window.TrainingCopies=(()=>{
       const schema=createAppStateSchema(),writes={[ledgerKey]:saved,[CLOUD_MARKER_KEY]:{...marker,vault:true,dirty:uuid()}};
       for(const k of [...fields,"planChecks","planCheckMeta","aiWeeklySummaries"])if(!sameCloudValue(updated[k],local[k]))writes[schema[k].key]=updated[k];
       trainingRecords.save(writes);
+      await vault.flush?.();
       current=null;
       applyAppStateToUi(appState.load(),{reason:"复制本机记录",stopTimers:false});
       scheduleCloudCheck("复制本机记录",1200);

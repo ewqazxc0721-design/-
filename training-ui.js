@@ -35,6 +35,7 @@
     $('te-logs').hidden=showStats;
     stats.hidden=!showStats;
     if(showStats)renderStats();
+    else window.TrainingHistory?.calendar(true);
   }
   // One half of each anatomical view. Paired regions share a single hit target
   // and tab stop, even when drawn as several separate muscle bellies.
@@ -189,7 +190,7 @@
     const range=$('te-range');
     range.closest('.te-period').classList.toggle('custom',range.value==='custom');
     const period=C.range(range.value,new Date(),$('te-from').value,$('te-to').value);
-    const data=C.stats(getDailyLogs(),lib(),period);
+    const data=C.stats(getDailyLogs(),lib(),period,window.TrainingHistory?.summaries(period));
     $('te-stat-results').innerHTML=`${period.from&&period.to&&period.from>period.to?'<div class="te-warning">起始日期不能晚于截止日期。</div>':''}<div class="te-note">${esc(period.from||'请选择起始日期')} — ${esc(period.to||'请选择截止日期')}</div><div class="te-metrics">${[[data.trainingDays,'力量训练天'],[data.groups,'正式组'],[data.reps,'实际总次数'],[data.seconds,'计时动作秒数']].map(([n,t])=>`<div class="te-metric"><strong>${n}</strong><span>${t}</span></div>`).join('')}</div><div class="te-note">逐组明细 ${data.detail} 条 · 旧记录 ${data.legacy} 条 · 恢复活动 ${data.recoveryDays} 天。勾选完成会按固定数量打卡。区间目标需填实际值，历史缺失值不会自动补记。${data.unknown?` ${data.unknown} 条记录待分类。`:''}</div>${data.conflicts?`<div class="te-warning">有 ${data.conflicts} 组存在同步冲突，已暂时排除统计。请点开对应日期，在动作编辑中选择保留的版本。</div>`:''}<h3 style="margin-top:22px">训练日历</h3>${calendarHTML(data,period)}<div class="te-note">绿色：力量训练；蓝色边框：恢复活动；灰色：无记录。</div><h3 style="margin-top:24px">肌肉分布</h3>${mapHTML(root,data)}<h3 style="margin-top:24px">动作进步</h3>${trendHTML(data)}<div class="te-note">仅统计已保存记录。</div>${localStorage.getItem('gain-training-v3-backup')?'<button class="btn-outline full" style="margin-top:12px" data-te="export-before">导出首次升级前备份</button>':''}`;
   }
   function calendarHTML(data,period){
@@ -462,6 +463,10 @@
     return C.list(log?.exerciseEntries).filter(e=>C.trainingSets(e,log).length||C.list(e.sets).some(s=>s.conflictVersions));
   }
   function showDay(date){
+    if(window.TrainingVault?.cache?.cold(date)){
+      window.TrainingHistory.day(date).then(()=>showDay(date)).catch(e=>alert(e.message));
+      return;
+    }
     const log=getDailyLogs()[date],data=C.stats({[date]:log||{}},lib(),{from:date,to:date});
     const counts=new Map(),rows=[];
     for(const r of data.rows){
@@ -703,9 +708,9 @@
       if(cmd==='discard'){if(confirm('放弃未保存的逐组草稿？以前已保存的训练不会删除。'))finishTrainingSession({save:false});}
       if(cmd==='close')closeSheet();
       if(cmd==='guide')openExerciseLibraryGuideModal(b.dataset.key);
-      if(cmd==='trace'){if(b.dataset.date&&getDailyLogs()[b.dataset.date])showDay(b.dataset.date);else openExerciseLibraryGuideModal(b.dataset.key);}
+      if(cmd==='trace'){if(b.dataset.date&&(getDailyLogs()[b.dataset.date]||window.TrainingVault?.cache?.cold(b.dataset.date)))showDay(b.dataset.date);else openExerciseLibraryGuideModal(b.dataset.key);}
       if(cmd==='day')showDay(b.dataset.date);
-      if(cmd==='export-data')download('training-backup-'+C.dayKey(new Date())+'.json',getLocalSnapshot());
+      if(cmd==='export-data')await exportData();
       if(cmd==='export-before'){
         const backup=await readTrainingBackup('gain-training-v3-backup');
         const values={...backup.values},storage={getItem:k=>values[k]??null,setItem:(k,v)=>{values[k]=v;},removeItem:k=>delete values[k]};
@@ -717,8 +722,8 @@
   mount();
   if(typeof location!=='undefined' && location.search && new URLSearchParams(location.search).get('mcp')==='1' && window.top===window.self){
     window.TrainingLiveAdapter={planGroupContext,prepareEntry,workout:workout.controls,editing:()=>!!editor||workout.editing()};
-    loadExternalScript('./mcp-workout.js?v=7').then(()=>loadExternalScript('./mcp-live.js?v=10'))
-      .then(()=>loadExternalScript('./mcp-page.js?v=8'))
+    loadExternalScript('./mcp-workout.js?v=8').then(()=>loadExternalScript('./mcp-live.js?v=11'))
+      .then(()=>loadExternalScript('./mcp-page.js?v=9'))
       .catch(()=>{document.title='MCP 加载失败 · 一周训练记录'});
   }
 })();

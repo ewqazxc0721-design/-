@@ -206,6 +206,15 @@
       ...buildWeeklyDraft(range,days,all?.[range.start]),generatedAt:stamp,localUpdatedAt:stamp
     }});
     const fields={__dailyLogs:logs,__planChecks:checks,__planCheckMeta:meta,__aiWeeklySummaries:refreshWeek(f.__aiWeeklySummaries,logs)};
+    if(window.TrainingVault?.cache&&s.consumed.length){
+      const drafts={...f.__quickDrafts},prefix='gain-quick-draft-v1:'+encodeURIComponent(io.uid)+':';
+      for(const {id,version} of s.consumed){
+        const key=id.slice(prefix.length);
+        if(!id.startsWith(prefix)||drafts[key]&&drafts[key].version!==version)fail('云端草稿有更新，请先同步并重新核对。');
+        delete drafts[key];
+      }
+      fields.__quickDrafts=drafts;
+    }
     const columns={};
     if('daily_logs_json' in row)columns.daily_logs_json=logs;
     if('plan_checks_json' in row)columns.plan_checks_json=checks;
@@ -223,7 +232,7 @@
         }
       }
       trainingRecords.save({[DAILY_LOGS_KEY]:localLogs,[PLAN_CHECKS_KEY]:localChecks,[PLAN_CHECK_META_KEY]:localMeta,
-        [AI_WEEKLY_SUMMARIES_KEY]:refreshWeek(getAiWeeklySummaries(),localLogs)});
+        [AI_WEEKLY_SUMMARIES_KEY]:refreshWeek(getAiWeeklySummaries(),{...logs,...localLogs})});
       for(const {id,version} of s.consumed){
         if(!version||safeJsonParse(trainingRecords.storage.getItem(id),null)?.version!==version)fail('草稿已更新');
         trainingRecords.storage.removeItem(id);
@@ -256,6 +265,13 @@
     const row=await io.read();
     M.checkOwner(io,row);
     if(!await io.canWrite())fail('登录或配对已变化');
+    const archive=window.TrainingVault?.cache;
+    if(archive&&args.date&&archive.cold(args.date)){
+      const saved=row.daily_logs_json?.[args.date];
+      if(!saved||row.form_json.__syncRevision!==archive.inventory().revision)fail('历史日期版本已变化，请先同步。');
+      await archive.acceptDates([args.date],row.form_json.__syncRevision,{[args.date]:saved});
+      if(!await io.canWrite())fail('登录或配对已变化');
+    }
     if(job.action==='workout'&&args.operation==='status'){
       const state=await M.manage(job,io,row);
       const date=args.date||state.session?.date||today();

@@ -138,6 +138,8 @@
     if(scoped&&(!row.cloud_v2||!io.saveRevision))fail('云端尚未完成升级，暂时只允许读取。');
     C.persistBackup(localStorage,new Set([...batchKeys(),...backup]),'training-before-mcp-v2');
     if(scoped){
+      await window.TrainingVault.flush?.();
+      if(!await valid())fail('本机状态已变，请重新读取。');
       io.check?.();
       await io.saveRevision(io.client,io.uid,row,patch,io.signal);
     }else{
@@ -159,6 +161,7 @@
     if(!await valid())fail('云端已保存，网页有新变化，已保留本机数据，请核对同步');
     try{
       trainingRecords.run(()=>apply(after));
+      if(scoped)await window.TrainingVault.flush?.();
       redraw(fields);
     }catch{fail('云端已保存，本机未确认，请同步后核对，勿重复提交');}
   }
@@ -271,6 +274,10 @@
     else store.write(q.id,draft);
     const saved=store.read(q.id);
     if(clear?!!saved:saved?.version!==draft.version)fail('本机草稿未确认，请重新读取');
+    if(window.TrainingVault?.cache){
+      queueAutoSync('逐组草稿变化');
+      await window.TrainingVault.flush();
+    }
     renderPlan();
     return {...change.result,hasDraft:!!saved,preview:false,verified:true,localOnly:true};
   }
