@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.29-checkin";
+    const APP_VERSION = "v2026.12.30-touch";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -18012,12 +18012,15 @@
     }
     function isEditableTarget(target){
       const el = target instanceof Element ? target : null;
-      return !!(el && el.closest("input, textarea, select, [contenteditable='true']"));
+      return !!(el && (el.isContentEditable || el.closest("input, textarea, select, [contenteditable='true']")));
     }
 
     function isButtonLikeTarget(target){
       const el = target instanceof Element ? target : null;
-      return !!(el && el.closest("button, [role='button'], .btn, .btn-outline, .btn-danger, .mini-btn, .check-btn, .tab, .day-tab, .timer-adjust-btn"));
+      return !!(el && el.closest(
+        "button, [role='button'], [role='switch'], summary, .btn, .btn-outline, .btn-danger, .mini-btn, .check-btn, " +
+        ".tab, .day-tab, .timer-adjust-btn, .tabs, .day-tabs, .view-switch, .day-row.guide-clickable, .exercise-library-list"
+      ));
     }
 
     function bindIosInteractionGuards(){
@@ -18052,7 +18055,7 @@
 
       ["contextmenu", "selectstart", "dragstart"].forEach((type) => {
         document.addEventListener(type, (event) => {
-          if(isButtonLikeTarget(event.target)){
+          if(!isEditableTarget(event.target) && isButtonLikeTarget(event.target)){
             event.preventDefault();
           }
         }, true);

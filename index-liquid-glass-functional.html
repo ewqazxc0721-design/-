@@ -26,19 +26,19 @@
   </script>
   <script src="./vendor/fflate-0.8.2/fflate.js?v=1" defer></script>
   <script src="./training-vault.js?v=4" defer></script>
-  <link rel="preload" href="./training-app.js?v=20261229-checkin" as="script" fetchpriority="high" />
+  <link rel="preload" href="./training-app.js?v=20261230-touch" as="script" fetchpriority="high" />
   <link rel="preload" href="./训练动作库/actions.json?v=20261227-anatomy" as="fetch" crossorigin="anonymous" />
   <script id="trainingRuntimeAssets" type="application/json">
     {
-      "styles": ["./training-enhancements.css?v=13","./exercise-media.css?v=5","./plan-editor.css?v=14","./training-app.css?v=27","./training-glass.css?v=8"],
+      "styles": ["./training-enhancements.css?v=13","./exercise-media.css?v=5","./plan-editor.css?v=14","./training-app.css?v=29","./training-glass.css?v=9"],
       "scripts": [
         "./training-controls.js?v=2",
-        "./training-feature-shell.js?v=31",
+        "./training-feature-shell.js?v=32",
         "./training-core.js?v=20261223-storage",
         "./training-records.js?v=3",
         "./training-workout.js?v=5",
         "./training-cloud-transport.js?v=1",
-        "./training-app.js?v=20261229-checkin",
+        "./training-app.js?v=20261230-touch",
         "./training-copies.js?v=1",
         "./training-inspection.js?v=20261227-anatomy",
         "./training-workout-ui.js?v=17",
@@ -655,7 +655,8 @@ color:var(--text);
     html[data-liquid-glass-functional-ui] body{
       min-height:100svh;
     }
-    html[data-liquid-glass-functional-ui] body{
+    /* The library already reserves the bottom dock and safe area. */
+    html[data-liquid-glass-functional-ui] body:not(:has(#library.active)){
       padding-bottom:calc(16px + env(safe-area-inset-bottom));
     }
     html[data-liquid-glass-functional-ui] .app{
@@ -666,10 +667,10 @@ color:var(--text);
       grid-template-columns:minmax(0,1fr);
       gap:14px;
     }
-    html[data-liquid-glass-functional-ui] #library.section.active{
+    :where(html[data-liquid-glass-functional-ui]) #library.section.active{
       display:grid;
       grid-template-columns:1fr;
-      gap:14px;
+      gap:0;
     }
     html[data-liquid-glass-functional-ui] #tools.section.active{
       display:grid;
@@ -1643,6 +1644,6 @@ if(typeof window === "object" && window.trainingCheckRedirect !== true && docume
     </section>
 
   </div>
-  <script type="module" src="./training-glass.js?v=9" async fetchpriority="low"></script>
+  <script type="module" src="./training-glass.js?v=11" async fetchpriority="low"></script>
 </body>
 </html>

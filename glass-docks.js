@@ -65,7 +65,9 @@ export function mountDock(nav, scene) {
       machine.select(active(), false);
     } else if (!machine.touching && active() !== machine.selected) machine.select(active());
     const next = lensRoom(layout, profile);
-    if (!surface) surface = scene.addSurface(nav, { ...next, radius:"capsule", smoothing:0,
+    // The rail itself stays put. Only the lifted lens and its soft edge
+    // need extra pixels, not the engine's full floating-panel margin.
+    if (!surface) surface = scene.addSurface(nav, { ...next, bleed:18, radius:"capsule", smoothing:0,
       labelsInGlass:true, steady:true, specular:false });
     else if (room.lensHeight !== next.lensHeight || room.overhang !== next.overhang) surface.update(next);
     room = next;
@@ -188,8 +190,11 @@ export function mountDock(nav, scene) {
     if (contact?.id === e.pointerId) {
       // createLiquidDock decides the axis first. A vertical swipe can
       // cancel tracking before WebKit sends lostpointercapture.
-      if (tabBar && e.pointerType === "touch" && !nav.classList.contains("dragging")) {
-        if (!nav.classList.contains("tracking")) release(false);
+      if (e.pointerType === "touch" && !nav.classList.contains("dragging")) {
+        // Browsing from an unselected day waits for the horizontal threshold
+        // before tracking. Keep that capture, but never pull on vertical jitter.
+        const waitingForPan = scrollable && contact.index !== active();
+        if (!waitingForPan && !nav.classList.contains("tracking")) release(false);
         return;
       }
       const p = contact.point(e);

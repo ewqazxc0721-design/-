@@ -1,10 +1,10 @@
-const CACHE_NAME = "gain-tracker-pwa-v122-checkin";
+const CACHE_NAME = "gain-tracker-pwa-v123-touch";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CATALOGUE = "./训练动作库/actions.json?v=20261227-anatomy";
 // Cover unversioned CSS and module chunks as well as explicit module versions.
 const GLASS_IMPORTS = [
-  "./glass-docks.js?v=5",
-  "./glass-press.js?v=4",
+  "./glass-docks.js?v=7",
+  "./glass-press.js?v=6",
   "./glass-fields.js?v=5",
   "./glass-switch.js?v=4",
   "./glass-fields.css?v=2",
@@ -18,14 +18,14 @@ const GLASS_IMPORTS = [
 const CORE_ASSETS = [
   "./index.html",
   "./apple-health.html",
-  "./apple-health.html?v=11",
+  "./apple-health.html?v=12",
   "./training-plan.css?v=11",
   "./training-enhancements.css?v=13",
   "./exercise-media.css?v=5",
   "./plan-editor.css?v=14",
-  "./training-app.css?v=27",
-  "./training-glass.css?v=8",
-  "./training-glass.js?v=9",
+  "./training-app.css?v=29",
+  "./training-glass.css?v=9",
+  "./training-glass.js?v=11",
   ...GLASS_IMPORTS,
   "./index-liquid-glass-functional.html",
   "./vendor/fflate-0.8.2/fflate.js?v=1",
@@ -33,9 +33,9 @@ const CORE_ASSETS = [
   "./training-cloud-transport.js?v=1",
   "./training-controls.js?v=2",
   "./vendor/supabase-js/supabase-2.120.1.js",
-  "./training-feature-shell.js?v=31",
+  "./training-feature-shell.js?v=32",
   "./training-workout.js?v=5",
-  "./training-app.js?v=20261229-checkin",
+  "./training-app.js?v=20261230-touch",
   "./training-copies.js?v=1",
   "./training-inspection.js?v=20261227-anatomy",
   "./coach-engine.js?v=10",

@@ -20,7 +20,8 @@ const LIQUID_GLASS_FUNCTIONAL_PATCH = `  <style id="liquidGlassFunctionalUiPatch
     html[data-liquid-glass-functional-ui] body{
       min-height:100svh;
     }
-    html[data-liquid-glass-functional-ui] body{
+    /* The library already reserves the bottom dock and safe area. */
+    html[data-liquid-glass-functional-ui] body:not(:has(#library.active)){
       padding-bottom:calc(16px + env(safe-area-inset-bottom));
     }
     html[data-liquid-glass-functional-ui] .app{
@@ -31,10 +32,10 @@ const LIQUID_GLASS_FUNCTIONAL_PATCH = `  <style id="liquidGlassFunctionalUiPatch
       grid-template-columns:minmax(0,1fr);
       gap:14px;
     }
-    html[data-liquid-glass-functional-ui] #library.section.active{
+    :where(html[data-liquid-glass-functional-ui]) #library.section.active{
       display:grid;
       grid-template-columns:1fr;
-      gap:14px;
+      gap:0;
     }
     html[data-liquid-glass-functional-ui] #tools.section.active{
       display:grid;

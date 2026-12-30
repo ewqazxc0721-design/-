@@ -64,6 +64,14 @@ button.check-btn:not(.done)::before {
   content:""; width:16px; height:16px; border:1.7px solid #77869a; border-radius:50%;
 }
 .day-row.guide-clickable { cursor:pointer }
+/* These action labels share the buttons' long-press behavior. Leave notes,
+   search, native pickers and text editors selectable. */
+body :is(.day-row.guide-clickable > .day-item, .day-row.guide-clickable > .plan-progress-chip,
+         .tabs, .day-tabs, .view-switch, .exercise-library-list, summary, [role=switch]) {
+  -webkit-touch-callout:none;
+  -webkit-user-select:none;
+  user-select:none;
+}
 body :is(button.wo-item,button.wo-history-bar,summary,.wo-link) {
   transition:color .16s,background-color .16s,scale .24s var(--control-spring);
 }
@@ -112,8 +120,14 @@ body :is(.tabs,.day-tabs,.view-switch).tracking > [data-lens] {
   body .tracking > [data-lens] { scale:1.035 1.08 }
   body .tracking .day-tab.preview .day-tab-content { transform:scale(1.05) }
   body .tabs.tracking .tab.preview .tab-content { transform:scale(1.07) }
-  body button:where(:not(.tab,.day-tab,.view-tab,.exercise-library-entry,.wo-item,.wo-history-bar,.pe-grip,.pe-remove,.wo-switch,.day-row,.character-card-item,.calendar-cell,[data-glass-press])):enabled:active,
-  body a:is(.btn,.btn-outline):not([data-glass-press]):active { scale:1.035 }
+  body button:where(:not(.tab,.day-tab,.view-tab,.exercise-library-entry,.wo-item,.wo-history-bar,
+    .pe-grip,.pe-remove,.wo-switch,.day-row,.character-card-item,.calendar-cell,.ai-coach-avatar,
+    #allow,#upgrade,#off,[data-glass-press])):enabled:active,
+  body a:is(.btn,.btn-outline):not([data-glass-press]):active {
+    scale:none;
+    background-color:color-mix(in srgb, var(--surface,transparent) 90%, currentColor);
+  }
+  body button.exercise-library-entry:enabled:active { scale:none }
   body [data-glass-press][data-glass-press] {
     scale:var(--press-scale,1) !important; translate:var(--press-offset,0 0);
     transition-property:background-color,color,box-shadow;
@@ -122,6 +136,9 @@ body :is(.tabs,.day-tabs,.view-switch).tracking > [data-lens] {
 
 /* The worker takes ownership only after its first frame. The text
    capture must never sample the middle of a CSS fade to transparent. */
+body :is(.tabs,.day-tabs,.view-switch).tracking :is(.tab,.view-tab,.day-tab) {
+  transition:none;
+}
 body :is(.tabs,.day-tabs,.view-switch)[data-lg-surface] :is(.tab,.view-tab,.day-tab) {
   transition:none;
   background-color:transparent;
@@ -150,6 +167,12 @@ body :is(.tabs,.day-tabs,.view-switch)[data-lg-entered]:is([data-lg-labels],[dat
   :root { --dock-edge:8px; --dock-gap:6px }
 }
 body canvas[data-lg-canvas] { pointer-events:none; position:absolute; margin:0; max-width:none; max-height:none }
+/* Clip the composited surface to its own capsule, leaving the lifted lens
+   room to overshoot. overflow:hidden would move the canvas outside the rail. */
+body [data-lg-segmented][data-lg-entered],
+body button.wo-switch[data-lg-switch] {
+  clip-path:inset(-10px round 999px);
+}
 
 body svg [data-muscle][data-glass-press] { transform-box:fill-box; transform-origin:center }
 

@@ -285,6 +285,33 @@ test("the bottom dock handles vertical jitter, fast release and focus during a d
   assert.equal(selected[3], buttons[2]);
 });
 
+test("long presses on interactive training rows and rail gaps leave editable text and normal scrolling alone", () => {
+  const source = readAppBeforeDom();
+  const guards = source.slice(source.indexOf("function isEditableTarget("), source.indexOf("function switchTab("));
+  const handlers = {};
+  const document = { documentElement:{ dataset:{} }, addEventListener(type, fn) { handlers[type] = fn; } };
+  class Element {
+    constructor(...selectors) { this.selectors = selectors; }
+    closest(query) { return this.selectors.some(s => query.split(/,\s*/).includes(s)) ? this : null; }
+  }
+  vm.runInNewContext(guards + "\nbindIosInteractionGuards();", { document, Element });
+  for (const type of ["contextmenu","selectstart","dragstart"]) {
+    function blocked(...selectors) {
+      let prevented = false;
+      handlers[type]({ target:new Element(...selectors), preventDefault() { prevented = true; } });
+      return prevented;
+    }
+    for (const selector of ["button",".day-row.guide-clickable",".tabs",".day-tabs",".view-switch","summary"]) {
+      assert.ok(blocked(selector), type + " on " + selector);
+    }
+    for (const selector of ["input","textarea","select","[contenteditable='true']"]) {
+      assert.equal(blocked(".day-row.guide-clickable",selector), false, type + " in " + selector);
+    }
+    assert.equal(blocked(".plan-note"), false);
+  }
+  assert.ok(!handlers.touchstart && !handlers.touchmove, "do not swallow a swipe on the page");
+});
+
 test("mobile bottom navigation centers the active pill on edge tabs", () => {
   const { nearestDockIndex, dockLens } = loadScriptApi();
   const boxes = slots(263.5,4);

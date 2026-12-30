@@ -1,7 +1,7 @@
 // Optional enhancement, independent of the vault, sync and startup queue.
 import { createGlassScene } from "./vendor/moerat-0.1.0/index.js?v=4";
-import { mountDock } from "./glass-docks.js?v=5";
-import { installPress } from "./glass-press.js?v=4";
+import { mountDock } from "./glass-docks.js?v=7";
+import { installPress } from "./glass-press.js?v=6";
 import { mountField } from "./glass-fields.js?v=5";
 import { mountSwitch } from "./glass-switch.js?v=4";
 
@@ -58,6 +58,28 @@ function limitToolCapture(tools, nav, scene) {
   };
 }
 
+// A visible glass rail always contains dark ink or a selected pill. Check
+// only the rail's own bitmap, once a stationary hold has settled.
+function blankRail(el) {
+  const canvas = el.querySelector("canvas[data-lg-canvas]");
+  if (!canvas?.width || !canvas.height) return false;
+  try {
+    const sample = document.createElement("canvas");
+    sample.width = 32;
+    sample.height = 4;
+    const ctx = sample.getContext("2d", {willReadFrequently:true});
+    ctx.drawImage(canvas, 0, 0, sample.width, sample.height);
+    const { data } = ctx.getImageData(0, 0, sample.width, sample.height);
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i+3] > 16 && Math.min(data[i],data[i+1],data[i+2]) < 225) return false;
+    }
+    return true;
+  } catch {
+    // A browser can disable canvas readback even when painting works.
+    return false;
+  }
+}
+
 function start() {
   const tracked = new Map();
   const nav = document.querySelector(".tabs");
@@ -93,9 +115,26 @@ function start() {
   // Keep each rail independent. A first touch must never swap native labels
   // for a canvas under the finger, nor reset an already painted neighbour.
   function protectGesture(el, state) {
-    let firstPress = true;
+    let firstPress = true, probe;
+    const stationary = () => (state.held || el.classList.contains("tracking")) && !el.classList.contains("dragging");
+    function checkRail(retry = false) {
+      if (document.hidden || !state.visible || !state.dispose || !stationary() ||
+          !el.matches("[data-lg-entered][data-lg-labels]:not([data-lg-fallback])") || !blankRail(el)) return;
+      // Give a transient empty frame a chance to repaint. Only this rail
+      // falls back to its live DOM controls until release and handoff.
+      if (retry) hide(state);
+      else {
+        scene.invalidate(el);
+        probe = setTimeout(() => checkRail(true), 120);
+      }
+    }
     function handoff() {
-      if (scene.error || el.matches(presented)) return;
+      clearTimeout(probe);
+      if (scene.error) return;
+      if (el.matches(presented)) {
+        if (stationary()) probe = setTimeout(checkRail, 600);
+        return;
+      }
       clearTimeout(state.resume);
       state.resume = 0;
       if (state.held || el.classList.contains("tracking")) {
@@ -132,6 +171,7 @@ function start() {
       el.addEventListener("lostpointercapture", capture);
     }
     return () => {
+      clearTimeout(probe);
       clearTimeout(state.resume);
       gestures.disconnect();
       if (el.matches(".day-tabs")) {

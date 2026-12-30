@@ -61,12 +61,14 @@ test("liquid glass functional UI copy preserves the production feature surface",
   assert.doesNotMatch(liquid, /\.tab\s*\{[\s\S]*?min-height:48px !important/);
   assert.match(liquid, /#plan\.section\.active[\s\S]*grid-template-columns/);
   assert.match(liquid, /#library\.section\.active\s*\{[\s\S]*grid-template-columns:1fr/);
+  assert.match(liquid, /:where\(html\[data-liquid-glass-functional-ui\]\) #library\.section\.active/,
+    "the alternate layout must allow the compact two-column library to override its defaults");
   assert.doesNotMatch(liquid, /#library\.section\.active > \.card:first-child\s*\{[\s\S]*display:grid/);
   assert.match(liquid, /#tools\.section\.active\s*\{[\s\S]*grid-template-columns:1fr/);
 });
 
-const glassStyle = "./training-glass.css?v=8";
-const glassModule = "./training-glass.js?v=9";
+const glassStyle = "./training-glass.css?v=9";
+const glassModule = "./training-glass.js?v=11";
 const vendor = "./vendor/moerat-0.1.0/";
 
 // Follow the emitted files, including the lazy capture and worker imports.
@@ -230,6 +232,52 @@ test("the browser entry links all adapter exports without starting capture on th
   await import("../../training-glass.js");
 });
 
+test("touch holds leave solid buttons in their hit boxes and keep mouse and keyboard feedback", async t => {
+  const document = new EventTarget(), window = new EventTarget();
+  mockDom(t, { document, window, matchMedia: () => new EventTarget(), cancelAnimationFrame() {} });
+  const { installPress } = await import("../../glass-press.js");
+  let pressed = false, starts = 0;
+  const el = {
+    closest: () => el, matches: selector => selector.split(",").includes("button"),
+    getBoundingClientRect: () => ({ left:0, top:0, width:44, height:44 }),
+    setAttribute() { pressed = true; }, removeAttribute() { pressed = false; },
+    style: { removeProperty() {} }
+  };
+  const reset = installPress(() => ({ animate() { starts++; }, requestFrame() {} }));
+  function send(type, pointerType) {
+    const event = new Event(type, { cancelable: true });
+    Object.defineProperty(event, "target", { value:el });
+    Object.assign(event, { pointerType, isPrimary:true, button:0, clientX:22, clientY:22, key:"Enter" });
+    if (pointerType) event.pointerId = 1;
+    document.dispatchEvent(event);
+    assert.equal(event.defaultPrevented, false, "press effects must not take over scrolling or clicks");
+  }
+  for (const source of ["touch", "pen"]) {
+    send("pointerdown", source);
+    assert.equal(pressed, false, source + " must not create a floating press layer");
+    assert.equal(starts, 0);
+  }
+  send("pointerdown", "mouse");
+  assert.equal(pressed, true);
+  reset();
+  send("keydown");
+  assert.equal(pressed, true);
+  reset();
+  assert.equal(starts, 2);
+});
+
+test("rail and switch paint stays inside rounded bounds without shrinking the drag targets", () => {
+  const css = fs.readFileSync(path.join(ROOT,"training-glass.css"),"utf8");
+  assert.match(css,/\[data-lg-segmented\][^{]*,\s*body [^{]*\[data-lg-switch\][^{]*\{[^}]*clip-path:\s*inset\([^)]*round 999px\)/);
+  assert.doesNotMatch(css,/button[^{}]*:active\s*\{[^{}]*scale:\s*1\.0*[1-9]/);
+  const app = fs.readFileSync(path.join(ROOT,"training-app.css"),"utf8");
+  assert.match(app,/\.exercise-library-list\s*\{[^}]*scrollbar-gutter:\s*stable/);
+  const compact = app.slice(app.indexOf("@media (min-width:480px) and (max-height:475px)"),app.indexOf(".exercise-library-entry{"));
+  assert.match(compact,/#exerciseLibraryBody \.te-toolbar\s*\{[^}]*grid-column:\s*2/);
+  assert.match(compact,/\.exercise-library-list\s*\{[^}]*--row-count:\s*1/);
+  assert.match(compact,/\.exercise-library-list\s*\{[^}]*--row-size:\s*62px/);
+});
+
 test("dock gestures lift a clear lens above the dark pill and respect cancellation", async t => {
   const { mountDock } = await import("../../glass-docks.js");
   // Give the real adapter and spring engine fixed DOM measurements. Record the
@@ -258,7 +306,10 @@ test("dock gestures lift a clear lens above the dark pill and respect cancellati
       addEventListener: (type, handler) => { events[type] = handler; }
     };
     const unmount = mountDock(nav, {
-      addSurface: () => ({ update() {}, remove() {}, setShapes(next) { shapes = next; } }),
+      addSurface(nav, options) {
+        assert.ok(options.bleed >= 14 && options.bleed <= 24, "bound the canvas but leave room for the lifted lens");
+        return { update() {}, remove() {}, setShapes(next) { shapes = next; } };
+      },
       animate(fn) { draw = fn; return () => {}; }, requestFrame() {}
     });
     const send = (type, clientX, clientY = 30, pointerType = "mouse", index = 0, timeStamp) => events[type]({
@@ -365,6 +416,13 @@ test("dock gestures lift a clear lens above the dark pill and respect cancellati
       assert.ok(!advance().lens?.lift, "vertical swipes must release the glass immediately");
       send("lostpointercapture", 145, -185, "touch");
     }
+    state.add("tracking");
+    send("pointerdown", 50, 30, "touch");
+    advance();
+    state.clear();
+    send("pointermove", 95, -105, "touch");
+    assert.ok(!advance().lens?.lift, "a vertical scroll must not leave a lifted lens while capture loss is pending");
+    send("lostpointercapture", 95, -105, "touch");
     send("pointerdown", 50);
     send("pointermove", 250);
     const { body, pill, lens } = advance();
@@ -491,7 +549,7 @@ test("cold-start glass waits for the end of a swipe burst and keeps a ready dock
   const ctx = {
     document:{body,querySelector:s => s === ".tabs" ? nav : null},
     matchMedia:() => ({matches:false,addEventListener(){}}),
-    installPress:() => () => {}, createGlassScene:() => ({destroy(){}}),
+    installPress:() => () => {}, createGlassScene:() => ({destroy(){},invalidate(el){assert.equal(el,nav); retries++;}}),
     mountDock(el) { if(el===day){paint++;return ()=>paint--;}
       assert.equal(el,nav); mounted++; return () => removed++; },
     MutationObserver:class {
@@ -527,6 +585,43 @@ test("cold-start glass waits for the end of a swipe burst and keeps a ready dock
   move(true); move(false);
   assert.equal(paint,1,"a ready dock swipe must preserve its neighbour");
   assert.deepEqual([mounted,removed,timers.size],[2,1,0]);
+
+  // A lost bitmap must not leave the native labels hidden for the whole hold.
+  let rgba = [255,255,255,255], reads = 0, retries = 0;
+  const canvas = {width:600,height:180};
+  nav.querySelector = s => s === "[data-lens]" ? {} : canvas;
+  nav.matches = s => s === ".tabs" || (ready && s.includes("data-lg-labels"));
+  ctx.document.createElement = tag => {
+    assert.equal(tag, "canvas");
+    return {getContext:() => ({
+      drawImage(source) { assert.equal(source,canvas); },
+      getImageData() { reads++; if (!rgba) throw Error("readback disabled"); return {data:rgba}; }
+    })};
+  };
+  function tick() {
+    assert.equal(timers.size,1);
+    const [fn] = timers.values();
+    timers.clear(); fn();
+  }
+  move(true); move(false);
+  assert.equal(timers.size,0,"a tap cancels the pending check");
+  assert.equal(reads,0);
+  move(true); tick();
+  rgba = [31,41,55,255]; tick();
+  assert.equal(removed,1,"a transient blank must keep the same renderer");
+  move(false); move(true); tick();
+  assert.equal(timers.size,0,"a healthy frame needs no retry");
+  rgba = null;
+  move(false); move(true); tick();
+  assert.equal(removed,1,"unavailable canvas access is not a blank frame");
+  rgba = [0,0,0,0];
+  move(false); move(true); tick(); tick();
+  assert.equal(removed,2,"reveal the native rail when both frames are blank");
+  assert.equal(retries,2);
+  assert.equal(paint,1,"other rails stay mounted");
+  ready = false;
+  resume();
+  assert.equal(mounted,3,"retry glass after release");
 });
 
 test("opaque cards never own a glass surface or an opening animation", () => {

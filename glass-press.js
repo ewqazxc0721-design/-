@@ -89,6 +89,9 @@ export function installPress(getScene) {
     held = null;
   }
   document.addEventListener("pointerdown", e => {
+    // A long touch can turn into a scroll. Keep its feedback inside the
+    // original button via :active, without a growing compositor layer.
+    if (e.pointerType === "touch" || e.pointerType === "pen") return;
     if (e.button === 0 && e.isPrimary) begin(e.target.closest(target), e);
   }, passive);
   window.addEventListener("pointermove", e => { if (held?.id === e.pointerId) held.move(e); }, passive);
