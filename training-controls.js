@@ -70,7 +70,7 @@ function installTabSmoothnessCheck(nav, host){
     const canvas = nav.querySelector("canvas[data-lg-canvas]");
     const native = nav.hasAttribute("data-lg-fallback");
     const ready = !native && canvas && canvas.width > 1 && canvas.height > 1 &&
-      nav.hasAttribute("data-lg-entered") && (nav.hasAttribute("data-lg-native-labels") || nav.hasAttribute("data-lg-labels") || nav.hasAttribute("data-lg-lifted"));
+      nav.hasAttribute("data-lg-entered") && (nav.hasAttribute("data-lg-labels") || nav.hasAttribute("data-lg-lifted"));
     if(canvas && previousCanvas && canvas !== previousCanvas) state.replaced++;
     if(canvas) previousCanvas = canvas;
     if(ready) wasReady = true;

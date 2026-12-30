@@ -7,6 +7,28 @@ const { chromium } = require("../skills/gstack/node_modules/playwright");
 const base = "http://127.0.0.1:8765/";
 const output = process.argv[2];
 
+// Run in the document containing the sheet. A clickable X can still have
+// its focus ring and shadow cut off by the next white scrolling surface.
+function inspectCloseButton(button) {
+  const doc = button.ownerDocument;
+  const head = button.closest(".te-sheet-head");
+  const body = head.parentElement.querySelector(".te-sheet-body");
+  const box = button.getBoundingClientRect();
+  const x = box.left + box.width/2, y = box.top + box.height/2;
+  const icon = button.querySelector("svg path");
+  const ink = getComputedStyle(icon);
+  const gap = body.getBoundingClientRect().top - box.bottom;
+  const errors = [];
+  if (box.width < 44 || box.height < 44) errors.push("small target");
+  if (gap < 5 || !head.contains(doc.elementFromPoint(x,box.bottom+3))) errors.push("clipped ring");
+  if (!icon.getClientRects().length || ink.visibility !== "visible" ||
+      ["none","transparent","rgba(0, 0, 0, 0)","rgb(255, 255, 255)"].includes(ink.stroke)) errors.push("missing X");
+  for (const [dx,dy] of [[0,0],[-19,0],[19,0],[0,-19],[0,19],[-13,-13],[13,-13],[-13,13],[13,13]]) {
+    if (!button.contains(doc.elementFromPoint(x+dx,y+dy))) errors.push("miss at " + dx + "," + dy);
+  }
+  return { errors, x, y, gap };
+}
+
 async function run(browser){
   const context = await browser.newContext({
     viewport:{width:390,height:844}, isMobile:true, hasTouch:true, serviceWorkers:"block"
@@ -99,6 +121,25 @@ async function run(browser){
   assert.equal(await page.evaluate(() => scrollY),scroll);
   assert.equal(await page.locator(".section.active").getAttribute("id"), "tools");
 
+  for(const opener of ['#tools [data-te="workout-settings"]', '#aiSettingsCollapseBtn',
+    '#cloudSyncCollapseBtn', '#storageSettingsBtn', '#healthCollapseBtn']){
+    const trigger = page.locator(opener);
+    await trigger.evaluate(el => el.scrollIntoView({block:"center",behavior:"instant"}));
+    await trigger.tap();
+    const panel = page.locator("#te-overlay:not([hidden])");
+    const close = panel.locator('.te-sheet-head [data-te="close"]');
+    const start = await close.evaluate(inspectCloseButton);
+    assert.deepEqual(start.errors, [], opener + " on open");
+    await panel.locator(".te-sheet-body").evaluate(async el => {
+      el.scrollTop = el.scrollHeight;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    const end = await close.evaluate(inspectCloseButton);
+    assert.deepEqual(end,start,opener + " after scrolling");
+    await close.tap();
+    await panel.waitFor({state:"hidden"});
+  }
+  await page.evaluate(() => window.scrollTo({top:0,behavior:"instant"}));
   await page.locator("#counterAddBtn").tap();
   await page.locator("#counterAddBtn").tap();
   assert.equal(await page.locator("#counterValue").textContent(),"2");

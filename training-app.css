@@ -203,8 +203,9 @@ html:has(#library.active){overscroll-behavior-y:none;}
     visibility:hidden;
   }
   #library[inert][data-preparing] [data-await-layout]{display:none}
-  /* Once prepared, changing tabs should not restyle every hidden row. */
-  #library[inert]:not([data-preparing]){content-visibility:hidden}
+  /* Keep the prepared geometry for the first visit. Suspend it only
+     after leaving the library, when the next page needs the frame. */
+  #library[inert][data-visited]{content-visibility:hidden}
 }
 .exercise-library-list{
       overscroll-behavior-y:contain;
@@ -621,6 +622,14 @@ pre{
 .tool-settings-body :is(.grid2,.btns,.tool-row)>*{min-width:0}
 #cloudSyncBody .cloud-auth-row{grid-template-columns:minmax(0,1fr)}
 #cloudSyncBody .cloud-auth-row button[hidden]{display:none}
+/* During verification all account actions are hidden. Keep their natural
+   space, even at larger font sizes, so the centered close button stays put. */
+#cloudSyncBody .cloud-auth-row:not(:has(button:not([hidden]))) #cloudLoginBtn[hidden],
+#cloudSyncBody .cloud-auth-row:not(:has(button:not([hidden]))):has(~ #cloudFirstHint[hidden]) #cloudSwitchBtn[hidden]{
+  display:block!important;
+  visibility:hidden;
+  pointer-events:none;
+}
 #cloudAccountText,#cloudStatusText,#cloudSyncHint{overflow-wrap:anywhere;white-space:normal}
 #cloudAccountText{margin-top:0;font-weight:600;color:var(--text);line-height:1.5}
 #aiSettingsBody>.tool-row.ai-direct-field{grid-template-columns:minmax(0,1fr) auto}

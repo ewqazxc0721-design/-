@@ -1,6 +1,6 @@
 // Optional enhancement, independent of the vault, sync and startup queue.
 import { createGlassScene, loadRenderClient } from "./vendor/moerat-0.1.0/index.js?v=5";
-import { mountDock } from "./glass-docks.js?v=8";
+import { mountDock } from "./glass-docks.js?v=9";
 import { installPress } from "./glass-press.js?v=7";
 import { mountField } from "./glass-fields.js?v=5";
 import { mountSwitch } from "./glass-switch.js?v=5";
@@ -8,8 +8,7 @@ import { mountSwitch } from "./glass-switch.js?v=5";
 const controls = ".tabs,.day-tabs,.view-switch,input[type=search],.wo-switch";
 // The scene culls hidden controls. Preserve their last paint across page changes.
 const persistent = "#dayTabs,#planMapNav,#historyNav";
-// Native labels never belong in the backdrop, even while they are moving.
-const privateContent = "input,textarea,select,[contenteditable],[data-lens],.tab,.day-window,.view-tab,.character-chat-log,#aiCoachPanelContent,#summary,video,iframe,img[src^='http']";
+const privateContent = "input,textarea,select,[contenteditable],[data-lens],.character-chat-log,#aiCoachPanelContent,#summary,video,iframe,img[src^='http']";
 const contrast = matchMedia("(forced-colors:active),(prefers-contrast:more),(prefers-reduced-transparency:reduce)");
 let engine;
 const resetPress = installPress(() => engine?.scene);
@@ -65,11 +64,39 @@ function limitToolCapture(tools, nav, scene) {
   };
 }
 
-// The foreground stays visible even if this read fails. Check the rail's
-// own bitmap only once a stationary hold has settled to recover the effect.
+// The library's rows scroll inside a clipped list. Do not capture hundreds
+// of labels when even the bottom edge cannot reach the glass at scrollY 0.
+// ResizeObserver runs after layout, including when the hidden panel opens.
+function limitLibraryCapture(list, nav, scene) {
+  const panel = list.closest("#library");
+  if (!panel || list.hasAttribute("data-lg-ignore")) return;
+  function refresh() {
+    if (!panel.classList.contains("active")) return;
+    const box = list.getBoundingClientRect();
+    const skip = box.height > 0 && box.bottom + Math.max(0, window.scrollY) < nav.getBoundingClientRect().top - 80;
+    if (skip === list.hasAttribute("data-lg-ignore")) return;
+    list.toggleAttribute("data-lg-ignore", skip);
+    scene.invalidate(panel);
+  }
+  list.toggleAttribute("data-lg-ignore", true);
+  const resize = new ResizeObserver(refresh);
+  resize.observe(panel);
+  resize.observe(list);
+  resize.observe(nav);
+  window.addEventListener("resize", refresh);
+  refresh();
+  return () => {
+    window.removeEventListener("resize", refresh);
+    resize.disconnect();
+    list.toggleAttribute("data-lg-ignore", false);
+  };
+}
+
+// A visible rail always contains dark ink or a selected pill. Inspect only
+// its own bitmap on handoff or a stationary hold, never in the drag loop.
 function blankRail(el) {
   const canvas = el.querySelector("canvas[data-lg-canvas]");
-  if (!canvas?.width || !canvas.height) return false;
+  if (!canvas?.width || !canvas.height) return true;
   try {
     const sample = document.createElement("canvas");
     sample.width = 32;
@@ -90,7 +117,7 @@ function blankRail(el) {
 function start() {
   const tracked = new Map();
   const nav = document.querySelector(".tabs");
-  const presented = "[data-lg-entered]:is([data-lg-labels],[data-lg-lifted],[data-lg-native-labels])";
+  const presented = "[data-lg-entered]:is([data-lg-labels],[data-lg-lifted])";
   function visit(root, selector, apply) {
     if (root.matches(selector)) apply(root);
     root.querySelectorAll(selector).forEach(apply);
@@ -102,6 +129,7 @@ function start() {
   function hide(state) {
     state.dispose?.();
     state.dispose = null;
+    state.checked = false;
   }
   function show(el) {
     const state = tracked.get(el);
@@ -122,24 +150,29 @@ function start() {
   // Keep each rail independent. A first touch must never swap native labels
   // for a canvas under the finger, nor reset an already painted neighbour.
   function protectGesture(el, state) {
-    let firstPress = true, probe;
+    let firstPress = true, retried = false, probe;
+    const labeled = "[data-lg-entered][data-lg-labels]:not([data-lg-fallback])";
     const stationary = () => (state.held || el.classList.contains("tracking")) && !el.classList.contains("dragging");
-    function checkRail(retry = false) {
+    function checkRail(retry = false, late = false) {
       if (document.hidden || !state.visible || !state.dispose || !stationary() ||
-          !el.matches("[data-lg-entered]:is([data-lg-labels],[data-lg-native-labels]):not([data-lg-fallback])") || !blankRail(el)) return;
+          !el.matches(labeled)) return;
+      if (!blankRail(el)) {
+        if (!late) probe = setTimeout(() => checkRail(false, true), 600);
+        return;
+      }
       // Give a transient empty frame a chance to repaint. Only this rail
       // falls back to its live DOM controls until release and handoff.
       if (retry) hide(state);
       else {
         scene.invalidate(el);
-        probe = setTimeout(() => checkRail(true), 120);
+        probe = setTimeout(() => checkRail(true, late), 40);
       }
     }
     function handoff() {
       clearTimeout(probe);
       if (scene.error) return;
       if (el.matches(presented)) {
-        if (stationary()) probe = setTimeout(checkRail, 600);
+        if (stationary()) probe = setTimeout(checkRail, 120);
         return;
       }
       clearTimeout(state.resume);
@@ -165,8 +198,27 @@ function start() {
         }
       }, 320);
     }
-    const gestures = new MutationObserver(handoff);
-    gestures.observe(el, { attributeFilter:["class"] });
+    const gestures = new MutationObserver(records => {
+      // The worker may have acknowledged an empty bitmap. Reject it in
+      // the same microtask as the label handoff, before losing the DOM ink.
+      // Capture temporarily reveals/restores the labels on the same canvas.
+      // Only the first reveal per mount is a handoff.
+      if (!state.checked && records.some(r => r.attributeName === "data-lg-labels") && state.dispose &&
+          state.visible && !document.hidden && el.matches(labeled)) {
+        if (blankRail(el)) {
+          hide(state);
+          if (!retried) {
+            retried = true;
+            handoff();
+          }
+          return;
+        }
+        state.checked = true;
+        retried = false;
+      }
+      if (records.some(r => r.attributeName === "class")) handoff();
+    });
+    gestures.observe(el, { attributeFilter:["class","data-lg-labels"] });
     // Panning from an unselected day captures before crossing the drag threshold.
     function capture(event) {
       if (!event.isPrimary) return;
@@ -207,6 +259,8 @@ function start() {
     if (state.visible) show(el);
     else viewport.observe(el);
   }
+  const list = document.querySelector("#exerciseLibraryList");
+  const stopLibrary = nav && list && limitLibraryCapture(list, nav, scene);
   let stopTools;
   function watchTools() {
     if (!nav || stopTools) return;
@@ -250,6 +304,7 @@ function start() {
     stop() {
       resetPress();
       stopTools?.();
+      stopLibrary?.();
       changes.disconnect();
       viewport.disconnect();
       for (const state of tracked.values()) {
