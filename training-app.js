@@ -1,4 +1,4 @@
-    const APP_VERSION = "v2026.12.30-frames";
+    const APP_VERSION = "v2026.12.31-glass";
     const DAILY_LOG_SCHEMA_VERSION = 2;
     const OFFICIAL_EXERCISE_LIBRARY_KEYS = new Set([
       "decline-pushup",
@@ -18267,6 +18267,7 @@
       if(name === "history") renderHistory();
       if(name === "history" || name === "tools") window.AppleHealth?.refresh();
       if(name === "library"){
+        section.setAttribute("data-visited", "");
         section.removeAttribute("data-preparing");
         renderExerciseLibrary();
       }

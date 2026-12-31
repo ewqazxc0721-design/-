@@ -9,26 +9,17 @@ const snap = { dampingRatio:.87, response:.24, clamp:true };
 
 export function mountDock(nav, scene) {
   nav.setAttribute("data-lg-segmented", "");
-  nav.setAttribute("data-lg-native-labels", "");
   const buttons = [...nav.querySelectorAll(items)];
   const tabBar = nav.matches(".tabs");
   const profile = tabBar ? "tabBar" : "segmented";
   const strip = nav.querySelector(".day-strip");
   const pill = nav.querySelector("[data-lens]");
-  // Foreground ink and its contrast must survive a blank GPU layer. Keep
-  // the inset backing on the same spring as the lens, without a readback.
-  const guard = nav.ownerDocument.createElement("span");
-  guard.setAttribute("aria-hidden", "true");
-  guard.setAttribute("data-lg-ignore", "");
-  guard.setAttribute("data-lg-guard", "");
-  nav.append(guard);
   const active = () => Math.max(0, buttons.findIndex(el => el.classList.contains("active")));
   const events = new AbortController();
   const on = (el, type, fn, capture = false) => el.addEventListener(type, fn, { signal:events.signal, passive:true, capture });
   let machine, surface, layout, contact, previous = [], shade;
   let first = 0, scrollable = false;
   let awake = true, room, landing, drawnX, hovered = null;
-  let guardWidth, guardHeight, crossing = false;
 
   function wake() {
     awake = true;
@@ -60,12 +51,6 @@ export function mountDock(nav, scene) {
     }
     const resized = tabBar && layout && (bar.width !== layout.bar.width || bar.height !== layout.bar.height);
     layout = { bar, segments, disabled:buttons.map(b => b.disabled), dpr:devicePixelRatio || 1 };
-    if (guardWidth !== segments[0].width || guardHeight !== segments[0].height) {
-      guardWidth = segments[0].width;
-      guardHeight = segments[0].height;
-      guard.style.width = guardWidth + "px";
-      guard.style.height = guardHeight + "px";
-    }
     if (machine) machine.layout(layout);
     else machine = createLensMachine(layout, active(), {
       profile, reducedMotion:() => scene.reducedMotion,
@@ -83,7 +68,7 @@ export function mountDock(nav, scene) {
     // The rail itself stays put. Only the lifted lens and its soft edge
     // need extra pixels, not the engine's full floating-panel margin.
     if (!surface) surface = scene.addSurface(nav, { ...next, bleed:18, radius:"capsule", smoothing:0,
-      labelsInGlass:false, steady:true, specular:false });
+      labelsInGlass:true, steady:true, specular:false });
     else if (room.lensHeight !== next.lensHeight || room.overhang !== next.overhang) surface.update(next);
     room = next;
     shade = resolveColor("var(--dark-glass-surface)", nav);
@@ -141,19 +126,11 @@ export function mountDock(nav, scene) {
       if (s.role === "pill" && s.rect === frame.pill) s.tint = shade;
     }
     if (!sameShapes(previous, shapes)) {
-      const r = frame.pill;
-      guard.style.transform = "translate3d(" + r.x + "px," + r.y + "px,0) scale(" +
-        r.width / guardWidth + "," + r.height / guardHeight + ")";
       surface.setShapes(shapes, "lens");
       previous = shapes;
       drawnX = frame.pill.x + frame.pill.width / 2;
     }
     awake = frame.moving || !!landing?.active || !!contact?.approach || !!(contact?.lead && now-contact.time < 18);
-    const moving = awake || nav.classList.contains("dragging") || !!(contact && contact.index !== machine.selected);
-    if (moving !== crossing) {
-      crossing = moving;
-      nav.toggleAttribute("data-lg-moving", moving);
-    }
     return awake;
   }
 
@@ -269,9 +246,6 @@ export function mountDock(nav, scene) {
     resize.disconnect();
     stop();
     surface?.remove();
-    guard.remove();
-    nav.removeAttribute("data-lg-moving");
-    nav.removeAttribute("data-lg-native-labels");
     nav.removeAttribute("data-lg-segmented");
   };
 }

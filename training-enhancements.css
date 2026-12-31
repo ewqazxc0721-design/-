@@ -54,8 +54,8 @@
   border:1px solid #ffffffeb;box-shadow:0 20px 64px #11234230,0 1px 5px #1123420c;
   border-radius:30px
 }
-#te-overlay[data-workout] .te-sheet-head{padding:16px 16px 0;border:0}
-#te-overlay[data-workout] .te-sheet-body{padding:12px 14px 16px}
+#te-overlay[data-workout] .te-sheet-head{padding:16px 16px 6px;border:0}
+#te-overlay[data-workout] .te-sheet-body{padding:6px 14px 16px}
 #te-overlay[data-workout] .te-sheet-foot{padding:4px 14px 14px;border:none;background:transparent;flex-wrap:nowrap}
 #te-overlay[data-workout] .te-sheet-foot button{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;padding:12px 5px}
 #te-overlay[data-workout] :is(.te-status,.te-sheet-foot):empty{display:none}

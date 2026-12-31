@@ -6,7 +6,7 @@ The app imports the complete DOM renderer, including DOM capture, the inline Web
 
 [build.mjs](./build.mjs) documents the full delta against the pinned source. Both texture dimensions round up within the GPU limit so a fractional device pixel cannot invalidate the last row of frost tiles. An explicit selection tint bypasses the shader's vertical brightening. The app supplies the existing dark CSS token as that tint.
 
-The bottom navigation, segmented controls and workout switches use this renderer for decoration. The calendar and search use HTML and CSS. The app always paints the native icons and labels in front of the glass. A second, inset contrast backing follows the same lens geometry and stays visible if the worker loses its bitmap. The renderer ignores all of this foreground content.
+Navigation and segmented controls use the original in-glass labels, white selection ink and lens magnification. The real buttons own hits and keyboard focus throughout. Native ink is visible until the worker presents the rail. The app checks that handoff once per mount and restores the native rail if the worker delivers a blank bitmap. Repeated backdrop captures and rapid drags do not trigger readbacks. Workout switches retain their own thumb. The calendar and search use HTML and CSS.
 
 On iOS, steady rails and labeled surfaces can share a packed WebGL frame. Each canvas copies only its assigned rectangle through a synchronized 2D context. A steady rail waits up to 500 ms for the first bitmap on high refresh rate displays. After delivery, the touch handoff also respects the seven-poll and 120 ms safeguards. The app defers a pending handoff during a drag and the subsequent snap. Other surfaces keep the upstream transfer path.
 

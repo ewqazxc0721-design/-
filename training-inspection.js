@@ -97,7 +97,7 @@
     let worker,value;
     try{
       value=await bounded(s=>new Promise((resolve,reject)=>{
-        worker=new Worker('./training-inspection-worker.js?v=20261230-frames');
+        worker=new Worker('./training-inspection-worker.js?v=20261231-glass');
         worker.onerror=()=>reject(Error('诊断组件未能加载，请联网刷新页面。'));
         worker.onmessage=({data})=>{
           if(s.aborted)return;

@@ -67,8 +67,8 @@ test("liquid glass functional UI copy preserves the production feature surface",
   assert.match(liquid, /#tools\.section\.active\s*\{[\s\S]*grid-template-columns:1fr/);
 });
 
-const glassStyle = "./training-glass.css?v=10";
-const glassModule = "./training-glass.js?v=13";
+const glassStyle = "./training-glass.css?v=11";
+const glassModule = "./training-glass.js?v=14";
 const vendor = "./vendor/moerat-0.1.0/";
 
 // Follow the emitted files, including the lazy capture and worker imports.
@@ -268,7 +268,7 @@ test("touch holds leave solid buttons in their hit boxes and keep mouse and keyb
 
 test("rail and switch paint stays inside rounded bounds without shrinking the drag targets", () => {
   const css = fs.readFileSync(path.join(ROOT,"training-glass.css"),"utf8");
-  assert.match(css,/\[data-lg-segmented\][^{]*,\s*body [^{]*\[data-lg-switch\][^{]*\{[^}]*clip-path:\s*inset\([^)]*round 999px\)/);
+  assert.match(css,/body button\.wo-switch\[data-lg-switch\]\s*\{[^}]*clip-path:\s*inset\(0 round 999px\)/);
   assert.doesNotMatch(css,/button[^{}]*:active\s*\{[^{}]*scale:\s*1\.0*[1-9]/);
   const app = fs.readFileSync(path.join(ROOT,"training-app.css"),"utf8");
   assert.match(app,/\.exercise-library-list\s*\{[^}]*scrollbar-gutter:\s*stable/);
@@ -278,31 +278,58 @@ test("rail and switch paint stays inside rounded bounds without shrinking the dr
   assert.match(compact,/\.exercise-library-list\s*\{[^}]*--row-size:\s*62px/);
 });
 
-test("glass backgrounds cannot replace the native ink or escape the control", () => {
+test("glass labels stay in the lifted lens without masks or colour inversion", () => {
   const read = f => fs.readFileSync(path.join(ROOT,f),"utf8");
   const dock = read("glass-docks.js"), css = read("training-glass.css");
-  assert.match(dock,/labelsInGlass:\s*false,\s*steady:\s*true/);
-  assert.match(dock,/data-lg-native-labels/);
-  // Horizontal scale also scales the translated offset on the fallback lens.
+  assert.match(dock,/labelsInGlass:\s*true,\s*steady:\s*true/);
+  assert.doesNotMatch(css + dock,/data-lg-guard|data-lg-moving|mix-blend-mode:\s*(difference|darken)/);
+  assert.doesNotMatch(read("training-glass.js").match(/const privateContent = (.*);/)[1],/\.tab\b|\.day-window|\.view-tab/);
+  assert.match(css,/body \[data-lg-segmented\]\s*\{[^}]*clip-path:\s*inset\(-10px round 999px\)/,"protect nearby controls even before the first bitmap");
+  assert.match(css,/body \.tabs > \.tab[^{]*\{[^}]*transition:none/,"no color tween on cold taps");
+  assert.match(css,/body :is\(\.tabs,\.day-tabs,\.view-switch\)\[data-lg-entered\][^{]*\{[^}]*background:transparent !important/);
+  assert.match(css,/canvas\[data-lg-canvas\][^{]*\{[^}]*pointer-events:none[^}]*z-index:-1/);
+  // The fallback pill stays centered and visible until the labels are ready.
   assert.match(css,/\.tracking > \[data-lens\]\s*\{[^}]*scale:1 1\.08/);
-  assert.match(css,/\[data-lg-segmented\][^{]*,\s*body [^{]*\[data-lg-switch\][^{]*\{[^}]*clip-path:\s*inset\(0 round 999px\)/);
-  assert.match(css,/canvas\[data-lg-canvas\][^{]*\{[^}]*z-index:\s*-1/);
-  assert.match(css,/\[data-lg-segmented\][^{]*\.day-window[^{]*\{[^}]*z-index:\s*1/);
-  assert.match(css,/\[data-lg-guard\][^{]*\{[^}]*pointer-events:\s*none/);
-  // White difference text inverts each channel during a drag. Check the
-  // lightest possible backing, including when the entire canvas is white.
-  const guard = css.match(/\[data-lg-guard\]\s*\{[^}]*background:#([a-f\d]{6});/i)[1];
-  const rgb = guard.match(/../g).map(c => parseInt(c,16));
-  const luminance = color => color.reduce((sum,c,i) => {
-    const s = c/255;
-    return sum + [0.2126,0.7152,0.0722][i] * (s <= 0.04045 ? s/12.92 : ((s+0.055)/1.055)**2.4);
-  },0);
-  const contrast = (luminance(rgb.map(c=>255-c))+0.05)/(luminance(rgb)+0.05);
-  assert.ok(contrast >= 4.5,"moving label contrast on a white canvas: " + contrast);
-  const [,r,g,b,a] = read("training-plan.css").match(/--dark-glass-surface:\s*rgba\((\d+),(\d+),(\d+),([\d.]+)\)/);
-  assert.deepEqual(rgb,[r,g,b].map(c => Math.round(c*a + 255*(1-a))),"cap brightness at the normal selection on white");
+  assert.match(css,/\[data-lg-segmented\]:not\(\[data-lg-labels\],\[data-lg-lifted\]\) > canvas\[data-lg-canvas\]\s*\{[^}]*opacity:0/);
+  assert.match(css,/\[data-lg-segmented\]:is\(\[data-lg-labels\],\[data-lg-lifted\]\) > \[data-lens\]\s*\{[^}]*visibility:hidden/);
   const scene=[...glassAssets(glassModule).values()].find(source=>source.includes("copyByRegion:"));
   assert.match(scene,/copyByRegion:\s*\w+\.options\.labelsInGlass\s*\|\|\s*\w+\.options\.steady/);
+});
+
+test("sheet headers keep the close target and focus ring above scrolling content", () => {
+  const read = f => fs.readFileSync(path.join(ROOT,f),"utf8");
+  const shared=read("training-glass.css");
+  assert.match(shared,/\.te-sheet > :is\(\.te-sheet-head,\.te-sheet-foot\)\s*\{[^}]*z-index:\s*1\b/);
+  assert.match(shared,/\.te-sheet > \.te-sheet-body\s*\{[^}]*z-index:\s*0\b/);
+  const focus=shared.match(/body :is\([^)]*button[^)]*\):focus-visible\s*\{\s*outline:(\d+)px solid var\(--control-focus\); outline-offset:(\d+)px/);
+  const ring=Number(focus[1])+Number(focus[2]);
+  assert.ok(ring>=4,"preserve keyboard focus");
+  const styles=read("training-enhancements.css");
+  assert.match(styles,/button\.wo-round\{width:44px;height:44px/);
+  for(const [file,owner] of [[styles,"#te-overlay[data-workout]"],[read("plan-editor.css"),"#pe-overlay"]]) {
+    const inset=part=>file.split(owner+" .te-sheet-"+part+"{padding:")[1].split(";")[0].split(" ").map(v=>parseFloat(v));
+    const head=inset("head")[2], body=inset("body")[0];
+    assert.ok(head>=ring+1 && body>=ring+1,owner+" needs clearance on both sides of the scroll boundary");
+    assert.equal(head+body,12,"keep the original gap, including on short screens");
+  }
+});
+
+test("cloud verification reserves its action row without revealing hidden account buttons", () => {
+  const css=fs.readFileSync(path.join(ROOT,"training-app.css"),"utf8");
+  const busy = css.match(/#cloudSyncBody \.cloud-auth-row:not\(:has\(button:not\(\[hidden\]\)\)\)[^{}]+\{([^}]*)\}/);
+  assert.match(busy[0],/#cloudLoginBtn\[hidden\]/);
+  assert.match(busy[0],/:has\(~ #cloudFirstHint\[hidden\]\) #cloudSwitchBtn\[hidden\]/);
+  assert.match(busy[1],/display:block!important;\s*visibility:hidden;\s*pointer-events:none/);
+  assert.match(css,/#cloudSyncBody \.cloud-auth-row button\[hidden\]\{display:none\}/);
+});
+
+test("first library visit keeps the prepared layout while later hides skip work", () => {
+  const css=fs.readFileSync(path.join(ROOT,"training-app.css"),"utf8");
+  assert.match(css,/#library\.section\[inert\]:not\(\.active\)\s*\{[^}]*height:0[^}]*overflow:clip[^}]*visibility:hidden/);
+  assert.match(css,/#library\[inert\]\[data-visited\]\s*\{content-visibility:hidden\}/);
+  assert.doesNotMatch(css,/\.exercise-library-entry\s*\{[^}]*content-visibility/,"do not clip the separators or estimate row heights");
+  const app=readAppScripts();
+  assert.match(app,/if\(name === "library"\)\{\s*section\.setAttribute\("data-visited", ""\);/);
 });
 
 test("steady rail startup survives a delayed first bitmap and stops polling if the GPU stalls", () => {
@@ -335,12 +362,13 @@ test("the guide scrolls independently of close and focus targets clear the fixed
   assert.match(read("training-ui.js"),/box\.scrollTop\s*=\s*0/);
 });
 
-test("bottom navigation has a fixed surface independent of page scroll and dialogs", () => {
+test("floating navigation has no bottom mask and reserves room for scrolling to controls", () => {
   const read=f=>fs.readFileSync(path.join(ROOT,f),"utf8");
   for(const f of ["index.html","index-liquid-glass-functional.html"]){
     const html=read(f);
-    assert.match(html,/<div class="dock-area">\s*<nav class="tabs"[\s\S]*?<\/nav>\s*<\/div>\s*<section id="plan"/);
-    assert.match(html,/\.dock-area\s*\{[^}]*position:fixed[^}]*height:calc\(var\(--dock-size\) \+ var\(--dock-bottom\) \+ 4px\)[^}]*background:var\(--bg\)/);
+    assert.doesNotMatch(html,/dock-area/);
+    assert.match(html,/<\/nav>\s*<section id="plan"/);
+    assert.match(html,/scroll-padding-bottom:calc\(var\(--dock-size\) \+ var\(--dock-bottom\) \+ 10px\)/);
     assert.match(html,/\.tabs\s*\{\s*position:fixed/);
   }
   assert.doesNotMatch(read("training-controls.js"),/installDockBoundary|\.clipPath\s*=/);
@@ -384,10 +412,8 @@ test("dock gestures lift a clear lens above the dark pill and respect cancellati
     }));
     const events = {};
     const state = new Set();
-    const guard = {style:{}, setAttribute() {}, remove() {state.delete("guard");}};
     const nav = {
-      ownerDocument:{createElement:()=>guard}, append(e){assert.equal(e,guard);state.add("guard");},
-      toggleAttribute(name,on){if(on)state.add(name);else state.delete(name);},
+      append() { assert.fail("do not cover the optical surface with a second pill"); },
       classList: { contains: name => state.has(name) },
       setAttribute() {}, removeAttribute() {},
       matches: selector => selector === ".tabs" && tabBar, get offsetWidth(){ return width; }, offsetHeight: 60,
@@ -397,7 +423,7 @@ test("dock gestures lift a clear lens above the dark pill and respect cancellati
     };
     const unmount = mountDock(nav, {
       addSurface(nav, options) {
-        assert.equal(options.labelsInGlass,false);
+        assert.equal(options.labelsInGlass,true);
         assert.equal(options.steady,true);
         assert.ok(options.bleed >= 14 && options.bleed <= 24, "bound the canvas but leave room for the lifted lens");
         return { update() {}, remove() {}, setShapes(next) { shapes = next; } };
@@ -414,8 +440,7 @@ test("dock gestures lift a clear lens above the dark pill and respect cancellati
     }
     function checkCorners(edge) {
       const { body, pill } = advance();
-      assert.ok(guard.style.transform.startsWith("translate3d("+pill.rect.x+"px,"+pill.rect.y+"px,"),"the contrast backing tracks the real spring");
-      assert.equal(state.has("data-lg-moving"),false);
+      assert.deepEqual(body.selectionColor,[1,1,1,1],"white ink on the selected segment");
       const side = edge === "left" ? pill.rect.x : body.rect.width - pill.rect.x - pill.rect.width;
       const top = pill.rect.y, bottom = body.rect.height - pill.rect.y - pill.rect.height;
       for (const inset of [side,top,bottom]) assert.ok(Math.abs(inset - 5) < .01, edge + " inset " + inset);
@@ -683,7 +708,7 @@ test("the shipped renderer queues both rail states and dispersion without guessi
 
 test("cold-start glass waits for the end of a swipe burst and keeps a ready dock", () => {
   const timers = new Map();
-  let tracking = true, ready = false, mounted = 0, removed = 0, changed, next = 0;
+  let tracking = true, ready = false, mounted = 0, removed = 0, changed, next = 0, delayMs;
   const nav = {
     isConnected:true, classList:{contains:key => key === "tracking" && tracking},
     matches:s => s === ".tabs" || (s.includes("data-lg-entered") && ready),
@@ -702,20 +727,20 @@ test("cold-start glass waits for the end of a swipe burst and keeps a ready dock
     matchMedia:() => ({matches:false,addEventListener(){}}),
     installPress:() => () => {}, createGlassScene:() => ({destroy(){},invalidate(el){assert.equal(el,nav); retries++;}}),
     mountDock(el) { if(el===day){paint++;return ()=>paint--;}
-      assert.equal(el,nav); mounted++; return () => removed++; },
+      assert.equal(el,nav); mounted++; return () => { removed++; ready=false; }; },
     MutationObserver:class {
       constructor(fn){ this.fn = fn; }
       observe(el){ if(el === nav) changed = this.fn; }
       disconnect(){}
     },
     IntersectionObserver:class { constructor(fn){ visible=fn; } observe(){} disconnect(){} },
-    setTimeout(fn,delay){ assert.ok(delay > 0); timers.set(++next,fn); return next; },
+    setTimeout(fn,delay){ assert.ok(delay > 0); delayMs = delay; timers.set(++next,fn); return next; },
     clearTimeout(id){ timers.delete(id); }
   };
   vm.runInNewContext(source,ctx);
   visible([{target:day,isIntersecting:true}]);
   assert.equal(paint,0,"do not start a second renderer under a cold dock swipe");
-  const move = value => { tracking = value; changed(); };
+  const move = value => { tracking = value; changed([{attributeName:"class"}]); };
   const resume = () => {
     move(false);
     assert.equal(timers.size,1);
@@ -757,11 +782,18 @@ test("cold-start glass waits for the end of a swipe burst and keeps a ready dock
   move(true); move(false);
   assert.equal(timers.size,0,"a tap cancels the pending check");
   assert.equal(reads,0);
-  move(true); tick();
+  move(true);
+  const firstProbe = delayMs;
+  assert.ok(firstProbe >= 100, "ordinary quick taps must not read pixels");
+  tick();
+  assert.ok(firstProbe + delayMs <= 180, "restore a failed press within 180 ms, including the retry");
   rgba = [31,41,55,255]; tick();
   assert.equal(removed,1,"a transient blank must keep the same renderer");
   move(false); move(true); tick();
-  assert.equal(timers.size,0,"a healthy frame needs no retry");
+  assert.equal(retries,1,"a healthy frame needs no repaint");
+  assert.ok(firstProbe + delayMs >= 700, "also check the settled long press");
+  tick();
+  assert.equal(timers.size,0,"stop sampling after the long-press threshold");
   rgba = null;
   move(false); move(true); tick();
   assert.equal(removed,1,"unavailable canvas access is not a blank frame");
@@ -773,6 +805,35 @@ test("cold-start glass waits for the end of a swipe burst and keeps a ready dock
   ready = false;
   resume();
   assert.equal(mounted,3,"retry glass after release");
+  // A worker can acknowledge the very first image even if it is solid white.
+  // No press should be required to get a usable rail back.
+  const present = () => { ready=true; changed([{attributeName:"data-lg-labels"}]); };
+  rgba=[255,255,255,255];
+  present();
+  assert.equal(removed,3,"reject an empty handoff before the browser paints");
+  tick();
+  assert.equal(mounted,4);
+  present();
+  assert.equal(removed,4);
+  assert.equal(timers.size,0,"failed startup cannot loop on a broken GPU");
+  assert.equal(paint,1,"the day renderer was never replaced");
+  move(true);resume();
+  rgba=[31,41,55,255];
+  present();
+  assert.equal(mounted,5);
+  assert.equal(removed,4,"successful handoff retains the full glass effect");
+  const atRest=reads;
+  // The backdrop walker temporarily restores the DOM ink on every capture.
+  // This is not a new canvas handoff.
+  for(let i=0;i<8;i++)changed([{attributeName:"data-lg-labels"},{attributeName:"data-lg-labels"}]);
+  assert.equal(reads,atRest,"never read back to recapture the existing ink");
+  for(let i=0;i<15;i++){move(true);move(false);}
+  assert.equal(reads,atRest,"never read back during quick navigation");
+  canvas.width = 0;
+  move(true); tick(); tick();
+  assert.equal(removed,5,"a zero-sized canvas cannot keep the controls hidden");
+  assert.equal(reads,atRest,"never try to sample an empty backing store");
+  assert.equal(paint,1,"only repair the damaged rail");
 });
 
 test("opaque cards never own a glass surface or an opening animation", () => {
@@ -873,6 +934,44 @@ test("adjacent training entries use a single inset separator without changing co
       assert.match(rule("#planContainer .day-row.day-reminder>"+selector),/grid-row:\s*1(?:;|$)/,file);
     }
   }
+});
+
+test("library capture skips only list rows outside the dock sampling area", () => {
+  const source = fs.readFileSync(path.join(ROOT,"training-glass.js"),"utf8").replace(/^import .*;$/gm,"");
+  let resize, disconnected, dirty=0, ignored=false, active=false, bottom=655;
+  const panel={classList:{contains:key=>key==="active" && active}};
+  const nav={getBoundingClientRect:()=>({top:740})};
+  const list={
+    closest:()=>panel,hasAttribute:()=>ignored,
+    getBoundingClientRect:()=>({bottom,height:360}),
+    toggleAttribute(key,on){assert.equal(key,"data-lg-ignore");ignored=on}
+  };
+  const events=new Map();
+  const ctx={window:{scrollY:0,addEventListener(key,fn){events.set(key,fn)},removeEventListener(key,fn){if(events.get(key)===fn)events.delete(key)}},ResizeObserver:class {
+    constructor(fn){resize=fn;} observe(){} disconnect(){disconnected=true;}
+  },installPress:()=>()=>{},matchMedia:()=>({matches:true,addEventListener(){}}),
+    document:{body:{hasAttribute:()=>false}}};
+  vm.runInNewContext(source,ctx);
+  const stop=ctx.limitLibraryCapture(list,nav,{invalidate(el){assert.equal(el,panel);dirty++}});
+  assert.equal(ignored,true);
+  active=true;
+  resize();resize();
+  assert.equal(ignored,true);
+  assert.equal(dirty,0);
+  bottom=704;
+  resize();resize();
+  assert.equal(ignored,false,"a shorter window must restore the backdrop");
+  assert.equal(dirty,1);
+  ctx.window.scrollY=280;bottom-=280;
+  resize();
+  assert.equal(ignored,false,"scrolling to the top could expose this list again");
+  bottom=330;resize();
+  assert.equal(ignored,true);
+  nav.getBoundingClientRect=()=>({top:670});
+  events.get("resize")();
+  assert.equal(ignored,false,"viewport height can move the dock without resizing it");
+  stop();
+  assert.ok(disconnected&&!ignored&&!events.size);
 });
 
 test("tool capture skips only cards above the dock, including when scrolled or resized", () => {

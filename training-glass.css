@@ -135,7 +135,8 @@ body :is(.tabs,.day-tabs,.view-switch).tracking > [data-lens] {
   }
 }
 
-/* Ink belongs to the button throughout startup, press and release. */
+/* No ink crossfade on cold taps, or during the worker handoff. */
+body .tabs > .tab,
 body :is(.tabs,.day-tabs,.view-switch).tracking :is(.tab,.view-tab,.day-tab) {
   transition:none;
 }
@@ -147,40 +148,16 @@ body :is(.tabs,.day-tabs,.view-switch)[data-lg-surface] :is(.tab-content,.day-ta
   transform:none;
   transition:none;
 }
-/* Each rail owns a local stack. Its canvas stays below the moving contrast
-   backing, then the real controls. Dialog and page z-indices are independent. */
-body [data-lg-segmented] > :is(.tab,.view-tab,.day-window) {
-  position:relative;
-  z-index:1;
+/* On touch devices the engine can signal "entered" several frames before
+   the labels are ready. Switch the rail, ink and pill as one unit. */
+body [data-lg-segmented]:not([data-lg-labels],[data-lg-lifted]) > canvas[data-lg-canvas] {
+  opacity:0;
 }
-body [data-lg-segmented] > [data-lg-guard] {
-  position:absolute;
-  inset:0 auto auto 0;
-  z-index:0;
-  visibility:hidden;
-  pointer-events:none;
-  transform-origin:0 0;
-  border-radius:999px;
-  clip-path:inset(1px round 999px);
-  /* Upper bound for the moving pill, even on an all-white frame. This
-     is --dark-glass-surface over white. Darker glass still shows through. */
-  background:#3a434f;
-  mix-blend-mode:darken;
-}
-body [data-lg-segmented]:is(:not([data-lg-entered]),[data-lg-fallback]) > canvas[data-lg-canvas] { opacity:0 }
-body [data-lg-native-labels][data-lg-entered]:not([data-lg-fallback]) > [data-lens] { visibility:hidden }
-body [data-lg-native-labels][data-lg-entered]:not([data-lg-fallback]) > [data-lg-guard] { visibility:visible }
-/* Use the actual light/dark boundary while the lens crosses a glyph.
-   The weekday window blends as one layer because its strip transforms. */
-body [data-lg-native-labels][data-lg-entered][data-lg-moving]:not([data-lg-fallback]) > :is(.tab,.view-tab,.day-window) {
-  mix-blend-mode:difference;
-}
-body [data-lg-native-labels][data-lg-entered][data-lg-moving]:not([data-lg-fallback]) :is(.tab,.day-tab,.view-tab) {
-  color:#fff;
-}
+body [data-lg-segmented]:is([data-lg-labels],[data-lg-lifted]) > [data-lens] { visibility:hidden }
+body [data-lg-segmented][data-lg-lifted] :is(.tab,.day-tab,.view-tab) { color:#263447 }
 body .day-tabs[data-lg-surface] { overflow:visible }
-body :is(.tabs,.day-tabs,.view-switch)[data-lg-entered][data-lg-native-labels]:not([data-lg-fallback]) {
-  background:#edf1f5 !important;
+body :is(.tabs,.day-tabs,.view-switch)[data-lg-entered]:is([data-lg-labels],[data-lg-lifted]):not([data-lg-fallback]) {
+  background:transparent !important;
   box-shadow:none !important;
   -webkit-backdrop-filter:none !important;
   backdrop-filter:none !important;
@@ -191,9 +168,9 @@ body :is(.tabs,.day-tabs,.view-switch)[data-lg-entered][data-lg-native-labels]:n
   :root { --dock-edge:8px; --dock-gap:6px }
 }
 body canvas[data-lg-canvas] { pointer-events:none; position:absolute; z-index:-1; margin:0; max-width:none; max-height:none }
-/* Clip even the initial frame. overflow:hidden would make the renderer
-   place the canvas outside its owner and could affect the scroll range. */
-body [data-lg-segmented],
+/* Match the original lifted lens. The canvas and its transparent bleed
+   stay behind the controls, with space for the full refracted rim. */
+body [data-lg-segmented] { clip-path:inset(-10px round 999px) }
 body button.wo-switch[data-lg-switch] {
   isolation:isolate;
   clip-path:inset(0 round 999px);
@@ -289,6 +266,11 @@ body :is(.te-overlay,.ai-coach-panel-modal),.record-dialog::backdrop {
 #tabSmoothness .help {line-height:1.65; overflow-wrap:anywhere; font-variant-numeric:tabular-nums}
 #tabSmoothness .tool-row {margin-top:12px}
 #tabSmoothness [role=status]:empty {display:none}
+
+/* These are flex items. Keep the scroller, including any sticky rows and
+   glass switches, below the header and footer without moving the sheet. */
+.te-sheet > :is(.te-sheet-head,.te-sheet-foot) { z-index:1 }
+.te-sheet > .te-sheet-body { z-index:0 }
 
 /* Nested content stays opaque. Keep the dimensions of borderless rows and
    the state of switches, action buttons, charts and completion chips. */

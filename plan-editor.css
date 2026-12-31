@@ -10,8 +10,8 @@
   width:min(100%,540px);max-height:min(92dvh,100%);background:#fff;
   border:1px solid #ffffffeb;border-radius:30px;box-shadow:0 20px 64px #11234230,0 1px 5px #1123420c
 }
-#pe-overlay .te-sheet-head{padding:16px 16px 0;border:0}
-#pe-overlay .te-sheet-body{padding:12px 14px 16px;overflow-anchor:none}
+#pe-overlay .te-sheet-head{padding:16px 16px 6px;border:0}
+#pe-overlay .te-sheet-body{padding:6px 14px 16px;overflow-anchor:none}
 #pe-overlay .te-sheet-foot{padding:4px 14px 14px;border:none;background:transparent;flex-wrap:nowrap;gap:10px}
 #pe-overlay .te-sheet-foot button{display:flex;align-items:center;justify-content:center;min-width:0;padding:12px 5px}
 #pe-overlay :is(input,select,textarea),.pe-filters :is(input,select){font-family:inherit}
