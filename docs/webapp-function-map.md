@@ -322,7 +322,7 @@
 
 <a name="mcp"></a>
 
-## 本机 MCP
+## 本机 CLI 和 MCP
 
 同步预演从 [previewExchange](../training-inspection-worker.js) 调用实际同步使用的 `prepareCloudExchange`，在快照副本上比较计划日期与逐组测量。教练反馈合并规则见 [mergeCoachFeedback 与 sharedPetPreferences](../training-app.js)，旧模板的只读匹配见 [visibleTemplateBinding](../training-plan-view.js)，提醒打卡与有效训练组的划分见 [trainingSets](../training-core.js)。
 
@@ -330,7 +330,7 @@
 
 [安装、配对和参数](../training-mcp/README.md) · [本机连接页](https://ewqazxc0721-design.github.io/-/mcp.html) · [训练控制页](https://ewqazxc0721-design.github.io/-/?mcp=1)
 
-[`createTrainingServer` L90](../training-mcp/service.mjs#L90 "training-mcp/service.mjs:90") 注册 16 个工具，新增参数见 [tools.mjs](../training-mcp/tools.mjs)。[`call` L42](../training-mcp/server.mjs#L42 "training-mcp/server.mjs:42") 与 [`poll` L155](../mcp-page.js#L155 "mcp-page.js:155") 处理本机请求和配对页面轮询。普通训练页不接收控制指令，[`training-ui.js:628`](../training-ui.js#L628) 按需加载控制页脚本。操作时保持相应页面在前台。
+[CLI 的单条命令和连续会话](../training-mcp/cli.mjs)与 [MCP 工具](../training-mcp/service.mjs) 共用 [16 个命令和调度队列](../training-mcp/commands.mjs)，扩展参数见 [tools.mjs](../training-mcp/tools.mjs)。[本机通信](../training-mcp/bridge.mjs) 和[浏览器轮询](../mcp-page.js)支持会话内长轮询。普通训练页不接收控制指令，[训练页](../training-ui.js)按需加载控制脚本。操作时保持相应页面在前台。回归见 [CLI 参数和会话](../training-mcp/test/cli.test.mjs) 与 [端口、配对和响应](../training-mcp/test/bridge.test.mjs)。
 
 | 工具 | 所需页面 | 源码入口与用途 |
 | --- | --- | --- |
@@ -339,7 +339,7 @@
 | `training_day` | 训练控制页 | [`snapshot` L27](../mcp-live.js#L27 "mcp-live.js:27")、[`describe` L59](../mcp-live.js#L59 "mcp-live.js:59") 获取指定日期、计划子项、预设与实际器材、组次、剩余时间、肌肉统计和修订号，也可搜索动作。 |
 | `training_record` | 训练控制页 | [`change` L124](../mcp-live.js#L124 "mcp-live.js:124")、[`review` L117](../mcp-live.js#L117 "mcp-live.js:117")、[`save` L190](../mcp-live.js#L190 "mcp-live.js:190") [`applyChecks` L263](../mcp-workout.js#L263 "mcp-workout.js:263") 处理直接勾选和一键完成，先合并草稿再按计划补齐。可撤回勾选、替换某子动作的全部工作组、补记额外动作、纠正或移除单组。与网页共用 [`prepareEntry` L379](../training-ui.js#L379 "training-ui.js:379") 核对每组数据。[`snapshot` L27](../mcp-live.js#L27 "mcp-live.js:27") 会比对记录、删除标记和本机身体数据，写入后回读日志、打卡和自动周总结。 |
 | `training_timer` | 训练控制页 | [`timer` L10](../mcp-live.js#L10 "mcp-live.js:10") 查询、设置、启停、继续、调整、重置或停止当前电脑网页的铃声。启动时可关联动作。 |
-| `training_health` | 训练控制页 | [`run` L234](../mcp-live.js#L234 "mcp-live.js:234")、[`weeklyHealth` L31](../training-mcp/service.mjs#L31 "training-mcp/service.mjs:31") 返回已授权的本周每日体重、睡眠天数、平均睡眠和最晚入睡时间。 |
+| `training_health` | 训练控制页 | [`run`](../mcp-live.js)、[`weeklyHealth`](../training-mcp/commands.mjs) 返回已授权的本周每日体重、睡眠天数、平均睡眠和最晚入睡时间。 |
 | `training_library` | 训练控制页 | [`library` L44](../mcp-workout.js#L44 "mcp-workout.js:44") 通过动作键、名称、别名、肌群和器材查询内置或自定义动作。 |
 | `training_equipment` | 训练控制页 | [`inventoryView` L297](../mcp-workout.js#L297 "mcp-workout.js:297")、[`equipmentChange` L301](../mcp-workout.js#L301 "mcp-workout.js:301") 管理已拥有的器材、重量和数量，保留历史快照。 |
 | `training_templates` | 训练控制页 | [`templateView` L369](../mcp-workout.js#L369 "mcp-workout.js:369")、[`buildRows` L381](../mcp-workout.js#L381 "mcp-workout.js:381")、[`editTemplate` L437](../mcp-workout.js#L437 "mcp-workout.js:437") 提供 `list/get/create/update/delete`。可读取未排期模板，新增由本机分配 ID，删除仍有引用的模板需传 `replacementId`。 |

@@ -1,4 +1,4 @@
-const CACHE_NAME = "gain-tracker-pwa-v126-glass";
+const CACHE_NAME = "gain-tracker-pwa-v127-cli";
 const MEDIA_CACHE_NAME = "gain-exercise-media-v1";
 const CATALOGUE = "./训练动作库/actions.json?v=20261227-anatomy";
 // Cover unversioned CSS and module chunks as well as explicit module versions.
@@ -49,7 +49,7 @@ const CORE_ASSETS = [
   "./training-core.js?v=20261230-cache30",
   "./training-records.js?v=4",
   "./training-workout-ui.js?v=18",
-  "./training-ui.js?v=41",
+  "./training-ui.js?v=42",
   "./exercise-media.js?v=20261227-anatomy",
   "./训练动作库/media-manifest.json?v=20261227-anatomy",
   "./training-template-io.js?v=1",

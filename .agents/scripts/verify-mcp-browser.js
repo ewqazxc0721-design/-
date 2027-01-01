@@ -24,17 +24,17 @@ return await (async()=>{
   localStorage.setItem(PLAN_TEMPLATE_KEY,JSON.stringify(template));
   appState.load();setActivePlanDay(index);switchTab('plan',false);renderPlan();
   const row='d'+index+'_i0',key='opengym-0289';
-  let saved={user_id:uid,form_json:{__updatedAt:'2026-01-01T00:00:00Z',keep:true},plan_template_json:template,plan_checks_json:{},daily_logs_json:{}};
-  const io={uid,read:async()=>structuredClone(saved),canWrite:async()=>true,client:{from(table){
-    if(table!=='app_state')throw Error('unexpected lookup');
-    return {conditions:{},update(patch){this.patch=patch;return this;},eq(k,v){this.conditions[k]=v;return this;},
-      async select(){
-        if(this.conditions.user_id!==uid||this.conditions['form_json->>__updatedAt']!==saved.form_json.__updatedAt||
-           saved.form_json.__syncRevision!==this.conditions['form_json->>__syncRevision'])throw Error('unexpected version');
-        saved=JSON.parse(JSON.stringify({...saved,...this.patch}));
-        return {data:[{user_id:uid}]};
-      }};
-  }}};
+  let saved={user_id:uid,form_json:{__updatedAt:'2026-01-01T00:00:00Z',keep:true},plan_template_json:template,
+    plan_checks_json:{},daily_logs_json:{},cloud_v2:{epoch:'fixture',version:1}};
+  const io={uid,read:async()=>structuredClone(saved),canWrite:async()=>true,
+    client:{from(){throw Error('unexpected direct write');}},
+    async saveRevision(client,user,previous,patch){
+      if(client!==io.client||user!==uid||previous.user_id!==uid||previous.cloud_v2.epoch!==saved.cloud_v2.epoch||
+         previous.cloud_v2.version!==saved.cloud_v2.version||previous.form_json.__updatedAt!==saved.form_json.__updatedAt||
+         previous.form_json.__syncRevision!==saved.form_json.__syncRevision||!patch.form_json.__syncRevision||
+         patch.form_json.__syncRevision===saved.form_json.__syncRevision)throw Error('unexpected version');
+      saved=structuredClone({...saved,...patch,cloud_v2:{...saved.cloud_v2,version:saved.cloud_v2.version+1}});
+    }};
   const request=(action,args={})=>window.TrainingLive.run({action,args},io);
   const save=async(action,args)=>{
     const before=JSON.stringify(saved);

@@ -2,20 +2,24 @@
   "name": "training-local-mcp",
   "version": "2.4.0",
   "private": true,
-  "description": "本机训练、只读同步诊断、训练记录核对与单独授权的健康摘要 MCP 服务",
+  "description": "一周训练记录本机 CLI 和兼容 MCP 服务",
   "type": "module",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "start": "node server.mjs",
-    "pair": "node server.mjs pair",
-    "test": "node --test test/week.test.mjs test/live.test.mjs test/controls.test.mjs test/protocol.test.mjs test/inspect.test.mjs test/deadline.test.mjs && node verify.mjs --list",
+    "cli": "node cli.mjs",
+    "pair": "node cli.mjs pair",
+    "test": "node --test test/week.test.mjs test/live.test.mjs test/controls.test.mjs test/protocol.test.mjs test/inspect.test.mjs test/deadline.test.mjs test/cli.test.mjs test/bridge.test.mjs && node verify.mjs --list",
+    "test:cli": "node --test test/cli.test.mjs test/bridge.test.mjs",
     "test:browser": "node test/browser.mjs",
     "verify": "node verify.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.3",
     "zod": "^4.6.7"
+  },
+  "optionalDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3"
   }
 }

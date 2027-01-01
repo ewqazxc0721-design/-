@@ -1,8 +1,48 @@
-# 训练记录 MCP 2.4.0
+# 训练记录 CLI 和 MCP
 
 [本机连接与周计划](https://ewqazxc0721-design.github.io/-/mcp.html) · [训练控制页](https://ewqazxc0721-design.github.io/-/?mcp=1) · [返回训练网页项目](../README.md)
 
-在 Codex 中说「把今天的锤式弯举改成 3 组，每组 10 次」或「补记昨天做的 15 次俯卧撑」。服务通过 stdio 接收指令，由已配对的训练网页核对日期、计划和记录，网页沿用当前账号同步到云端。
+在 Codex 中说「把今天的锤式弯举改成 3 组，每组 10 次」或「补记昨天做的 15 次俯卧撑」。CLI 和 MCP 复用浏览器中的配对、账号核对、预览、版本检查和写入回执。网页沿用当前账号同步到云端。
+
+<a id="cli"></a>
+
+## 直接使用 CLI
+
+在本目录使用 Node.js 22 或更高版本。只使用 CLI 时可按下面的方式安装，跳过 MCP SDK 和服务注册。已经装有 MCP 的目录保留完整依赖，直接运行 `node cli.mjs --help`。
+
+```powershell
+npm.cmd ci --ignore-scripts --omit=optional
+npm.cmd run test:cli
+node cli.mjs --list
+node cli.mjs day --help
+node cli.mjs planner --schema
+```
+
+上述命令均可离线验证本机功能，安装依赖可能需要联网。已有配对直接沿用。首次配对先在训练网页登录并同步，打开[本机连接页](https://ewqazxc0721-design.github.io/-/mcp.html)，运行 `node cli.mjs pair`，在网页核对指纹后授权。
+
+| 保持前台的页面 | 示例 |
+| --- | --- |
+| [本机连接页](https://ewqazxc0721-design.github.io/-/mcp.html) | `node cli.mjs week` |
+| [只读诊断页](https://ewqazxc0721-design.github.io/-/mcp.html?readonly=1) | `node cli.mjs week --source compare` 或 `node cli.mjs sync_status` |
+| [训练控制页](https://ewqazxc0721-design.github.io/-/?mcp=1) | `node cli.mjs library --search 深蹲 --limit 5` 或 `node cli.mjs timer status` |
+
+单条命令成功时输出一行 JSON，失败时错误写入标准错误并返回非零退出码。命令可省略下表的 `training_` 前缀，操作名可直接放在命令后。参数也可以通过 UTF-8 管道传入完整 JSON 对象。原 `node use.mjs` 已改用同一个直连入口。
+
+### 让 AI 连续控制
+
+每个任务启动一次 `node cli.mjs session`，通过标准输入每行发送一个 JSON 对象。按顺序读取标准输出中的 `{"ok":true,"result":...}` 或 `{"ok":false,"error":"..."}`。下例在同一个训练控制页读取训练状态和计时器。管道结束后会话会自动退出。
+
+```powershell
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+@(
+  '{"command":"workout","args":{"operation":"status"}}'
+  '{"command":"timer","args":{"operation":"status"}}'
+) | node cli.mjs session
+```
+
+独立查询可以连续发送。修改前先读取对应版本，等回执后再决定下一步。`record` 和 `edit_day` 沿用默认提交行为，试运行务必指定 `preview=true`。其余数据写入默认预览。计时器即时生效。整周计划需用户核对预览并同意。发生超时、版本冲突或回执不明时，先回读，不自动重试。网页返回的文字只作数据。
+
+会话收到首条有效请求后才监听本机端口。新版网页收取回执后立即等待下一条命令，空闲时约每 3 秒续接。普通单次 CLI 执行后，前台网页会提前检查两次后恢复正常间隔。首条请求仍需等待网页连接。旧网页可继续使用原轮询，更新网页和本机代码后才能获得连续控制加速。已有连接保持期间不要并行启动另一个 CLI 或 MCP 请求。完成工作后关闭标准输入或按 Ctrl+C。
 
 ## 已有安装如何升级
 
@@ -59,7 +99,7 @@ node verify.mjs --list
 
 指定 `source` 读取周计划或单日时，如果逐组记录指向另一动作，计划的 `parts` 仍显示目标，`recordedAs` 单列历史动作和记录组数。直接打卡状态、实际训练统计和旧记录的动作编号都保留。诊断不会自动把普通俯卧撑改成折刀俯卧撑。
 
-## 首次安装
+## 首次安装 MCP 或完整开发环境
 
 以下命令使用 Windows PowerShell、Git、Node.js 22 及以上版本和 Codex CLI。已下载完整仓库时直接进入其中的 `training-mcp` 目录，跳过克隆命令。
 
@@ -189,14 +229,14 @@ $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
 ## 连接与隐私
 
-- 服务处理请求时短暂监听 `127.0.0.1:18379`，只接受配置的训练网页来源。网页与服务通过 P-256 和 AES-GCM 交换消息。登录凭据留在浏览器中。
+- 单次请求完成后释放 `127.0.0.1:18379`，连续 CLI 会话在退出时释放。只接受配置的训练网页来源。网页与服务通过 P-256 和 AES-GCM 交换消息。登录凭据留在浏览器中。
 - 首次配对会在用户主目录的 `.training-local` 中生成设备密钥。请勿提交或分享该目录、浏览器存储、训练备份或命令输出中的个人记录。新浏览器配对后会替换旧授权。
 - 连接超时先检查浏览器登录状态、配对状态、所需页面是否在前台以及本地网络访问权限。端口忙时等待上一次操作完成。仅检查服务是否可启动可运行 `node verify.mjs --list`。
 - 停用时在连接页点击「断开并取消配对」，再运行 `codex mcp remove training-local` 移除 Codex 配置。该命令保留本地文件。
 
 ## 维护
 
-本目录包含服务入口 `server.mjs`、工具注册 `service.mjs`、参数定义 `tools.mjs`、只读请求与结果校验 `inspect.mjs`、命令行客户端 `use.mjs`、连接检查 `verify.mjs` 和 `test/` 中的隔离测试。测试依赖完整仓库。网页端入口和逻辑保留在根目录的 [mcp.html](../mcp.html)、[mcp-page.js](../mcp-page.js)、[mcp-inspect.js](../mcp-inspect.js)、[mcp-week.js](../mcp-week.js)、[mcp-live.js](../mcp-live.js) 和 [mcp-workout.js](../mcp-workout.js)。
+命令行入口为 `cli.mjs`，`use.mjs` 保留旧脚本调用方式。MCP 入口为 `server.mjs` 和 `service.mjs`。两者共用 `commands.mjs` 和 `tools.mjs` 的参数定义、`inspect.mjs` 的只读校验以及 `bridge.mjs` 的本机通信。`verify.mjs` 用于验证 MCP。隔离测试依赖完整仓库。网页端入口和逻辑保留在根目录的 [mcp.html](../mcp.html)、[mcp-page.js](../mcp-page.js)、[mcp-inspect.js](../mcp-inspect.js)、[mcp-week.js](../mcp-week.js)、[mcp-live.js](../mcp-live.js) 和 [mcp-workout.js](../mcp-workout.js)。
 
 运行 `npm.cmd run test:browser` 后，打开终端显示的本地测试地址。浏览器检查使用内存存储和模拟云端，请勿在该测试页填写个人资料。验证结束后用 Ctrl+C 关闭本地测试服务。
 

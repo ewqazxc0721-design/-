@@ -238,10 +238,12 @@
   status(saved?'已配对，等待本机请求':'请在本机启动配对');
   async function poll(){
     const nonce=hex(crypto.getRandomValues(new Uint8Array(16)));
+    const started=Date.now();
     let msg;
     try{msg=await post({pub,nonce})}catch{return}
     if(msg.unpaired)return status('本机未识别此浏览器，请重新配对');
-    if(!msg.request)return;
+    // Only renew a held request. An immediate empty reply must not spin.
+    if(!msg.request)return saved&&msg.wait===true&&Date.now()-started>=2000?'wait':undefined;
     const {device}=msg;
     if(saved&&saved.device!==device)return status('电脑指纹已变化，已拒绝连接');
     const publicKey=await subtle.importKey('raw',decode(device),ec,false,[]);
@@ -287,12 +289,25 @@
     if(!paired(device)||Date.now()>=expires)return status(response.error||'连接已取消或请求已过期。');
     const ack=await post({pub,nonce,answer:encode(body)});
     status(response.error||(ack.received?'已连接 · '+new Date().toLocaleTimeString('zh-CN'):'请求过期，请重新读取'));
+    if(ack.received&&ack.wait===true)return 'wait';
+    if(ack.received&&ack.quick===true)return 'quick';
   }
+  let followUps=0;
   async function loop(){
     if(stopped)return;
     if(!signedIn())return status('登录已变化，请刷新页面。');
     if(live&&get()?.pub!==pub)return status('已断开');
-    try{await poll()}catch{status('连接未确认，请检查本机服务与浏览器权限')}
+    let next;
+    try{next=await poll()}catch{status('连接未确认，请检查本机服务与浏览器权限')}
+    // An open CLI session holds the next poll until a command arrives. A
+    // one-shot CLI only gets two early foreground checks, then normal idle.
+    if(next==='quick')followUps=2;
+    if(document.hidden||next==='wait')followUps=0;
+    if(next==='wait')return setTimeout(loop,0);
+    if(followUps>0){
+      followUps--;
+      return setTimeout(loop,200);
+    }
     setTimeout(loop,live?(document.hidden?1000:500):document.hidden?3500:1500);
   }
   loop();

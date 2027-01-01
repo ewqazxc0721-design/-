@@ -727,7 +727,7 @@
   if(typeof location!=='undefined' && location.search && new URLSearchParams(location.search).get('mcp')==='1' && window.top===window.self){
     window.TrainingLiveAdapter={planGroupContext,prepareEntry,workout:workout.controls,editing:()=>!!editor||workout.editing()};
     loadExternalScript('./mcp-workout.js?v=8').then(()=>loadExternalScript('./mcp-live.js?v=11'))
-      .then(()=>loadExternalScript('./mcp-page.js?v=9'))
+      .then(()=>loadExternalScript('./mcp-page.js?v=10'))
       .catch(()=>{document.title='MCP 加载失败 · 一周训练记录'});
   }
 })();
