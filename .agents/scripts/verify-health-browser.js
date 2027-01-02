@@ -8,7 +8,7 @@ async function checkDownloads(page){
   for(const extension of ["zip","shortcut"]){
     const filename="TrainingHealth."+extension;
     const link=page.locator('a[download="'+filename+'"]');
-    assert.equal(await link.getAttribute("href"),"./"+filename+"?v=6");
+    assert.equal(await link.getAttribute("href"),"./"+filename+"?v=7");
     const [download]=await Promise.all([page.waitForEvent("download"),link.click()]);
     assert.equal(download.suggestedFilename(),filename);
     const bytes=await fs.readFile(await download.path());
@@ -227,6 +227,7 @@ async function verify(browser){
   assert.equal(await logs(),before);
   assert.deepEqual(errors,[]);
   await page.goto(base+"apple-health.html");
+  assert.match(await page.textContent("main"),/No health values.*保留原令牌/);
   assert.deepEqual(await appearance("a.btn[download]"),primary);
   await checkDownloads(page);
   assert.deepEqual(await appearance("#setupBtn"),await appearance("#manualBtn"));

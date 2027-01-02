@@ -29,6 +29,17 @@ const sql=require("node:fs").readFileSync("supabase-health.sql","utf8");
   await assert.rejects(push(null,"-1",null),/number/);
   await assert.rejects(push(null,"999999",null),/range/);
   await assert.rejects(push(null,"",null),/No health/);
+  // Reproduce the v6 error with a valid device. A date, empty variables and
+  // a sleep segment truncated to the same minute must not create a row.
+  const day=await get("select (now() at time zone 'Asia/Shanghai')::date::text as v");
+  await assert.rejects(get("select public.health_ingest(day=>$1) as v",[day]),/No health values/);
+  await assert.rejects(get("select public.health_ingest(day=>$1,weight_kg=>' ',steps=>'',sleep_ranges=>$2) as v",
+    [day,day+" 05:20|"+day+" 05:20"]),/No health values/);
+  await login(0);assert.equal(await read(),undefined);
+  await asPhone(token);
+  assert.equal((await push(null,"0",null)).ok,true);
+  await login(0);assert.deepEqual(await read(),{steps:0});
+  await asPhone(token);
   const d=(await push("56.4","2100",null)).day;
   const prev=await get("select ($1::date-1)::text as v",[d]);
   const ranges=prev+" 23:00|"+d+" 04:00\n"+d+" 02:00|"+d+" 06:00\n"+d+" 06:30|"+d+" 07:00";

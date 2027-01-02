@@ -59,11 +59,8 @@ def cond(v,op=100,value=None):
         WFInput={"Type":"Variable","Variable":attach(v)},WFCondition=op,**extra)
     return g
 
-def end(g,empty=False):
-    if empty:
-        add("conditional",GroupingIdentifier=g,WFControlFlowMode=1)
-        add("nothing")
-    return add("conditional","If Result",GroupingIdentifier=g,WFControlFlowMode=2)
+def end(g):
+    add("conditional","If Result",GroupingIdentifier=g,WFControlFlowMode=2)
 
 def each(v):
     g=unique()
@@ -76,8 +73,15 @@ def done(g):
 def append(name,v):
     add("appendvariable",WFVariableName=name,WFInput=attach(v))
 
+def assign(name,v):
+    add("setvariable",WFVariableName=name,WFInput=attach(v))
+
+def join(name,separator):
+    return add("text.combine","Combined Text",text=attach(var(name)),
+               WFTextSeparator="Custom",WFTextCustomSeparator=separator)
+
 def notice(msg):
-    add("notification",WFNotificationActionTitle="训练记录 · 苹果健康",WFNotificationActionBody=msg,
+    add("notification",WFNotificationActionTitle="训练记录 · 苹果健康 v7",WFNotificationActionBody=msg,
         WFNotificationActionSound=False)
 
 def match(v,pattern):
@@ -120,8 +124,10 @@ def stat(v,fn):
 def amount(v,integer=False):
     value=add("round","Rounded Number",WFInput=attach(v),
               WFRoundMode="Normal",WFRoundTo="Integer" if integer else "Hundredths")
-    return add("text.replace","Updated Text",WFInput=string(value),
-               WFReplaceTextFind=r"[,，\s]",WFReplaceTextReplace="",WFReplaceTextRegularExpression=True)
+    # Rounded values have at most two decimal places. A group of three digits
+    # after a separator is therefore a thousands group, not a decimal fraction.
+    compact=replace(value,r"[\s\u00a0\u202f]|(?<=[0-9])[.,，](?=[0-9]{3}(?:\D|$))")
+    return replace(compact,r"[,，]",".")
 
 def offset(v,hrs):
     return add("adjustdate","Adjusted Date",WFDate=string(v),WFAdjustOperation="Subtract" if hrs<0 else "Add",
@@ -134,9 +140,34 @@ def seconds(a,b):
 def comment(s):
     add("comment",WFCommentActionText=s)
 
-def upload(data, stage):
-    resp=add("downloadurl","Contents of URL",WFURL=url,WFHTTPMethod="POST",WFHTTPBodyType="JSON",
-             WFHTTPHeaders=fields({"apikey":api,"x-health-token":token}),WFJSONValues=fields(data))
+DAY=r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
+NUMBER=r"[0-9]{1,6}(?:\.[0-9]{1,2})?"
+MINUTE=DAY+r" [0-9]{2}:[0-9]{2}"
+SPAN=MINUTE+r"\|"+MINUTE
+RANGES=SPAN+r"(?:\\n"+SPAN+r")*"
+daily_fields="今日上传字段"
+metrics={}
+
+def metric(name,value,pattern=NUMBER):
+    # Keep a field while its actual value is in scope. Never use an End If
+    # output in the request, or turn a missing sample into a numeric zero.
+    metrics[name]=pattern
+    valid=cond(match(value,"^"+pattern+"$"))
+    append(daily_fields,text('"'+name+'":"',value,'"'))
+    end(valid)
+
+def checked_body(payload,spec):
+    # The same UTF-8 JSON text is validated and sent. Only dates, numbers and
+    # sleep intervals separated by literal JSON \n escapes can enter it.
+    field="|".join('"'+k+'":"'+v+'"' for k,v in spec.items())
+    return match(payload,r'^\{"day":"'+DAY+r'"(?:,(?:'+field+r'))+\}$')
+
+def upload(payload, stage):
+    # File mode sends the supplied text as the raw request body. Nothing is
+    # written to Files or iCloud. Avoid re-expanding optional JSON form fields.
+    resp=add("downloadurl","Contents of URL",WFURL=url,WFHTTPMethod="POST",WFHTTPBodyType="File",
+             WFHTTPHeaders=fields({"apikey":api,"x-health-token":token,"Content-Type":"application/json"}),
+             WFFormValues=fields({}),WFRequestVariable=attach(payload))
     # iOS can drop the comparison operand for a generic Dictionary Value.
     # Check presence of a text match instead, including on the error path.
     reply=text(resp)
@@ -147,7 +178,11 @@ def upload(data, stage):
     add("exit")
     end(denied)
     # Only display known diagnostics, never a raw response, token or measurement.
-    reason=match(reply,r'\b(?:Use yyyy-MM-dd|Date out of range|No health values|Invalid sleep (?:range|duration)|Payload too large|(?:Invalid number|Out of range) for (?:weight_kg|sleep_min|deep_min|rest_bpm|hrv_ms|steps|active_kcal|rest_kcal|workout_min|workout_kcal|workout_bpm))\b')
+    no_values=cond(match(reply,r'\bNo\s*health\s*values\b'))
+    notice(stage+"未保存。服务器未收到有效指标。请确认自动化运行的是 v7，解锁后核对健康读取权限和样本。无需重置令牌。")
+    add("exit")
+    end(no_values)
+    reason=match(reply,r'\b(?:Use yyyy-MM-dd|Date out of range|Invalid sleep (?:range|duration)|Payload too large|(?:Invalid number|Out of range) for (?:weight_kg|sleep_min|deep_min|rest_bpm|hrv_ms|steps|active_kcal|rest_kcal|workout_min|workout_kcal|workout_bpm))\b')
     known=cond(reason)
     notice(string(stage+"未成功，接口提示 ",reason,"。请对照设置教程检查。"))
     add("conditional",GroupingIdentifier=known,WFControlFlowMode=1)
@@ -181,7 +216,7 @@ invalid=cond(token,101)
 notice("上传令牌格式有误。请从「工具 → 苹果健康」复制 64 位上传令牌，替换第一项的全部文字。")
 add("exit")
 end(invalid)
-comment("请勿分享填好令牌的指令。普通运行同步当天，传入文字「开始」或「结束」标记训练边界。")
+comment("训练健康同步 v7。请勿分享填好令牌的指令。普通运行同步当天，传入文字「开始」或「结束」标记训练边界。")
 
 now=add("date","Date",WFDateActionMode="Current Date")
 day=fmt(now,"yyyy-MM-dd")
@@ -198,32 +233,35 @@ for cmd,mark in (("开始","S"),("结束","E")):
         add("exit")
     end(branch)
 
-comment("读取近 30 天最近一次体重。按实际称重日期同步，往日的体重单独上传，避免记成今天的体重。")
-body={"day":day}
+comment("每项只在读到有效值后加入请求。读取近 30 天最近一次称重，往日体重按实际称重日期单独上传。")
+assign(daily_fields,text('"day":"',day,'"'))
 weight=find("Weight",(offset(now,-30*24),now),latest=True)
 has_weight=cond(weight)
 weighed_on=fmt(prop(weight,"Start Date"),"yyyy-MM-dd")
 weight_value=prop(weight)
+has_value=cond(weight_value)
 weight_unit=prop(weight,"Unit")
 lbs=cond(match(weight_unit,r"(?i)^\s*(lbs?\.?|pounds?|磅|英磅)\s*$"))
-op(weight_value,"×","0.45359237")
+assign("千克数",op(weight_value,"×","0.45359237"))
 add("conditional",GroupingIdentifier=lbs,WFControlFlowMode=1)
 jin=cond(match(weight_unit,r"^\s*(市斤|斤)\s*$"))
-op(weight_value,"÷",2)
+assign("千克数",op(weight_value,"÷",2))
 add("conditional",GroupingIdentifier=jin,WFControlFlowMode=1)
-add("number","Number",WFNumberActionNumber=string(weight_value))
+assign("千克数",weight_value)
 end(jin)
-kg=end(lbs)
-rounded=add("round","Rounded Number",WFInput=attach(kg),WFRoundMode="Normal",WFRoundTo="Hundredths")
-weight_kg=replace(rounded,r"[,，]",".")
+end(lbs)
+weight_kg=amount(var("千克数"))
 today=cond(weighed_on,4,day)
-text(weight_kg)
+metric("weight_kg",weight_kg)
 add("conditional",GroupingIdentifier=today,WFControlFlowMode=1)
-saved_ok=upload({"day":weighed_on,"weight_kg":weight_kg},"往日体重补传")
-add("setvariable","Variable",WFVariableName="体重补传结果",WFInput=attach(saved_ok))
-add("nothing")
+previous=text('{"day":"',weighed_on,'","weight_kg":"',weight_kg,'"}')
+valid_previous=cond(checked_body(previous,{"weight_kg":NUMBER}))
+saved_ok=upload(previous,"往日体重补传")
+assign("体重补传结果",saved_ok)
+end(valid_previous)
 end(today)
-body["weight_kg"]=end(has_weight,empty=True)
+end(has_value)
+end(has_weight)
 
 comment("当天的健康样本。能量按千卡、HRV 按毫秒。没有样本就留空，避免覆盖旧值。")
 for name,label,fn in [
@@ -233,14 +271,18 @@ for name,label,fn in [
     samples=find(label,latest=fn=="latest")
     present=cond(samples)
     value=prop(samples)
+    has_value=cond(value)
     if fn!="latest":
         value=stat(value,fn)
-    amount(value,name=="steps")
-    body[name]=end(present,empty=True)
+    metric(name,amount(value,name=="steps"),r"[0-9]{1,6}" if name=="steps" else NUMBER)
+    end(has_value)
+    end(present)
 
 comment("按醒来日统计睡眠。仅上传睡着阶段的时间区间，服务端合并重复片段。深睡由所选样本的时长合计。")
 midnight=add("adjustdate","Adjusted Date",WFDate=string(now),WFAdjustOperation="Get Start of Day")
-sleep=find("Sleep",(offset(midnight,-6),offset(midnight,18)))
+sleep_end=offset(midnight,18)
+sleep_limit=fmt(sleep_end,"yyyy-MM-dd HH:mm")
+sleep=find("Sleep",(offset(midnight,-6),sleep_end))
 loop=each(sleep)
 item=var("Repeat Item")
 stage=prop(item)
@@ -249,18 +291,24 @@ start=prop(item,"Start Date")
 finish=prop(item,"End Date")
 a=fmt(start,"yyyy-MM-dd HH:mm")
 b=fmt(finish,"yyyy-MM-dd HH:mm")
+# SQL counts whole minutes in a half-open window. A sub-minute interval
+# whose formatted endpoints coincide cannot be the only submitted value.
+different=cond(a,5,b)
+inside=cond(a,5,sleep_limit)
 append("睡眠区间",text(a,"|",b))
+end(inside)
+end(different)
 deep=cond(match(stage,r"(?i)(deep|深度|深睡|熟睡|^4$)"))
 append("深睡秒数",seconds(start,finish))
 end(deep)
 end(asleep)
 done(loop)
 has_sleep=cond(var("睡眠区间"))
-add("text.combine","Combined Text",text=attach(var("睡眠区间")),WFTextSeparator="New Lines")
-body["sleep_ranges"]=end(has_sleep,empty=True)
+metric("sleep_ranges",join("睡眠区间",r"\n"),RANGES)
+end(has_sleep)
 has_deep=cond(var("深睡秒数"))
-amount(op(stat(var("深睡秒数"),"Sum"),"÷",60))
-body["deep_min"]=end(has_deep,empty=True)
+metric("deep_min",amount(op(stat(var("深睡秒数"),"Sum"),"÷",60)))
+end(has_deep)
 
 comment("当天训练起止记录位于快捷指令文件夹，仅保留时间。按成对时段查询活动能量和心率，不用全天数值代替。")
 log=add("documentpicker.open","File",WFGetFilePath=filename,WFFileErrorIfNotFound=False,
@@ -278,26 +326,34 @@ append("训练秒数",seconds(start,finish))
 for name,label in (("训练能量","Active Calories"),("训练心率","Heart Rate")):
     vals=find(label,(start,finish))
     has=cond(vals)
-    append(name,prop(vals))
+    result=prop(vals)
+    has_result=cond(result)
+    append(name,result)
+    end(has_result)
     end(has)
 done(workouts)
 end(has_log)
 for target,name,fn in (("workout_min","训练秒数","Sum"),("workout_kcal","训练能量","Sum"),("workout_bpm","训练心率","Average")):
     has=cond(var(name))
     val=stat(var(name),fn)
-    amount(op(val,"÷",60) if target=="workout_min" else val)
-    body[target]=end(has,empty=True)
+    metric(target,amount(op(val,"÷",60) if target=="workout_min" else val))
+    end(has)
 
-comment("只向已核对的训练网站接收端上传。空字符串会被跳过，重复运行按日期更新。")
-empty_day=cond(text(*(v for k,v in body.items() if k!="day")),101)
+comment("检查即将发送的 JSON。仅有日期时停止，不会发送空请求。重复运行按日期更新。")
+payload=text("{",join(daily_fields,","),"}")
+empty_day=cond(checked_body(payload,metrics),101)
+bad_format=cond(match(payload,r'^\{"day":"'+DAY+r'"\}$'),101)
+notice("健康数据格式异常，已停止今天的上传。请确认使用公历日期和未修改的 v7 快捷指令。")
+add("exit")
+end(bad_format)
 only_weight=cond(var("体重补传结果"))
 notice("最近一次体重已按称重日期同步。今天没有其他可上传的健康数据。")
 add("conditional",GroupingIdentifier=only_weight,WFControlFlowMode=1)
-notice("没有确认上传的数据。请检查健康读取权限、上传令牌及近 30 天体重记录。")
+notice("今天没有可上传的指标，已跳过。请解锁 iPhone，确认「健康」今天有步数等样本，并允许「快捷指令」读取后再运行。")
 end(only_weight)
 add("exit")
 end(empty_day)
-ok=cond(upload(body,"今日健康数据同步"))
+ok=cond(upload(payload,"今日健康数据同步"))
 notice("今天的健康数据已同步。可在「记录」查看最近体重，在「历史」查看每日数据。")
 end(ok)
 workflow=dict(WFWorkflowName="训练健康同步",WFWorkflowClientVersion="2700.0.4",
@@ -311,4 +367,4 @@ workflow=dict(WFWorkflowName="训练健康同步",WFWorkflowClientVersion="2700.
 if __name__=="__main__":
     xml=plistlib.dumps(workflow,sort_keys=False)
     Path(sys.argv[1]).write_bytes(re.sub(rb">\s+<",b"><",xml))
-    print(len(actions),"actions,",len(body)-1,"health metrics")
+    print(len(actions),"actions,",len(metrics),"health metrics")

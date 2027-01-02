@@ -1,4 +1,4 @@
-"""Exercise the published shortcut's import-to-header path with synthetic data (pip install lzfse)."""
+"""Exercise both POSTs of the published shortcut with synthetic data (pip install lzfse)."""
 import json
 import plistlib
 import re
@@ -31,7 +31,8 @@ key = re.search(r'const SUPABASE_PUBLISHABLE_KEY = "(sb_publishable_[\w-]+)"', s
 assert headers["apikey"] == {"string": key}
 assert post["WFURL"] == "https://bzzbdchqrvwdaenydoqm.supabase.co/rest/v1/rpc/health_ingest"
 assert post["WFHTTPMethod"] == "POST"
-assert len(post["WFJSONValues"]["Value"]["WFDictionaryFieldValueItems"]) == 12
+assert post["WFHTTPBodyType"] == "File" and headers["Content-Type"] == {"string":"application/json"}
+assert set(headers) == {"apikey","x-health-token","Content-Type"}
 assert all(key not in str(workflow) for key in ("Body Fat Percentage", "body_fat_pct", "体脂率", "Exercise Minutes", "exercise_min", "锻炼时间"))
 
 
@@ -40,16 +41,55 @@ def source(token_string):
     return token_string["attachmentsByRange"]["{0, 1}"]["OutputUUID"]
 
 
-def body_params(request):
-    return {i["WFKey"]["Value"]["string"]:source(i["WFValue"]["Value"])
-            for i in request["WFJSONValues"]["Value"]["WFDictionaryFieldValueItems"]}
-
-
 by_id = {p["UUID"]:(name,p) for name,p in actions if "UUID" in p}
-weight_data, daily = body_params(weight_post), body_params(post)
+
+
+def request_body(request):
+    assert "WFJSONValues" not in request and not request["WFFormValues"]["Value"]["WFDictionaryFieldValueItems"]
+    assert request["WFRequestVariable"]["WFSerializationType"] == "WFTextTokenAttachment"
+    uuid = request["WFRequestVariable"]["Value"]["OutputUUID"]
+    name, body = by_id[uuid]
+    assert name == "gettext"
+    # Check that the string passed to the network action itself was tested.
+    check = actions[actions.index((name,body))+1]
+    assert check[0]=="text.match" and source(check[1]["text"]["Value"])==uuid
+    cond = actions[actions.index(check)+1][1]
+    assert cond["WFInput"]["Variable"]["Value"]["OutputUUID"]==check[1]["UUID"]
+    first,last = [i for i,(_,p) in enumerate(actions) if p.get("GroupingIdentifier")==cond["GroupingIdentifier"]]
+    send = actions.index(("downloadurl",request))
+    if request is weight_post:
+        assert cond["WFCondition"] == 100 and first < send < last
+    else:
+        assert cond["WFCondition"] == 101 and actions[last-1][0]=="exit" and last < send
+    return body["WFTextActionText"]["Value"], re.compile(check[1]["WFMatchTextPattern"])
+
+
+def references(template):
+    return [template["attachmentsByRange"]["{%d, 1}"%i]["OutputUUID"]
+            for i,ch in enumerate(template["string"]) if ch=="\ufffc"]
+
+
+previous, valid_weight = request_body(weight_post)
+assert previous["string"]=='{"day":"\ufffc","weight_kg":"\ufffc"}'
+weight_data = dict(zip(("day","weight_kg"), references(previous), strict=True))
+template, valid_day = request_body(post)
+assert template["string"] == "{\ufffc}"
+combine, joined = by_id[references(template)[0]]
+assert combine == "text.combine" and joined["WFTextSeparator"]=="Custom" and joined["WFTextCustomSeparator"]==","
+fields_var = joined["text"]["Value"]["VariableName"]
+daily = {}
+for name,p in actions:
+    if name not in ("setvariable","appendvariable") or p["WFVariableName"]!=fields_var:
+        continue
+    kind,fragment = by_id[p["WFInput"]["Value"]["OutputUUID"]]
+    assert kind=="gettext"
+    pair = fragment["WFTextActionText"]["Value"]
+    k,v = next(iter(json.loads("{"+pair["string"]+"}").items()))
+    assert k not in daily and v=="\ufffc" and (name=="setvariable") == (k=="day")
+    daily[k], = references(pair)
+    assert by_id[daily[k]][0] in ("format.date","text.replace","text.combine")
 assert set(daily) == set("day weight_kg sleep_ranges deep_min rest_bpm hrv_ms steps active_kcal rest_kcal workout_min workout_kcal workout_bpm".split())
-assert set(weight_data) == {"day","weight_kg"}
-assert daily["day"] != weight_data["day"] and daily["weight_kg"] != weight_data["weight_kg"]
+assert daily["day"] != weight_data["day"] and daily["weight_kg"] == weight_data["weight_kg"]
 date_format, measured = by_id[weight_data["day"]]
 assert date_format == "format.date" and measured["WFDateFormatString"] == "yyyy-MM-dd"
 detail, start = by_id[source(measured["WFDate"]["Value"])]
@@ -68,8 +108,37 @@ guard, = [p for name,p in actions if name == "conditional" and p.get("WFConditio
 assert guard["WFCondition"] == 4 and source(guard["WFConditionalActionString"]["Value"]) == daily["day"]
 branch = [i for i,(_,p) in enumerate(actions) if p.get("GroupingIdentifier") == guard["GroupingIdentifier"]]
 assert branch[1] < actions.index(("downloadurl",weight_post)) < branch[2]
-assert actions[branch[2]-1][0] == "nothing"
-assert source(actions[branch[1]-1][1]["WFTextActionText"]["Value"]) == weight_data["weight_kg"]
+assert branch[0] < next(i for i,(n,p) in enumerate(actions) if n=="appendvariable" and p["WFVariableName"]==fields_var) < branch[1]
+
+# Never accept just the day or an empty value. Check the signed patterns,
+# including both delimiters of a multi-interval JSON string.
+def encoded(**values):
+    return json.dumps(dict(day="2026-12-16",**values),separators=(",",":"))
+
+
+for invalid in [encoded(),encoded(steps=""),encoded(weight_kg=" "),encoded(sleep_ranges=""),
+                encoded(steps="1,200"),encoded(steps="12.5"),encoded(unknown="1")]:
+    assert not valid_day.search(invalid) and not valid_weight.search(invalid)
+assert valid_weight.search(encoded(weight_kg="65.25")) and not valid_weight.search(encoded(steps="123"))
+sleep = "2026-12-15 22:00|2026-12-16 01:00\n2026-12-16 01:15|2026-12-16 06:00"
+assert by_id[daily["sleep_ranges"]][1]["WFTextCustomSeparator"]==r"\n"
+for k in list(daily)[1:]:
+    assert valid_day.search(encoded(**{k:sleep if k=="sleep_ranges" else "60"})),k
+assert valid_day.search(encoded(steps="0",sleep_ranges=sleep,deep_min="30.5"))
+
+for metric_name in set(daily)-{"day","sleep_ranges"}:
+    # Exercise the actual replacements from the signed file, including mixed
+    # thousands/decimal separators and real zeroes.
+    decimal = by_id[daily[metric_name]][1]
+    grouping = by_id[source(decimal["WFInput"]["Value"])][1]
+    rounding = by_id[source(grouping["WFInput"]["Value"])][1]
+    assert rounding["WFRoundTo"]==("Integer" if metric_name=="steps" else "Hundredths")
+    for value,expected in [("",""),("0","0"),("1,234","1234"),("1.234,56","1234.56"),
+                           ("1,234.56","1234.56"),("1\u202f234,5","1234.5")]:
+        for action in [grouping,decimal]:
+            value = re.sub(action["WFReplaceTextFind"],action["WFReplaceTextReplace"],value)
+        assert value==expected
+print("PASS exact POST body guards, no date-only uploads, partial days, zero and sleep intervals")
 
 # A generic Dictionary Value compared with a literal imported as an incomplete If on iPhone.
 assert not any(name in {"getvalueforkey","openapp","openurl","ask","choosefrommenu","choosefromlist"}
@@ -132,6 +201,8 @@ for request in (weight_post,post):
     for reply,expected in [
         ('{"code":"42501","details":null,"hint":null,"message":"Invalid device token"}',"拒绝"),
         ('{"code":"42501","message":"permission denied"}',"42501"),
+        ('{"code":"P0001","message":"No health values"}',"未收到有效指标"),
+        ('{"message":"noHealthValues"}',"未收到有效指标"),
         ('{"code":"P0001","message":"Use yyyy-MM-dd"}',"Use yyyy-MM-dd"),
         ('{"code":"P0001","message":"Invalid number for steps"}',"Invalid number for steps"),
         ('{"message":"Invalid sleep range"}',"Invalid sleep range"),

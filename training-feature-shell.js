@@ -284,11 +284,11 @@ document.querySelector(".wrap").insertAdjacentHTML("beforeend", String.raw`
         </div>
         <div id="healthBody" class="tool-settings-body" hidden>
           <div class="tool-row">
-            <a class="btn" href="./TrainingHealth.zip?v=6" download="TrainingHealth.zip">下载 ZIP</a>
-            <a class="btn-outline" href="./apple-health.html?v=15" target="_blank" rel="noopener">设置教程</a>
+            <a class="btn" href="./TrainingHealth.zip?v=7" download="TrainingHealth.zip">下载 ZIP</a>
+            <a class="btn-outline" href="./apple-health.html?v=16" target="_blank" rel="noopener">设置教程</a>
           </div>
-          <div class="help">解压并打开 TrainingHealth.shortcut，粘贴 64 位上传令牌。首次解锁运行并授权后，可用「特定时间」自动同步，无需打开「健康」。</div>
-          <a class="btn-outline full" href="./TrainingHealth.shortcut?v=6" download="TrainingHealth.shortcut">直接下载 .shortcut</a>
+          <div class="help">解压并打开 TrainingHealth.shortcut。升级到 v7 前先复制旧指令第一项「文本」，导入时粘贴即可沿用令牌。首次请解锁运行并授权。</div>
+          <a class="btn-outline full" href="./TrainingHealth.shortcut?v=7" download="TrainingHealth.shortcut">直接下载 .shortcut</a>
           <div class="tool-row">
             <button type="button" class="btn-outline" id="healthPair" disabled>生成上传令牌</button>
             <button type="button" class="btn-outline" id="healthPull">刷新数据</button>
